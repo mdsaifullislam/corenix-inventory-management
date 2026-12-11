@@ -1,66 +1,109 @@
 import { User } from './types';
 
-export function isSuperAdmin(user: User | null | undefined): boolean {
+/**
+ * Role checks are EXACT matches (after trimming, lower-casing and
+ * normalising separators) against the seeded role slugs/names.
+ *
+ * Previously these helpers used substring matching on the role name
+ * (name.includes('admin' | 'hr' | 'account')), so any custom role whose
+ * name merely contained those letters — e.g. "HR Assistant", "Sub Admin",
+ * "Accountant (Junior)" — silently inherited purchase/ledger rights, and
+ * role_id 1 was super admin by position regardless of its slug. Both are
+ * removed: a role now has exactly the rights its slug/name is listed for
+ * below. Custom roles that relied on substring matching must be renamed to
+ * (or re-slugged as) one of the exact roles to keep their access.
+ */
+
+export function normalizeRoleSlug(slug: string | null | undefined): string {
+  return (slug || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+}
+
+export function normalizeRoleName(name: string | null | undefined): string {
+  return (name || '').trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
+}
+
+type RoleCarrier = Pick<User, 'role_slug' | 'role_name'> | null | undefined;
+
+export function roleMatches(
+  user: RoleCarrier,
+  slugs: readonly string[],
+  names: readonly string[]
+): boolean {
   if (!user) return false;
-  const slug = (user.role_slug || '').toLowerCase().replace(/_/g, '-');
-  const name = (user.role_name || '').toLowerCase();
+  const slug = normalizeRoleSlug(user.role_slug);
+  const name = normalizeRoleName(user.role_name);
   return (
-    slug === 'super-admin' ||
-    slug === 'superadmin' ||
-    name.includes('super admin') ||
-    user.role_id === 1
+    (slug !== '' && slugs.includes(slug)) || (name !== '' && names.includes(name))
   );
+}
+
+const SUPER_ADMIN_SLUGS = ['super-admin', 'superadmin'] as const;
+const SUPER_ADMIN_NAMES = ['super admin', 'superadmin'] as const;
+
+export function isSuperAdmin(user: RoleCarrier): boolean {
+  return roleMatches(user, SUPER_ADMIN_SLUGS, SUPER_ADMIN_NAMES);
 }
 
 /**
  * Full Management Authorization for Purchases & Procurement / Other House / Suppliers:
  * Allowed: Accounts Manager, Admin, HR Manager, Super Admin, Purchase Manager
  */
-export function canManagePurchases(user: User | null | undefined): boolean {
+const PURCHASE_MANAGER_SLUGS = [
+  'admin',
+  'accounts-manager',
+  'account-manager',
+  'hr',
+  'hr-manager',
+  'purchase-manager',
+] as const;
+const PURCHASE_MANAGER_NAMES = [
+  'admin',
+  'accounts manager',
+  'account manager',
+  'hr',
+  'hr manager',
+  'purchase manager',
+] as const;
+
+export function canManagePurchases(user: RoleCarrier): boolean {
   if (!user) return false;
   if (isSuperAdmin(user)) return true;
-  const slug = (user.role_slug || '').toLowerCase().replace(/_/g, '-');
-  const name = (user.role_name || '').toLowerCase();
-  return (
-    slug === 'admin' ||
-    slug === 'accounts-manager' ||
-    slug === 'account-manager' ||
-    slug === 'hr' ||
-    slug === 'hr-manager' ||
-    slug === 'purchase-manager' ||
-    name.includes('account') ||
-    name.includes('admin') ||
-    name.includes('hr') ||
-    name.includes('purchase manager')
-  );
+  return roleMatches(user, PURCHASE_MANAGER_SLUGS, PURCHASE_MANAGER_NAMES);
 }
 
 /**
  * Purchase Access Authorization:
  * Allowed to purchase/procure products: Accounts Manager, Admin, HR, Super Admin, Purchase Manager, and Store/Shop Managers.
  */
-export function canPurchaseProducts(user: User | null | undefined): boolean {
+const STORE_MANAGER_SLUGS = ['shop-manager', 'store-manager'] as const;
+const STORE_MANAGER_NAMES = ['shop manager', 'store manager'] as const;
+
+export function canPurchaseProducts(user: RoleCarrier): boolean {
   if (!user) return false;
   if (canManagePurchases(user)) return true;
-  const slug = (user.role_slug || '').toLowerCase().replace(/_/g, '-');
-  const name = (user.role_name || '').toLowerCase();
-  return (
-    slug === 'shop-manager' ||
-    slug === 'store-manager' ||
-    name.includes('shop manager') ||
-    name.includes('store manager')
-  );
+  return roleMatches(user, STORE_MANAGER_SLUGS, STORE_MANAGER_NAMES);
 }
 
 /**
  * Returns true if the user is strictly a Store/Shop Manager (can only purchase products, cannot manage company ledgers/settlements)
  */
-export function isStoreManagerOnly(user: User | null | undefined): boolean {
+export function isStoreManagerOnly(user: RoleCarrier): boolean {
   if (!user) return false;
   return canPurchaseProducts(user) && !canManagePurchases(user);
 }
 
+const HR_OR_ADMIN_SLUGS = ['admin', 'hr', 'hr-manager'] as const;
+const HR_OR_ADMIN_NAMES = ['admin', 'hr', 'hr manager'] as const;
+
+export function isHrOrAdmin(user: RoleCarrier): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user)) return true;
+  return roleMatches(user, HR_OR_ADMIN_SLUGS, HR_OR_ADMIN_NAMES);
+}
+
 export function hasPermission(userRole: string, allowedRoles: string[]): boolean {
-  if (userRole === 'super-admin') return true;
-  return allowedRoles.includes(userRole);
+  const role = normalizeRoleSlug(userRole);
+  if (role === '') return false;
+  if ((SUPER_ADMIN_SLUGS as readonly string[]).includes(role)) return true;
+  return allowedRoles.some((allowed) => normalizeRoleSlug(allowed) === role);
 }
