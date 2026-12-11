@@ -1,0 +1,46 @@
+# CI workflow for this repository.
+#
+# ACTIVATION (one manual step): move this file to
+#   .github/workflows/ci.yml
+# It lives in docs/ for now because the token used to open the PR that
+# added it does not have the `workflow` scope, so it cannot create or
+# modify files under .github/workflows/. Until it is moved, GitHub will
+# not run it.
+#
+# Scope is deliberately typecheck-only:
+# - `next build` is not run here: static generation reads from the
+#   database, and CI has no DATABASE_URL (the prebuild slug-manifest
+#   step tolerates a missing DB, page generation may not).
+# - Lint is not run here: eslint.config.mjs imports `eslint` and
+#   `eslint-config-next`, which are not in devDependencies, and the
+#   `lint` script still uses the deprecated `next lint`. Add those
+#   devDependencies (with a regenerated lockfile) before adding a
+#   lint step.
+# - There is no test suite yet, so there is no test step to run.
+
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck

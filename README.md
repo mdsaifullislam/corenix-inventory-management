@@ -1,6 +1,13 @@
 # Bytex — Computer & Tech E-Commerce + Inventory Platform
 
-**Live site:** https://corenix-inventory-management.vercel.app
+> **Status: archived / shut down (5 December 2026).** The live store, its
+> hosting and its database were deleted on that date; there is no live site
+> anymore, and the URL this README used to advertise no longer serves this
+> project. The code is kept public as a portfolio piece. Feature and scale
+> descriptions below describe the system as it ran while live, not a running
+> service. Anyone reviving it must provision a fresh database and fresh
+> secrets — credentials that appear anywhere in this repository's history
+> must be treated as compromised and never reused.
 
 Bytex is a full-stack e-commerce and inventory management platform for a computer and technology retail business in Bangladesh. It combines a public storefront, a multi-branch inventory system with per-unit serial tracking, a high-speed POS, purchases & partner-house procurement with ledgers, an interactive PC Builder, and a programmatic SEO engine — all in one Next.js application.
 
@@ -90,5 +97,7 @@ scripts/
 
 ## 📝 Notes
 
-- Prices, stock and specifications shown on the storefront come from real catalogue data — nothing is placeholder content.
-- The database was migrated from MySQL/MariaDB to PostgreSQL (Neon) in December 2026; the query layer keeps the original `?`-placeholder call style.
+- Prices, stock and specifications shown on the storefront came from real catalogue data — nothing was placeholder content.
+- **Database compatibility layer (`src/lib/db.ts`):** the app was written for MySQL (mysql2) and later moved to PostgreSQL (Neon) without rewriting call sites. `query` / `queryOne` / `getConnection` / `withTransaction` translate MySQL-flavoured SQL on the fly — `?` placeholders become `$n`, backtick identifiers become double-quoted, `INSERT` gains `RETURNING id` for tables that have an `id` column so callers still get `{ insertId, affectedRows }`, and `undefined`/boolean/object parameters are sanitised to values node-postgres accepts. `int8` results are parsed back to numbers, matching mysql2 behaviour. New code should keep using these helpers rather than the raw `pg` pool, or the placeholder/result conventions will diverge.
+- **CI:** `docs/ci-workflow.yml` is a typecheck-only GitHub Actions workflow (`npm ci` + `npm run typecheck` on Node 22). It is not active yet — move it to `.github/workflows/ci.yml` to enable it. Build and lint steps are intentionally absent; see the comments in that file.
+- **Scripts:** `scripts/` holds 41 one-off migration/seed/inspection scripts from the live-store era. See [`scripts/README.md`](scripts/README.md) before running any of them; none is verified idempotent.
