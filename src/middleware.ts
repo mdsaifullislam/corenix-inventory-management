@@ -11,29 +11,57 @@ interface JwtPayload {
   exp?: number;
 }
 
-function decodeJwtPayload(token: string): JwtPayload | null {
+// Verify the HS256 signature with WebCrypto (Edge runtime has no
+// jsonwebtoken/node:crypto). Secret resolution mirrors src/lib/auth.ts:
+// production fails closed when JWT_SECRET is unset/short; the dev fallback
+// must stay byte-identical to the one in lib/auth.ts.
+function jwtSecret(): string | null {
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    return secret && secret.length >= 32 ? secret : null;
+  }
+  return secret && secret.length >= 32
+    ? secret
+    : 'dev-only-insecure-secret-do-not-use-in-production';
+}
+
+function base64UrlToBytes(b64url: string): Uint8Array {
+  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function verifyJwtPayload(token: string): Promise<JwtPayload | null> {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
-
-    // Base64URL to Base64
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
+    const secret = jwtSecret();
+    if (!secret) return null; // fail closed in production
+    const header = JSON.parse(new TextDecoder().decode(base64UrlToBytes(parts[0])));
+    if (header.alg !== 'HS256') return null;
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify']
     );
-
-    const payload = JSON.parse(jsonPayload) as JwtPayload;
-
-    // Check expiration if present
-    if (payload.exp && Date.now() >= payload.exp * 1000) {
-      return null;
-    }
-
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      base64UrlToBytes(parts[2]) as BufferSource,
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(
+      new TextDecoder().decode(base64UrlToBytes(parts[1]))
+    ) as JwtPayload;
+    if (payload.exp && Date.now() >= payload.exp * 1000) return null;
     return payload;
-  } catch (err) {
+  } catch {
     return null;
   }
 }
@@ -49,7 +77,7 @@ const RESERVED_SLUGS = new Set([
   'api', 'uploads', 'p',
 ]);
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Only protect /admin and /api/admin routes
@@ -101,7 +129,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  const payload = decodeJwtPayload(token);
+  const payload = await verifyJwtPayload(token);
 
   // Validate payload: must be staff and not customer
   if (!payload || payload.type !== 'staff' || payload.roleSlug === 'customer' || !payload.userId) {

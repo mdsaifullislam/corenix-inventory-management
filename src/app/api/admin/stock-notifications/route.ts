@@ -5,12 +5,17 @@
 // out-of-stock and upcoming product pages; the rows are saved by the
 // public POST /api/stock-notifications endpoint.
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const status = req.nextUrl.searchParams.get('status') || 'pending';
     const rows = await query(
       `SELECT r.id, r.product_id, r.contact, r.kind, r.status, r.created_at, r.notified_at,
@@ -34,6 +39,10 @@ export async function GET(req: NextRequest) {
 // Mark a request notified (or reopen it to pending).
 export async function PATCH(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const body = await req.json();
     const id = Number(body?.id);
     const status = String(body?.status || '');
@@ -53,6 +62,10 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const id = Number(req.nextUrl.searchParams.get('id'));
     if (!id) return NextResponse.json({ success: false, error: 'Invalid id' }, { status: 400 });
     await query(`DELETE FROM stock_notification_requests WHERE id = ?`, [id]);

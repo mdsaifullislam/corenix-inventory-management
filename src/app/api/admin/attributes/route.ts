@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 
 export async function GET() {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const groups = await query<any[]>(
       `SELECT * FROM attribute_groups ORDER BY order_index ASC, id ASC`
     );
@@ -24,6 +29,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const body = await req.json();
     const { name, code, groupId, inputType = 'text', isFilterable = true, isRequired = false } = body;
 
@@ -63,6 +72,10 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
 

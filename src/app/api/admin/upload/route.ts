@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import sharp from 'sharp';
 import { getFolderBySlug, storeMediaFile } from '@/lib/media';
 import { query } from '@/lib/db';
@@ -42,6 +43,10 @@ const LEGACY_FOLDERS: Record<string, string> = {
 
 export async function POST(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     if (!file) {

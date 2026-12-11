@@ -1,5 +1,17 @@
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+// Seed passwords come from the environment; when unset a random one is
+// generated and printed once. Never hardcode seed credentials — the values
+// previously committed here are compromised and must not be reused.
+function seedPassword(envName) {
+  const fromEnv = process.env[envName];
+  if (fromEnv) return fromEnv;
+  const generated = crypto.randomBytes(12).toString('base64url');
+  console.log(`[seed] ${envName} not set; generated password (shown once): ${generated}`);
+  return generated;
+}
 
 async function seed() {
   const connection = await mysql.createConnection({
@@ -12,9 +24,9 @@ async function seed() {
 
   console.log('Connected to MySQL. Starting dynamic seeding for CORENIX...');
 
-  const passwordHash = await bcrypt.hash('admin123', 10);
-  const operatorPasswordHash = await bcrypt.hash('operator123', 10);
-  const customerPasswordHash = await bcrypt.hash('customer123', 10);
+  const passwordHash = await bcrypt.hash(seedPassword('SEED_ADMIN_PASSWORD'), 10);
+  const operatorPasswordHash = await bcrypt.hash(seedPassword('SEED_OPERATOR_PASSWORD'), 10);
+  const customerPasswordHash = await bcrypt.hash(seedPassword('SEED_CUSTOMER_PASSWORD'), 10);
 
   // 1. Roles
   const roles = [

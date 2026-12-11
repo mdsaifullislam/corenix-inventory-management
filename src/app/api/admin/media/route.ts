@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import sharp from 'sharp';
 import {
   listMedia,
@@ -16,6 +17,10 @@ export const dynamic = 'force-dynamic';
 // protected by the admin middleware like every /api/admin route).
 export async function GET(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const sp = req.nextUrl.searchParams;
     const folderParam = sp.get('folder_id');
     const folderId = folderParam ? Number(folderParam) : null;
@@ -39,6 +44,10 @@ export async function GET(req: NextRequest) {
 // Create a folder {name, parent_id} or upload an image {folder_id, filename, dataUrl}.
 export async function POST(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const body = await req.json();
     if (body?.action === 'create_folder') {
       const name = String(body.name || '').trim();
@@ -91,6 +100,10 @@ export async function POST(req: NextRequest) {
 // Delete a file (?file_id=) or an empty folder (?folder_id=).
 export async function DELETE(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const sp = req.nextUrl.searchParams;
     const fileId = sp.get('file_id');
     const folderId = sp.get('folder_id');

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,10 @@ const NOTIF_TTL_MS = 30_000;
 
 export async function GET(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const branch = searchParams.get('branch'); // 'all', 'shop1', 'shop2', 'wh', 'rma', or branch ID
 

@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 
 export async function GET() {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const suppliers = await query<any[]>(
       `SELECT s.*,
               (SELECT COUNT(*) FROM purchase_orders WHERE supplier_id = s.id) as total_pos,
@@ -21,6 +26,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const body = await req.json();
     const { name, code, contactPerson, phone, email, address, paymentTerms = 'Net 30', taxId } = body;
 
