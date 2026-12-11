@@ -3,6 +3,17 @@ import bcrypt from 'bcryptjs';
 import { queryOne } from '@/lib/db';
 import { signToken } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
+import {
+  checkLoginThrottle,
+  recordLoginFailure,
+  recordLoginSuccess,
+  clientIpFromHeaders,
+} from '@/lib/login-throttle';
+
+// Bcrypt hash of a random throwaway value, compared against when no account
+// matches so response timing does not reveal whether an account exists.
+const DUMMY_PASSWORD_HASH =
+  '$2a$10$bxPzIdUokbYl2XlH5GheI.OhfafdZcPJMh2UMO6YXNOWXFLRXAaRe';
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,6 +28,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const ip = clientIpFromHeaders(req.headers);
+    const throttle = checkLoginThrottle(identifier, ip);
+    if (!throttle.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Too many failed login attempts. Please try again later.',
+        },
+        { status: 429, headers: { 'Retry-After': String(throttle.retryAfterSeconds) } }
+      );
+    }
+    let passwordCompared = false;
+
     // 1. First, check if this is an Admin / Staff user in the `users` table
     const staffUser = await queryOne<any>(
       `SELECT u.id, u.name, u.email, u.phone, u.password_hash, u.role_id, u.branch_id, u.status, u.avatar,
@@ -30,8 +54,10 @@ export async function POST(req: NextRequest) {
     );
 
     if (staffUser) {
+      passwordCompared = true;
       const isMatch = await bcrypt.compare(password, staffUser.password_hash);
       if (isMatch) {
+        recordLoginSuccess(identifier, ip);
         const token = signToken({
           userId: staffUser.id,
           email: staffUser.email,
@@ -96,8 +122,10 @@ export async function POST(req: NextRequest) {
     );
 
     if (customer) {
+      passwordCompared = true;
       const isMatch = await bcrypt.compare(password, customer.password_hash);
       if (isMatch) {
+        recordLoginSuccess(identifier, ip);
         const token = signToken({
           userId: customer.id,
           email: customer.email,
@@ -143,7 +171,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Neither staff nor customer matched credentials
+    // 3. Neither staff nor customer matched credentials. Run a dummy bcrypt
+    // compare when no real one happened so unknown identifiers take the same
+    // time as a wrong password, then count the failure toward throttling
+    // (recorded for unknown identifiers too, so 429s reveal nothing).
+    if (!passwordCompared) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    }
+    recordLoginFailure(identifier, ip);
     return NextResponse.json(
       {
         success: false,

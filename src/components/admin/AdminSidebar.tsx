@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { usePathname } from 'next/navigation';
+import { isSuperAdmin as isSuperAdminRole, canManagePurchases, canPurchaseProducts, isHrOrAdmin } from '@/lib/permissions';
 import {
   LayoutDashboard,
   Package,
@@ -103,55 +104,19 @@ export default function AdminSidebar() {
       .catch(() => {});
   }, []);
 
-  const roleSlug = (currentUser?.role_slug || '').toLowerCase().replace(/_/g, '-');
-  const roleName = (currentUser?.role_name || '').toLowerCase();
-
-  const isSuperAdmin = Boolean(
-    currentUser &&
-      (roleSlug === 'super-admin' ||
-        roleSlug === 'superadmin' ||
-        roleName.includes('super admin') ||
-        currentUser.role_id === 1)
-  );
-
-  const canManagePurchasesRole = Boolean(
-    isSuperAdmin ||
-      roleSlug === 'admin' ||
-      roleSlug === 'accounts-manager' ||
-      roleSlug === 'account-manager' ||
-      roleSlug === 'hr' ||
-      roleSlug === 'hr-manager' ||
-      roleSlug === 'purchase-manager' ||
-      roleName.includes('account') ||
-      roleName.includes('admin') ||
-      roleName.includes('hr') ||
-      roleName.includes('purchase manager')
-  );
-
-  const isStoreManager = Boolean(
-    roleSlug === 'shop-manager' ||
-      roleSlug === 'store-manager' ||
-      roleName.includes('shop manager') ||
-      roleName.includes('store manager')
-  );
-
-  const canAccessPurchases = Boolean(canManagePurchasesRole || isStoreManager);
-
-  const isHrOrAdmin = Boolean(
-    isSuperAdmin ||
-      roleSlug === 'admin' ||
-      roleSlug === 'hr' ||
-      roleSlug === 'hr-manager' ||
-      roleName.includes('admin') ||
-      roleName.includes('hr')
-  );
+  // Exact-match role checks shared with the server (src/lib/permissions.ts);
+  // no substring matching on role names.
+  const isSuperAdmin = isSuperAdminRole(currentUser);
+  const canManagePurchasesRole = canManagePurchases(currentUser);
+  const canAccessPurchases = canPurchaseProducts(currentUser);
+  const isHrOrAdminRole = isHrOrAdmin(currentUser);
 
   const menuItems = rawMenuItems.filter((item) => {
     if (item.superAdminOnly && !isSuperAdmin) return false;
     if (item.purchaseManageOnly && !canManagePurchasesRole) return false;
     if (item.purchaseAccess && !canAccessPurchases) return false;
     if (item.financeAccess && !canManagePurchasesRole) return false;
-    if (item.hrOrAdminOnly && !isHrOrAdmin) return false;
+    if (item.hrOrAdminOnly && !isHrOrAdminRole) return false;
     return item.label.toLowerCase().includes(menuSearch.trim().toLowerCase());
   });
 
