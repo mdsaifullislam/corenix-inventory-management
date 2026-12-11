@@ -72,12 +72,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Check if phone exists in customers
+    // 3. Check if phone exists in customers OR staff users. Allowing a
+    // customer to register with a staff member's phone creates a shared
+    // login identifier across the two account types; login throttling is
+    // account-keyed so it cannot be used to clear staff counters, but the
+    // collision itself should not be creatable.
     const existingCustPhone = await queryOne<any>(
       `SELECT id FROM customers WHERE phone = ?`,
       [phone]
     );
     if (existingCustPhone) {
+      return NextResponse.json(
+        { success: false, error: 'An account with this phone number already exists.' },
+        { status: 409 }
+      );
+    }
+
+    const existingUserPhone = await queryOne<any>(
+      `SELECT id FROM users WHERE phone = ?`,
+      [phone]
+    );
+    if (existingUserPhone) {
       return NextResponse.json(
         { success: false, error: 'An account with this phone number already exists.' },
         { status: 409 }

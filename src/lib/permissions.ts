@@ -15,7 +15,35 @@ import { User } from './types';
  */
 
 export function normalizeRoleSlug(slug: string | null | undefined): string {
-  return (slug || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+  // Collapse every separator run (including existing hyphens) so slug
+  // 'super--admin' and name 'Super--Admin' normalise identically; the
+  // previous version left '--' in slugs, so which field carried the
+  // variant decided access.
+  return (slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Canonical identity keys for a role's name and slug, in one namespace.
+ * Role creation must reject a new role whose canonical keys intersect an
+ * existing role's: name 'Super-Admin' with slug 'super-admin-readonly'
+ * differs from the seeded role in both raw fields, yet normalises to
+ * the same 'super-admin' key and would pass isSuperAdmin(). Comparing
+ * raw LOWER(name)/LOWER(slug) misses exactly that collision.
+ */
+export function roleCanonicalKeys(
+  name: string | null | undefined,
+  slug: string | null | undefined
+): string[] {
+  const keys = new Set<string>();
+  const fromName = normalizeRoleName(name).replace(/ /g, '-');
+  const fromSlug = normalizeRoleSlug(slug);
+  if (fromName) keys.add(fromName);
+  if (fromSlug) keys.add(fromSlug);
+  return [...keys];
 }
 
 export function normalizeRoleName(name: string | null | undefined): string {
@@ -42,6 +70,16 @@ const SUPER_ADMIN_NAMES = ['super admin', 'superadmin'] as const;
 
 export function isSuperAdmin(user: RoleCarrier): boolean {
   return roleMatches(user, SUPER_ADMIN_SLUGS, SUPER_ADMIN_NAMES);
+}
+
+const ADMIN_SLUGS = ['admin'] as const;
+const ADMIN_NAMES = ['admin'] as const;
+
+/** Super Admin or Admin (exact match on slug or name, as above). */
+export function isAdminOrSuperAdmin(user: RoleCarrier): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user)) return true;
+  return roleMatches(user, ADMIN_SLUGS, ADMIN_NAMES);
 }
 
 /**
