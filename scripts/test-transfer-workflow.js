@@ -9,7 +9,8 @@ const dbConfig = {
   database: process.env.DB_NAME || 'corenix_db',
 };
 //kk
-const JWT_SECRET = process.env.JWT_SECRET || 'corenix_super_secure_jwt_token_key_2026_enterprise';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) { console.error('Set JWT_SECRET (must match the running server) before running this script.'); process.exit(1); }
 
 async function runTransferTestSuite() {
   console.log('====================================================');

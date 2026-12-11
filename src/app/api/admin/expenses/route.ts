@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 
 export async function GET(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const expenses = await query<any[]>(
       `SELECT e.*,
               ec.name as category_name, ec.code as category_code,
@@ -26,6 +31,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const body = await req.json();
     const { branchId, categoryId, title, amount, expenseDate, paymentMethod = 'Cash', notes } = body;
 
@@ -62,6 +71,10 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
 

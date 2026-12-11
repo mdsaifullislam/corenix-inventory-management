@@ -1173,7 +1173,10 @@ function AccountPageContent() {
                       </button>
                     </form>
 
-                    {/* Quick Demo Logins Chips */}
+                    {/* Quick Demo Logins Chips — demo builds only; seed passwords come from
+                        SEED_*_PASSWORD env vars and must match these fills in demo mode. */}
+                    {process.env.NEXT_PUBLIC_DEMO_MODE === 'true' && (
+
                     <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800">
                       <div className="flex items-center justify-between mb-3">
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1256,6 +1259,7 @@ function AccountPageContent() {
                         </button>
                       </div>
                     </div>
+                    )}
                   </div>
                 )}
 

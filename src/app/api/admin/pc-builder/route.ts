@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
@@ -15,6 +16,10 @@ import {
 
 export async function GET() {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     await ensurePcBuilderConfigTable();
     const [categories, selections] = await Promise.all([
       query<any[]>(
@@ -46,6 +51,10 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     await ensurePcBuilderConfigTable();
     const body = await req.json();
 

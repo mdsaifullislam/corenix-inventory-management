@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
     const fromBranch = searchParams.get('from_branch');
@@ -97,6 +101,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const user = await getCurrentUser();
     const body = await req.json();
     const { from_branch_id, to_branch_id, items, notes, status = 'received' } = body;

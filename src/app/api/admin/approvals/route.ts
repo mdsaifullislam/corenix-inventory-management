@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { permanentlyDeleteProduct } from '@/lib/delete-requests';
 
 export async function GET() {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const requests = await query<any[]>(
       `SELECT cr.*,
               u.name as requester_name, u.email as requester_email,

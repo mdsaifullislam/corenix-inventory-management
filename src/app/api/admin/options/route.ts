@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { getOptionLibrary, replaceOptionLibrary, validateOptionLibrary } from '@/lib/product-options';
 import { logAudit } from '@/lib/audit';
 
 export async function GET() {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const library = await getOptionLibrary();
     return NextResponse.json({ success: true, library });
   } catch (error: any) {
@@ -14,6 +19,10 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
     const body = await req.json().catch(() => ({}));
     const validated = validateOptionLibrary(body?.library);
     if (!validated.ok) {

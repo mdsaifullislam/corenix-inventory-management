@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 
 // Returns the spec field labels most used by products in a category, so the
@@ -6,6 +7,10 @@ import { query, queryOne } from '@/lib/db';
 // official spec template. Falls back to sibling categories (same parent)
 // when the category itself has few products with specifications yet.
 export async function GET(req: NextRequest) {
+    const authStaff = await requireStaff();
+    if (!authStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Staff authentication required.' }, { status: 401 });
+    }
   const categoryId = Number(req.nextUrl.searchParams.get('category_id'));
   if (!categoryId) return NextResponse.json({ fields: [] });
 

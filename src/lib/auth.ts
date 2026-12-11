@@ -3,7 +3,24 @@ import { cookies } from 'next/headers';
 import { queryOne } from './db';
 import { User } from './types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'corenix_super_secure_jwt_token_key_2026_enterprise';
+// The previously committed fallback secret is compromised (public repo) and
+// must never be reused. Production requires a real JWT_SECRET (>= 32 chars);
+// outside production a clearly-marked dev-only value keeps local work flowing.
+// Resolved lazily so `next build` does not need the secret.
+let cachedSecret: string | null = null;
+function jwtSecret(): string {
+  if (cachedSecret) return cachedSecret;
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret || secret.length < 32) {
+      throw new Error('JWT_SECRET must be set to at least 32 characters in production');
+    }
+    cachedSecret = secret;
+  } else {
+    cachedSecret = secret && secret.length >= 32 ? secret : 'dev-only-insecure-secret-do-not-use-in-production';
+  }
+  return cachedSecret;
+}
 
 export interface TokenPayload {
   userId: number;
@@ -15,12 +32,12 @@ export interface TokenPayload {
 }
 
 export function signToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign(payload, jwtSecret(), { expiresIn: '7d' });
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
+    return jwt.verify(token, jwtSecret()) as TokenPayload;
   } catch (err) {
     return null;
   }
@@ -48,6 +65,12 @@ export async function getCurrentUser(): Promise<User | null> {
   }
 
   return null;
+}
+
+/** Returns the signed-in staff user, or null. Admin API routes must gate on
+ * this in-route; middleware alone is not the authorization boundary. */
+export async function requireStaff(): Promise<User | null> {
+  return getCurrentUser();
 }
 
 export async function getCurrentCustomer(): Promise<any | null> {
