@@ -3,19 +3,58 @@ import bcrypt from 'bcryptjs';
 import { queryOne } from '@/lib/db';
 import { signToken } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
+import {
+  reserveUnknownIdentifierAttempt,
+  reserveAccountAttempts,
+  settleAttemptFailure,
+  settleAttemptSuccess,
+  refundAttempt,
+  clientIpFromHeaders,
+  type LoginAttemptReservation,
+} from '@/lib/login-throttle';
+
+// Bcrypt hash of a random throwaway value, compared against when no account
+// matches so response timing does not reveal whether an account exists.
+const DUMMY_PASSWORD_HASH =
+  '$2a$10$bxPzIdUokbYl2XlH5GheI.OhfafdZcPJMh2UMO6YXNOWXFLRXAaRe';
 
 export async function POST(req: NextRequest) {
+  // Throttle reservations, settled exactly once on every path (the settle
+  // helpers are idempotent, so the catch block can settle blindly).
+  let unknownReservation: LoginAttemptReservation | null = null;
+  let staffReservation: LoginAttemptReservation | null = null;
+  let customerReservation: LoginAttemptReservation | null = null;
   try {
     const body = await req.json();
     const identifier = (body.identifier || body.email || body.emailOrPhone || '').toString().trim();
     const password = (body.password || '').toString();
 
-    if (!identifier || !password) {
+    // 254 chars is the maximum email length; anything longer cannot be a
+    // real identifier and must not reach the throttle store or the DB.
+    if (!identifier || identifier.length > 254 || !password) {
       return NextResponse.json(
         { success: false, error: 'Please enter your email or phone number and password.' },
         { status: 400 }
       );
     }
+
+    const ip = clientIpFromHeaders(req.headers);
+    // Reserve the attempt synchronously, before any await, against the
+    // submitted identifier. This throttles unknown identifiers and stops
+    // parallel bursts at the gate; once an account resolves the
+    // reservation is refunded and account-keyed counters govern instead
+    // (see login-throttle.ts).
+    unknownReservation = reserveUnknownIdentifierAttempt(identifier, ip);
+    if (!unknownReservation.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Too many failed login attempts. Please try again later.',
+        },
+        { status: 429, headers: { 'Retry-After': String(unknownReservation.retryAfterSeconds) } }
+      );
+    }
+    let passwordCompared = false;
 
     // 1. First, check if this is an Admin / Staff user in the `users` table
     const staffUser = await queryOne<any>(
@@ -29,9 +68,76 @@ export async function POST(req: NextRequest) {
       [identifier, identifier]
     );
 
-    if (staffUser) {
-      const isMatch = await bcrypt.compare(password, staffUser.password_hash);
+    // Resolve the customer account up front as well: both accounts are
+    // reserved against their own counters before any password comparison,
+    // so a shared identifier can never let one account's success clear
+    // the other account's failures.
+    const customer = await queryOne<any>(
+      `SELECT id, name, email, phone, password_hash, is_verified, reward_points, status
+       FROM customers
+       WHERE (LOWER(email) = LOWER(?) OR phone = ?) AND status = 'active'`,
+      [identifier, identifier]
+    );
+
+    const resolvedAccounts = [
+      ...(staffUser ? [{ type: 'staff' as const, id: staffUser.id }] : []),
+      ...(customer ? [{ type: 'customer' as const, id: customer.id }] : []),
+    ];
+
+    if (resolvedAccounts.length === 0) {
+      // Unknown identifier: dummy compare for timing, then the identifier
+      // reservation becomes a recorded failure.
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+      settleAttemptFailure(unknownReservation);
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Invalid credentials. Please verify your email/phone and password.',
+        },
+        { status: 401 }
+      );
+    }
+
+    // Account(s) resolved: identifier reservation no longer applies.
+    refundAttempt(unknownReservation);
+    // Synchronous check-and-count per account, before bcrypt: a parallel
+    // burst gets at most the per-account limit of password comparisons,
+    // whichever identifier (email or phone) each attempt used.
+    for (const { account, reservation } of reserveAccountAttempts(resolvedAccounts, ip)) {
+      if (account.type === 'staff') staffReservation = reservation;
+      else customerReservation = reservation;
+    }
+    const anyAllowed =
+      (staffReservation?.allowed ?? false) || (customerReservation?.allowed ?? false);
+    if (!anyAllowed) {
+      const retryAfterSeconds = Math.min(
+        ...[staffReservation, customerReservation]
+          .filter((r): r is LoginAttemptReservation => r !== null)
+          .map((r) => r.retryAfterSeconds)
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Too many failed login attempts. Please try again later.',
+        },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSeconds) } }
+      );
+    }
+
+    if (staffUser && staffReservation?.allowed) {
+      passwordCompared = true;
+      let isMatch = false;
+      try {
+        isMatch = await bcrypt.compare(password, staffUser.password_hash);
+      } catch (err) {
+        // Malformed stored hash: count as a failed guess for this account
+        // and still fall through to the customer check.
+        console.error('Staff password compare error:', err);
+      }
       if (isMatch) {
+        settleAttemptSuccess(staffReservation);
+        // Customer account was reserved but never compared.
+        if (customerReservation) refundAttempt(customerReservation);
         const token = signToken({
           userId: staffUser.id,
           email: staffUser.email,
@@ -87,17 +193,22 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Second, check if this is a Customer in the `customers` table
-    const customer = await queryOne<any>(
-      `SELECT id, name, email, phone, password_hash, is_verified, reward_points, status
-       FROM customers
-       WHERE (LOWER(email) = LOWER(?) OR phone = ?) AND status = 'active'`,
-      [identifier, identifier]
-    );
+    // Staff compare failed (or staff account is locked/absent): the staff
+    // reservation stands as a failure regardless of the customer outcome.
+    if (staffReservation) settleAttemptFailure(staffReservation);
 
-    if (customer) {
-      const isMatch = await bcrypt.compare(password, customer.password_hash);
+    // 2. Second, check if this is a Customer in the `customers` table
+    if (customer && customerReservation?.allowed) {
+      passwordCompared = true;
+      let isMatch = false;
+      try {
+        isMatch = await bcrypt.compare(password, customer.password_hash);
+      } catch (err) {
+        console.error('Customer password compare error:', err);
+      }
       if (isMatch) {
+        // Clears only the customer account's counters — never staff's.
+        settleAttemptSuccess(customerReservation);
         const token = signToken({
           userId: customer.id,
           email: customer.email,
@@ -143,7 +254,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Neither staff nor customer matched credentials
+    // 3. Neither staff nor customer matched credentials. Run a dummy bcrypt
+    // compare when no real one happened so timing does not reveal which
+    // account type (if any) was locked, then settle every reservation as
+    // a failure (idempotent; compared accounts are already settled).
+    if (!passwordCompared) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    }
+    if (staffReservation) settleAttemptFailure(staffReservation);
+    if (customerReservation) settleAttemptFailure(customerReservation);
     return NextResponse.json(
       {
         success: false,
@@ -152,6 +271,11 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   } catch (error: any) {
+    // Exception path is throttled too: unsettled reservations count as
+    // failures, so DB/compare errors cannot be used to guess unthrottled.
+    if (unknownReservation) settleAttemptFailure(unknownReservation);
+    if (staffReservation) settleAttemptFailure(staffReservation);
+    if (customerReservation) settleAttemptFailure(customerReservation);
     console.error('Unified login error:', error);
     return NextResponse.json(
       { success: false, error: 'An unexpected error occurred during login. Please try again.' },

@@ -4,7 +4,7 @@ import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { createRedirect, isValidRedirectTarget, logDeletedProduct, removeRedirectForSlug } from '@/lib/redirects';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
 
 // POST /api/products/bulk  { action: 'archive' | 'delete', ids: number[], redirectTo?: string }
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
         { status: 401 }
       );
     }
-    if ((currentUser as any).role_slug !== 'super-admin') {
+    if (!isSuperAdmin(currentUser)) {
       const requestedIds: number[] = [];
       for (const productId of ids) {
         const product = await queryOne<any>(

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { roleCanonicalKeys } from '@/lib/permissions';
 
 export async function GET() {
   try {
@@ -55,10 +56,15 @@ export async function POST(req: NextRequest) {
 
     if (!baseSlug) baseSlug = 'role-' + Date.now().toString(36);
 
-    // Check existing role name or slug
-    const existing = await queryOne<any>(
-      `SELECT id FROM roles WHERE LOWER(name) = ? OR LOWER(slug) = ? LIMIT 1`,
-      [cleanName.toLowerCase(), baseSlug.toLowerCase()]
+    // Check existing role name or slug by CANONICAL (normalised) key, not
+    // raw LOWER(): role checks normalise separators, so name 'Super-Admin'
+    // with slug 'super-admin-readonly' would otherwise pass this check yet
+    // satisfy isSuperAdmin(). Name- and slug-derived keys share one
+    // namespace, so cross-field collisions are rejected too.
+    const newKeys = new Set(roleCanonicalKeys(cleanName, baseSlug));
+    const allRoles = await query<any[]>(`SELECT name, slug FROM roles`);
+    const existing = (allRoles || []).some((r: any) =>
+      roleCanonicalKeys(r.name, r.slug).some((k) => newKeys.has(k))
     );
 
     if (existing) {

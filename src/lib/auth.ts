@@ -142,6 +142,7 @@ export async function getAuthSession() {
 export {
   hasPermission,
   isSuperAdmin,
+  isAdminOrSuperAdmin,
   canManagePurchases,
   canPurchaseProducts,
   isStoreManagerOnly,

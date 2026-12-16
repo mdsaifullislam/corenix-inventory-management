@@ -1,6 +1,7 @@
 'use client';
 
 import { showToast } from '@/components/Toast';
+import { isSuperAdmin } from '@/lib/permissions';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
@@ -177,12 +178,7 @@ export default function PosPage() {
       .catch(() => {});
   }, []);
 
-  const isSuperAdminUser = Boolean(
-    currentUser &&
-      ((currentUser.role_slug || '').toLowerCase().replace(/_/g, '-') === 'super-admin' ||
-        (currentUser.role_name || '').toLowerCase().includes('super admin') ||
-        currentUser.role_id === 1)
-  );
+  const isSuperAdminUser = isSuperAdmin(currentUser);
 
   // 2. Fetch Products for Active Branch
   const fetchProducts = async () => {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { permanentlyDeleteProduct } from '@/lib/delete-requests';
 
 export async function GET() {
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'You must be signed in as staff to review requests.' }, { status: 401 });
     }
     // Product deletions may only be decided by the Super Admin.
-    if (cr.action_type === 'product_delete' && (reviewer as any).role_slug !== 'super-admin') {
+    if (cr.action_type === 'product_delete' && !isSuperAdmin(reviewer)) {
       return NextResponse.json(
         { success: false, error: 'Only the Super Admin can approve or reject a product deletion.' },
         { status: 403 }

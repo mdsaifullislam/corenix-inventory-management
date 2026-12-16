@@ -4,7 +4,7 @@ import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { createRedirect, isValidRedirectTarget, removeRedirectForSlug, logDeletedProduct } from '@/lib/redirects';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
 
 interface RouteContext {
@@ -483,7 +483,7 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
           { status: 401 }
         );
       }
-      if ((currentUser as any).role_slug !== 'super-admin') {
+      if (!isSuperAdmin(currentUser)) {
         const requestId = await createProductDeleteRequest(current, redirectTo, currentUser.id);
         return NextResponse.json(
           {
