@@ -18,7 +18,7 @@ if (!url) {
 }
 
 try {
-  const pool = new pg.Pool({ connectionString: url, max: 1 });
+  const pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 5000 });
   const { rows } = await pool.query(
     `SELECT slug FROM products WHERE status = 'published' ORDER BY slug`
   );
