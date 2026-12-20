@@ -16,6 +16,7 @@ import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { getProductOfferCampaign } from '@/lib/offer-sections';
 import { getLiveSpecialPrice } from '@/lib/special-prices';
+import { effectivePrice } from '@/lib/pricing';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import {
@@ -495,8 +496,8 @@ export default async function ProductDetailPage({ params }: Props) {
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-[#2340D0] dark:group-hover:text-[#4F6BEA] line-clamp-2 leading-snug">{rp.name}</h4>
                       <div className="flex items-center gap-1.5 mt-1">
-                        <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">৳{(rp.discount_price || rp.selling_price).toLocaleString()}</span>
-                        {rp.discount_price && (
+                        <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">৳{effectivePrice(rp.selling_price, rp.discount_price).toLocaleString()}</span>
+                        {rp.discount_price && Number(rp.discount_price) < Number(rp.selling_price) && (
                           <span className="text-[11px] text-slate-400 line-through font-mono">৳{rp.selling_price.toLocaleString()}</span>
                         )}
                       </div>

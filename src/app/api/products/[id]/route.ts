@@ -127,7 +127,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       focus_keyword,
     } = body;
 
-    const discountAmount = discount_price ? Number(selling_price) - Number(discount_price) : 0;
+    const discountAmount = discount_price && Number(discount_price) < Number(selling_price) ? Number(selling_price) - Number(discount_price) : 0;
     const discountPercent = discount_price && Number(selling_price) > 0 ? Math.round((discountAmount / Number(selling_price)) * 100) : 0;
 
     // Duplicate URL / SKU guard — warn and do not save when another product

@@ -6,6 +6,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
+import { effectivePrice } from '@/lib/pricing';
 import {
   Cpu,
   Layers,
@@ -559,8 +560,8 @@ export default function PcBuilderPage() {
 
     // 5. Sort
     list = [...list].sort((a, b) => {
-      const priceA = Number(a.discount_price || a.selling_price || 0);
-      const priceB = Number(b.discount_price || b.selling_price || 0);
+      const priceA = effectivePrice(a.selling_price, a.discount_price);
+      const priceB = effectivePrice(b.selling_price, b.discount_price);
       if (modalSort === 'price_asc') return priceA - priceB;
       if (modalSort === 'price_desc') return priceB - priceA;
       return (b.id || 0) - (a.id || 0);
@@ -591,7 +592,7 @@ export default function PcBuilderPage() {
   const totalPrice = useMemo(() => {
     return slots.reduce((sum, slot) => {
       if (!slot.product) return sum;
-      const priceNum = Number(slot.product.discount_price || slot.product.selling_price || 0);
+      const priceNum = effectivePrice(slot.product.selling_price, slot.product.discount_price);
       return sum + (isNaN(priceNum) ? 0 : priceNum);
     }, 0);
   }, [slots]);
@@ -741,7 +742,7 @@ export default function PcBuilderPage() {
     const activeList = quotationIncludeEmpty ? slots : slots.filter(s => s.product);
     activeList.forEach((s, idx) => {
       if (s.product) {
-        const price = Number(s.product.discount_price || s.product.selling_price || 0);
+        const price = effectivePrice(s.product.selling_price, s.product.discount_price);
         lines.push(`${idx + 1}. [${s.name}] ${s.product.name}`);
         lines.push(`   SKU: ${s.product.sku} | Warranty: ${s.product.warranty_period || '1 Year'} | Price: BDT ${price.toLocaleString()}`);
       } else {
@@ -984,7 +985,7 @@ export default function PcBuilderPage() {
         <div className="print:hidden space-y-2 mb-12">
           {visibleSlots.map((slot) => {
             const Icon = slot.icon;
-            const priceNum = slot.product ? Number(slot.product.discount_price || slot.product.selling_price || 0) : 0;
+            const priceNum = slot.product ? effectivePrice(slot.product.selling_price, slot.product.discount_price) : 0;
 
             return (
               <div
@@ -1227,7 +1228,7 @@ export default function PcBuilderPage() {
               <div className="p-4 overflow-y-auto space-y-3 flex-1 divide-y divide-slate-100 dark:divide-slate-800/60">
                 {slotFilteredProducts.length > 0 ? (
                   slotFilteredProducts.map((p, pIdx) => {
-                    const price = Number(p.discount_price || p.selling_price || 0);
+                    const price = effectivePrice(p.selling_price, p.discount_price);
                     const originalPrice = Number(p.selling_price || 0);
                     const hasDiscount = p.discount_price && Number(p.discount_price) < originalPrice;
                     const isEligible = isProductEligibleForPcBuilder(p);
@@ -1585,7 +1586,7 @@ export default function PcBuilderPage() {
                   <tbody>
                     {quotationSlots.map((slot, index) => {
                       const p = slot.product;
-                      const price = p ? Number(p.discount_price || p.selling_price || 0) : 0;
+                      const price = p ? effectivePrice(p.selling_price, p.discount_price) : 0;
 
                       return (
                         <tr key={slot.key} className={index % 2 === 1 ? 'bg-slate-50/90' : 'bg-white'}>

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
+import { effectivePrice } from '@/lib/pricing';
 import { BadgePercent, GripVertical, Plus, Save, Search, Trash2 } from 'lucide-react';
 
 interface Product {
@@ -439,7 +440,7 @@ export default function OfferSectionsManager() {
                       </span>
                       <span className="block text-[11px] text-slate-400">
                         {product.sku}
-                        {product.selling_price ? ` · ৳${Number(product.discount_price || product.selling_price).toLocaleString()}` : ''}
+                        {product.selling_price ? ` · ৳${effectivePrice(product.selling_price, product.discount_price).toLocaleString()}` : ''}
                         {isSelected ? ' · added ✓' : ''}
                       </span>
                     </span>

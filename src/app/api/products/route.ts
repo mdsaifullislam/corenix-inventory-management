@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const discountAmount = discount_price ? selling_price - discount_price : 0;
+    const discountAmount = discount_price && discount_price < selling_price ? selling_price - discount_price : 0;
     const discountPercent = discount_price ? Math.round((discountAmount / selling_price) * 100) : 0;
 
     // Handle PC Builder component assignment

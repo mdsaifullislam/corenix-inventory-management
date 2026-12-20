@@ -22,6 +22,7 @@ import {
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
+import { effectivePrice } from '@/lib/pricing';
 
 export default function Navbar() {
   const MEGA_CATEGORIES = useMenu();
@@ -209,7 +210,7 @@ export default function Navbar() {
                       {item.type === 'product' && (item.discount_price || item.price) ? (
                         <div className="text-right flex-shrink-0">
                           <div className="text-xs font-bold text-sky-600 dark:text-brand-400">
-                            ৳{(item.discount_price || item.price)?.toLocaleString()}
+                            ৳{effectivePrice(item.price, item.discount_price).toLocaleString()}
                           </div>
                           {item.discount_price && item.price && Number(item.discount_price) < Number(item.price) && (
                             <div className="text-[10px] text-slate-400 line-through">

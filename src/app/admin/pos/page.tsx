@@ -4,6 +4,7 @@ import { showToast } from '@/components/Toast';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
+import { effectivePrice } from '@/lib/pricing';
 import Link from 'next/link';
 import {
   Receipt,
@@ -348,7 +349,7 @@ export default function PosPage() {
           sku: product.sku,
           model: product.model,
           barcode: product.barcode,
-          unitPrice: product.discount_price || product.selling_price,
+          unitPrice: effectivePrice(product.selling_price, product.discount_price),
           unitCost: product.purchase_cost,
           qty: 1,
           maxStock: product.stock_quantity,
@@ -385,7 +386,7 @@ export default function PosPage() {
         model: product.model,
         barcode: barcode || product.barcode || serialNumber,
         serialNumber: serialNumber,
-        unitPrice: product.discount_price || product.selling_price,
+        unitPrice: effectivePrice(product.selling_price, product.discount_price),
         unitCost: product.purchase_cost,
         qty: 1,
         maxStock: 1,
@@ -1353,7 +1354,7 @@ export default function PosPage() {
                           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                             <div>
                               <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
-                                ৳{(p.discount_price || p.selling_price).toLocaleString()}
+                                ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()}
                               </span>
                             </div>
                             <button
@@ -2227,7 +2228,7 @@ export default function PosPage() {
                         <option value="">-- Choose {slot.label} (Optional) --</option>
                         {availableForSlot.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} - ৳{(p.discount_price || p.selling_price).toLocaleString()} ({p.stock_quantity} in stock)
+                            {p.name} - ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()} ({p.stock_quantity} in stock)
                           </option>
                         ))}
                       </select>
@@ -2235,7 +2236,7 @@ export default function PosPage() {
 
                     {selectedProd && (
                       <div className="text-right flex-shrink-0 font-mono font-bold text-purple-600 dark:text-purple-400 text-xs">
-                        ৳{(selectedProd.discount_price || selectedProd.selling_price).toLocaleString()}
+                        ৳{effectivePrice(selectedProd.selling_price, selectedProd.discount_price).toLocaleString()}
                       </div>
                     )}
                   </div>
@@ -2253,7 +2254,7 @@ export default function PosPage() {
                   ৳
                   {Object.values(pcBuilderSelections)
                     .filter(Boolean)
-                    .reduce((sum, p) => sum + (p!.discount_price || p!.selling_price), 0)
+                    .reduce((sum, p) => sum + effectivePrice(p!.selling_price, p!.discount_price), 0)
                     .toLocaleString()}
                 </span>
               </div>

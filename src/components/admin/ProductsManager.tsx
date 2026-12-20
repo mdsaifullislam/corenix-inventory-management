@@ -3,6 +3,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { adminAlert } from '@/lib/admin-events';
+import { effectivePrice } from '@/lib/pricing';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -1427,7 +1428,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       {/* Selling Price & Margin */}
                       <td className="py-3 px-3 text-right">
                         <span className="font-black text-slate-900 dark:text-white block">
-                          ৳{Number(p.discount_price || p.selling_price).toLocaleString()}
+                          ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()}
                         </span>
                         <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">
                           Margin: +{margin}%

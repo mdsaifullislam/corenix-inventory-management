@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
+import { effectivePrice } from '@/lib/pricing';
 
 export async function POST(req: NextRequest) {
   try {
@@ -175,7 +176,7 @@ export async function POST(req: NextRequest) {
           barcode = serialRecord.barcode || barcode;
         }
 
-        const unitPrice = Number(product.discount_price || product.selling_price);
+        const unitPrice = effectivePrice(product.selling_price, product.discount_price);
         const unitCost = Number(product.purchase_cost || product.avg_cost || 0);
 
         calculatedSubtotal += unitPrice * requestedQty;

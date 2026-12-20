@@ -1,6 +1,7 @@
 'use client';
 
 import { confirmDialog } from '@/components/Toast';
+import { effectivePrice } from '@/lib/pricing';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -1669,7 +1670,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             const name = String(formData.name || 'This product');
             const brandName = (brands || []).find((b: any) => String(b.id) === String(formData.brand_id))?.name || '';
             const catName = (categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.name || 'product';
-            const price = Number(formData.discount_price) > 0 ? Number(formData.discount_price) : Number(formData.selling_price || 0);
+            const price = effectivePrice(formData.selling_price, formData.discount_price);
             const warranty = String(formData.warranty_period || 'No Warranty');
             const featList = (features || []).map((f) => String(f).trim()).filter(Boolean).slice(0, 6);
             const specPairs: Array<[string, string]> = [
