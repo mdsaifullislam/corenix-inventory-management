@@ -52,31 +52,71 @@ export default async function OfferPage() {
           </Link>
         </section>
       ) : (
-        sections.map((section) => (
-          <section
-            key={section.id}
-            className="border-b border-slate-200/80 py-12 dark:border-slate-800/80"
-          >
-            <div className="mx-auto max-w-7xl px-4">
-              <div className="mb-8">
-                <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
-                  {section.title}
-                </h2>
-                {section.subtitle && (
-                  <p className="mt-1 text-sm font-semibold text-orange-600 dark:text-orange-400">
-                    {section.subtitle}
-                  </p>
-                )}
-                <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
-              </div>
-              <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
-                {section.products.map((prod, idx) => (
-                  <ProductCard key={`offer-${section.id}-${prod.id}-${idx}`} product={prod} offerStartsAt={section.starts_at} offerEndsAt={section.ends_at} />
-                ))}
-              </div>
-            </div>
-          </section>
-        ))
+        <section className="bg-slate-50 py-10 dark:bg-navy-950">
+          <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4">
+            {sections.map((section) => {
+              const upcoming =
+                section.starts_at !== null && new Date(section.starts_at).getTime() > now;
+              return (
+                <article
+                  key={section.id}
+                  className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-navy-900"
+                >
+                  <header
+                    className={`border-b px-5 py-5 sm:px-7 ${
+                      upcoming
+                        ? 'border-sky-100 bg-gradient-to-r from-sky-50 to-white dark:border-slate-800 dark:from-sky-950/40 dark:to-navy-900'
+                        : 'border-orange-100 bg-gradient-to-r from-orange-50 to-white dark:border-slate-800 dark:from-orange-950/40 dark:to-navy-900'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+                          {section.title}
+                        </h2>
+                        {section.subtitle && (
+                          <p
+                            className={`mt-1 text-sm font-semibold ${
+                              upcoming
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : 'text-orange-600 dark:text-orange-400'
+                            }`}
+                          >
+                            {section.subtitle}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wider ${
+                            upcoming
+                              ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+                              : 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
+                          }`}
+                        >
+                          {upcoming ? 'Starts soon' : 'Live now'}
+                        </span>
+                        {section.products.length > 0 && (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {section.products.length} {section.products.length === 1 ? 'product' : 'products'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
+                  </header>
+                  {section.products.length > 0 && (
+                    <div className="grid grid-cols-2 gap-4 p-5 sm:p-7 md:grid-cols-4 md:gap-6">
+                      {section.products.map((prod, idx) => (
+                        <ProductCard key={`offer-${section.id}-${prod.id}-${idx}`} product={prod} offerStartsAt={section.starts_at} offerEndsAt={section.ends_at} />
+                      ))}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
     </main>
   );
