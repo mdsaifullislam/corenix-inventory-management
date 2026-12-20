@@ -32,6 +32,9 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
 
   const start = startsAt ? new Date(startsAt).getTime() : null;
   const end = endsAt ? new Date(endsAt).getTime() : null;
+  // Before mount (SSR + first client render) show placeholder digits so the
+  // server HTML matches hydration; real ticking starts in useEffect.
+  const mounted = now !== null;
   const current = now ?? Date.now();
 
   let label: string | null = null;
@@ -50,7 +53,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
 
   if (variant === 'compact') {
     if (target === null) return null;
-    const diffMs = Math.max(0, target - current);
+    const diffMs = mounted ? Math.max(0, target - current) : 0;
     const d = Math.floor(diffMs / 86_400_000);
     const h = Math.floor((diffMs % 86_400_000) / 3_600_000);
     const m = Math.floor((diffMs % 3_600_000) / 60_000);
@@ -64,7 +67,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
             : 'bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
         }`}
         role="timer"
-        aria-label={`${label} ${d} days ${h} hours ${m} minutes ${sec} seconds`}
+        aria-label={mounted ? `${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}
       >
         <Timer className="h-3.5 w-3.5 shrink-0" />
         <span>
@@ -82,14 +85,14 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
   const upcoming = label === 'Starts in';
 
   const units = [
-    { value: pad(days), unit: 'Days' },
-    { value: pad(hours), unit: 'Hours' },
-    { value: pad(minutes), unit: 'Minutes' },
-    { value: pad(seconds), unit: 'Seconds' },
+    { value: mounted ? pad(days) : '--', unit: 'Days' },
+    { value: mounted ? pad(hours) : '--', unit: 'Hours' },
+    { value: mounted ? pad(minutes) : '--', unit: 'Minutes' },
+    { value: mounted ? pad(seconds) : '--', unit: 'Seconds' },
   ];
 
   return (
-    <div className="mt-4" role="timer" aria-label={`${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds`}>
+    <div className="mt-4" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
       <div
         className={`mb-2 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
           upcoming ? 'text-sky-700 dark:text-sky-300' : 'text-orange-700 dark:text-orange-300'
