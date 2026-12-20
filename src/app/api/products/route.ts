@@ -5,6 +5,7 @@ import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { removeRedirectForSlug } from '@/lib/redirects';
 import { getPcBuilderSlots } from '@/lib/pc-builder-config';
+import { ensureOfferTables, LIVE_OFFER_JOIN, LIVE_OFFER_COLUMNS } from '@/lib/offer-sections';
 
 export async function GET(req: NextRequest) {
   try {
@@ -94,8 +95,9 @@ export async function GET(req: NextRequest) {
     const limitParam = parseInt(searchParams.get('limit') || '50', 10);
     const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 5000);
 
+    await ensureOfferTables();
     const products = await query<any[]>(
-      `SELECT p.*,
+      `SELECT p.*, ${LIVE_OFFER_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -103,6 +105,7 @@ export async function GET(req: NextRequest) {
        FROM products p
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id
+       ${LIVE_OFFER_JOIN}
        WHERE ${conditions.join(' AND ')}
        ORDER BY p.id DESC LIMIT ${limit}`,
       params

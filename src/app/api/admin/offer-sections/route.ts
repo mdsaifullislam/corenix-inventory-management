@@ -18,12 +18,12 @@ async function loadSections() {
   const sections = await query<any[]>(
     `SELECT id, title, subtitle, order_index, is_active,
             to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
-            to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at
+            to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at, priority
      FROM offer_sections
      ORDER BY order_index ASC, id ASC`
   );
   const placements = await query<any[]>(
-    `SELECT osp.section_id, osp.product_id, osp.order_index,
+    `SELECT osp.section_id, osp.product_id, osp.order_index, osp.special_price,
             p.name, p.sku, p.selling_price, p.discount_price,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image
      FROM offer_section_products osp
@@ -62,10 +62,10 @@ export async function POST(req: NextRequest) {
     }
     const subtitle = String(body.subtitle || '').trim() || null;
     const rows = await query<any[]>(
-      `INSERT INTO offer_sections (title, subtitle, order_index, is_active, starts_at, ends_at)
-       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?)
+      `INSERT INTO offer_sections (title, subtitle, order_index, is_active, starts_at, ends_at, priority)
+       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?, ?)
        RETURNING id`,
-      [title, subtitle, parseDateTime(body.starts_at), parseDateTime(body.ends_at)]
+      [title, subtitle, parseDateTime(body.starts_at), parseDateTime(body.ends_at), Number(body.priority) || 0]
     );
     await logAudit({ module: 'offers', action: 'create_offer_section', newData: { title } });
     revalidatePath('/offer', 'page');
@@ -97,24 +97,39 @@ export async function PUT(req: NextRequest) {
     const subtitle = String(body.subtitle || '').trim() || null;
     const isActive = body.is_active === 0 || body.is_active === false ? 0 : 1;
     const orderIndex = Number.isInteger(Number(body.order_index)) ? Number(body.order_index) : 0;
-    const productIds = Array.isArray(body.productIds)
-      ? [...new Set(body.productIds.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))]
-      : [];
+    const productEntries: { id: number; specialPrice: number | null }[] = [];
+    const seen = new Set<number>();
+    const rawEntries = Array.isArray(body.products)
+      ? body.products
+      : Array.isArray(body.productIds)
+        ? body.productIds.map((id: unknown) => ({ id }))
+        : [];
+    for (const entry of rawEntries) {
+      const pid = Number(entry?.id);
+      if (!Number.isInteger(pid) || pid <= 0 || seen.has(pid)) continue;
+      seen.add(pid);
+      const sp = Number(entry?.special_price);
+      productEntries.push({
+        id: pid,
+        specialPrice: Number.isFinite(sp) && sp > 0 ? sp : null,
+      });
+    }
+    const productIds = productEntries.map((entry) => entry.id);
 
     await withTransaction(async (connection) => {
       await connection.query(
         `UPDATE offer_sections
          SET title = ?, subtitle = ?, is_active = ?, order_index = ?,
-             starts_at = ?, ends_at = ?, updated_at = CURRENT_TIMESTAMP
+             starts_at = ?, ends_at = ?, priority = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [title, subtitle, isActive, orderIndex, parseDateTime(body.starts_at), parseDateTime(body.ends_at), id]
+        [title, subtitle, isActive, orderIndex, parseDateTime(body.starts_at), parseDateTime(body.ends_at), Number(body.priority) || 0, id]
       );
       await connection.query(`DELETE FROM offer_section_products WHERE section_id = ?`, [id]);
-      for (const [index, productId] of productIds.entries()) {
+      for (const [index, entry] of productEntries.entries()) {
         await connection.query(
-          `INSERT INTO offer_section_products (section_id, product_id, order_index)
-           SELECT ?, id, ? FROM products WHERE id = ? AND status = 'published'`,
-          [id, index, productId]
+          `INSERT INTO offer_section_products (section_id, product_id, order_index, special_price)
+           SELECT ?, id, ?, ? FROM products WHERE id = ? AND status = 'published'`,
+          [id, index, entry.specialPrice, entry.id]
         );
       }
     });
