@@ -206,15 +206,15 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
               </div>
             </div>
           )}
-          {product.special_ends_at ? (
+          {(offerStartsAt || offerEndsAt) ? (
+            <OfferCountdown startsAt={offerStartsAt} endsAt={offerEndsAt} variant="compact" />
+          ) : product.special_ends_at ? (
             <OfferCountdown
               startsAt={null}
               endsAt={product.special_ends_at}
               campaignName="Special Price"
               variant="compact"
             />
-          ) : (offerStartsAt || offerEndsAt) ? (
-            <OfferCountdown startsAt={offerStartsAt} endsAt={offerEndsAt} variant="compact" />
           ) : null}
         </div>
       </div>

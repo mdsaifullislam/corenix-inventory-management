@@ -263,20 +263,21 @@ export default async function ProductDetailPage({ params }: Props) {
                 sku={product.sku}
               />
 
-              {/* Countdown under the price: a live scheduled special price
-                  wins; otherwise the offer campaign clock shows. */}
-              {liveSpecial?.special_ends_at ? (
-                <OfferCountdown
-                  startsAt={null}
-                  endsAt={liveSpecial.special_ends_at}
-                  campaignName="Special Price"
-                  variant="banner"
-                />
-              ) : offerCampaign && (offerCampaign.starts_at || offerCampaign.ends_at) ? (
+              {/* Countdown under the price: the offer campaign clock wins;
+                  a scheduled special price clock shows only when the product
+                  is not in a timed campaign. */}
+              {offerCampaign && (offerCampaign.starts_at || offerCampaign.ends_at) ? (
                 <OfferCountdown
                   startsAt={offerCampaign.starts_at}
                   endsAt={offerCampaign.ends_at}
                   campaignName={offerCampaign.title}
+                  variant="banner"
+                />
+              ) : liveSpecial?.special_ends_at ? (
+                <OfferCountdown
+                  startsAt={null}
+                  endsAt={liveSpecial.special_ends_at}
+                  campaignName="Special Price"
                   variant="banner"
                 />
               ) : null}
