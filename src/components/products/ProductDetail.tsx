@@ -264,7 +264,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     startsAt={offerCampaign.starts_at}
                     endsAt={offerCampaign.ends_at}
                     campaignName={offerCampaign.title}
-                    variant="compact"
+                    variant="banner"
                   />
                 </div>
               )}

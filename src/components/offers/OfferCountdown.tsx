@@ -81,45 +81,50 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
   const seconds = Math.floor((diff % 60_000) / 1000);
   const upcoming = label === 'Starts in';
 
+  const units = [
+    { value: pad(days), unit: 'Days' },
+    { value: pad(hours), unit: 'Hours' },
+    { value: pad(minutes), unit: 'Minutes' },
+    { value: pad(seconds), unit: 'Seconds' },
+  ];
+
   return (
-    <div
-      className={`mt-4 inline-flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${
-        upcoming
-          ? 'border-sky-200 bg-sky-50 dark:border-sky-800 dark:bg-sky-950/40'
-          : 'border-orange-200 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/40'
-      }`}
-      role="timer"
-      aria-label={target !== null ? `${label} ${days} days ${hours} hours ${minutes} minutes` : label}
-    >
-      <span
-        className={`flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
+    <div className="mt-4" role="timer" aria-label={`${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds`}>
+      <div
+        className={`mb-2 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
           upcoming ? 'text-sky-700 dark:text-sky-300' : 'text-orange-700 dark:text-orange-300'
         }`}
       >
         <Timer className="h-4 w-4" />
         {campaignName ? `${campaignName} · ${label}` : label}
-      </span>
+      </div>
       {target !== null && (
-        <span className="flex items-center gap-1.5" aria-hidden="true">
-          {[
-            { value: pad(days), unit: 'Days' },
-            { value: pad(hours), unit: 'Hrs' },
-            { value: pad(minutes), unit: 'Min' },
-            { value: pad(seconds), unit: 'Sec' },
-          ].map((part, index) => (
-            <React.Fragment key={part.unit}>
-              {index > 0 && <span className="font-black text-slate-400">:</span>}
-              <span className="flex flex-col items-center">
-                <span className="min-w-10 rounded-md bg-slate-900 px-1.5 py-1 text-center text-base font-black tabular-nums text-white dark:bg-white dark:text-slate-900">
-                  {part.value}
-                </span>
-                <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {part.unit}
-                </span>
+        <div className="flex items-start gap-2 sm:gap-3" aria-hidden="true">
+          {units.map((part) => (
+            <div key={part.unit} className="flex flex-col items-center">
+              <div className="flex gap-1">
+                {part.value.split('').map((digit, i) => (
+                  <span
+                    key={i}
+                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl ${
+                      upcoming
+                        ? 'bg-gradient-to-b from-sky-500 to-blue-700'
+                        : 'bg-gradient-to-b from-orange-500 to-red-600'
+                    }`}
+                  >
+                    {digit}
+                    <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/40" />
+                    <span className="pointer-events-none absolute left-0 top-1/2 h-2 w-1 -translate-y-1/2 bg-white/50" />
+                    <span className="pointer-events-none absolute right-0 top-1/2 h-2 w-1 -translate-y-1/2 bg-white/50" />
+                  </span>
+                ))}
+              </div>
+              <span className="mt-1.5 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
+                {part.unit}
               </span>
-            </React.Fragment>
+            </div>
           ))}
-        </span>
+        </div>
       )}
     </div>
   );
