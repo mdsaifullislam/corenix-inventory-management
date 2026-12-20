@@ -187,7 +187,12 @@ export async function uniqueOfferSlug(base: string, excludeId?: number): Promise
 /** Campaign by custom slug; numeric values still resolve by id (old links). */
 export async function getOfferSectionBySlug(slug: string): Promise<OfferSection | null> {
   const sections = await getOfferSections();
-  const bySlug = sections.find((section) => section.slug && section.slug === slug);
+  const wanted = slugifyOffer(slug);
+  const bySlug = sections.find(
+    (section) =>
+      (section.slug && section.slug.toLowerCase() === wanted) ||
+      slugifyOffer(section.title) === wanted
+  );
   if (bySlug) return bySlug;
   const id = Number(slug);
   if (Number.isInteger(id) && id > 0) {
