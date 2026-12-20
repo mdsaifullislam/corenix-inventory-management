@@ -82,7 +82,7 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   return (
     <article
-      style={{ fontFamily: "'Inter', 'Interfallback', sans-serif" }}
+      style={{ fontFamily: "'Lato', sans-serif" }}
       className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl sm:rounded-[20px] border border-slate-200/90 bg-white font-['Inter',_'Interfallback',_sans-serif] shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_14px_30px_rgba(37,99,235,0.13)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-[0_2px_10px_rgba(0,0,0,0.2)] dark:hover:border-brand-500/60 dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.4)]"
     >
       {/* 0% EMI Badge */}

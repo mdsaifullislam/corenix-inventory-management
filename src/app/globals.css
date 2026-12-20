@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -49,8 +49,8 @@
   --grey-900: #161A23;
 
   /* Typography Fonts */
-  --font-ui: 'Inter', 'Interfallback', sans-serif;
-  --font-bn: 'Inter', 'Interfallback', sans-serif;
+  --font-ui: 'Lato', sans-serif;
+  --font-bn: 'Lato', sans-serif;
 
   /* Radius scale */
   --r-badge: 4px;

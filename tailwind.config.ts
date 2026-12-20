@@ -162,9 +162,9 @@ const config: Config = {
         }
       },
       fontFamily: {
-        ui: ["Inter", "Interfallback", "sans-serif", "system-ui"],
-        bn: ["Inter", "Interfallback", "sans-serif", "system-ui"],
-        sans: ["Inter", "Interfallback", "sans-serif", "system-ui"],
+        ui: ["Lato", "sans-serif", "system-ui"],
+        bn: ["Lato", "sans-serif", "system-ui"],
+        sans: ["Lato", "sans-serif", "system-ui"],
         mono: ["ui-monospace", "Menlo", "monospace"],
       },
       borderRadius: {
