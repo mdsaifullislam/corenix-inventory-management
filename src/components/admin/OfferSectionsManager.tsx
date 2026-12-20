@@ -369,6 +369,15 @@ export default function OfferSectionsManager() {
                 >
                   Choose
                 </button>
+                {imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setImageUrl('')}
+                    className="shrink-0 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
               {imageUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -392,6 +401,15 @@ export default function OfferSectionsManager() {
                 >
                   Choose
                 </button>
+                {coverImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setCoverImageUrl('')}
+                    className="shrink-0 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
               {coverImageUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
