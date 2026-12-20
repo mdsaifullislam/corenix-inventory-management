@@ -14,6 +14,8 @@ import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
+import { getProductOfferCampaign } from '@/lib/offer-sections';
+import OfferCountdown from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import {
   ShieldCheck,
@@ -90,6 +92,7 @@ export default async function ProductDetailPage({ params }: Props) {
   }
 
   const { product, allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated } = data;
+  const offerCampaign = await getProductOfferCampaign(product.id);
 
   const relatedMap = new Map<number, Product>();
   rawRelated.forEach((item) => {
@@ -253,6 +256,18 @@ export default async function ProductDetailPage({ params }: Props) {
                 model={product.model}
                 sku={product.sku}
               />
+
+              {/* Offer campaign countdown under the price */}
+              {offerCampaign && (
+                <div>
+                  <OfferCountdown
+                    startsAt={offerCampaign.starts_at}
+                    endsAt={offerCampaign.ends_at}
+                    campaignName={offerCampaign.title}
+                    variant="compact"
+                  />
+                </div>
+              )}
 
               {/* Quick-action buttons row: Compare, Brand Store, EMI */}
               <div className="flex items-center gap-2 flex-wrap">

@@ -92,3 +92,44 @@ export async function getOfferSections(): Promise<OfferSection[]> {
     return [];
   }
 }
+
+export interface ProductOfferCampaign {
+  id: number;
+  title: string;
+  starts_at: string | null;
+  ends_at: string | null;
+}
+
+/**
+ * The offer campaign a product belongs to, for the countdown under its price.
+ * Live campaigns win over upcoming ones; ended campaigns are ignored.
+ */
+export async function getProductOfferCampaign(
+  productId: number
+): Promise<ProductOfferCampaign | null> {
+  try {
+    await ensureOfferTables();
+    const rows = await query<any[]>(
+      `SELECT s.id, s.title,
+              to_char(s.starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
+              to_char(s.ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at
+       FROM offer_sections s
+       JOIN offer_section_products osp ON osp.section_id = s.id
+       WHERE osp.product_id = ?
+         AND s.is_active = 1
+         AND (s.ends_at IS NULL OR s.ends_at > CURRENT_TIMESTAMP)
+         AND (s.starts_at IS NOT NULL OR s.ends_at IS NOT NULL)
+       ORDER BY
+         CASE WHEN s.starts_at IS NULL OR s.starts_at <= CURRENT_TIMESTAMP THEN 0 ELSE 1 END,
+         COALESCE(s.ends_at, s.starts_at) ASC,
+         s.order_index ASC, s.id ASC
+       LIMIT 1`,
+      [productId]
+    );
+    if (!rows.length) return null;
+    return { ...rows[0], id: Number(rows[0].id) };
+  } catch (error) {
+    console.error('Fetch product offer campaign error:', error);
+    return null;
+  }
+}

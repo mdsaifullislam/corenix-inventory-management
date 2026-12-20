@@ -7,6 +7,7 @@ interface OfferCountdownProps {
   startsAt: string | null;
   endsAt: string | null;
   variant?: 'banner' | 'compact';
+  campaignName?: string;
 }
 
 function pad(value: number) {
@@ -18,7 +19,7 @@ function pad(value: number) {
  * Before the start time it counts down to the start ("Starts in"),
  * while live it counts down to the end ("Ends in").
  */
-export default function OfferCountdown({ startsAt, endsAt, variant = 'banner' }: OfferCountdownProps) {
+export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', campaignName }: OfferCountdownProps) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner' }:
       >
         <Timer className="h-3.5 w-3.5 shrink-0" />
         <span>
-          {label} {d > 0 ? `${d}d ` : ''}{pad(h)}:{pad(m)}:{pad(sec)}
+          {campaignName ? `${campaignName} · ` : ''}{label} {d > 0 ? `${d}d ` : ''}{pad(h)}:{pad(m)}:{pad(sec)}
         </span>
       </div>
     );
@@ -96,7 +97,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner' }:
         }`}
       >
         <Timer className="h-4 w-4" />
-        {label}
+        {campaignName ? `${campaignName} · ${label}` : label}
       </span>
       {target !== null && (
         <span className="flex items-center gap-1.5" aria-hidden="true">
