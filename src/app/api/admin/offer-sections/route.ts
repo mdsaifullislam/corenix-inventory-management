@@ -54,7 +54,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    await ensureOfferTables();
+    await ensureOfferTables(true);
     const body = await req.json();
     const title = String(body.title || '').trim();
     if (!title) {
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error('Create offer section error:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to create offer section.' },
+      { success: false, error: `Failed to create offer section: ${error?.message || error}` },
       { status: 500 }
     );
   }
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    await ensureOfferTables();
+    await ensureOfferTables(true);
     const body = await req.json();
     const id = Number(body.id);
     const title = String(body.title || '').trim();

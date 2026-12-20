@@ -18,7 +18,8 @@ export interface OfferSection {
 
 let tablesReady: Promise<void> | null = null;
 
-export function ensureOfferTables() {
+export function ensureOfferTables(force = false) {
+  if (force) tablesReady = null;
   if (!tablesReady) {
     tablesReady = (async () => {
       await query(`
