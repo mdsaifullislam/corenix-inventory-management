@@ -321,160 +321,194 @@ export default function OfferSectionsManager() {
 
       {activeId !== null && (
         <>
-          <section className="grid gap-3 border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50 sm:grid-cols-2">
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Section title</span>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">URL slug</span>
-              <div className="mt-1 flex items-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus-within:border-sky-500">
-                <span className="pl-3 text-sm text-slate-400">/offer/</span>
-                <input
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  placeholder="dealcember"
-                  className="w-full bg-transparent px-1 py-2 text-sm text-slate-900 dark:text-white outline-none"
-                />
+          <section className="space-y-6 border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/50">
+            {/* 1 — Campaign basics */}
+            <div>
+              <h2 className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-black text-white">1</span>
+                Campaign basics
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Section title</span>
+                  <input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">URL slug</span>
+                  <div className="mt-1 flex items-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus-within:border-sky-500">
+                    <span className="pl-3 text-sm text-slate-400">/offer/</span>
+                    <input
+                      value={slug}
+                      onChange={(e) => setSlug(e.target.value)}
+                      placeholder="dealcember"
+                      className="w-full bg-transparent px-1 py-2 text-sm text-slate-900 dark:text-white outline-none"
+                    />
+                  </div>
+                  <span className="mt-1 block text-[11px] text-slate-400">Custom link for this campaign. Empty = made from the title.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Subtitle (optional)</span>
+                  <input
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    placeholder="e.g. Up to 30% off, this week only"
+                    className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Outlet (optional)</span>
+                  <input
+                    value={outlet}
+                    onChange={(e) => setOutlet(e.target.value)}
+                    placeholder="e.g. All Outlet"
+                    className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                  />
+                  <span className="mt-1 block text-[11px] text-slate-400">Empty = “All Outlet” on the campaign card.</span>
+                </label>
               </div>
-              <span className="mt-1 block text-[11px] text-slate-400">Custom link for this campaign. Empty = made from the title. Letters, numbers and dashes only.</span>
-            </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Subtitle (optional)</span>
-              <input
-                value={subtitle}
-                onChange={(e) => setSubtitle(e.target.value)}
-                placeholder="e.g. Up to 30% off, this week only"
-                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign starts (optional)</span>
-              <input
-                type="datetime-local"
-                value={startsAt}
-                onChange={(e) => setStartsAt(e.target.value)}
-                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-              />
-              <span className="mt-1 block text-[11px] text-slate-400">Before this time the Offer page shows a “Starts in” countdown. Empty = starts immediately.</span>
-            </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign ends (optional)</span>
-              <input
-                type="datetime-local"
-                value={endsAt}
-                onChange={(e) => setEndsAt(e.target.value)}
-                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-              />
-              <span className="mt-1 block text-[11px] text-slate-400">While live it shows an “Ends in” countdown; after this time the section hides itself. Empty = no end.</span>
-            </label>
-            <div className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign poster image</span>
-              <div className="mt-1 flex gap-2">
+            </div>
+
+            {/* 2 — Schedule */}
+            <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+              <h2 className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-black text-white">2</span>
+                Schedule &amp; countdown
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign starts (optional)</span>
+                  <input
+                    type="datetime-local"
+                    value={startsAt}
+                    onChange={(e) => setStartsAt(e.target.value)}
+                    className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                  />
+                  <span className="mt-1 block text-[11px] text-slate-400">Before this time a “Starts in” countdown shows. Empty = starts immediately.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign ends (optional)</span>
+                  <input
+                    type="datetime-local"
+                    value={endsAt}
+                    onChange={(e) => setEndsAt(e.target.value)}
+                    className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                  />
+                  <span className="mt-1 block text-[11px] text-slate-400">While live an “Ends in” countdown shows; after this time the section hides itself. Empty = no end.</span>
+                </label>
+              </div>
+            </div>
+
+            {/* 3 — Images */}
+            <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+              <h2 className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-black text-white">3</span>
+                Images
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign poster image</span>
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="Image URL for the campaign card"
+                      className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => { setPickerTarget('poster'); setPickerOpen(true); }}
+                      className="shrink-0 border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      Choose
+                    </button>
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        className="shrink-0 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {imageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={imageUrl} alt="Campaign poster preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
+                  )}
+                  <span className="mt-1 block text-[11px] text-slate-400">Card image on the Offer page (4:3). Empty = nothing shown there.</span>
+                </div>
+                <div className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Inside cover image</span>
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      value={coverImageUrl}
+                      onChange={(e) => setCoverImageUrl(e.target.value)}
+                      placeholder="Wide cover image URL for the campaign page"
+                      className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => { setPickerTarget('cover'); setPickerOpen(true); }}
+                      className="shrink-0 border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      Choose
+                    </button>
+                    {coverImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCoverImageUrl('')}
+                        className="shrink-0 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {coverImageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={coverImageUrl} alt="Inside cover preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
+                  )}
+                  <span className="mt-1 block text-[11px] text-slate-400">Wide image on top inside the campaign page (21:9). Empty = nothing shown there.</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Visibility + actions */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-slate-800">
+              <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
                 <input
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="Image URL for the campaign card"
-                  className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                  type="checkbox"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="h-4 w-4 accent-sky-700"
                 />
+                Visible on the Offer page
+              </label>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => { setPickerTarget('poster'); setPickerOpen(true); }}
-                  className="shrink-0 border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  onClick={deleteSection}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-red-400"
                 >
-                  Choose
+                  <Trash2 className="h-4 w-4" /> Delete section
                 </button>
-                {imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setImageUrl('')}
-                    className="shrink-0 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-              {imageUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={imageUrl} alt="Campaign poster preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
-              )}
-              <span className="mt-1 block text-[11px] text-slate-400">Shown on the campaign card on the Offer page, like a poster. Empty = nothing shown there.</span>
-            </div>
-            <div className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Inside cover image</span>
-              <div className="mt-1 flex gap-2">
-                <input
-                  value={coverImageUrl}
-                  onChange={(e) => setCoverImageUrl(e.target.value)}
-                  placeholder="Wide cover image URL for the campaign page"
-                  className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-                />
                 <button
                   type="button"
-                  onClick={() => { setPickerTarget('cover'); setPickerOpen(true); }}
-                  className="shrink-0 border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  onClick={save}
+                  disabled={saving || loading || !title.trim()}
+                  className="inline-flex items-center gap-2 bg-sky-700 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-sky-600 active:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
-                  Choose
+                  <Save className="h-4 w-4" />
+                  {saving ? 'Saving…' : 'Save section'}
                 </button>
-                {coverImageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setCoverImageUrl('')}
-                    className="shrink-0 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950"
-                  >
-                    Remove
-                  </button>
-                )}
               </div>
-              {coverImageUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={coverImageUrl} alt="Inside cover preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
-              )}
-              <span className="mt-1 block text-[11px] text-slate-400">Different from the card poster: shown wide on top inside the campaign page. Empty = nothing shown there.</span>
-            </div>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Outlet (optional)</span>
-              <input
-                value={outlet}
-                onChange={(e) => setOutlet(e.target.value)}
-                placeholder="e.g. All Outlet"
-                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-              />
-              <span className="mt-1 block text-[11px] text-slate-400">Empty = “All Outlet” on the campaign card.</span>
-            </label>
-            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="h-4 w-4 accent-sky-700"
-              />
-              Visible on the Offer page
-            </label>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={deleteSection}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 border border-red-300 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-red-400"
-              >
-                <Trash2 className="h-4 w-4" /> Delete section
-              </button>
-              <button
-                type="button"
-                onClick={save}
-                disabled={saving || loading || !title.trim()}
-                className="inline-flex items-center gap-2 bg-sky-700 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-sky-600 active:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-sky-400"
-              >
-                <Save className="h-4 w-4" />
-                {saving ? 'Saving…' : 'Save section'}
-              </button>
             </div>
           </section>
+
 
           <section className="border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
             <div className="mb-3 flex items-center justify-between">
