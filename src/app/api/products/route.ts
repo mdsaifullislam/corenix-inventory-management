@@ -5,6 +5,7 @@ import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { removeRedirectForSlug } from '@/lib/redirects';
 import { getPcBuilderSlots } from '@/lib/pc-builder-config';
+import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 
 export async function GET(req: NextRequest) {
@@ -95,6 +96,7 @@ export async function GET(req: NextRequest) {
     const limitParam = parseInt(searchParams.get('limit') || '50', 10);
     const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 5000);
 
+    await ensureOfferTables();
     await ensureSpecialPriceTable();
     const products = await query<any[]>(
       `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},

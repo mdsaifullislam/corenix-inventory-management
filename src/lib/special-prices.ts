@@ -54,8 +54,23 @@ export const LIVE_SPECIAL_JOIN = `
       AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
     ORDER BY sp.priority DESC, sp.price ASC, sp.id ASC
     LIMIT 1
-  ) sp ON true`;
-export const LIVE_SPECIAL_COLUMNS = `sp.special_price, sp.special_starts_at, sp.special_ends_at`;
+  ) sp ON true
+  LEFT JOIN LATERAL (
+    SELECT s.title AS offer_title,
+           to_char(s.starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS offer_starts_at,
+           to_char(s.ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS offer_ends_at
+    FROM offer_section_products osp
+    JOIN offer_sections s ON s.id = osp.section_id
+    WHERE osp.product_id = p.id
+      AND s.is_active = 1
+      AND (s.ends_at IS NULL OR s.ends_at > CURRENT_TIMESTAMP)
+      AND (s.starts_at IS NOT NULL OR s.ends_at IS NOT NULL)
+    ORDER BY
+      CASE WHEN s.starts_at IS NULL OR s.starts_at <= CURRENT_TIMESTAMP THEN 0 ELSE 1 END,
+      COALESCE(s.ends_at, s.starts_at) ASC, s.id ASC
+    LIMIT 1
+  ) oc ON true`;
+export const LIVE_SPECIAL_COLUMNS = `sp.special_price, sp.special_starts_at, sp.special_ends_at, oc.offer_title, oc.offer_starts_at, oc.offer_ends_at`;
 
 export interface LiveSpecialPrice {
   special_price: number;

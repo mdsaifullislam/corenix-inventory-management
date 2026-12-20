@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
 
@@ -33,6 +34,7 @@ export function ensureLandingProductTable() {
 export async function getLandingProducts(position: string, limit?: number) {
   try {
     await ensureLandingProductTable();
+    await ensureOfferTables();
     await ensureSpecialPriceTable();
     // No cap by default: every saved placement for the position is returned.
     const limitClause = typeof limit === 'number' && limit > 0 ? `LIMIT ${Math.floor(limit)}` : '';

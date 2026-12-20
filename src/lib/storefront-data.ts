@@ -2,6 +2,7 @@ import { unstable_cache } from 'next/cache';
 import { query, queryOne } from './db';
 import { getProductOptions } from './product-options';
 import { getApprovedReviews, getReviewSummary } from './reviews';
+import { ensureOfferTables } from './offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
 
 // Server-side data cache for the storefront's heaviest read queries.
@@ -11,6 +12,7 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from
 
 export const getProductPageData = unstable_cache(
   async (slug: string) => {
+    await ensureOfferTables();
     await ensureSpecialPriceTable();
     const product = await queryOne<any>(
       `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
