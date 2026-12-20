@@ -178,3 +178,18 @@ export async function searchMedia(search: string, page: number, perPage = 24) {
   }));
   return { folders, files, total, page: safePage, pages };
 }
+
+
+export async function renameMediaFolder(id: number, name: string): Promise<boolean> {
+  const folder = await getFolderById(id);
+  if (!folder) return false;
+  await query(`UPDATE media_folders SET name = ? WHERE id = ?`, [name.slice(0, 150), id]);
+  return true;
+}
+
+export async function renameMediaFile(id: number, filename: string): Promise<boolean> {
+  const file = await getMediaFile(id);
+  if (!file) return false;
+  await query(`UPDATE media_files SET filename = ? WHERE id = ?`, [filename.slice(0, 255), id]);
+  return true;
+}

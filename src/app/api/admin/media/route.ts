@@ -5,6 +5,8 @@ import {
   searchMedia,
   folderBreadcrumb,
   createMediaFolder,
+  renameMediaFolder,
+  renameMediaFile,
   deleteMediaFile,
   deleteMediaFolder,
   storeMediaFile,
@@ -114,5 +116,25 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Nothing to delete' }, { status: 400 });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message || 'Delete failed' }, { status: 500 });
+  }
+}
+
+
+// Rename a folder {kind: 'folder', id, name} or a file {kind: 'file', id, name}.
+export async function PUT(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const id = Number(body?.id);
+    const name = String(body?.name || '').trim();
+    if (!Number.isInteger(id) || id <= 0 || !name) {
+      return NextResponse.json({ success: false, error: 'A valid id and name are required' }, { status: 400 });
+    }
+    const ok = body?.kind === 'file'
+      ? await renameMediaFile(id, name)
+      : await renameMediaFolder(id, name);
+    if (!ok) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message || 'Rename failed' }, { status: 500 });
   }
 }
