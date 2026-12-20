@@ -215,13 +215,6 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
               campaignName="Special Price"
               variant="compact"
             />
-          ) : product.special_upcoming_starts_at ? (
-            <OfferCountdown
-              startsAt={product.special_upcoming_starts_at}
-              endsAt={null}
-              campaignName="Special Price"
-              variant="compact"
-            />
           ) : null}
         </div>
       </div>
