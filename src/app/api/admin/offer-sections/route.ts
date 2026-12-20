@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
     }
     const subtitle = String(body.subtitle || '').trim() || null;
     const slug = await uniqueOfferSlug(String(body.slug || '').trim() || title);
-    const rows = await query<any[]>(
+    const inserted: any = await query(
       `INSERT INTO offer_sections (title, slug, subtitle, order_index, is_active, starts_at, ends_at, image_url, cover_image_url, outlet)
        VALUES (?, ?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?, ?, ?, ?)
        RETURNING id`,
@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
     await logAudit({ module: 'offers', action: 'create_offer_section', newData: { title } });
     revalidatePath('/offer', 'page');
     return NextResponse.json(
-      { success: true, id: Number(rows[0].id), sections: await loadSections() },
+      { success: true, id: Number(inserted?.insertId || 0), sections: await loadSections() },
       noStore
     );
   } catch (error) {
