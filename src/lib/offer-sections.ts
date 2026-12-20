@@ -10,6 +10,7 @@ export interface OfferSection {
   starts_at: string | null;
   ends_at: string | null;
   image_url: string | null;
+  cover_image_url: string | null;
   outlet: string | null;
   products: any[];
 }
@@ -35,6 +36,7 @@ export function ensureOfferTables() {
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS starts_at TIMESTAMP`);
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS ends_at TIMESTAMP`);
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS image_url TEXT`);
+      await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS cover_image_url TEXT`);
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS outlet TEXT`);
       await query(`
         CREATE TABLE IF NOT EXISTS offer_section_products (
@@ -65,7 +67,7 @@ export async function getOfferSections(): Promise<OfferSection[]> {
     await ensureOfferTables();
     await ensureSpecialPriceTable();
     const sections = await query<any[]>(
-      `SELECT id, title, subtitle, order_index, is_active, image_url, outlet,
+      `SELECT id, title, subtitle, order_index, is_active, image_url, cover_image_url, outlet,
               to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
               to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at
        FROM offer_sections

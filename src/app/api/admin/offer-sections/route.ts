@@ -18,7 +18,7 @@ async function loadSections() {
   const sections = await query<any[]>(
     `SELECT id, title, subtitle, order_index, is_active,
             to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
-            to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at, image_url, outlet
+            to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at, image_url, cover_image_url, outlet
      FROM offer_sections
      ORDER BY order_index ASC, id ASC`
   );
@@ -62,8 +62,8 @@ export async function POST(req: NextRequest) {
     }
     const subtitle = String(body.subtitle || '').trim() || null;
     const rows = await query<any[]>(
-      `INSERT INTO offer_sections (title, subtitle, order_index, is_active, starts_at, ends_at, image_url, outlet)
-       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?, ?, ?)
+      `INSERT INTO offer_sections (title, subtitle, order_index, is_active, starts_at, ends_at, image_url, cover_image_url, outlet)
+       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?, ?, ?, ?)
        RETURNING id`,
       [
         title,
@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
         parseDateTime(body.starts_at),
         parseDateTime(body.ends_at),
         typeof body.image_url === 'string' && body.image_url.trim() ? body.image_url.trim() : null,
+        typeof body.cover_image_url === 'string' && body.cover_image_url.trim() ? body.cover_image_url.trim() : null,
         typeof body.outlet === 'string' && body.outlet.trim() ? body.outlet.trim() : null,
       ]
     );
@@ -112,7 +113,7 @@ export async function PUT(req: NextRequest) {
       await connection.query(
         `UPDATE offer_sections
          SET title = ?, subtitle = ?, is_active = ?, order_index = ?,
-             starts_at = ?, ends_at = ?, image_url = ?, outlet = ?,
+             starts_at = ?, ends_at = ?, image_url = ?, cover_image_url = ?, outlet = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [
@@ -123,6 +124,7 @@ export async function PUT(req: NextRequest) {
           parseDateTime(body.starts_at),
           parseDateTime(body.ends_at),
           typeof body.image_url === 'string' && body.image_url.trim() ? body.image_url.trim() : null,
+          typeof body.cover_image_url === 'string' && body.cover_image_url.trim() ? body.cover_image_url.trim() : null,
           typeof body.outlet === 'string' && body.outlet.trim() ? body.outlet.trim() : null,
           id,
         ]

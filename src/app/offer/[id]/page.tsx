@@ -59,10 +59,10 @@ export default async function OfferCampaignPage({
         </nav>
 
         {/* Campaign cover image on top */}
-        {section.image_url && (
+        {(section.cover_image_url || section.image_url) && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={section.image_url}
+            src={section.cover_image_url || section.image_url || ''}
             alt={section.title}
             className="mt-4 aspect-[21/9] w-full rounded-2xl border border-slate-200 object-cover shadow-sm dark:border-slate-800"
           />
