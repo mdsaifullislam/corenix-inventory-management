@@ -383,7 +383,7 @@ export default function OfferSectionsManager() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={imageUrl} alt="Campaign poster preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
               )}
-              <span className="mt-1 block text-[11px] text-slate-400">Shown on the campaign card on the Offer page, like a poster.</span>
+              <span className="mt-1 block text-[11px] text-slate-400">Shown on the campaign card on the Offer page, like a poster. Empty = nothing shown there.</span>
             </div>
             <div className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Inside cover image</span>
@@ -415,7 +415,7 @@ export default function OfferSectionsManager() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={coverImageUrl} alt="Inside cover preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
               )}
-              <span className="mt-1 block text-[11px] text-slate-400">Different from the card poster: shown wide on top inside the campaign page. Empty = the poster image is used there too.</span>
+              <span className="mt-1 block text-[11px] text-slate-400">Different from the card poster: shown wide on top inside the campaign page. Empty = nothing shown there.</span>
             </div>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Outlet (optional)</span>
