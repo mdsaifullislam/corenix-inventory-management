@@ -58,7 +58,17 @@ export default async function OfferCampaignPage({
           <span className="text-slate-800 dark:text-slate-200">{section.title}</span>
         </nav>
 
-        {/* Title, dates and countdown */}
+        {/* Campaign cover image on top */}
+        {(section.cover_image_url || section.image_url) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={section.cover_image_url || section.image_url || ''}
+            alt={section.title}
+            className="mt-4 aspect-[21/9] w-full rounded-2xl border border-slate-200 object-cover shadow-sm dark:border-slate-800"
+          />
+        )}
+
+        {/* Title, dates and countdown below the cover */}
         <div className="py-8 text-center">
           <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
             {section.title}
