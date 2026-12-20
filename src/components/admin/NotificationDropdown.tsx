@@ -72,13 +72,15 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
     try {
       setLoading(true);
       const res = await fetch(`/api/admin/notifications?branch=${encodeURIComponent(activeBranch)}`);
+      if (!res.ok) return;
       const data = await res.json();
       if (data.success) {
         setNotifications(data.notifications || []);
         if (data.stats) setStats(data.stats);
       }
-    } catch (err) {
-      console.error('Failed to fetch notifications:', err);
+    } catch {
+      // Transient (dev server restarting, brief network drop): stay silent,
+      // the next 30s poll retries. console.error here pops the Next overlay.
     } finally {
       setLoading(false);
     }
