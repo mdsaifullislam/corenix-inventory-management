@@ -120,7 +120,8 @@ export interface ProductOfferCampaign {
 
 /**
  * The offer campaign a product belongs to, for the countdown under its price.
- * Live campaigns win over upcoming ones; ended campaigns are ignored.
+ * Live campaigns win over upcoming ones (soonest end first, no-end last);
+ * upcoming ones go by soonest start. Ended campaigns are ignored.
  */
 export async function getProductOfferCampaign(
   productId: number
@@ -139,7 +140,8 @@ export async function getProductOfferCampaign(
          AND (s.starts_at IS NOT NULL OR s.ends_at IS NOT NULL)
        ORDER BY
          CASE WHEN s.starts_at IS NULL OR s.starts_at <= CURRENT_TIMESTAMP THEN 0 ELSE 1 END,
-         COALESCE(s.ends_at, s.starts_at) ASC,
+         CASE WHEN s.starts_at IS NULL OR s.starts_at <= CURRENT_TIMESTAMP THEN s.ends_at END ASC NULLS LAST,
+         CASE WHEN s.starts_at > CURRENT_TIMESTAMP THEN s.starts_at END ASC,
          s.order_index ASC, s.id ASC
        LIMIT 1`,
       [productId]

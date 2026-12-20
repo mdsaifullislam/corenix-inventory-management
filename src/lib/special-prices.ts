@@ -68,7 +68,9 @@ export const LIVE_SPECIAL_JOIN = `
       AND (s.starts_at IS NOT NULL OR s.ends_at IS NOT NULL)
     ORDER BY
       CASE WHEN s.starts_at IS NULL OR s.starts_at <= CURRENT_TIMESTAMP THEN 0 ELSE 1 END,
-      COALESCE(s.ends_at, s.starts_at) ASC, s.id ASC
+      CASE WHEN s.starts_at IS NULL OR s.starts_at <= CURRENT_TIMESTAMP THEN s.ends_at END ASC NULLS LAST,
+      CASE WHEN s.starts_at > CURRENT_TIMESTAMP THEN s.starts_at END ASC,
+      s.order_index ASC, s.id ASC
     LIMIT 1
   ) oc ON true`;
 export const LIVE_SPECIAL_COLUMNS = `sp.special_price, sp.special_starts_at, sp.special_ends_at, oc.offer_title, oc.offer_starts_at, oc.offer_ends_at`;
