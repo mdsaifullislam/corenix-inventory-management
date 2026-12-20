@@ -2,6 +2,7 @@ import { unstable_cache } from 'next/cache';
 import { query, queryOne } from './db';
 import { getProductOptions } from './product-options';
 import { getApprovedReviews, getReviewSummary } from './reviews';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
 
 // Server-side data cache for the storefront's heaviest read queries.
 // Repeat visits within the TTL are served from the cache instead of
@@ -10,8 +11,9 @@ import { getApprovedReviews, getReviewSummary } from './reviews';
 
 export const getProductPageData = unstable_cache(
   async (slug: string) => {
+    await ensureSpecialPriceTable();
     const product = await queryOne<any>(
-      `SELECT p.*,
+      `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               pd.overview, pd.key_features_json, pd.what_in_box, pd.warranty_info, pd.faq_json,
@@ -21,6 +23,7 @@ export const getProductPageData = unstable_cache(
        JOIN categories c ON p.category_id = c.id
        LEFT JOIN product_descriptions pd ON p.id = pd.product_id
        LEFT JOIN product_images pi ON p.id = pi.product_id AND pi.is_primary = 1
+       ${LIVE_SPECIAL_JOIN}
        WHERE p.slug = ? AND p.status = 'published'`,
       [slug]
     );
@@ -56,7 +59,7 @@ export const getProductPageData = unstable_cache(
         getReviewSummary(product.id).catch(() => ({ count: 0, average: 0 })),
         getApprovedReviews(product.id).catch(() => []),
         query<any[]>(
-          `SELECT p.*,
+          `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
                   b.name as brand_name, b.slug as brand_slug,
                   c.name as category_name, c.slug as category_slug,
                   (SELECT image_url FROM product_images WHERE product_id = p.id AND is_primary = 1 LIMIT 1) as primary_image,
@@ -64,6 +67,7 @@ export const getProductPageData = unstable_cache(
            FROM products p
            JOIN brands b ON p.brand_id = b.id
            JOIN categories c ON p.category_id = c.id
+           ${LIVE_SPECIAL_JOIN}
            WHERE p.category_id = ? AND p.id != ? AND p.status = 'published'
            LIMIT 4`,
           [product.category_id, product.id]

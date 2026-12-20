@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
 
 export { LANDING_PRODUCT_POSITIONS };
@@ -32,10 +33,11 @@ export function ensureLandingProductTable() {
 export async function getLandingProducts(position: string, limit?: number) {
   try {
     await ensureLandingProductTable();
+    await ensureSpecialPriceTable();
     // No cap by default: every saved placement for the position is returned.
     const limitClause = typeof limit === 'number' && limit > 0 ? `LIMIT ${Math.floor(limit)}` : '';
     return query<any[]>(
-      `SELECT p.*,
+      `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -44,6 +46,7 @@ export async function getLandingProducts(position: string, limit?: number) {
        JOIN products p ON p.id = lp.product_id
        LEFT JOIN brands b ON p.brand_id = b.id
        LEFT JOIN categories c ON p.category_id = c.id
+       ${LIVE_SPECIAL_JOIN}
        WHERE lp.position = ? AND lp.is_active = 1 AND p.status = 'published'
        ORDER BY lp.order_index ASC, lp.id ASC
        ${limitClause}`,

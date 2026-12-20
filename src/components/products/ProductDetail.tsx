@@ -15,6 +15,7 @@ import { getSiteName } from '@/lib/site-settings';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { getProductOfferCampaign } from '@/lib/offer-sections';
+import { getLiveSpecialPrice } from '@/lib/special-prices';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import {
@@ -93,6 +94,9 @@ export default async function ProductDetailPage({ params }: Props) {
 
   const { product, allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated } = data;
   const offerCampaign = await getProductOfferCampaign(product.id);
+  const liveSpecial = await getLiveSpecialPrice(product.id).catch(() => null);
+  const liveSpecialPrice =
+    liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
 
   const relatedMap = new Map<number, Product>();
   rawRelated.forEach((item) => {
@@ -103,9 +107,11 @@ export default async function ProductDetailPage({ params }: Props) {
   const related = Array.from(relatedMap.values());
 
   const regularPrice = Number(product.selling_price || 0);
-  const rawDiscount = (product.discount_price !== null && product.discount_price !== undefined)
-    ? Number(product.discount_price)
-    : 0;
+  const rawDiscount = liveSpecialPrice !== null
+    ? liveSpecialPrice
+    : (product.discount_price !== null && product.discount_price !== undefined)
+      ? Number(product.discount_price)
+      : 0;
   const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
   const currentPrice = hasDiscount ? rawDiscount : regularPrice;
   const discountAmount = hasDiscount ? regularPrice - currentPrice : 0;
@@ -243,7 +249,7 @@ export default async function ProductDetailPage({ params }: Props) {
               {/* Price + Option selectors (client, option-aware) */}
               <ProductPriceWithOptions
                 sellingPrice={regularPrice}
-                discountPrice={product.discount_price ?? null}
+                discountPrice={liveSpecialPrice ?? product.discount_price ?? null}
                 stockStatus={
                   product.stock_status === 'Call for Price'
                     ? 'Call for Price'

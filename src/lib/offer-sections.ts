@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
 
 export interface OfferSection {
   id: number;
@@ -58,6 +59,7 @@ export function ensureOfferTables() {
 export async function getOfferSections(): Promise<OfferSection[]> {
   try {
     await ensureOfferTables();
+    await ensureSpecialPriceTable();
     const sections = await query<any[]>(
       `SELECT id, title, subtitle, order_index, is_active,
               to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
@@ -69,13 +71,14 @@ export async function getOfferSections(): Promise<OfferSection[]> {
     if (!sections.length) return [];
 
     const products = await query<any[]>(
-      `SELECT osp.section_id, osp.order_index AS placement_order, p.*,
+      `SELECT osp.section_id, osp.order_index AS placement_order, ${LIVE_SPECIAL_COLUMNS}, p.*,
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
               (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
        FROM offer_section_products osp
        JOIN products p ON p.id = osp.product_id
+       ${LIVE_SPECIAL_JOIN}
        LEFT JOIN brands b ON p.brand_id = b.id
        LEFT JOIN categories c ON p.category_id = c.id
        WHERE p.status = 'published'

@@ -34,6 +34,7 @@ import { buildCategoryGroups } from '@/lib/categories-data';
 import MediaPicker from '@/components/admin/MediaPicker';
 import { adminAlert } from '@/lib/admin-events';
 import ProductOptionsManager, { ProductOptionsPayloadGroup } from '@/components/admin/ProductOptionsManager';
+import ProductSpecialPrices from '@/components/admin/ProductSpecialPrices';
 
 
 import RichTextEditor from './RichTextEditor';
@@ -1021,6 +1022,8 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                 <span className="text-xl font-black text-brand-400">+{calculatedMargin}%</span>
               </div>
             </div>
+
+            <ProductSpecialPrices productId={productId} />
           </div>
         )}
 
