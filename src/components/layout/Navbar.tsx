@@ -16,7 +16,8 @@ import {
   ArrowRight,
   Calculator,
   BatteryCharging,
-  CreditCard
+  CreditCard,
+  BadgePercent
 } from 'lucide-react';
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
@@ -226,6 +227,15 @@ export default function Navbar() {
             </div>
           )}
         </div>
+
+        {/* Offer Button (beside search) */}
+        <Link
+          href="/offer"
+          className="flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400 text-white text-xs font-bold tracking-wide shadow-sm transition-all"
+        >
+          <BadgePercent className="w-4 h-4" />
+          <span>Offer</span>
+        </Link>
 
         {/* Action Buttons: PC Builder, Account, Cart */}
         <div className="flex items-center gap-3">

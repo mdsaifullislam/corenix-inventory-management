@@ -31,7 +31,9 @@ import {
   Cpu,
   X,
   PanelLeftClose,
-  MessageSquareWarning, Star, Settings, Images, Bell } from 'lucide-react';
+  MessageSquareWarning, Star, Settings, Images, Bell,
+  BadgePercent,
+} from 'lucide-react';
 import { useAdminSidebar } from './AdminSidebarContext';
 
 interface MenuItemDef {
@@ -73,6 +75,7 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'SEO & Landing Pages', href: '/admin/seo', icon: Search },
   { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate },
   { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate },
+  { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },
   { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu },
   { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, hrOrAdminOnly: true },
   { label: 'Operator Approvals', href: '/admin/approvals', icon: CheckSquare },
