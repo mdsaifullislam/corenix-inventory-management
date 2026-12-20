@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BadgePercent } from 'lucide-react';
-import ProductCard from '@/components/products/ProductCard';
+import { BadgePercent, CalendarDays, Store } from 'lucide-react';
 import { getOfferSections } from '@/lib/offer-sections';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 
@@ -9,40 +8,22 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Offers',
-  description: 'Current offers and deals, hand-picked sections with special prices.',
+  description: 'Current offer campaigns and deals.',
 };
 
-const CAMPAIGN_THEMES = [
-  {
-    header: 'border-orange-100 bg-gradient-to-r from-orange-50 to-white dark:border-slate-800 dark:from-orange-950/40 dark:to-navy-900',
-    subtitle: 'text-orange-600 dark:text-orange-400',
-    badge: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
-    ring: 'hover:border-orange-300 dark:hover:border-orange-800',
-  },
-  {
-    header: 'border-sky-100 bg-gradient-to-r from-sky-50 to-white dark:border-slate-800 dark:from-sky-950/40 dark:to-navy-900',
-    subtitle: 'text-sky-600 dark:text-sky-400',
-    badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
-    ring: 'hover:border-sky-300 dark:hover:border-sky-800',
-  },
-  {
-    header: 'border-emerald-100 bg-gradient-to-r from-emerald-50 to-white dark:border-slate-800 dark:from-emerald-950/40 dark:to-navy-900',
-    subtitle: 'text-emerald-600 dark:text-emerald-400',
-    badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    ring: 'hover:border-emerald-300 dark:hover:border-emerald-800',
-  },
-  {
-    header: 'border-violet-100 bg-gradient-to-r from-violet-50 to-white dark:border-slate-800 dark:from-violet-950/40 dark:to-navy-900',
-    subtitle: 'text-violet-600 dark:text-violet-400',
-    badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
-    ring: 'hover:border-violet-300 dark:hover:border-violet-800',
-  },
-  {
-    header: 'border-rose-100 bg-gradient-to-r from-rose-50 to-white dark:border-slate-800 dark:from-rose-950/40 dark:to-navy-900',
-    subtitle: 'text-rose-600 dark:text-rose-400',
-    badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
-    ring: 'hover:border-rose-300 dark:hover:border-rose-800',
-  },
+function formatDate(value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+const PLACEHOLDER_GRADIENTS = [
+  'from-orange-500 to-red-600',
+  'from-sky-500 to-blue-700',
+  'from-emerald-500 to-green-700',
+  'from-violet-500 to-purple-700',
+  'from-rose-500 to-pink-700',
 ];
 
 export default async function OfferPage() {
@@ -54,20 +35,21 @@ export default async function OfferPage() {
   );
 
   return (
-    <main className="min-h-screen bg-white dark:bg-navy-950">
-      <section className="border-b border-slate-200/80 bg-gradient-to-b from-orange-50/90 via-white to-white dark:border-slate-800/80 dark:from-navy-900/60 dark:via-navy-900/40 dark:to-navy-900/40">
-        <div className="mx-auto max-w-7xl px-4 py-12">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
+    <main className="min-h-screen bg-slate-50 dark:bg-navy-950">
+      <section className="border-b border-slate-200/80 bg-white dark:border-slate-800/80 dark:bg-navy-900">
+        <div className="mx-auto max-w-7xl px-4 py-10">
+          <nav className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            <Link href="/" className="hover:text-orange-600">Home</Link>
+            <span>/</span>
+            <span className="text-slate-800 dark:text-slate-200">Offer</span>
+          </nav>
+          <div className="mt-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
             <BadgePercent className="h-4 w-4" />
             Special deals
           </div>
           <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
             Offers
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
-            Hand-picked offer sections. Prices shown are the current selling prices — grab them
-            before stock runs out.
-          </p>
         </div>
       </section>
 
@@ -79,59 +61,84 @@ export default async function OfferPage() {
           </p>
           <Link
             href="/products"
-            className="mt-6 inline-block rounded-full bg-orange-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-orange-500 focus-visible:ring-2 focus-visible:ring-orange-400"
+            className="mt-6 inline-block rounded-full bg-orange-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-orange-500"
           >
             Browse all products
           </Link>
         </section>
       ) : (
-        <section className="bg-slate-50 py-10 dark:bg-navy-950">
-          <div className="mx-auto grid max-w-7xl items-start gap-6 px-4 xl:grid-cols-2">
-            {sections.map((section, sectionIndex) => {
-              const upcoming =
-                section.starts_at !== null && new Date(section.starts_at).getTime() > now;
-              const theme = CAMPAIGN_THEMES[sectionIndex % CAMPAIGN_THEMES.length];
+        <section className="mx-auto max-w-7xl px-4 py-10">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {sections.map((section, index) => {
+              const startDate = formatDate(section.starts_at);
+              const endDate = formatDate(section.ends_at);
+              const dateRange = startDate && endDate
+                ? `${startDate} - ${endDate}`
+                : endDate
+                  ? `Until ${endDate}`
+                  : startDate
+                    ? `From ${startDate}`
+                    : null;
               return (
                 <article
                   key={section.id}
-                  className={`overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition-colors dark:border-slate-800 dark:bg-navy-900 ${theme.ring}`}
+                  className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-navy-900"
                 >
-                  <header
-                    className={`border-b px-5 py-5 sm:px-7 ${theme.header}`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+                  <Link href={`/offer/${section.id}`} className="block">
+                    {section.image_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={section.image_url}
+                        alt={section.title}
+                        className="aspect-[4/3] w-full object-cover"
+                      />
+                    ) : (
+                      <div
+                        className={`flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br p-6 text-center ${PLACEHOLDER_GRADIENTS[index % PLACEHOLDER_GRADIENTS.length]}`}
+                      >
+                        <span className="text-2xl font-black leading-tight text-white drop-shadow">
                           {section.title}
-                        </h2>
-                        {section.subtitle && (
-                          <p className={`mt-1 text-sm font-semibold ${theme.subtitle}`}>
-                            {section.subtitle}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wider ${theme.badge}`}
-                        >
-                          {upcoming ? 'Starts soon' : 'Live now'}
                         </span>
-                        {section.products.length > 0 && (
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            {section.products.length} {section.products.length === 1 ? 'product' : 'products'}
-                          </span>
-                        )}
                       </div>
+                    )}
+                  </Link>
+                  <div className="flex flex-1 flex-col px-5 py-4">
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5">
+                        <CalendarDays className="h-4 w-4 text-slate-400" />
+                        {dateRange || 'Ongoing'}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Store className="h-4 w-4 text-slate-400" />
+                        {section.outlet || 'All Outlet'}
+                      </span>
                     </div>
-                    <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
-                  </header>
-                  {section.products.length > 0 && (
-                    <div className="grid grid-cols-2 gap-4 p-5 sm:p-6">
-                      {section.products.map((prod, idx) => (
-                        <ProductCard key={`offer-${section.id}-${prod.id}-${idx}`} product={prod} offerStartsAt={section.starts_at} offerEndsAt={section.ends_at} />
-                      ))}
+                    <h2 className="mt-4 text-center text-xl font-extrabold text-slate-900 dark:text-white">
+                      {section.title}
+                    </h2>
+                    {section.subtitle && (
+                      <p className="mt-2 text-center text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                        {section.subtitle}
+                      </p>
+                    )}
+                    {(section.starts_at || section.ends_at) && (
+                      <div className="mt-3 flex justify-center">
+                        <OfferCountdown
+                          startsAt={section.starts_at}
+                          endsAt={section.ends_at}
+                          variant="compact"
+                        />
+                      </div>
+                    )}
+                    <div className="mt-auto pt-5 text-center">
+                      <Link
+                        href={`/offer/${section.id}`}
+                        className="inline-block rounded-md bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-600"
+                      >
+                        View Details
+                      </Link>
                     </div>
-                  )}
+                  </div>
                 </article>
               );
             })}

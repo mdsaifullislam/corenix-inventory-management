@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
 import { BadgePercent, GripVertical, Plus, Save, Search, Trash2 } from 'lucide-react';
+import MediaPicker from '@/components/admin/MediaPicker';
 
 interface Product {
   id: number;
@@ -30,6 +31,8 @@ interface OfferSection {
   is_active: number;
   starts_at: string | null;
   ends_at: string | null;
+  image_url: string | null;
+  outlet: string | null;
   products: SectionProduct[];
 }
 
@@ -42,6 +45,9 @@ export default function OfferSectionsManager() {
   const [isActive, setIsActive] = useState(true);
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [outlet, setOutlet] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -61,6 +67,8 @@ export default function OfferSectionsManager() {
       setIsActive(Number(target.is_active) === 1);
       setStartsAt(target.starts_at ? target.starts_at.slice(0, 16) : '');
       setEndsAt(target.ends_at ? target.ends_at.slice(0, 16) : '');
+      setImageUrl(target.image_url || '');
+      setOutlet(target.outlet || '');
       setSelected(target.products.map((p) => Number(p.product_id)));
     } else {
       setActiveId(null);
@@ -69,6 +77,8 @@ export default function OfferSectionsManager() {
       setIsActive(true);
       setStartsAt('');
       setEndsAt('');
+      setImageUrl('');
+      setOutlet('');
       setSelected([]);
     }
   }, [activeId]);
@@ -105,6 +115,8 @@ export default function OfferSectionsManager() {
     setIsActive(Number(section.is_active) === 1);
     setStartsAt(section.starts_at ? section.starts_at.slice(0, 16) : '');
     setEndsAt(section.ends_at ? section.ends_at.slice(0, 16) : '');
+    setImageUrl(section.image_url || '');
+    setOutlet(section.outlet || '');
     setSelected(section.products.map((p) => Number(p.product_id)));
     setMessage('');
   };
@@ -151,6 +163,8 @@ export default function OfferSectionsManager() {
           order_index: current?.order_index ?? 0,
           starts_at: startsAt || null,
           ends_at: endsAt || null,
+          image_url: imageUrl.trim() || null,
+          outlet: outlet.trim() || null,
           productIds: selected,
         }),
       });
@@ -278,6 +292,15 @@ export default function OfferSectionsManager() {
         </div>
       </div>
 
+      <MediaPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(url) => {
+          setImageUrl(url);
+          setPickerOpen(false);
+        }}
+      />
+
       {message && (
         <p className="border-l-2 border-red-500 px-3 py-2 text-sm text-slate-600 dark:text-slate-300">{message}</p>
       )}
@@ -321,6 +344,39 @@ export default function OfferSectionsManager() {
                 className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
               />
               <span className="mt-1 block text-[11px] text-slate-400">While live it shows an “Ends in” countdown; after this time the section hides itself. Empty = no end.</span>
+            </label>
+            <div className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign poster image</span>
+              <div className="mt-1 flex gap-2">
+                <input
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="Image URL for the campaign card"
+                  className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="shrink-0 border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Choose
+                </button>
+              </div>
+              {imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={imageUrl} alt="Campaign poster preview" className="mt-2 h-24 w-auto border border-slate-200 object-cover dark:border-slate-700" />
+              )}
+              <span className="mt-1 block text-[11px] text-slate-400">Shown on the campaign card on the Offer page, like a poster.</span>
+            </div>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Outlet (optional)</span>
+              <input
+                value={outlet}
+                onChange={(e) => setOutlet(e.target.value)}
+                placeholder="e.g. All Outlet"
+                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+              />
+              <span className="mt-1 block text-[11px] text-slate-400">Empty = “All Outlet” on the campaign card.</span>
             </label>
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <input
