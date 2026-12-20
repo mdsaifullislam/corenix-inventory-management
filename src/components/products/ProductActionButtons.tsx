@@ -21,7 +21,15 @@ import { showToast } from '@/components/Toast';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
-export default function ProductActionButtons({ product }: { product: Product }) {
+export default function ProductActionButtons({
+  product,
+  liveSpecialPrice,
+}: {
+  product: Product;
+  // Fresh (uncached) winning scheduled special price from the product page.
+  // undefined = not supplied, fall back to product.special_price; null = none live.
+  liveSpecialPrice?: number | null;
+}) {
   const { addToCart } = useCart();
   const variant = useProductVariant();
   const [added, setAdded] = useState(false);
@@ -63,9 +71,19 @@ export default function ProductActionButtons({ product }: { product: Product }) 
   };
 
   const regularPrice = Number(product.selling_price || 0);
-  const rawDiscount = (product.discount_price !== null && product.discount_price !== undefined)
-    ? Number(product.discount_price)
-    : 0;
+  // A live scheduled special price wins over the plain discount price, the
+  // same order the product page and cards display — so the cart charges
+  // exactly the price shown.
+  const specialPrice = liveSpecialPrice !== undefined
+    ? liveSpecialPrice
+    : (product.special_price !== null && product.special_price !== undefined)
+      ? Number(product.special_price)
+      : null;
+  const rawDiscount = specialPrice !== null && specialPrice > 0
+    ? specialPrice
+    : (product.discount_price !== null && product.discount_price !== undefined)
+      ? Number(product.discount_price)
+      : 0;
   const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
   const basePrice = hasDiscount ? rawDiscount : regularPrice;
   const variantAdjustment = variant?.totalAdjustment ?? 0;

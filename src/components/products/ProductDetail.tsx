@@ -328,7 +328,7 @@ export default async function ProductDetailPage({ params }: Props) {
               )}
 
               {/* Action buttons (Wishlist / Cart / Buy / contact) — under Key Features */}
-              <ProductActionButtons product={product} />
+              <ProductActionButtons product={product} liveSpecialPrice={liveSpecialPrice} />
 
             </div>{/* /right */}
           </div>
