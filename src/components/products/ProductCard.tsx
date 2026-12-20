@@ -35,14 +35,9 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
 
   // Pricing calculations
   const regularPrice = Number(product.selling_price || 0);
-  const specialPrice = (product.special_price !== null && product.special_price !== undefined)
-    ? Number(product.special_price)
+  const rawDiscount = (product.discount_price !== null && product.discount_price !== undefined)
+    ? Number(product.discount_price)
     : 0;
-  const rawDiscount = specialPrice > 0
-    ? specialPrice
-    : (product.discount_price !== null && product.discount_price !== undefined)
-      ? Number(product.discount_price)
-      : 0;
   const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
   const currentPrice = hasDiscount ? rawDiscount : regularPrice;
   const savingsAmount = hasDiscount ? regularPrice - currentPrice : 0;
@@ -206,13 +201,8 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
               </div>
             </div>
           )}
-          {(offerStartsAt || offerEndsAt || product.offer_ends_at) && (
-            <OfferCountdown
-              startsAt={offerStartsAt ?? product.offer_starts_at ?? null}
-              endsAt={offerEndsAt ?? product.offer_ends_at ?? null}
-              campaignName={product.offer_title || undefined}
-              variant="compact"
-            />
+          {(offerStartsAt || offerEndsAt) && (
+            <OfferCountdown startsAt={offerStartsAt} endsAt={offerEndsAt} variant="compact" />
           )}
         </div>
       </div>

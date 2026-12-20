@@ -114,10 +114,6 @@ export interface Product {
   avg_cost: number;
   selling_price: number;
   discount_price?: number;
-  special_price?: number | null;
-  offer_title?: string | null;
-  offer_starts_at?: string | null;
-  offer_ends_at?: string | null;
   min_selling_price: number;
   discount_amount: number;
   discount_percent: number;

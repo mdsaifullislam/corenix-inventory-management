@@ -19,9 +19,6 @@ interface SectionProduct {
   name: string;
   sku: string;
   primary_image?: string;
-  special_price?: number | null;
-  selling_price?: number;
-  discount_price?: number | null;
 }
 
 interface OfferSection {
@@ -32,7 +29,6 @@ interface OfferSection {
   is_active: number;
   starts_at: string | null;
   ends_at: string | null;
-  priority: number;
   products: SectionProduct[];
 }
 
@@ -45,8 +41,6 @@ export default function OfferSectionsManager() {
   const [isActive, setIsActive] = useState(true);
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
-  const [priority, setPriority] = useState('0');
-  const [specialPrices, setSpecialPrices] = useState<Record<number, string>>({});
   const [selected, setSelected] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -66,12 +60,6 @@ export default function OfferSectionsManager() {
       setIsActive(Number(target.is_active) === 1);
       setStartsAt(target.starts_at ? target.starts_at.slice(0, 16) : '');
       setEndsAt(target.ends_at ? target.ends_at.slice(0, 16) : '');
-      setPriority(String(target.priority ?? 0));
-      setSpecialPrices(Object.fromEntries(
-        target.products
-          .filter((p) => p.special_price !== null && p.special_price !== undefined)
-          .map((p) => [Number(p.product_id), String(p.special_price)])
-      ));
       setSelected(target.products.map((p) => Number(p.product_id)));
     } else {
       setActiveId(null);
@@ -80,8 +68,6 @@ export default function OfferSectionsManager() {
       setIsActive(true);
       setStartsAt('');
       setEndsAt('');
-      setPriority('0');
-      setSpecialPrices({});
       setSelected([]);
     }
   }, [activeId]);
@@ -118,12 +104,6 @@ export default function OfferSectionsManager() {
     setIsActive(Number(section.is_active) === 1);
     setStartsAt(section.starts_at ? section.starts_at.slice(0, 16) : '');
     setEndsAt(section.ends_at ? section.ends_at.slice(0, 16) : '');
-    setPriority(String(section.priority ?? 0));
-    setSpecialPrices(Object.fromEntries(
-      section.products
-        .filter((p) => p.special_price !== null && p.special_price !== undefined)
-        .map((p) => [Number(p.product_id), String(p.special_price)])
-    ));
     setSelected(section.products.map((p) => Number(p.product_id)));
     setMessage('');
   };
@@ -170,11 +150,7 @@ export default function OfferSectionsManager() {
           order_index: current?.order_index ?? 0,
           starts_at: startsAt || null,
           ends_at: endsAt || null,
-          priority: Number(priority) || 0,
-          products: selected.map((id) => ({
-            id,
-            special_price: specialPrices[id] ? Number(specialPrices[id]) : null,
-          })),
+          productIds: selected,
         }),
       });
       const data = await res.json();
@@ -345,16 +321,6 @@ export default function OfferSectionsManager() {
               />
               <span className="mt-1 block text-[11px] text-slate-400">While live it shows an “Ends in” countdown; after this time the section hides itself. Empty = no end.</span>
             </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Priority</span>
-              <input
-                type="number"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-              />
-              <span className="mt-1 block text-[11px] text-slate-400">If a product is in two live campaigns, the higher priority campaign's special price wins.</span>
-            </label>
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <input
                 type="checkbox"
@@ -420,20 +386,6 @@ export default function OfferSectionsManager() {
                       <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-slate-400" />
                       <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
                         {product?.name || `Product #${productId}`}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-500">
-                        ৳
-                        <input
-                          type="number"
-                          min="0"
-                          value={specialPrices[productId] || ''}
-                          onChange={(e) =>
-                            setSpecialPrices((current) => ({ ...current, [productId]: e.target.value }))
-                          }
-                          placeholder={product?.selling_price ? String(Math.round(Number(product.discount_price || product.selling_price))) : 'Special'}
-                          title="Special price for this campaign (empty = normal price)"
-                          className="w-20 border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-900 outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                        />
                       </span>
                       <button
                         type="button"
