@@ -71,8 +71,14 @@ export async function POST(req: NextRequest) {
       );
     }
     await ensureSpecialPriceTable();
-    const product = await queryOne<any>(`SELECT id FROM products WHERE id = ?`, [productId]);
+    const product = await queryOne<any>(`SELECT id, selling_price FROM products WHERE id = ?`, [productId]);
     if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    if (entry.price >= Number(product.selling_price)) {
+      return NextResponse.json(
+        { error: `Special price must be below the selling price (৳${Number(product.selling_price).toLocaleString()}).` },
+        { status: 400 }
+      );
+    }
     await query(
       `INSERT INTO product_special_prices (product_id, price, starts_at, ends_at, priority, is_active)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -99,10 +105,19 @@ export async function PUT(req: NextRequest) {
     }
     await ensureSpecialPriceTable();
     const existing = await queryOne<any>(
-      `SELECT product_id FROM product_special_prices WHERE id = ?`,
+      `SELECT sp.product_id, p.selling_price
+       FROM product_special_prices sp
+       JOIN products p ON p.id = sp.product_id
+       WHERE sp.id = ?`,
       [id]
     );
     if (!existing) return NextResponse.json({ error: 'Special price not found' }, { status: 404 });
+    if (entry.price >= Number(existing.selling_price)) {
+      return NextResponse.json(
+        { error: `Special price must be below the selling price (৳${Number(existing.selling_price).toLocaleString()}).` },
+        { status: 400 }
+      );
+    }
     await query(
       `UPDATE product_special_prices
        SET price = ?, starts_at = ?, ends_at = ?, priority = ?, is_active = ?,

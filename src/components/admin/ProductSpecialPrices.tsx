@@ -43,7 +43,7 @@ const statusStyles: Record<SpecialPriceEntry['status'], string> = {
   off: 'bg-slate-200 text-slate-500',
 };
 
-export default function ProductSpecialPrices({ productId }: { productId?: number }) {
+export default function ProductSpecialPrices({ productId, sellingPrice }: { productId?: number; sellingPrice?: number }) {
   const [entries, setEntries] = useState<SpecialPriceEntry[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [loading, setLoading] = useState(false);
@@ -80,7 +80,9 @@ export default function ProductSpecialPrices({ productId }: { productId?: number
     );
   }
 
-  const liveWinnerId = entries.find((entry) => entry.status === 'live')?.id;
+  const liveWinnerId = entries.find(
+    (entry) => entry.status === 'live' && (!sellingPrice || Number(entry.price) < sellingPrice)
+  )?.id;
 
   const updateDraft = (key: string, patch: Partial<Draft>) =>
     setDrafts((current) => ({ ...current, [key]: { ...(current[key] || emptyDraft), ...patch } }));
@@ -227,6 +229,11 @@ export default function ProductSpecialPrices({ productId }: { productId?: number
             {entry.id === liveWinnerId && (
               <span className="text-[11px] font-semibold text-emerald-500">
                 This price is showing on the storefront now.
+              </span>
+            )}
+            {sellingPrice !== undefined && sellingPrice > 0 && Number(entry.price) >= sellingPrice && (
+              <span className="text-[11px] font-semibold text-red-500">
+                Not below the selling price (৳{sellingPrice.toLocaleString()}) — the storefront ignores it.
               </span>
             )}
           </div>

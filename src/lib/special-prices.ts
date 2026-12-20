@@ -50,6 +50,7 @@ export const LIVE_SPECIAL_JOIN = `
     WHERE sp.product_id = p.id
       AND sp.is_active = 1
       AND sp.price > 0
+      AND sp.price < p.selling_price
       AND (sp.starts_at IS NULL OR sp.starts_at <= CURRENT_TIMESTAMP)
       AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
     ORDER BY sp.priority DESC, sp.price ASC, sp.id ASC
@@ -82,16 +83,18 @@ export interface LiveSpecialPrice {
 export async function getLiveSpecialPrice(productId: number): Promise<LiveSpecialPrice | null> {
   await ensureSpecialPriceTable();
   const row = await queryOne<any>(
-    `SELECT price AS special_price, priority,
-            to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS special_starts_at,
-            to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS special_ends_at
-     FROM product_special_prices
-     WHERE product_id = ?
-       AND is_active = 1
-       AND price > 0
-       AND (starts_at IS NULL OR starts_at <= CURRENT_TIMESTAMP)
-       AND (ends_at IS NULL OR ends_at > CURRENT_TIMESTAMP)
-     ORDER BY priority DESC, price ASC, id ASC
+    `SELECT sp.price AS special_price, sp.priority,
+            to_char(sp.starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS special_starts_at,
+            to_char(sp.ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS special_ends_at
+     FROM product_special_prices sp
+     JOIN products p ON p.id = sp.product_id
+     WHERE sp.product_id = ?
+       AND sp.is_active = 1
+       AND sp.price > 0
+       AND sp.price < p.selling_price
+       AND (sp.starts_at IS NULL OR sp.starts_at <= CURRENT_TIMESTAMP)
+       AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
+     ORDER BY sp.priority DESC, sp.price ASC, sp.id ASC
      LIMIT 1`,
     [productId]
   );

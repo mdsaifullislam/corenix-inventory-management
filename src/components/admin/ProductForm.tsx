@@ -365,10 +365,14 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   }, [formData.sku]);
 
   const pCost = Number(formData.purchase_cost) || 0;
-  const pSell = Number(formData.discount_price || formData.selling_price) || 0;
   const pRegular = Number(formData.selling_price) || 0;
+  const pDiscount = Number(formData.discount_price) || 0;
+  // A discount price only counts when it is actually below the regular
+  // price — the storefront ignores it otherwise, so profit must too.
+  const pSell = pDiscount > 0 && pRegular > 0 && pDiscount < pRegular ? pDiscount : pRegular;
+  const discountTooHigh = pDiscount > 0 && pRegular > 0 && pDiscount >= pRegular;
   const calculatedProfit = pSell > 0 ? pSell - pCost : 0;
-  const calculatedMargin = pRegular > 0 ? ((calculatedProfit / pRegular) * 100).toFixed(1) : '0.0';
+  const calculatedMargin = pSell > 0 ? ((calculatedProfit / pSell) * 100).toFixed(1) : '0.0';
 
   const handleSubmit = async () => {
     // Final duplicate check before saving (covers values the debounce has not verified yet)
@@ -1008,6 +1012,11 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   placeholder="e.g. 74900 (Optional)"
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono placeholder:text-slate-600 focus:outline-none focus:border-brand-500 text-xs"
                 />
+                {discountTooHigh && (
+                  <span className="text-[10px] text-red-500 mt-1 block font-semibold">
+                    Higher than the selling price — the storefront will ignore it.
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1023,7 +1032,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               </div>
             </div>
 
-            <ProductSpecialPrices productId={productId} />
+            <ProductSpecialPrices productId={productId} sellingPrice={pRegular} />
           </div>
         )}
 
