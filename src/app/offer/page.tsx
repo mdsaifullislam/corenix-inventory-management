@@ -76,7 +76,7 @@ export default async function OfferPage() {
                   key={section.id}
                   className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-navy-900"
                 >
-                  {section.image_url && (
+                  {section.image_url ? (
                     <Link href={`/offer/${section.slug || section.id}`} className="block">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -85,6 +85,10 @@ export default async function OfferPage() {
                         className="aspect-[4/3] w-full object-cover"
                       />
                     </Link>
+                  ) : (
+                    /* No image: keep the same empty space so the content
+                       below sits in the same place as cards with a poster. */
+                    <div className="aspect-[4/3] w-full" aria-hidden="true" />
                   )}
                   <div className="flex flex-1 flex-col px-5 py-4">
                     <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
