@@ -117,6 +117,7 @@ export interface Product {
   special_price?: number | null;
   special_starts_at?: string | null;
   special_ends_at?: string | null;
+  special_upcoming_starts_at?: string | null;
   min_selling_price: number;
   discount_amount: number;
   discount_percent: number;

@@ -54,8 +54,20 @@ export const LIVE_SPECIAL_JOIN = `
       AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
     ORDER BY sp.priority DESC, sp.price ASC, sp.id ASC
     LIMIT 1
-  ) sp ON true`;
-export const LIVE_SPECIAL_COLUMNS = `sp.special_price, sp.special_starts_at, sp.special_ends_at`;
+  ) sp ON true
+  LEFT JOIN LATERAL (
+    SELECT to_char(spu.starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS special_upcoming_starts_at
+    FROM product_special_prices spu
+    WHERE spu.product_id = p.id
+      AND spu.is_active = 1
+      AND spu.price > 0
+      AND spu.starts_at IS NOT NULL
+      AND spu.starts_at > CURRENT_TIMESTAMP
+      AND (spu.ends_at IS NULL OR spu.ends_at > spu.starts_at)
+    ORDER BY spu.starts_at ASC, spu.priority DESC, spu.id ASC
+    LIMIT 1
+  ) spu ON true`;
+export const LIVE_SPECIAL_COLUMNS = `sp.special_price, sp.special_starts_at, sp.special_ends_at, spu.special_upcoming_starts_at`;
 
 export interface LiveSpecialPrice {
   special_price: number;
@@ -81,4 +93,24 @@ export async function getLiveSpecialPrice(productId: number): Promise<LiveSpecia
     [productId]
   );
   return row || null;
+}
+
+
+/** Next upcoming scheduled special price start for a product, if any. */
+export async function getUpcomingSpecialPriceStart(productId: number): Promise<string | null> {
+  await ensureSpecialPriceTable();
+  const row = await queryOne<any>(
+    `SELECT to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at
+     FROM product_special_prices
+     WHERE product_id = ?
+       AND is_active = 1
+       AND price > 0
+       AND starts_at IS NOT NULL
+       AND starts_at > CURRENT_TIMESTAMP
+       AND (ends_at IS NULL OR ends_at > starts_at)
+     ORDER BY starts_at ASC, priority DESC, id ASC
+     LIMIT 1`,
+    [productId]
+  );
+  return row?.starts_at || null;
 }

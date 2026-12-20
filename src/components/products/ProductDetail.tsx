@@ -15,7 +15,7 @@ import { getSiteName } from '@/lib/site-settings';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { getProductOfferCampaign } from '@/lib/offer-sections';
-import { getLiveSpecialPrice } from '@/lib/special-prices';
+import { getLiveSpecialPrice, getUpcomingSpecialPriceStart } from '@/lib/special-prices';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import {
@@ -95,6 +95,9 @@ export default async function ProductDetailPage({ params }: Props) {
   const { product, allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated } = data;
   const offerCampaign = await getProductOfferCampaign(product.id);
   const liveSpecial = await getLiveSpecialPrice(product.id).catch(() => null);
+  const upcomingSpecialStart = liveSpecial
+    ? null
+    : await getUpcomingSpecialPriceStart(product.id).catch(() => null);
   const liveSpecialPrice =
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
 
