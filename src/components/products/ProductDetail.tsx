@@ -279,6 +279,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   startsAt={null}
                   endsAt={liveSpecial.special_ends_at}
                   campaignName="Special Price"
+                  tone="special"
                   variant="banner"
                 />
               ) : null}

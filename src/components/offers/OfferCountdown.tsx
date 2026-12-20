@@ -8,6 +8,8 @@ interface OfferCountdownProps {
   endsAt: string | null;
   variant?: 'banner' | 'compact';
   campaignName?: string;
+  /** 'special' = green scheduled-special-price clock; default offer colors. */
+  tone?: 'offer' | 'special';
 }
 
 function pad(value: number) {
@@ -19,7 +21,7 @@ function pad(value: number) {
  * Before the start time it counts down to the start ("Starts in"),
  * while live it counts down to the end ("Ends in").
  */
-export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', campaignName }: OfferCountdownProps) {
+export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', campaignName, tone = 'offer' }: OfferCountdownProps) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -63,8 +65,12 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
       <div
         className={`mt-1.5 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold tabular-nums ${
           upcomingCompact
-            ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
-            : 'bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
+            ? tone === 'special'
+              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+              : 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
+            : tone === 'special'
+              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+              : 'bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
         }`}
         role="timer"
         aria-label={mounted ? `${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}
@@ -95,7 +101,11 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
     <div className="mt-4" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
       <div
         className={`mb-2 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
-          upcoming ? 'text-sky-700 dark:text-sky-300' : 'text-orange-700 dark:text-orange-300'
+          tone === 'special'
+            ? 'text-emerald-700 dark:text-emerald-300'
+            : upcoming
+              ? 'text-sky-700 dark:text-sky-300'
+              : 'text-orange-700 dark:text-orange-300'
         }`}
       >
         <Timer className="h-4 w-4" />
@@ -111,8 +121,12 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
                     key={i}
                     className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl ${
                       upcoming
-                        ? 'bg-gradient-to-b from-sky-500 to-blue-700'
-                        : 'bg-gradient-to-b from-orange-500 to-red-600'
+                        ? tone === 'special'
+                          ? 'bg-gradient-to-b from-emerald-400 to-green-600'
+                          : 'bg-gradient-to-b from-sky-500 to-blue-700'
+                        : tone === 'special'
+                          ? 'bg-gradient-to-b from-emerald-500 to-green-700'
+                          : 'bg-gradient-to-b from-orange-500 to-red-600'
                     }`}
                   >
                     {digit}

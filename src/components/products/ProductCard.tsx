@@ -218,6 +218,7 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
               startsAt={null}
               endsAt={product.special_ends_at}
               campaignName="Special Price"
+              tone="special"
               variant="compact"
             />
           ) : null}
