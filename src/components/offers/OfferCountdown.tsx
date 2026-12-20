@@ -6,6 +6,7 @@ import { Timer } from 'lucide-react';
 interface OfferCountdownProps {
   startsAt: string | null;
   endsAt: string | null;
+  variant?: 'banner' | 'compact';
 }
 
 function pad(value: number) {
@@ -17,7 +18,7 @@ function pad(value: number) {
  * Before the start time it counts down to the start ("Starts in"),
  * while live it counts down to the end ("Ends in").
  */
-export default function OfferCountdown({ startsAt, endsAt }: OfferCountdownProps) {
+export default function OfferCountdown({ startsAt, endsAt, variant = 'banner' }: OfferCountdownProps) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -45,6 +46,32 @@ export default function OfferCountdown({ startsAt, endsAt }: OfferCountdownProps
   }
 
   if (!label) return null;
+
+  if (variant === 'compact') {
+    if (target === null) return null;
+    const diffMs = Math.max(0, target - current);
+    const d = Math.floor(diffMs / 86_400_000);
+    const h = Math.floor((diffMs % 86_400_000) / 3_600_000);
+    const m = Math.floor((diffMs % 3_600_000) / 60_000);
+    const sec = Math.floor((diffMs % 60_000) / 1000);
+    const upcomingCompact = label === 'Starts in';
+    return (
+      <div
+        className={`mt-1.5 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold tabular-nums ${
+          upcomingCompact
+            ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
+            : 'bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
+        }`}
+        role="timer"
+        aria-label={`${label} ${d} days ${h} hours ${m} minutes ${sec} seconds`}
+      >
+        <Timer className="h-3.5 w-3.5 shrink-0" />
+        <span>
+          {label} {d > 0 ? `${d}d ` : ''}{pad(h)}:{pad(m)}:{pad(sec)}
+        </span>
+      </div>
+    );
+  }
 
   const diff = target !== null ? Math.max(0, target - current) : 0;
   const days = Math.floor(diff / 86_400_000);

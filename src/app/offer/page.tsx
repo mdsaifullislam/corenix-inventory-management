@@ -71,7 +71,7 @@ export default async function OfferPage() {
               </div>
               <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
                 {section.products.map((prod, idx) => (
-                  <ProductCard key={`offer-${section.id}-${prod.id}-${idx}`} product={prod} />
+                  <ProductCard key={`offer-${section.id}-${prod.id}-${idx}`} product={prod} offerStartsAt={section.starts_at} offerEndsAt={section.ends_at} />
                 ))}
               </div>
             </div>

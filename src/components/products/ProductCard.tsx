@@ -7,12 +7,15 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { Product } from '@/lib/types';
+import OfferCountdown from '@/components/offers/OfferCountdown';
 
 interface ProductCardProps {
   product: Product;
+  offerStartsAt?: string | null;
+  offerEndsAt?: string | null;
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+export default function ProductCard({ product, offerStartsAt = null, offerEndsAt = null }: ProductCardProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [isCompared, setIsCompared] = useState(false);
 
@@ -197,6 +200,9 @@ export default function ProductCard({ product }: ProductCardProps) {
                 ) : null}
               </div>
             </div>
+          )}
+          {(offerStartsAt || offerEndsAt) && (
+            <OfferCountdown startsAt={offerStartsAt} endsAt={offerEndsAt} variant="compact" />
           )}
         </div>
       </div>
