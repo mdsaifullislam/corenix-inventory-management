@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { ensureOfferTables } from '@/lib/offer-sections';
+import { ensureOfferTables, slugifyOffer, uniqueOfferSlug } from '@/lib/offer-sections';
 
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
 
@@ -16,7 +16,7 @@ const parseDateTime = (value: unknown): string | null => {
 
 async function loadSections() {
   const sections = await query<any[]>(
-    `SELECT id, title, subtitle, order_index, is_active,
+    `SELECT id, title, slug, subtitle, order_index, is_active,
             to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
             to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at, image_url, cover_image_url, outlet
      FROM offer_sections
@@ -61,12 +61,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Section title is required.' }, { status: 400 });
     }
     const subtitle = String(body.subtitle || '').trim() || null;
+    const slug = await uniqueOfferSlug(String(body.slug || '').trim() || title);
     const rows = await query<any[]>(
-      `INSERT INTO offer_sections (title, subtitle, order_index, is_active, starts_at, ends_at, image_url, cover_image_url, outlet)
-       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?, ?, ?, ?)
+      `INSERT INTO offer_sections (title, slug, subtitle, order_index, is_active, starts_at, ends_at, image_url, cover_image_url, outlet)
+       VALUES (?, ?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?, ?, ?, ?)
        RETURNING id`,
       [
         title,
+        slug,
         subtitle,
         parseDateTime(body.starts_at),
         parseDateTime(body.ends_at),
@@ -109,15 +111,17 @@ export async function PUT(req: NextRequest) {
       ? [...new Set(body.productIds.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))]
       : [];
 
+    const slug = await uniqueOfferSlug(String(body.slug || '').trim() || title, id);
     await withTransaction(async (connection) => {
       await connection.query(
         `UPDATE offer_sections
-         SET title = ?, subtitle = ?, is_active = ?, order_index = ?,
+         SET title = ?, slug = ?, subtitle = ?, is_active = ?, order_index = ?,
              starts_at = ?, ends_at = ?, image_url = ?, cover_image_url = ?, outlet = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [
           title,
+          slug,
           subtitle,
           isActive,
           orderIndex,

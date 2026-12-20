@@ -4,6 +4,7 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from
 export interface OfferSection {
   id: number;
   title: string;
+  slug: string | null;
   subtitle: string | null;
   order_index: number;
   is_active: number;
@@ -37,6 +38,13 @@ export function ensureOfferTables() {
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS ends_at TIMESTAMP`);
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS image_url TEXT`);
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS cover_image_url TEXT`);
+      await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS slug TEXT`);
+      // Backfill slugs for campaigns created before custom slugs existed.
+      await query(
+        `UPDATE offer_sections
+         SET slug = trim(both '-' from regexp_replace(lower(title), '[^a-z0-9]+', '-', 'g'))
+         WHERE slug IS NULL OR slug = ''`
+      );
       await query(`ALTER TABLE offer_sections ADD COLUMN IF NOT EXISTS outlet TEXT`);
       await query(`
         CREATE TABLE IF NOT EXISTS offer_section_products (
@@ -67,7 +75,7 @@ export async function getOfferSections(): Promise<OfferSection[]> {
     await ensureOfferTables();
     await ensureSpecialPriceTable();
     const sections = await query<any[]>(
-      `SELECT id, title, subtitle, order_index, is_active, image_url, cover_image_url, outlet,
+      `SELECT id, title, slug, subtitle, order_index, is_active, image_url, cover_image_url, outlet,
               to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
               to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at
        FROM offer_sections
@@ -148,4 +156,42 @@ export async function getProductOfferCampaign(
 export async function getOfferSectionById(id: number): Promise<OfferSection | null> {
   const sections = await getOfferSections();
   return sections.find((section) => section.id === id) || null;
+}
+
+
+export function slugifyOffer(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120);
+}
+
+/** Unique slug for a campaign; appends -2, -3… when taken by another section. */
+export async function uniqueOfferSlug(base: string, excludeId?: number): Promise<string> {
+  await ensureOfferTables();
+  const root = slugifyOffer(base) || 'offer';
+  let slug = root;
+  let n = 2;
+  for (;;) {
+    const rows = await query<any[]>(
+      `SELECT id FROM offer_sections WHERE slug = ?${excludeId ? ' AND id != ?' : ''} LIMIT 1`,
+      excludeId ? [slug, excludeId] : [slug]
+    );
+    if (!rows || rows.length === 0) return slug;
+    slug = `${root}-${n++}`;
+  }
+}
+
+/** Campaign by custom slug; numeric values still resolve by id (old links). */
+export async function getOfferSectionBySlug(slug: string): Promise<OfferSection | null> {
+  const sections = await getOfferSections();
+  const bySlug = sections.find((section) => section.slug && section.slug === slug);
+  if (bySlug) return bySlug;
+  const id = Number(slug);
+  if (Number.isInteger(id) && id > 0) {
+    return sections.find((section) => section.id === id) || null;
+  }
+  return null;
 }

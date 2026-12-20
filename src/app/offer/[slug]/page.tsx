@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Store } from 'lucide-react';
 import ProductCard from '@/components/products/ProductCard';
-import { getOfferSectionById } from '@/lib/offer-sections';
+import { getOfferSectionBySlug } from '@/lib/offer-sections';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +18,10 @@ function formatDate(value: string | null): string | null {
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const { id } = await params;
-  const section = await getOfferSectionById(Number(id)).catch(() => null);
+  const { slug } = await params;
+  const section = await getOfferSectionBySlug(slug).catch(() => null);
   return {
     title: section ? `${section.title} | Offers` : 'Offer',
     description: section?.subtitle || 'Offer campaign products.',
@@ -31,10 +31,10 @@ export async function generateMetadata({
 export default async function OfferCampaignPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ slug: string }>;
 }) {
-  const { id } = await params;
-  const section = await getOfferSectionById(Number(id));
+  const { slug } = await params;
+  const section = await getOfferSectionBySlug(slug);
   if (!section) notFound();
 
   const startDate = formatDate(section.starts_at);

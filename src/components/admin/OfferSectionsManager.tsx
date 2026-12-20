@@ -26,6 +26,7 @@ interface SectionProduct {
 interface OfferSection {
   id: number;
   title: string;
+  slug: string | null;
   subtitle: string | null;
   order_index: number;
   is_active: number;
@@ -42,6 +43,7 @@ export default function OfferSectionsManager() {
   const [sections, setSections] = useState<OfferSection[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [startsAt, setStartsAt] = useState('');
@@ -66,6 +68,7 @@ export default function OfferSectionsManager() {
     if (target) {
       setActiveId(target.id);
       setTitle(target.title);
+      setSlug(target.slug || '');
       setSubtitle(target.subtitle || '');
       setIsActive(Number(target.is_active) === 1);
       setStartsAt(target.starts_at ? target.starts_at.slice(0, 16) : '');
@@ -77,6 +80,7 @@ export default function OfferSectionsManager() {
     } else {
       setActiveId(null);
       setTitle('');
+      setSlug('');
       setSubtitle('');
       setIsActive(true);
       setStartsAt('');
@@ -116,6 +120,7 @@ export default function OfferSectionsManager() {
   const selectSection = (section: OfferSection) => {
     setActiveId(section.id);
     setTitle(section.title);
+    setSlug(section.slug || '');
     setSubtitle(section.subtitle || '');
     setIsActive(Number(section.is_active) === 1);
     setStartsAt(section.starts_at ? section.starts_at.slice(0, 16) : '');
@@ -164,6 +169,7 @@ export default function OfferSectionsManager() {
         body: JSON.stringify({
           id: activeId,
           title: title.trim(),
+          slug: slug.trim(),
           subtitle: subtitle.trim(),
           is_active: isActive ? 1 : 0,
           order_index: current?.order_index ?? 0,
@@ -323,6 +329,19 @@ export default function OfferSectionsManager() {
                 onChange={(e) => setTitle(e.target.value)}
                 className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
               />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">URL slug</span>
+              <div className="mt-1 flex items-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus-within:border-sky-500">
+                <span className="pl-3 text-sm text-slate-400">/offer/</span>
+                <input
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value)}
+                  placeholder="dealcember"
+                  className="w-full bg-transparent px-1 py-2 text-sm text-slate-900 dark:text-white outline-none"
+                />
+              </div>
+              <span className="mt-1 block text-[11px] text-slate-400">Custom link for this campaign. Empty = made from the title. Letters, numbers and dashes only.</span>
             </label>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Subtitle (optional)</span>

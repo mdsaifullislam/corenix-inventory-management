@@ -77,7 +77,7 @@ export default async function OfferPage() {
                   className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-navy-900"
                 >
                   {section.image_url && (
-                    <Link href={`/offer/${section.id}`} className="block">
+                    <Link href={`/offer/${section.slug || section.id}`} className="block">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={section.image_url}
@@ -116,7 +116,7 @@ export default async function OfferPage() {
                     )}
                     <div className="mt-auto pt-5 text-center">
                       <Link
-                        href={`/offer/${section.id}`}
+                        href={`/offer/${section.slug || section.id}`}
                         className="inline-block rounded-md bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-600"
                       >
                         View Details
