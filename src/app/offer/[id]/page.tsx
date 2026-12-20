@@ -49,50 +49,52 @@ export default async function OfferCampaignPage({
 
   return (
     <main className="min-h-screen bg-white dark:bg-navy-950">
-      <section className="border-b border-slate-200/80 bg-gradient-to-b from-orange-50/90 via-white to-white dark:border-slate-800/80 dark:from-navy-900/60 dark:via-navy-900/40 dark:to-navy-900/40">
-        <div className="mx-auto max-w-7xl px-4 py-10">
-          <nav className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <Link href="/" className="hover:text-orange-600">Home</Link>
-            <span>/</span>
-            <Link href="/offer" className="hover:text-orange-600">Offer</Link>
-            <span>/</span>
-            <span className="text-slate-800 dark:text-slate-200">{section.title}</span>
-          </nav>
-          <div className="mt-5 grid items-center gap-8 lg:grid-cols-2">
-            <div>
-              <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
-                {section.title}
-              </h1>
-              {section.subtitle && (
-                <p className="mt-2 max-w-2xl text-sm font-semibold text-orange-600 dark:text-orange-400">
-                  {section.subtitle}
-                </p>
-              )}
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {dateRange && (
-                  <span className="flex items-center gap-1.5">
-                    <CalendarDays className="h-4 w-4 text-slate-400" />
-                    {dateRange}
-                  </span>
-                )}
-                <span className="flex items-center gap-1.5">
-                  <Store className="h-4 w-4 text-slate-400" />
-                  {section.outlet || 'All Outlet'}
-                </span>
-                <span>
-                  {section.products.length} {section.products.length === 1 ? 'product' : 'products'}
-                </span>
-              </div>
-              <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
-            </div>
-            {section.image_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={section.image_url}
-                alt={section.title}
-                className="max-h-80 w-full rounded-2xl border border-slate-200 object-cover shadow-sm dark:border-slate-800"
-              />
+      <section className="mx-auto max-w-7xl px-4 pt-6">
+        <nav className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <Link href="/" className="hover:text-orange-600">Home</Link>
+          <span>/</span>
+          <Link href="/offer" className="hover:text-orange-600">Offer</Link>
+          <span>/</span>
+          <span className="text-slate-800 dark:text-slate-200">{section.title}</span>
+        </nav>
+
+        {/* Campaign cover image on top */}
+        {section.image_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={section.image_url}
+            alt={section.title}
+            className="mt-4 aspect-[21/9] w-full rounded-2xl border border-slate-200 object-cover shadow-sm dark:border-slate-800"
+          />
+        )}
+
+        {/* Title, dates and countdown below the cover */}
+        <div className="py-8 text-center">
+          <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+            {section.title}
+          </h1>
+          {section.subtitle && (
+            <p className="mx-auto mt-2 max-w-2xl text-sm font-semibold text-orange-600 dark:text-orange-400">
+              {section.subtitle}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            {dateRange && (
+              <span className="flex items-center gap-1.5">
+                <CalendarDays className="h-4 w-4 text-slate-400" />
+                {dateRange}
+              </span>
             )}
+            <span className="flex items-center gap-1.5">
+              <Store className="h-4 w-4 text-slate-400" />
+              {section.outlet || 'All Outlet'}
+            </span>
+            <span>
+              {section.products.length} {section.products.length === 1 ? 'product' : 'products'}
+            </span>
+          </div>
+          <div className="flex justify-center">
+            <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
           </div>
         </div>
       </section>
