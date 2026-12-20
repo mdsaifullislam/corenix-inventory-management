@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error('Create offer section error:', error);
     return NextResponse.json(
-      { success: false, error: `Failed to create offer section: ${error?.message || error}` },
+      { success: false, error: `Failed to create offer section: ${(error as any)?.message || error}` },
       { status: 500 }
     );
   }
