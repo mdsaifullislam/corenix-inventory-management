@@ -18,14 +18,6 @@ function formatDate(value: string | null): string | null {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-const PLACEHOLDER_GRADIENTS = [
-  'from-orange-500 to-red-600',
-  'from-sky-500 to-blue-700',
-  'from-emerald-500 to-green-700',
-  'from-violet-500 to-purple-700',
-  'from-rose-500 to-pink-700',
-];
-
 export default async function OfferPage() {
   const now = Date.now();
   const sections = (await getOfferSections()).filter(
@@ -69,7 +61,7 @@ export default async function OfferPage() {
       ) : (
         <section className="mx-auto max-w-7xl px-4 py-10">
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {sections.map((section, index) => {
+            {sections.map((section) => {
               const startDate = formatDate(section.starts_at);
               const endDate = formatDate(section.ends_at);
               const dateRange = startDate && endDate
@@ -84,24 +76,16 @@ export default async function OfferPage() {
                   key={section.id}
                   className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-navy-900"
                 >
-                  <Link href={`/offer/${section.id}`} className="block">
-                    {section.image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+                  {section.image_url && (
+                    <Link href={`/offer/${section.id}`} className="block">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={section.image_url}
                         alt={section.title}
                         className="aspect-[4/3] w-full object-cover"
                       />
-                    ) : (
-                      <div
-                        className={`flex aspect-[4/3] w-full items-center justify-center bg-gradient-to-br p-6 text-center ${PLACEHOLDER_GRADIENTS[index % PLACEHOLDER_GRADIENTS.length]}`}
-                      >
-                        <span className="text-2xl font-black leading-tight text-white drop-shadow">
-                          {section.title}
-                        </span>
-                      </div>
-                    )}
-                  </Link>
+                    </Link>
+                  )}
                   <div className="flex flex-1 flex-col px-5 py-4">
                     <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                       <span className="flex items-center gap-1.5">
