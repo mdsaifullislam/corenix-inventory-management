@@ -6,9 +6,19 @@ import { ensureOfferTables } from '@/lib/offer-sections';
 
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
 
+// Campaign times are local wall-clock times (admin datetime-local input),
+// stored and returned as naive 'YYYY-MM-DDTHH:mm:ss' strings.
+const parseDateTime = (value: unknown): string | null => {
+  if (!value) return null;
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?/);
+  return match ? `${match[1]}T${match[2]}${match[3] || ':00'}` : null;
+};
+
 async function loadSections() {
   const sections = await query<any[]>(
-    `SELECT id, title, subtitle, order_index, is_active
+    `SELECT id, title, subtitle, order_index, is_active,
+            to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
+            to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at
      FROM offer_sections
      ORDER BY order_index ASC, id ASC`
   );
@@ -52,10 +62,10 @@ export async function POST(req: NextRequest) {
     }
     const subtitle = String(body.subtitle || '').trim() || null;
     const rows = await query<any[]>(
-      `INSERT INTO offer_sections (title, subtitle, order_index, is_active)
-       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1)
+      `INSERT INTO offer_sections (title, subtitle, order_index, is_active, starts_at, ends_at)
+       VALUES (?, ?, COALESCE((SELECT MAX(order_index) + 1 FROM offer_sections), 0), 1, ?, ?)
        RETURNING id`,
-      [title, subtitle]
+      [title, subtitle, parseDateTime(body.starts_at), parseDateTime(body.ends_at)]
     );
     await logAudit({ module: 'offers', action: 'create_offer_section', newData: { title } });
     revalidatePath('/offer', 'page');
@@ -94,9 +104,10 @@ export async function PUT(req: NextRequest) {
     await withTransaction(async (connection) => {
       await connection.query(
         `UPDATE offer_sections
-         SET title = ?, subtitle = ?, is_active = ?, order_index = ?, updated_at = CURRENT_TIMESTAMP
+         SET title = ?, subtitle = ?, is_active = ?, order_index = ?,
+             starts_at = ?, ends_at = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [title, subtitle, isActive, orderIndex, id]
+        [title, subtitle, isActive, orderIndex, parseDateTime(body.starts_at), parseDateTime(body.ends_at), id]
       );
       await connection.query(`DELETE FROM offer_section_products WHERE section_id = ?`, [id]);
       for (const [index, productId] of productIds.entries()) {

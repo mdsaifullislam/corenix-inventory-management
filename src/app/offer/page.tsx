@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BadgePercent } from 'lucide-react';
 import ProductCard from '@/components/products/ProductCard';
 import { getOfferSections } from '@/lib/offer-sections';
+import OfferCountdown from '@/components/offers/OfferCountdown';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,12 @@ export const metadata: Metadata = {
 };
 
 export default async function OfferPage() {
-  const sections = (await getOfferSections()).filter((section) => section.products.length > 0);
+  const now = Date.now();
+  const sections = (await getOfferSections()).filter(
+    (section) =>
+      section.products.length > 0 ||
+      (section.starts_at !== null && new Date(section.starts_at).getTime() > now)
+  );
 
   return (
     <main className="min-h-screen bg-white dark:bg-navy-950">
@@ -61,6 +67,7 @@ export default async function OfferPage() {
                     {section.subtitle}
                   </p>
                 )}
+                <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
               </div>
               <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
                 {section.products.map((prod, idx) => (

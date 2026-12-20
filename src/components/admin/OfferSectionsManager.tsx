@@ -27,6 +27,8 @@ interface OfferSection {
   subtitle: string | null;
   order_index: number;
   is_active: number;
+  starts_at: string | null;
+  ends_at: string | null;
   products: SectionProduct[];
 }
 
@@ -37,6 +39,8 @@ export default function OfferSectionsManager() {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
   const [selected, setSelected] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -54,12 +58,16 @@ export default function OfferSectionsManager() {
       setTitle(target.title);
       setSubtitle(target.subtitle || '');
       setIsActive(Number(target.is_active) === 1);
+      setStartsAt(target.starts_at ? target.starts_at.slice(0, 16) : '');
+      setEndsAt(target.ends_at ? target.ends_at.slice(0, 16) : '');
       setSelected(target.products.map((p) => Number(p.product_id)));
     } else {
       setActiveId(null);
       setTitle('');
       setSubtitle('');
       setIsActive(true);
+      setStartsAt('');
+      setEndsAt('');
       setSelected([]);
     }
   }, [activeId]);
@@ -94,6 +102,8 @@ export default function OfferSectionsManager() {
     setTitle(section.title);
     setSubtitle(section.subtitle || '');
     setIsActive(Number(section.is_active) === 1);
+    setStartsAt(section.starts_at ? section.starts_at.slice(0, 16) : '');
+    setEndsAt(section.ends_at ? section.ends_at.slice(0, 16) : '');
     setSelected(section.products.map((p) => Number(p.product_id)));
     setMessage('');
   };
@@ -138,6 +148,8 @@ export default function OfferSectionsManager() {
           subtitle: subtitle.trim(),
           is_active: isActive ? 1 : 0,
           order_index: current?.order_index ?? 0,
+          starts_at: startsAt || null,
+          ends_at: endsAt || null,
           productIds: selected,
         }),
       });
@@ -231,7 +243,15 @@ export default function OfferSectionsManager() {
               }`}
             >
               {section.title}
-              {Number(section.is_active) !== 1 ? ' (hidden)' : ''}
+              {Number(section.is_active) !== 1
+                ? ' (hidden)'
+                : section.starts_at && new Date(section.starts_at).getTime() > Date.now()
+                  ? ' (upcoming)'
+                  : section.ends_at && new Date(section.ends_at).getTime() <= Date.now()
+                    ? ' (ended)'
+                    : section.ends_at
+                      ? ' (live)'
+                      : ''}
             </button>
           ))}
           {sections.length === 0 && !loading && (
@@ -280,6 +300,26 @@ export default function OfferSectionsManager() {
                 placeholder="e.g. Up to 30% off, this week only"
                 className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
               />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign starts (optional)</span>
+              <input
+                type="datetime-local"
+                value={startsAt}
+                onChange={(e) => setStartsAt(e.target.value)}
+                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+              />
+              <span className="mt-1 block text-[11px] text-slate-400">Before this time the Offer page shows a “Starts in” countdown. Empty = starts immediately.</span>
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign ends (optional)</span>
+              <input
+                type="datetime-local"
+                value={endsAt}
+                onChange={(e) => setEndsAt(e.target.value)}
+                className="mt-1 w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
+              />
+              <span className="mt-1 block text-[11px] text-slate-400">While live it shows an “Ends in” countdown; after this time the section hides itself. Empty = no end.</span>
             </label>
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <input
