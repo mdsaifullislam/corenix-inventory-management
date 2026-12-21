@@ -1215,17 +1215,17 @@ export default function ProductsManager({ initialProducts }: Props) {
             <table className="w-full text-left text-xs border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '3%' }} />
-                <col style={{ width: highlightFilter === 'missing_details' ? '20%' : '27%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '18%' : '24%' }} />
                 {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
-                <col style={{ width: '11%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '9%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '8%' }} />
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '7%' }} />
+                <col style={{ width: '6%' }} />
                 <col style={{ width: '5%' }} />
-                <col style={{ width: '5%' }} />
-                <col style={{ width: '7%' }} />
+                <col style={{ width: '8%' }} />
               </colgroup>
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider bg-slate-50/50 dark:bg-navy-950/40">
@@ -1340,13 +1340,13 @@ export default function ProductsManager({ initialProducts }: Props) {
 
                       {/* Stock Status / Product Availability (Interactive Real-Time Quick Selector) */}
                       <td className="py-2.5 px-2 text-center">
-                        <div className="relative inline-block">
+                        <div className="relative block w-full">
                           <select
                             value={p.stock_status || 'In Stock'}
                             onChange={e => handleUpdateStockStatus(p.id, e.target.value)}
                             disabled={updatingStockStatusId === p.id}
                             title="Change stock status live"
-                            className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border appearance-none pr-7 cursor-pointer focus:outline-none transition-all shadow-2xs ${
+                            className={`w-full max-w-full text-[11px] font-bold px-2 py-1.5 rounded-lg border appearance-none pr-6 cursor-pointer focus:outline-none transition-all shadow-2xs ${
                               p.stock_status === 'Out Of Stock'
                                 ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800'
                                 : p.stock_status === 'Pre-Order'
@@ -1379,14 +1379,14 @@ export default function ProductsManager({ initialProducts }: Props) {
 
                       {/* Homepage Showcase & Promo Toggles */}
                       <td className="py-2.5 px-2">
-                        <div className="flex flex-col items-start gap-1">
+                        <div className="flex flex-col items-stretch gap-1">
                           {/* Trending Toggle Button */}
                           <button
                             type="button"
                             onClick={() => handleToggleFlag(p.id, 'is_featured', p.is_featured)}
                             disabled={isTrendingUpdating}
                             title={isTrending ? 'Click to remove from Homepage Trending section' : 'Click to feature in Homepage Trending section'}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5 ${
+                            className={`w-full px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center justify-center gap-1 whitespace-nowrap ${
                               isTrending
                                 ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-700/80 shadow-2xs'
                                 : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-amber-950/40 dark:hover:text-amber-300'
@@ -1406,7 +1406,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                             onClick={() => handleToggleFlag(p.id, 'is_hot', p.is_hot)}
                             disabled={isHotUpdating}
                             title={isHot ? 'Click to remove Hot Deal badge' : 'Click to add Hot Deal badge & promotion'}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5 ${
+                            className={`w-full px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center justify-center gap-1 whitespace-nowrap ${
                               isHot
                                 ? 'bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-200 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-700/80 shadow-2xs'
                                 : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-300'
@@ -1444,7 +1444,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                         <span className="font-black text-slate-900 dark:text-white block">
                           ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()}
                         </span>
-                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">
+                        <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold block whitespace-nowrap">
                           Margin: +{margin}%
                         </span>
                       </td>
@@ -1452,7 +1452,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       {/* Total Stock */}
                       <td className="py-2.5 px-2 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`inline-block px-1.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                             (p.total_stock || 0) > 0
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
                               : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950 dark:text-rose-300'
@@ -1471,11 +1471,11 @@ export default function ProductsManager({ initialProducts }: Props) {
 
                       {/* Actions */}
                       <td className="py-2.5 px-2 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="flex items-center justify-center gap-1">
                           {/* Edit Product */}
                           <Link
                             href={`/admin/products/${p.id}/edit`}
-                            className="p-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 dark:text-brand-300 transition-colors border border-brand-200/80 dark:border-brand-800/80"
+                            className="p-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 dark:text-brand-300 transition-colors border border-brand-200/80 dark:border-brand-800/80"
                             title="Edit Product (Pricing, Stock, Specs & SEO)"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -1485,7 +1485,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                           <Link
                             href={`/${p.slug}`}
                             target="_blank"
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors"
+                            className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors"
                             title="View public storefront page"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -1495,7 +1495,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                           <button
                             type="button"
                             onClick={() => handleCopySku(p.sku)}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors"
+                            className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors"
                             title={copiedSku === p.sku ? 'SKU Copied!' : 'Copy SKU code'}
                           >
                             {copiedSku === p.sku ? (
