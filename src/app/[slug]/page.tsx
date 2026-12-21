@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { cache } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
@@ -23,22 +23,26 @@ interface Props {
   searchParams: Promise<{ [key: string]: string | undefined }>;
 }
 
+// generateMetadata and the page both ask "is this slug a product / a
+// category?" — React cache() makes the second ask free within a request
+// instead of repeating the same database queries on every click.
+const lookupProductId = cache(async (slug: string) =>
+  queryOne<any>(`SELECT id FROM products WHERE slug = ? AND status = 'published'`, [slug])
+);
+const lookupCategoryId = cache(async (slug: string) =>
+  queryOne<any>(`SELECT id FROM categories WHERE slug = ? AND is_active = 1`, [slug])
+);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const siteName = await getSiteName();
   const { slug } = await params;
 
   // Products live at the root now (/<slug>) — their metadata wins first.
-  const product = await queryOne<any>(
-    `SELECT id FROM products WHERE slug = ? AND status = 'published'`,
-    [slug]
-  );
+  const product = await lookupProductId(slug);
   if (product) return productMetadata({ params });
 
   // Categories also live at the root (/<slug>) — checked second.
-  const category = await queryOne<any>(
-    `SELECT id FROM categories WHERE slug = ? AND is_active = 1`,
-    [slug]
-  );
+  const category = await lookupCategoryId(slug);
   if (category) return categoryMetadata({ params });
 
   // Check SEO landing pages
@@ -81,19 +85,13 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   const { slug } = await params;
 
   // 0. Product detail (products are served from the root: /<slug>)
-  const product = await queryOne<any>(
-    `SELECT id FROM products WHERE slug = ? AND status = 'published'`,
-    [slug]
-  );
+  const product = await lookupProductId(slug);
   if (product) {
     return <ProductDetailPage params={params} />;
   }
 
   // 0b. Category page (categories are served from the root: /<slug>)
-  const category = await queryOne<any>(
-    `SELECT id FROM categories WHERE slug = ? AND is_active = 1`,
-    [slug]
-  );
+  const category = await lookupCategoryId(slug);
   if (category) {
     // Clean-URL rule: a lone ?brand=<one> (nothing else in the query) goes to
     // the brand's own clean page (/<brand>-<category>) when one exists.
