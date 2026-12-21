@@ -46,6 +46,17 @@ async function loadEntries(productId: number) {
   );
 }
 
+
+async function priorityTaken(productId: number, priority: number, excludeId?: number) {
+  const row = await queryOne<any>(
+    `SELECT id FROM product_special_prices
+     WHERE product_id = ? AND priority = ? AND (?::int IS NULL OR id != ?)
+     LIMIT 1`,
+    [productId, priority, excludeId ?? null, excludeId ?? null]
+  );
+  return !!row;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const productId = Number(new URL(req.url).searchParams.get('product_id'));
@@ -76,6 +87,12 @@ export async function POST(req: NextRequest) {
     if (entry.price >= Number(product.selling_price)) {
       return NextResponse.json(
         { error: `Special price must be below the selling price (৳${Number(product.selling_price).toLocaleString()}).` },
+        { status: 400 }
+      );
+    }
+    if (await priorityTaken(productId, entry.priority)) {
+      return NextResponse.json(
+        { error: `Priority ${entry.priority} is already used by another special price on this product. Each priority number can be used only once.` },
         { status: 400 }
       );
     }
@@ -115,6 +132,12 @@ export async function PUT(req: NextRequest) {
     if (entry.price >= Number(existing.selling_price)) {
       return NextResponse.json(
         { error: `Special price must be below the selling price (৳${Number(existing.selling_price).toLocaleString()}).` },
+        { status: 400 }
+      );
+    }
+    if (await priorityTaken(existing.product_id, entry.priority, id)) {
+      return NextResponse.json(
+        { error: `Priority ${entry.priority} is already used by another special price on this product. Each priority number can be used only once.` },
         { status: 400 }
       );
     }
