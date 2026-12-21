@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
-import { BadgePercent, GripVertical, Plus, Save, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, BadgePercent, CalendarDays, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, MapPin, Package, Pencil, Plus, Save, Search, Trash2 } from 'lucide-react';
 import MediaPicker from '@/components/admin/MediaPicker';
 
 interface Product {
@@ -38,10 +38,52 @@ interface OfferSection {
   products: SectionProduct[];
 }
 
+type OfferStatus = 'live' | 'upcoming' | 'ended' | 'hidden';
+
+function offerStatus(section: OfferSection): OfferStatus {
+  if (Number(section.is_active) !== 1) return 'hidden';
+  const now = Date.now();
+  if (section.starts_at && new Date(section.starts_at).getTime() > now) return 'upcoming';
+  if (section.ends_at && new Date(section.ends_at).getTime() <= now) return 'ended';
+  return 'live';
+}
+
+const STATUS_BADGE: Record<OfferStatus, { label: string; background: string; color: string }> = {
+  live: { label: 'Live', background: 'var(--pa-success-soft)', color: 'var(--pa-success)' },
+  upcoming: { label: 'Upcoming', background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' },
+  ended: { label: 'Ended', background: 'var(--pa-danger-soft)', color: 'var(--pa-danger)' },
+  hidden: { label: 'Hidden', background: 'var(--pa-bg)', color: 'var(--pa-text-muted)' },
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? value.slice(0, 10)
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function dateRange(section: OfferSection): string {
+  if (section.starts_at && section.ends_at)
+    return `${formatDate(section.starts_at)} – ${formatDate(section.ends_at)}`;
+  if (section.starts_at) return `From ${formatDate(section.starts_at)}`;
+  if (section.ends_at) return `Until ${formatDate(section.ends_at)}`;
+  return 'Always on';
+}
+
+function sectionSlug(section: OfferSection): string {
+  if (section.slug) return section.slug;
+  return (
+    section.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') ||
+    'offer'
+  );
+}
+
 export default function OfferSectionsManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [sections, setSections] = useState<OfferSection[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [view, setView] = useState<'list' | 'setup'>('list');
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -130,6 +172,7 @@ export default function OfferSectionsManager() {
     setOutlet(section.outlet || '');
     setSelected(section.products.map((p) => Number(p.product_id)));
     setMessage('');
+    setView('setup');
   };
 
   const createSection = async () => {
@@ -148,6 +191,7 @@ export default function OfferSectionsManager() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Unable to create section.');
       setNewTitle('');
       applySections(data.sections || [], Number(data.id));
+      setView('setup');
       adminAlert({ type: 'success', title: 'Offer section created', message: 'Now add products to it and save.' });
     } catch (error: any) {
       setMessage(error.message || 'Unable to create section.');
@@ -192,22 +236,60 @@ export default function OfferSectionsManager() {
     }
   };
 
-  const deleteSection = async () => {
-    if (activeId === null) return;
-    if (!window.confirm(`Delete the "${title}" offer section? Products themselves are not deleted.`)) return;
+  const deleteSectionById = async (id: number, name: string) => {
+    if (!window.confirm(`Delete the "${name}" offer section? Products themselves are not deleted.`)) return;
     setSaving(true);
     setMessage('');
     try {
-      const res = await fetch(`/api/admin/offer-sections?id=${activeId}`, {
+      const res = await fetch(`/api/admin/offer-sections?id=${id}`, {
         method: 'DELETE',
         cache: 'no-store',
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Unable to delete section.');
       applySections(data.sections || [], null);
+      setView('list');
       adminAlert({ type: 'success', title: 'Offer section deleted', message: '' });
     } catch (error: any) {
       setMessage(error.message || 'Unable to delete section.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteSection = () => {
+    if (activeId === null) return;
+    deleteSectionById(activeId, title);
+  };
+
+  const toggleVisible = async (section: OfferSection) => {
+    setSaving(true);
+    setMessage('');
+    try {
+      const res = await fetch('/api/admin/offer-sections', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          id: section.id,
+          title: section.title,
+          slug: section.slug || '',
+          subtitle: section.subtitle || '',
+          is_active: Number(section.is_active) === 1 ? 0 : 1,
+          order_index: section.order_index ?? 0,
+          starts_at: section.starts_at || null,
+          ends_at: section.ends_at || null,
+          image_url: section.image_url || null,
+          cover_image_url: section.cover_image_url || null,
+          outlet: section.outlet || null,
+          productIds: section.products.map((p) => Number(p.product_id)),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Unable to update visibility.');
+      applySections(data.sections || [], activeId);
+    } catch (error: any) {
+      setMessage(error.message || 'Unable to update visibility.');
     } finally {
       setSaving(false);
     }
@@ -245,65 +327,174 @@ export default function OfferSectionsManager() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <header className="border-b border-slate-200 dark:border-slate-800 pb-5">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
-          <BadgePercent className="w-4 h-4" />
-          Offer page merchandising
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--pa-border)' }}>
+        <div>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--pa-primary)' }}>
+            <BadgePercent className="w-4 h-4" />
+            Offer page merchandising
+          </div>
+          <h1 className="mt-2 text-3xl font-black" style={{ color: 'var(--pa-text)' }}>
+            {view === 'list' ? 'Your offers' : title || 'Offer setup'}
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm" style={{ color: 'var(--pa-text-muted)' }}>
+            {view === 'list'
+              ? 'All your offer campaigns in one place. Click an offer to set it up — schedule, images and products.'
+              : 'Set up this campaign: basics, schedule, images and products. Save when done.'}
+          </p>
         </div>
-        <h1 className="mt-2 text-3xl font-black text-slate-900 dark:text-white">Your offer sections</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
-          Create your own offer sections, add any products you choose, and they appear on the
-          storefront Offer page in the order you arrange them.
-        </p>
+        {view === 'list' && (
+          <div className="flex items-center gap-2">
+            <input
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && createSection()}
+              placeholder="New offer title, e.g. Eid Offer"
+              className="paces-input w-56"
+              aria-label="New offer title"
+            />
+            <button
+              type="button"
+              onClick={createSection}
+              disabled={saving || !newTitle.trim()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+              style={{ background: 'var(--pa-primary)', borderRadius: 'var(--pa-radius-control)' }}
+            >
+              <Plus className="h-4 w-4" /> New Offer
+            </button>
+          </div>
+        )}
       </header>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-wrap gap-2">
-          {sections.map((section) => (
-            <button
-              key={section.id}
-              type="button"
-              onClick={() => selectSection(section)}
-              className={`px-3 py-2 text-xs font-bold border transition-colors focus-visible:ring-2 focus-visible:ring-sky-400 ${
-                activeId === section.id
-                  ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
-                  : 'border-slate-300 text-slate-600 hover:border-slate-500 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500'
-              }`}
-            >
-              {section.title}
-              {Number(section.is_active) !== 1
-                ? ' (hidden)'
-                : section.starts_at && new Date(section.starts_at).getTime() > Date.now()
-                  ? ' (upcoming)'
-                  : section.ends_at && new Date(section.ends_at).getTime() <= Date.now()
-                    ? ' (ended)'
-                    : section.ends_at
-                      ? ' (live)'
-                      : ''}
-            </button>
-          ))}
-          {sections.length === 0 && !loading && (
-            <p className="text-sm text-slate-500">No offer sections yet. Create your first one:</p>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && createSection()}
-            placeholder="New section title, e.g. Eid Offer"
-            className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
-          />
-          <button
-            type="button"
-            onClick={createSection}
-            disabled={saving || !newTitle.trim()}
-            className="inline-flex items-center gap-1.5 bg-orange-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-orange-400"
-          >
-            <Plus className="h-4 w-4" /> Add section
-          </button>
-        </div>
-      </div>
+      {view === 'setup' && (
+        <button
+          type="button"
+          onClick={() => setView('list')}
+          className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline"
+          style={{ color: 'var(--pa-primary)' }}
+        >
+          <ArrowLeft className="h-4 w-4" /> All offers
+        </button>
+      )}
+
+      {view === 'list' && (
+        loading ? (
+          <p className="text-sm" style={{ color: 'var(--pa-text-muted)' }}>Loading offers…</p>
+        ) : sections.length === 0 ? (
+          <div className="paces-card flex flex-col items-center gap-2 px-6 py-14 text-center">
+            <BadgePercent className="h-10 w-10" style={{ color: 'var(--pa-text-muted)' }} />
+            <p className="text-base font-bold" style={{ color: 'var(--pa-text)' }}>No offers yet</p>
+            <p className="max-w-sm text-sm" style={{ color: 'var(--pa-text-muted)' }}>
+              Type a title above and click <strong>New Offer</strong> to create your first campaign,
+              then set up its schedule, images and products.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {sections.map((section) => {
+              const status = offerStatus(section);
+              const badge = STATUS_BADGE[status];
+              const slug = sectionSlug(section);
+              return (
+                <article key={section.id} className="paces-card flex flex-col overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => selectSection(section)}
+                    className="relative block aspect-[4/3] w-full overflow-hidden text-left"
+                    aria-label={`Set up ${section.title}`}
+                  >
+                    {section.image_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={section.image_url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <span
+                        className="flex h-full w-full flex-col items-center justify-center gap-1.5"
+                        style={{ background: 'var(--pa-bg)', color: 'var(--pa-text-muted)' }}
+                      >
+                        <ImageIcon className="h-8 w-8" />
+                        <span className="text-[11px] font-semibold">No poster image</span>
+                      </span>
+                    )}
+                    <span
+                      className="paces-badge absolute left-3 top-3"
+                      style={{ background: badge.background, color: badge.color }}
+                    >
+                      {badge.label}
+                    </span>
+                  </button>
+                  <div className="flex flex-1 flex-col gap-2 p-4">
+                    <div>
+                      <h2 className="truncate text-base font-bold" style={{ color: 'var(--pa-text)' }}>
+                        {section.title}
+                      </h2>
+                      {section.subtitle && (
+                        <p className="truncate text-[13px]" style={{ color: 'var(--pa-text-muted)' }}>
+                          {section.subtitle}
+                        </p>
+                      )}
+                    </div>
+                    <ul className="space-y-1 text-[13px]" style={{ color: 'var(--pa-text-muted)' }}>
+                      <li className="flex items-center gap-1.5">
+                        <CalendarDays className="h-3.5 w-3.5 shrink-0" /> {dateRange(section)}
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" /> {section.outlet || 'All Outlet'}
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Package className="h-3.5 w-3.5 shrink-0" />
+                        {section.products.length} product{section.products.length === 1 ? '' : 's'}
+                      </li>
+                    </ul>
+                    <a
+                      href={`/offer/${slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 truncate text-[13px] font-semibold hover:underline"
+                      style={{ color: 'var(--pa-primary)' }}
+                    >
+                      /offer/{slug} <ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                    <div
+                      className="mt-auto flex items-center gap-1.5 border-t pt-3"
+                      style={{ borderColor: 'var(--pa-border)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectSection(section)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white"
+                        style={{ background: 'var(--pa-primary)', borderRadius: 'var(--pa-radius-control)' }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Setup
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleVisible(section)}
+                        disabled={saving}
+                        title={Number(section.is_active) === 1 ? 'Hide from Offer page' : 'Show on Offer page'}
+                        aria-label={Number(section.is_active) === 1 ? `Hide ${section.title}` : `Show ${section.title}`}
+                        className="inline-flex items-center justify-center border px-2.5 py-2 disabled:opacity-50"
+                        style={{ borderColor: 'var(--pa-border)', borderRadius: 'var(--pa-radius-control)', color: 'var(--pa-text-muted)' }}
+                      >
+                        {Number(section.is_active) === 1 ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteSectionById(section.id, section.title)}
+                        disabled={saving}
+                        title="Delete offer"
+                        aria-label={`Delete ${section.title}`}
+                        className="inline-flex items-center justify-center border px-2.5 py-2 disabled:opacity-50"
+                        style={{ borderColor: 'var(--pa-border)', borderRadius: 'var(--pa-radius-control)', color: 'var(--pa-danger)' }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      )}
 
       <MediaPicker
         open={pickerOpen}
@@ -319,7 +510,7 @@ export default function OfferSectionsManager() {
         <p className="border-l-2 border-red-500 px-3 py-2 text-sm text-slate-600 dark:text-slate-300">{message}</p>
       )}
 
-      {activeId !== null && (
+      {view === 'setup' && activeId !== null && (
         <>
           <section className="space-y-6 border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/50">
             {/* 1 — Campaign basics */}
