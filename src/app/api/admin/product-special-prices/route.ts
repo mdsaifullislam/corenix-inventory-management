@@ -41,7 +41,7 @@ async function loadEntries(productId: number) {
             END AS status
      FROM product_special_prices
      WHERE product_id = ?
-     ORDER BY priority DESC, price ASC, id ASC`,
+     ORDER BY priority ASC, price ASC, id ASC`,
     [productId]
   );
 }

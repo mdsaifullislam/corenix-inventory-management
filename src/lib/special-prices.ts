@@ -4,7 +4,7 @@ import { query, queryOne } from './db';
  * Scheduled special prices per product, edited in Admin → Product → Pricing.
  * A product can have several special prices, each with its own schedule
  * (starts_at / ends_at, local wall-clock) and priority. While more than one
- * is live, the highest priority wins; ties go to the lower price.
+ * is live, the lowest priority number wins (0 is first priority, then 1, 2, 3...); ties go to the lower price.
  */
 
 let ensurePromise: Promise<void> | null = null;
@@ -53,7 +53,7 @@ export const LIVE_SPECIAL_JOIN = `
       AND sp.price < p.selling_price
       AND (sp.starts_at IS NULL OR sp.starts_at <= CURRENT_TIMESTAMP)
       AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
-    ORDER BY sp.priority DESC, sp.price ASC, sp.id ASC
+    ORDER BY sp.priority ASC, sp.price ASC, sp.id ASC
     LIMIT 1
   ) sp ON true
   LEFT JOIN LATERAL (
@@ -96,7 +96,7 @@ export async function getLiveSpecialPrice(productId: number): Promise<LiveSpecia
        AND sp.price < p.selling_price
        AND (sp.starts_at IS NULL OR sp.starts_at <= CURRENT_TIMESTAMP)
        AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
-     ORDER BY sp.priority DESC, sp.price ASC, sp.id ASC
+     ORDER BY sp.priority ASC, sp.price ASC, sp.id ASC
      LIMIT 1`,
     [productId]
   );

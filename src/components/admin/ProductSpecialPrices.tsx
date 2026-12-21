@@ -250,7 +250,7 @@ export default function ProductSpecialPrices({ productId, sellingPrice }: { prod
         </h4>
         <p className="mt-1 text-[11px] text-slate-500">
           Add special prices with their own schedule. Empty start = starts now, empty end = no end.
-          If two special prices are live at the same time, the higher priority wins (equal priority:
+          If two special prices are live at the same time, the lowest priority number wins — 0 is first priority, then 1, 2, 3 (equal priority:
           the lower price). These save immediately — no need to press Save Changes.
         </p>
       </div>
