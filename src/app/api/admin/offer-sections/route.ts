@@ -79,6 +79,7 @@ export async function POST(req: NextRequest) {
     );
     await logAudit({ module: 'offers', action: 'create_offer_section', newData: { title } });
     revalidatePath('/offer', 'page');
+    revalidatePath('/offer/[slug]', 'page');
     return NextResponse.json(
       { success: true, id: Number(inserted?.insertId || 0), sections: await loadSections() },
       noStore
@@ -112,7 +113,30 @@ export async function PUT(req: NextRequest) {
       : [];
 
     const slug = await uniqueOfferSlug(String(body.slug || '').trim() || title, id);
+    // Previous effective slug, so a rename can redirect the old URL.
+    const existing = await query<any[]>(
+      `SELECT title, slug FROM offer_sections WHERE id = ? LIMIT 1`,
+      [id]
+    );
+    const oldSlug = existing?.length
+      ? slugifyOffer(existing[0].slug || '') || slugifyOffer(existing[0].title || '')
+      : '';
     await withTransaction(async (connection) => {
+      if (oldSlug && oldSlug !== slug) {
+        // Keep the old URL alive: /offer/<old-slug> redirects to the new one.
+        await connection.query(
+          `INSERT INTO offer_slug_redirects (old_slug, section_id)
+           VALUES (?, ?)
+           ON CONFLICT (old_slug) DO UPDATE SET section_id = EXCLUDED.section_id`,
+          [oldSlug, id]
+        );
+      }
+      // Taking back one of its own old slugs: it is the live URL again,
+      // so it must no longer be a redirect.
+      await connection.query(
+        `DELETE FROM offer_slug_redirects WHERE old_slug = ? AND section_id = ?`,
+        [slug, id]
+      );
       await connection.query(
         `UPDATE offer_sections
          SET title = ?, slug = ?, subtitle = ?, is_active = ?, order_index = ?,
@@ -149,6 +173,7 @@ export async function PUT(req: NextRequest) {
       newData: { id, title, productIds },
     });
     revalidatePath('/offer', 'page');
+    revalidatePath('/offer/[slug]', 'page');
     return NextResponse.json({ success: true, sections: await loadSections() }, noStore);
   } catch (error) {
     console.error('Update offer section error:', error);
@@ -169,6 +194,7 @@ export async function DELETE(req: NextRequest) {
     await query(`DELETE FROM offer_sections WHERE id = ?`, [id]);
     await logAudit({ module: 'offers', action: 'delete_offer_section', newData: { id } });
     revalidatePath('/offer', 'page');
+    revalidatePath('/offer/[slug]', 'page');
     return NextResponse.json({ success: true, sections: await loadSections() }, noStore);
   } catch (error) {
     console.error('Delete offer section error:', error);

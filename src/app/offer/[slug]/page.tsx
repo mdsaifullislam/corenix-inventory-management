@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { CalendarDays, Lock, Store } from 'lucide-react';
 import ProductCard from '@/components/products/ProductCard';
 import { getOfferSectionBySlug, isOfferUpcoming } from '@/lib/offer-sections';
@@ -42,6 +42,8 @@ export default async function OfferCampaignPage({
   const { slug } = await params;
   const section = await getOfferSectionBySlug(slug);
   if (!section) notFound();
+  // Old URL after a slug rename: permanently redirect to the current one.
+  if (section.redirectTo) permanentRedirect(`/offer/${section.redirectTo}`);
 
   const upcoming = isOfferUpcoming(section.starts_at);
   const startDate = formatDate(section.starts_at);
