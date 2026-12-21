@@ -1,0 +1,235 @@
+{
+  "ambiguous": {
+    "air": [
+      "macbook air",
+      "ipad air"
+    ],
+    "apple": [
+      "iphone",
+      "macbook"
+    ],
+    "ms": [
+      "microsoft"
+    ],
+    "pro": [
+      "professional"
+    ]
+  },
+  "comment": "Editable search aliases. groups: terms that mean the same thing (expansion both ways, first term is the canonical form used when auto-correcting an abbreviation). ambiguous: never auto-corrected, only offered as a did-you-mean suggestion. phraseAliases: whole-phrase replacements applied before token correction. Write terms lowercase and singular.",
+  "groups": [
+    [
+      "tv",
+      "television"
+    ],
+    [
+      "gpu",
+      "graphics card",
+      "vga"
+    ],
+    [
+      "motherboard",
+      "mobo",
+      "mb",
+      "mainboard"
+    ],
+    [
+      "psu",
+      "power supply"
+    ],
+    [
+      "ssd",
+      "solid state drive"
+    ],
+    [
+      "hdd",
+      "hard disk",
+      "hard drive"
+    ],
+    [
+      "ram",
+      "memory"
+    ],
+    [
+      "pc",
+      "computer",
+      "desktop"
+    ],
+    [
+      "notebook",
+      "laptop"
+    ],
+    [
+      "earbud",
+      "earphone",
+      "headphone",
+      "headset",
+      "earbuds"
+    ],
+    [
+      "wifi",
+      "wireless",
+      "wi-fi"
+    ],
+    [
+      "cpu",
+      "processor"
+    ],
+    [
+      "casing",
+      "case",
+      "chassis"
+    ],
+    [
+      "pendrive",
+      "usb drive",
+      "flash drive"
+    ],
+    [
+      "mobile",
+      "phone",
+      "smartphone"
+    ],
+    [
+      "monitor",
+      "display"
+    ],
+    [
+      "keyboard",
+      "kb"
+    ],
+    [
+      "mouse",
+      "mice"
+    ],
+    [
+      "mousepad",
+      "mouse pad"
+    ],
+    [
+      "cooler",
+      "cooling"
+    ],
+    [
+      "fan",
+      "cooling fan"
+    ],
+    [
+      "ups",
+      "ips",
+      "backup power"
+    ],
+    [
+      "router",
+      "wifi router"
+    ],
+    [
+      "printer",
+      "printing"
+    ],
+    [
+      "camera",
+      "webcam"
+    ],
+    [
+      "speaker",
+      "sound box"
+    ],
+    [
+      "charger",
+      "adapter"
+    ],
+    [
+      "cable",
+      "cord"
+    ],
+    [
+      "tablet",
+      "tab"
+    ],
+    [
+      "watch",
+      "smartwatch"
+    ],
+    [
+      "gamepad",
+      "controller",
+      "joystick"
+    ],
+    [
+      "chair",
+      "gaming chair"
+    ],
+    [
+      "desk",
+      "table"
+    ],
+    [
+      "bag",
+      "backpack"
+    ],
+    [
+      "nvme",
+      "m.2"
+    ],
+    [
+      "aio",
+      "liquid cooler"
+    ],
+    [
+      "thermal paste",
+      "thermal compound"
+    ],
+    [
+      "antivirus",
+      "security software"
+    ],
+    [
+      "office",
+      "microsoft office"
+    ],
+    [
+      "windows",
+      "operating system"
+    ],
+    [
+      "game",
+      "gaming"
+    ],
+    [
+      "playstation",
+      "ps5",
+      "ps4"
+    ],
+    [
+      "iphone"
+    ],
+    [
+      "hyperx"
+    ],
+    [
+      "samsung"
+    ],
+    [
+      "logitech"
+    ],
+    [
+      "hp"
+    ]
+  ],
+  "phraseAliases": {
+    "a sus": "asus",
+    "as us": "asus",
+    "ay sus": "asus",
+    "core sair": "corsair",
+    "hewlet packard": "hp",
+    "hewlett packard": "hp",
+    "hyper x": "hyperx",
+    "i phone": "iphone",
+    "log it ech": "logitech",
+    "logi tech": "logitech",
+    "loji tek": "logitech",
+    "mouse pad": "mousepad",
+    "play station": "playstation",
+    "sam sung": "samsung"
+  }
+}

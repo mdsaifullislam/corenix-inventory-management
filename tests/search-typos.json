@@ -1,0 +1,645 @@
+{
+  "fixtures": [
+    {
+      "input": "asu",
+      "expected": "asus",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "corsar",
+      "expected": "corsair",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "logitch",
+      "expected": "logitech",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "asuus",
+      "expected": "asus",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "samsunng",
+      "expected": "samsung",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "asas",
+      "expected": "asus",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "lenavo",
+      "expected": "lenovo",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "corsiar",
+      "expected": "corsair",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "ausus",
+      "expected": "asus",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "samsnug",
+      "expected": "samsung",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "logitec",
+      "expected": "logitech",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "kingstone",
+      "expected": "kingston",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "hyperx",
+      "expected": "hyperx",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "hyper x",
+      "expected": "hyperx",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "hyper-x",
+      "expected": "hyperx",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "smsng",
+      "expected": "samsung",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "lnvo",
+      "expected": "lenovo",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "crsr",
+      "expected": "corsair",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "kybrd",
+      "expected": "keyboard",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "aeus",
+      "expected": "asus",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "corssir",
+      "expected": "corsair",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "lohitech",
+      "expected": "logitech",
+      "category": "1-letter-typos"
+    },
+    {
+      "input": "korsair",
+      "expected": "corsair",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "corsear",
+      "expected": "corsair",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "aesus",
+      "expected": "asus",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "asoos",
+      "expected": "asus",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "ayzus",
+      "expected": "asus",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "razor",
+      "expected": "razer",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "loji tek",
+      "expected": "logitech",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "sam sung",
+      "expected": "samsung",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "hewlet packard",
+      "expected": "hp",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "del",
+      "expected": "dell",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "shaomi",
+      "expected": "xiaomi",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "shiomi",
+      "expected": "xiaomi",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "zaomi",
+      "expected": "xiaomi",
+      "category": "2-phonetic"
+    },
+    {
+      "input": "corsairkeyboard",
+      "expected": "corsair keyboard",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "asuslaptop",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "as us",
+      "expected": "asus",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "i phone",
+      "expected": "iphone",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "play station",
+      "expected": "playstation",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "t-shirt",
+      "expected": "tshirt",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "tshirt",
+      "expected": "tshirt",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "wi-fi",
+      "expected": "wifi",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "wifi",
+      "expected": "wifi",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "i-7",
+      "expected": "i7",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "i7",
+      "expected": "i7",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "rtx-4070",
+      "expected": "rtx 4070",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "rtx 4070",
+      "expected": "rtx 4070",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "rtx4070",
+      "expected": "rtx 4070",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "  asus   laptop  ",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "asus laptop!",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "\"asus\" laptop",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "asus 🔥 laptop",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "asus​laptop",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "asus laptop",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "asus, laptop.",
+      "expected": "asus laptop",
+      "category": "3-spacing-punctuation"
+    },
+    {
+      "input": "rtx4070",
+      "expected": "rtx 4070",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "RTX-4070",
+      "expected": "rtx 4070",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "i7 12700",
+      "expected": "i7 12700",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "i7-12700",
+      "expected": "i7 12700",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "16gb",
+      "expected": "16gb",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "16 gb",
+      "expected": "16gb",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "16 GB",
+      "expected": "16gb",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "1tb",
+      "expected": "1000gb",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "1000gb",
+      "expected": "1tb",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "27inch",
+      "expected": "27 inch",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "27\"",
+      "expected": "27 inch",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "27in",
+      "expected": "27 inch",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "27 inch",
+      "expected": "27 inch",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "rtx 407O",
+      "expected": "rtx 4070",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "l5",
+      "expected": "l5",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "4070",
+      "expected": "4070",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "12700",
+      "expected": "12700",
+      "category": "4-numbers-models-units"
+    },
+    {
+      "input": "ASUS",
+      "expected": "asus",
+      "category": "5-case"
+    },
+    {
+      "input": "aSuS",
+      "expected": "asus",
+      "category": "5-case"
+    },
+    {
+      "input": "cORSAIR",
+      "expected": "corsair",
+      "category": "5-case"
+    },
+    {
+      "input": "SAMSUNG LAPTOP",
+      "expected": "samsung laptop",
+      "category": "5-case"
+    },
+    {
+      "input": "mb",
+      "expected": "motherboard",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "gpu",
+      "expected": "graphics card",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "psu",
+      "expected": "power supply",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "ssd",
+      "expected": "ssd",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "hdd",
+      "expected": "hdd",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "kb",
+      "expected": "keyboard",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "mouse pad",
+      "expected": "mousepad",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "mousepad",
+      "expected": "mousepad",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "ram",
+      "expected": "memory",
+      "category": "6-abbreviations"
+    },
+    {
+      "input": "ms",
+      "expected": "ms",
+      "category": "6-abbreviations",
+      "suggestion": "microsoft"
+    },
+    {
+      "input": "laptops",
+      "expected": "laptop",
+      "category": "7-plurals-forms"
+    },
+    {
+      "input": "keyboards",
+      "expected": "keyboard",
+      "category": "7-plurals-forms"
+    },
+    {
+      "input": "headphone",
+      "expected": "headphones",
+      "category": "7-plurals-forms"
+    },
+    {
+      "input": "headphones",
+      "expected": "headphone",
+      "category": "7-plurals-forms"
+    },
+    {
+      "input": "gaming",
+      "expected": "game",
+      "category": "7-plurals-forms"
+    },
+    {
+      "input": "game",
+      "expected": "gaming",
+      "category": "7-plurals-forms"
+    },
+    {
+      "input": "keyboard corsair",
+      "expected": "corsair keyboard",
+      "category": "8-word-order-filler"
+    },
+    {
+      "input": "mouse wireless",
+      "expected": "wireless mouse",
+      "category": "8-word-order-filler"
+    },
+    {
+      "input": "best asus laptop cheap",
+      "expected": "asus laptop",
+      "category": "8-word-order-filler",
+      "sortHint": "price_asc"
+    },
+    {
+      "input": "asus laptop price in bd",
+      "expected": "asus laptop",
+      "category": "8-word-order-filler",
+      "sortHint": "price_asc"
+    },
+    {
+      "input": "corseir keybord rgb",
+      "expected": "corsair keyboard rgb",
+      "category": "9-mixed-multiword"
+    },
+    {
+      "input": "asas rog laptob",
+      "expected": "asus rog laptop",
+      "category": "9-mixed-multiword"
+    },
+    {
+      "input": "অ্যাসুস",
+      "expected": "asus",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "এসুস",
+      "expected": "asus",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "স্যামসাং",
+      "expected": "samsung",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "ল্যাপটপ",
+      "expected": "laptop",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "মোবাইল",
+      "expected": "mobile",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "laptop kinbo",
+      "expected": "laptop",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "mobail",
+      "expected": "mobile",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "kibord",
+      "expected": "keyboard",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "maus",
+      "expected": "mouse",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "chorjar",
+      "expected": "charger",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "মেংং",
+      "expected": "asus",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "asus ল্যাপটপ",
+      "expected": "asus laptop",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "ৃুজু",
+      "expected": "asus",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "mfsn",
+      "expected": "mouse",
+      "category": "10-bangla-banglish-layout"
+    },
+    {
+      "input": "a sus",
+      "expected": "asus",
+      "category": "11-voice-mobile"
+    },
+    {
+      "input": "ay sus",
+      "expected": "asus",
+      "category": "11-voice-mobile"
+    },
+    {
+      "input": "core sair",
+      "expected": "corsair",
+      "category": "11-voice-mobile"
+    },
+    {
+      "input": "log it ech",
+      "expected": "logitech",
+      "category": "11-voice-mobile"
+    },
+    {
+      "input": "Asus Laptop",
+      "expected": "asus laptop",
+      "category": "11-voice-mobile"
+    },
+    {
+      "input": "Corsair Keyboard",
+      "expected": "corsair keyboard",
+      "category": "11-voice-mobile"
+    },
+    {
+      "input": "wireless mouse",
+      "expected": "mouse wireless",
+      "category": "12-description-use"
+    },
+    {
+      "input": "bluetooth earphone",
+      "expected": "bluetooth earbuds",
+      "category": "12-description-use"
+    },
+    {
+      "input": "laptop for gaming under 80000",
+      "expected": "laptop gaming",
+      "category": "12-description-use",
+      "maxPrice": 80000
+    }
+  ],
+  "mustNotCorrect": [
+    "4070",
+    "12700",
+    "i7",
+    "ddr5",
+    "rtx",
+    "asus",
+    "laptop",
+    "gaming",
+    "wireless",
+    "bluetooth",
+    "mechanical",
+    "nokia",
+    "apple",
+    "samsung",
+    "16gb",
+    "dell",
+    "hp",
+    "msi",
+    "keyboard",
+    "mouse",
+    "monitor",
+    "iphone",
+    "playstation",
+    "xiaomi",
+    "lenovo"
+  ]
+}

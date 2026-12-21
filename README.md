@@ -97,49 +97,90 @@ scripts/
 
 ## 🔎 Product Search (typo-tolerant)
 
-Search runs on the existing PostgreSQL database — no extra service. It
-combines **pg_trgm** (fuzzy/typo + prefix matching) with **tsvector**
-full-text search (stemming, multi-word), field weights, and business
-boosts. Code lives in `src/lib/search/`:
+Search runs on the existing PostgreSQL database — no extra service. A
+**correction pipeline** (`correct.ts`) first fixes the query against a
+catalogue vocabulary, then the SQL engine combines **pg_trgm**
+(fuzzy/typo + prefix matching) with **tsvector** full-text search
+(stemming, multi-word), field weights, and business boosts. Code lives
+in `src/lib/search/`:
 
 | File | Purpose |
 | --- | --- |
-| `normalize.ts` | Lowercase/accents/plural stemming, Bangla + transliteration term map, typo budget |
-| `synonyms.ts` | Editable synonym groups (gpu = graphics card, mobo = motherboard, …) |
+| `correct.ts` | Correction pipeline: pre-clean, spacing join/split, filler/price intent, scored per-token correction |
+| `phonetic.ts` | Double-Metaphone-style encoder, phonetic skeleton, trigram similarity |
+| `keyboard.ts` | QWERTY neighbour map, Bangla (Bijoy) wrong-layout conversion |
+| `aliases.json` | **Editable** synonym groups, ambiguous aliases, phrase aliases |
+| `normalize.ts` | Lowercase/accents/plural stemming, Bangla + transliteration term map |
+| `synonyms.ts` | Loads `aliases.json`, synonym expansion for the SQL engine |
 | `rank.ts` | The one ranking formula: field weights + business boosts |
-| `engine.ts` | SQL engine, index auto-ensure, suggestions, did-you-mean |
-| `__tests__/run-tests.mjs` | Unit tests — run `node src/lib/search/__tests__/run-tests.mjs` |
+| `engine.ts` | SQL engine, vocabulary cache, index auto-ensure, suggestions |
+| `__tests__/run-tests.mjs` | Unit tests + typo fixtures — run `node src/lib/search/__tests__/run-tests.mjs` |
+| `tests/search-typos.json` (repo root) | Fixture table: every mistake example + must-not-correct list |
 
 `src/lib/search.ts` is a re-export shim so old imports keep working.
 
-### How the index is built
+### What correction handles
+
+Letter typos (missing/extra/wrong/swapped/doubled, dropped vowels
+`smsng`→samsung, QWERTY-neighbour slips `aeus`→asus), phonetic spellings
+(`korsair`, `shaomi`→xiaomi, `razor`→razer), spacing (`corsairkeyboard`,
+`as us`, `play station`), punctuation/emoji/zero-width junk, model and
+unit forms (`rtx4070` = `rtx-4070`, `16gb` = `16 gb`, `1tb` = `1000gb`,
+`27"` = `27 inch`, `407O`→`4070`), caps accidents, abbreviations
+(`mb`, `gpu`, `psu`, `kb`), plurals, filler words (`best asus laptop
+cheap` → asus laptop, cheapest first; `under 80000` → price filter),
+mixed multi-word errors, Bangla script and Banglish (`ল্যাপটপ`,
+`mobail`, `kibord`, `chorjar`), wrong-keyboard-layout gibberish, and
+voice-input splits (`core sair` → corsair). Valid vocabulary terms,
+SKUs, and model numbers are never corrected; ambiguous aliases
+(`ms`) are only suggested, never auto-applied.
+
+### How the index and vocabulary are built
 
 Nothing to run manually. On the first search request per process,
 `ensureSearchIndexes()` creates the `pg_trgm` extension, GIN trigram
 indexes on `products(name)`, `brands(name)`, `categories(name)`, a GIN
 tsvector index over product name+model+sku, and the `search_analytics`
-table if missing. Indexes are maintained by PostgreSQL automatically when
-products change — there is no sync job. If the extension cannot be created
-(permissions), search falls back to ILIKE matching with the same ranking
-shape, just without typo tolerance.
+table if missing. Indexes are maintained by PostgreSQL automatically
+when products change — there is no sync job. If the extension cannot
+be created (permissions), search falls back to ILIKE matching with the
+same ranking shape.
 
-### Adding synonyms
+The correction vocabulary is built from your brands, categories, and
+product name/model words, cached in memory for an hour, merged over a
+built-in fallback list — so correction targets words you actually sell
+and still works before the database is reachable.
 
-Edit `SYNONYM_GROUPS` in `src/lib/search/synonyms.ts`: add a term to an
-existing group or add a new group. Expansion works both ways. Write terms
-lowercase and singular (queries are normalized before expansion).
-Bangla/transliterated terms go in `BANGLA_TERM_MAP` in `normalize.ts`.
+### Adding aliases and synonyms
 
-Zero-result queries are logged to `search_analytics` (`zero_results = 1`,
-visible in Admin → SEO) — check there for synonyms worth adding.
+Edit `src/lib/search/aliases.json`:
+- `groups` — terms that mean the same thing; expansion works both ways.
+- `ambiguous` — never auto-corrected, only did-you-mean suggestions.
+- `phraseAliases` — whole-phrase replacements (`hewlet packard` → hp).
 
-### Tuning typo tolerance
+Write terms lowercase and singular. Bangla/transliterated terms go in
+`BANGLA_TERM_MAP` in `normalize.ts`.
 
-The budget is by word length: no typos under 4 characters, 1 typo for
-4–7, 2 typos for 8+. It is implemented as a minimum `word_similarity()`
-threshold in `fuzzyThreshold()` (`normalize.ts`): lower the threshold to
-be more forgiving, raise it to be stricter. Fuzzy matches are anchored to
-the same first letter, so "xaptop" never matches "laptop".
+### Tuning correction
+
+Per-token candidates are scored from weighted edit distance (QWERTY
+neighbours and phonetic swaps cost less, first-letter mismatch costs
+extra), Double Metaphone + phonetic-skeleton matches, trigram
+similarity, and vocabulary popularity. Edit budget by word length:
+3–4 chars = 1 edit, 5–8 = 2, 9+ = 3 (`correctionBudget()` in
+`correct.ts`). Tokens scoring at least `AUTO_CORRECT_THRESHOLD`
+(0.6) are auto-corrected; below that they stay as typed and the
+candidates become did-you-mean suggestions. Raise the threshold to be
+stricter, lower it to be more forgiving. The SQL layer keeps its own
+pg_trgm thresholds in `fuzzyThreshold()` (`normalize.ts`).
+
+### Debug mode and Search Insights
+
+Add `?debug=1` to `/search?q=...` or `/api/search/suggestions?q=...`
+to see how each token was corrected, with confidence scores and
+alternatives. Corrected and zero-result queries are logged to
+`search_analytics`; **Admin → Search Insights** lists the top 50 of
+each from the last 7 days so recurring misses can become aliases.
 
 ### Tuning ranking
 

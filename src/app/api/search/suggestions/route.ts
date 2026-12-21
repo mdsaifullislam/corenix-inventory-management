@@ -38,9 +38,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ suggestions: [], didYouMean: null });
     }
 
-    const { suggestions, didYouMean } = await getAutocompleteSuggestions(q);
+    const debug = new URL(req.url).searchParams.get('debug') === '1';
+    const { suggestions, didYouMean, correctedQuery, correction } =
+      await getAutocompleteSuggestions(q, { debug });
     return NextResponse.json(
-      { suggestions, didYouMean },
+      {
+        suggestions,
+        didYouMean,
+        correctedQuery,
+        ...(debug ? { debug: correction } : {}),
+      },
       {
         headers: {
           // Short shared cache: suggestions are near-static per query, but

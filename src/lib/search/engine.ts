@@ -3,8 +3,14 @@ import { Product } from '../types';
 import { effectivePrice } from '../pricing';
 import { LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, ensureSpecialPriceTable } from '../special-prices';
 import { ensureOfferTables } from '../offer-sections';
-import { normalizeQuery, tokenizeQuery, fuzzyThreshold } from './normalize';
+import { normalizeQuery, fuzzyThreshold } from './normalize';
 import { expandTokens } from './synonyms';
+import {
+  correctQuery,
+  FALLBACK_VOCABULARY,
+  type CorrectedQuery,
+  type Vocabulary,
+} from './correct';
 import { FIELD_WEIGHTS, BUSINESS_BOOSTS, MATCH_BONUSES } from './rank';
 
 /**
@@ -28,12 +34,17 @@ export interface SearchOptions {
   sortBy?: 'price_asc' | 'price_desc' | 'newest' | 'relevance';
   limit?: number;
   offset?: number;
+  debug?: boolean;
 }
 
 export interface SearchResult {
   products: Product[];
   total: number;
   didYouMean: string | null;
+  /** Query after typo correction (equals input when nothing changed). */
+  correctedQuery: string;
+  /** Per-token correction breakdown, present when debug is requested. */
+  correction?: CorrectedQuery;
   facets: {
     categories: Array<{ id: number; name: string; slug: string; count: number }>;
     brands: Array<{ id: number; name: string; slug: string; count: number }>;
@@ -101,6 +112,10 @@ export function ensureSearchIndexes(): Promise<boolean> {
           `CREATE INDEX IF NOT EXISTS idx_products_search_fts ON products USING gin (to_tsvector('english', coalesce(name,'') || ' ' || coalesce(model,'') || ' ' || coalesce(sku,'')))`
         );
       }
+      stmts.push(
+        `ALTER TABLE search_analytics ADD COLUMN IF NOT EXISTS corrected_query VARCHAR(255)`,
+        `ALTER TABLE search_analytics ADD COLUMN IF NOT EXISTS was_corrected INTEGER DEFAULT 0`
+      );
       for (const sql of stmts) {
         try {
           await query(sql);
@@ -115,6 +130,50 @@ export function ensureSearchIndexes(): Promise<boolean> {
     });
   }
   return ensurePromise;
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue vocabulary for correction (brands/categories/product words),
+// cached in memory for an hour, merged over the built-in fallback.
+// ---------------------------------------------------------------------------
+
+let vocabCache: { vocab: Vocabulary; loadedAt: number } | null = null;
+const VOCAB_TTL_MS = 60 * 60 * 1000;
+
+export async function getSearchVocabulary(): Promise<Vocabulary> {
+  if (vocabCache && Date.now() - vocabCache.loadedAt < VOCAB_TTL_MS) {
+    return vocabCache.vocab;
+  }
+  const vocab: Vocabulary = new Map(FALLBACK_VOCABULARY);
+  try {
+    const addWords = (text: string, weight: number) => {
+      for (const word of String(text || '').toLowerCase().split(/[^a-z]+/)) {
+        if (word.length < 3) continue;
+        vocab.set(word, Math.max(vocab.get(word) || 0, weight));
+      }
+    };
+    const brands = await query<any[]>(`SELECT name FROM brands WHERE is_active = 1`);
+    for (const b of Array.isArray(brands) ? brands : []) addWords(b.name, 10);
+    const categories = await query<any[]>(`SELECT name FROM categories WHERE is_active = 1`);
+    for (const c of Array.isArray(categories) ? categories : []) addWords(c.name, 8);
+    const products = await query<any[]>(
+      `SELECT name, model FROM products WHERE status = 'published' LIMIT 5000`
+    );
+    const counts = new Map<string, number>();
+    for (const prod of Array.isArray(products) ? products : []) {
+      for (const word of `${prod.name || ''} ${prod.model || ''}`.toLowerCase().split(/[^a-z]+/)) {
+        if (word.length < 3) continue;
+        counts.set(word, (counts.get(word) || 0) + 1);
+      }
+    }
+    for (const [word, count] of counts) {
+      vocab.set(word, Math.max(vocab.get(word) || 0, Math.min(4 + count, 12)));
+    }
+  } catch {
+    /* no DB yet: fallback vocabulary still corrects common terms */
+  }
+  vocabCache = { vocab, loadedAt: Date.now() };
+  return vocab;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,13 +329,25 @@ const BUSINESS_SCORE_SQL = `(
 // Analytics (existing search_analytics table; zero-result logging)
 // ---------------------------------------------------------------------------
 
-async function trackSearchQuery(q: string) {
+async function trackSearchQuery(q: string, correction?: CorrectedQuery) {
   try {
-    await query(`INSERT INTO search_analytics (query, hits_count) VALUES (?, 1)`, [
-      q.toLowerCase(),
-    ]);
+    await query(
+      `INSERT INTO search_analytics (query, hits_count, corrected_query, was_corrected)
+       VALUES (?, 1, ?, ?)`,
+      [
+        q.toLowerCase(),
+        correction && correction.wasCorrected ? correction.correctedQuery : null,
+        correction && correction.wasCorrected ? 1 : 0,
+      ]
+    );
   } catch {
-    /* analytics must never break search */
+    try {
+      await query(`INSERT INTO search_analytics (query, hits_count) VALUES (?, 1)`, [
+        q.toLowerCase(),
+      ]);
+    } catch {
+      /* analytics must never break search */
+    }
   }
 }
 
@@ -348,8 +419,16 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
   } = options;
 
   const useTrgm = await ensureSearchIndexes();
-  const cleanQ = normalizeQuery(q || '');
-  const tokens = tokenizeQuery(q || '');
+  const vocab = await getSearchVocabulary();
+  const correction = correctQuery(q || '', vocab);
+  const cleanQ = correction.correctedQuery;
+  const tokens = correction.tokens;
+  // Price/sort intent parsed from the query ("under 80000", "cheap")
+  // applies only when the caller did not set those filters explicitly.
+  const effectiveMaxPrice = maxPrice ?? correction.maxPrice;
+  const effectiveMinPrice = minPrice ?? correction.minPrice;
+  const effectiveSort =
+    sortBy === 'relevance' && correction.sortHint ? correction.sortHint : sortBy;
 
   const conditions: string[] = ["p.status = 'published'"];
   const params: any[] = [];
@@ -359,7 +438,7 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
     built = buildTextQuery(tokens, cleanQ, useTrgm);
     conditions.push(built.matchSql);
     params.push(...built.matchParams);
-    trackSearchQuery(cleanQ);
+    trackSearchQuery(normalizeQuery(q || ''), correction);
   }
 
   // Facets are scoped to the text match (before category/brand filters).
@@ -377,13 +456,13 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
       params.push(...brandSlugs);
     }
   }
-  if (minPrice !== undefined && minPrice > 0) {
+  if (effectiveMinPrice !== undefined && effectiveMinPrice > 0) {
     conditions.push('p.selling_price >= ?');
-    params.push(minPrice);
+    params.push(effectiveMinPrice);
   }
-  if (maxPrice !== undefined && maxPrice > 0) {
+  if (effectiveMaxPrice !== undefined && effectiveMaxPrice > 0) {
     conditions.push('p.selling_price <= ?');
-    params.push(maxPrice);
+    params.push(effectiveMaxPrice);
   }
   if (inStock) {
     conditions.push(
@@ -397,9 +476,9 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
 
   let orderBy = 'p.is_featured DESC, p.created_at DESC';
   const orderParams: any[] = [];
-  if (sortBy === 'price_asc') orderBy = 'p.selling_price ASC, p.id DESC';
-  else if (sortBy === 'price_desc') orderBy = 'p.selling_price DESC, p.id DESC';
-  else if (sortBy === 'newest') orderBy = 'p.created_at DESC, p.id DESC';
+  if (effectiveSort === 'price_asc') orderBy = 'p.selling_price ASC, p.id DESC';
+  else if (effectiveSort === 'price_desc') orderBy = 'p.selling_price DESC, p.id DESC';
+  else if (effectiveSort === 'newest') orderBy = 'p.created_at DESC, p.id DESC';
   else if (built) {
     orderBy = `(${built.scoreSql} + ${BUSINESS_SCORE_SQL}) DESC, p.is_featured DESC, p.created_at DESC`;
     orderParams.push(...built.scoreParams);
@@ -466,14 +545,17 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
 
   let didYouMean: string | null = null;
   if (tokens.length > 0 && total < 3) {
-    didYouMean = await findDidYouMean(tokens, useTrgm);
-    if (total === 0) markZeroResults(cleanQ);
+    didYouMean =
+      correction.suggestions[0] || (await findDidYouMean(tokens, useTrgm));
+    if (total === 0) markZeroResults(normalizeQuery(q || ''));
   }
 
   return {
     products: Array.isArray(products) ? products : [],
     total,
     didYouMean,
+    correctedQuery: cleanQ,
+    correction: options.debug ? correction : undefined,
     facets: {
       categories: Array.isArray(categoryFacets) ? categoryFacets : [],
       brands: Array.isArray(brandFacets) ? brandFacets : [],
@@ -486,14 +568,27 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
 // ---------------------------------------------------------------------------
 
 export async function getAutocompleteSuggestions(
-  queryText: string
-): Promise<{ suggestions: Suggestion[]; didYouMean: string | null }> {
-  const tokens = tokenizeQuery(queryText || '');
+  queryText: string,
+  opts?: { debug?: boolean }
+): Promise<{
+  suggestions: Suggestion[];
+  didYouMean: string | null;
+  correctedQuery: string;
+  correction?: CorrectedQuery;
+}> {
+  const vocab = await getSearchVocabulary();
+  const correction = correctQuery(queryText || '', vocab);
+  const tokens = correction.tokens;
   if (tokens.length === 0 || normalizeQuery(queryText).length < 2) {
-    return { suggestions: [], didYouMean: null };
+    return {
+      suggestions: [],
+      didYouMean: correction.suggestions[0] || null,
+      correctedQuery: correction.correctedQuery,
+      correction: opts?.debug ? correction : undefined,
+    };
   }
   const useTrgm = await ensureSearchIndexes();
-  const built = buildTextQuery(tokens, normalizeQuery(queryText), useTrgm);
+  const built = buildTextQuery(tokens, correction.correctedQuery, useTrgm);
 
   let specialJoin = '';
   let specialColumns = 'NULL AS special_price';
@@ -560,8 +655,13 @@ export async function getAutocompleteSuggestions(
 
   const didYouMean =
     suggestions.filter((s) => s.type === 'product').length < 3
-      ? await findDidYouMean(tokens, useTrgm)
+      ? correction.suggestions[0] || (await findDidYouMean(tokens, useTrgm))
       : null;
 
-  return { suggestions: suggestions.slice(0, 8), didYouMean };
+  return {
+    suggestions: suggestions.slice(0, 8),
+    didYouMean,
+    correctedQuery: correction.correctedQuery,
+    correction: opts?.debug ? correction : undefined,
+  };
 }

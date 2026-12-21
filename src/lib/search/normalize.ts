@@ -39,6 +39,23 @@ export const BANGLA_TERM_MAP: Record<string, string> = {
   'কেসিং': 'casing',
   'কুলার': 'cooler',
   'ফ্যান': 'fan',
+  // Bangla script brand names
+  'অ্যাসুস': 'asus',
+  'এসুস': 'asus',
+  'আসুস': 'asus',
+  'স্যামসাং': 'samsung',
+  'শাওমি': 'xiaomi',
+  'লেনোভো': 'lenovo',
+  'করসেয়ার': 'corsair',
+  'লজিটেক': 'logitech',
+  'ডেল': 'dell',
+  'এইচপি': 'hp',
+  'এমএসআই': 'msi',
+  'গিগাবাইট': 'gigabyte',
+  'ইন্টেল': 'intel',
+  'রেজার': 'razer',
+  'কিংস্টন': 'kingston',
+  'মাুস': 'mouse', // wrong-layout spelling of মাউস
   // Transliterated Bangla / common local spellings
   lyaptop: 'laptop',
   leptop: 'laptop',
@@ -55,6 +72,7 @@ export const BANGLA_TERM_MAP: Record<string, string> = {
   gamingg: 'gaming',
   camara: 'camera',
   charjar: 'charger',
+  chorjar: 'charger',
   kebol: 'cable',
   spikar: 'speaker',
   prosesor: 'processor',
@@ -66,7 +84,7 @@ export const BANGLA_TERM_MAP: Record<string, string> = {
 
 /** Strip accents/diacritics: "café" -> "cafe". Bangla script is preserved. */
 export function stripAccents(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
 }
 
 /**

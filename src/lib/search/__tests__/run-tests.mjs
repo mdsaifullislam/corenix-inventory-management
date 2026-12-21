@@ -8,7 +8,8 @@
  */
 import assert from 'node:assert';
 import { execSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,15 +18,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const searchDir = join(here, '..');
 const outDir = mkdtempSync(join(tmpdir(), 'bytex-search-tests-'));
 
+// CommonJS output so aliases.json can be require()d by synonyms.ts.
 execSync(
   `npx tsc ${join(searchDir, 'normalize.ts')} ${join(searchDir, 'synonyms.ts')} ${join(searchDir, 'rank.ts')} ` +
-    `--outDir ${outDir} --module nodenext --target es2022 --moduleResolution nodenext --skipLibCheck`,
+    `${join(searchDir, 'phonetic.ts')} ${join(searchDir, 'keyboard.ts')} ${join(searchDir, 'correct.ts')} ` +
+    `--outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --resolveJsonModule --esModuleInterop --skipLibCheck`,
   { stdio: 'inherit', cwd: join(searchDir, '..', '..', '..') }
 );
 
-const normalize = await import(pathToFileURL(join(outDir, 'normalize.js')).href);
-const synonyms = await import(pathToFileURL(join(outDir, 'synonyms.js')).href);
-const rank = await import(pathToFileURL(join(outDir, 'rank.js')).href);
+const require = createRequire(import.meta.url);
+const normalize = require(join(outDir, 'normalize.js'));
+const synonyms = require(join(outDir, 'synonyms.js'));
+const rank = require(join(outDir, 'rank.js'));
+const correct = require(join(outDir, 'correct.js'));
 
 const { normalizeQuery, tokenizeQuery, stemWord, allowedTypos, fuzzyThreshold, isTypoMatch, editDistance } = normalize;
 const { synonymsFor, expandTokens } = synonyms;
@@ -154,5 +159,66 @@ check('popularity is capped', () => {
   const big = computeScore({ ...base, viewsCount: 100_000, salesCount: 1_000 });
   assert.ok(huge - big < 1);
 });
+
+// --- Typo fixtures (tests/search-typos.json) -------------------------------
+// Every example from the 12 mistake categories, plus must-not-correct.
+// Comparison is token-multiset based (word order does not matter) after
+// canonicalizing both sides through alias groups, stemming and unit
+// equivalence (1tb = 1000gb), mirroring how the SQL engine expands them.
+const { correctQuery, preclean } = correct;
+const { SYNONYM_GROUPS } = synonyms;
+const canonicalOf = new Map();
+for (const group of SYNONYM_GROUPS) {
+  for (const term of group) canonicalOf.set(term, group[0]);
+}
+function canonicalTokens(text) {
+  const toks = preclean(text).split(' ').filter(Boolean).map((t) => {
+    const tb = t.match(/^(\d+(?:\.\d+)?)tb$/);
+    if (tb) return `${Number(tb[1]) * 1000}gb`;
+    return stemWord(t);
+  });
+  // Phrase canonicalization: "graphics card" -> gpu, "mouse pad" -> mousepad.
+  const joined = toks.join(' ');
+  for (const [term, canon] of canonicalOf) {
+    if (term.includes(' ') && joined === term) return [canon];
+  }
+  return toks.map((t) => canonicalOf.get(t) || t).sort();
+}
+const fixturesPath = join(searchDir, '..', '..', '..', 'tests', 'search-typos.json');
+const { fixtures, mustNotCorrect } = JSON.parse(readFileSync(fixturesPath, 'utf8'));
+const perCategory = new Map();
+const failures = [];
+for (const fx of fixtures) {
+  const result = correctQuery(fx.input);
+  let ok = JSON.stringify(canonicalTokens(result.correctedQuery)) ===
+           JSON.stringify(canonicalTokens(fx.expected));
+  if (fx.maxPrice !== undefined) ok = ok && result.maxPrice === fx.maxPrice;
+  if (fx.sortHint !== undefined) ok = ok && result.sortHint === fx.sortHint;
+  if (fx.suggestion !== undefined) ok = ok && result.suggestions.includes(fx.suggestion);
+  const cat = perCategory.get(fx.category) || { pass: 0, total: 0 };
+  cat.total++;
+  if (ok) cat.pass++;
+  else failures.push(`${fx.category}: "${fx.input}" -> "${result.correctedQuery}" (expected "${fx.expected}")`);
+  perCategory.set(fx.category, cat);
+}
+let mustPass = 0;
+for (const word of mustNotCorrect) {
+  const result = correctQuery(word);
+  if (result.correctedQuery === preclean(word)) mustPass++;
+  else failures.push(`must-not-correct: "${word}" -> "${result.correctedQuery}"`);
+}
+console.log('\nTypo fixture pass rate by category:');
+let fxPass = 0, fxTotal = 0;
+for (const [cat, { pass, total }] of [...perCategory.entries()].sort()) {
+  console.log(`  ${cat}: ${pass}/${total}`);
+  fxPass += pass; fxTotal += total;
+}
+console.log(`  must-not-correct: ${mustPass}/${mustNotCorrect.length}`);
+console.log(`  TOTAL fixtures: ${fxPass}/${fxTotal}`);
+if (failures.length) {
+  console.error('\nFAILURES:');
+  for (const f of failures) console.error('  ' + f);
+  process.exit(1);
+}
 
 console.log(`\nAll ${passed} search tests passed.`);

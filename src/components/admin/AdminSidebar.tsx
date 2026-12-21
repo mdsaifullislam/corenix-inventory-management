@@ -73,6 +73,7 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Expenses & Finance', href: '/admin/expenses', icon: DollarSign, financeAccess: true },
   { label: 'Reports & Profit Analysis', href: '/admin/reports', icon: BarChart3, financeAccess: true },
   { label: 'SEO & Landing Pages', href: '/admin/seo', icon: Search },
+  { label: 'Search Insights', href: '/admin/search-insights', icon: Search, indent: true },
   { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate },
   { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate },
   { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },

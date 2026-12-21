@@ -1,55 +1,30 @@
 /**
- * Editable synonym groups for product search.
+ * Editable synonym / alias groups for product search.
  *
- * Each group lists terms that mean the same thing in this store. Searching
- * any term also searches the others (expansion works both ways), e.g.
- * "gpu" finds "graphics card" and "graphics card" finds "gpu".
+ * The data lives in aliases.json (edit that file, not this one):
+ *  - groups: terms that mean the same thing; expansion works both ways,
+ *    e.g. "gpu" finds "graphics card" and vice versa.
+ *  - ambiguous: never auto-corrected (ms could be many things), only
+ *    offered as a did-you-mean suggestion.
+ *  - phraseAliases: whole-phrase replacements ("hewlet packard" -> hp,
+ *    "core sair" -> corsair) applied before token correction.
  *
- * To add a synonym, add a term to an existing group or add a new group.
  * Terms are matched after normalization (lowercase, plural-stemmed), so
  * write them lowercase and singular. Multi-word terms are allowed.
  */
-export const SYNONYM_GROUPS: string[][] = [
-  ['tv', 'television'],
-  ['gpu', 'graphics card', 'vga'],
-  ['mobo', 'motherboard', 'mainboard'],
-  ['psu', 'power supply'],
-  ['ssd', 'solid state drive'],
-  ['hdd', 'hard disk', 'hard drive'],
-  ['ram', 'memory'],
-  ['pc', 'computer', 'desktop'],
-  ['notebook', 'laptop'],
-  ['earbud', 'earphone', 'headphone', 'headset'],
-  ['wifi', 'wireless', 'wi-fi'],
-  ['cpu', 'processor'],
-  ['casing', 'case', 'chassis'],
-  ['pendrive', 'usb drive', 'flash drive'],
-  ['mobile', 'phone', 'smartphone'],
-  ['monitor', 'display'],
-  ['keyboard', 'kb'],
-  ['mouse', 'mice'],
-  ['cooler', 'cooling'],
-  ['fan', 'cooling fan'],
-  ['ups', 'ips', 'backup power'],
-  ['router', 'wifi router'],
-  ['printer', 'printing'],
-  ['camera', 'webcam'],
-  ['speaker', 'sound box'],
-  ['charger', 'adapter'],
-  ['cable', 'cord'],
-  ['tablet', 'tab'],
-  ['watch', 'smartwatch'],
-  ['gamepad', 'controller', 'joystick'],
-  ['chair', 'gaming chair'],
-  ['desk', 'table'],
-  ['bag', 'backpack'],
-  ['nvme', 'm.2'],
-  ['aio', 'liquid cooler'],
-  ['thermal paste', 'thermal compound'],
-  ['antivirus', 'security software'],
-  ['office', 'microsoft office'],
-  ['windows', 'operating system'],
-];
+import aliasesData from './aliases.json';
+
+interface AliasesFile {
+  groups: string[][];
+  ambiguous: Record<string, string[]>;
+  phraseAliases: Record<string, string>;
+}
+
+const aliases = aliasesData as AliasesFile;
+
+export const SYNONYM_GROUPS: string[][] = aliases.groups;
+export const AMBIGUOUS_ALIASES: Record<string, string[]> = aliases.ambiguous || {};
+export const PHRASE_ALIASES: Record<string, string> = aliases.phraseAliases || {};
 
 const synonymIndex = new Map<string, Set<string>>();
 for (const group of SYNONYM_GROUPS) {
@@ -73,5 +48,15 @@ export function synonymsFor(token: string): string[] {
  * a single phrase variant so the engine can phrase-match it.
  */
 export function expandTokens(tokens: string[]): string[][] {
-  return tokens.map((token) => [token, ...synonymsFor(token)]);
+  return tokens.map((token) => {
+    const variants = [token, ...synonymsFor(token)];
+    // Capacity equivalence: 1tb = 1000gb (both directions).
+    const tb = token.match(/^(\d+(?:\.\d+)?)tb$/);
+    if (tb) variants.push(`${Number(tb[1]) * 1000}gb`);
+    const gb = token.match(/^(\d+)gb$/);
+    if (gb && Number(gb[1]) >= 1000 && Number(gb[1]) % 1000 === 0) {
+      variants.push(`${Number(gb[1]) / 1000}tb`);
+    }
+    return variants;
+  });
 }

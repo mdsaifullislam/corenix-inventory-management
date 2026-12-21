@@ -32,7 +32,8 @@ export default async function SearchPage({ searchParams }: Props) {
   const page = Math.max(1, parseInt(sParams.page || '1', 10) || 1);
   const PAGE_SIZE = 24;
 
-  const { products, total, facets, didYouMean } = await searchProducts({
+  const debug = sParams.debug === '1';
+  const { products, total, facets, didYouMean, correctedQuery, correction } = await searchProducts({
     q,
     category,
     brand,
@@ -42,6 +43,7 @@ export default async function SearchPage({ searchParams }: Props) {
     sortBy,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
+    debug,
   });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -87,6 +89,19 @@ export default async function SearchPage({ searchParams }: Props) {
             </p>
           </div>
         </div>
+
+        {correctedQuery && q && correctedQuery !== q.toLowerCase().trim() && (
+          <div className="mb-6 px-5 py-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sm text-sky-800 dark:text-sky-200">
+            Showing results for{' '}
+            <span className="font-bold">{correctedQuery}</span>
+          </div>
+        )}
+
+        {debug && correction && (
+          <pre className="mb-6 p-4 rounded-2xl bg-slate-900 text-slate-100 text-[11px] overflow-x-auto">
+            {JSON.stringify(correction, null, 2)}
+          </pre>
+        )}
 
         {didYouMean && (
           <div className="mb-6 px-5 py-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-sm text-amber-800 dark:text-amber-200">
