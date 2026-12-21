@@ -57,6 +57,7 @@ export default function SearchDebugForm({ initialQuery = '' }: { initialQuery?: 
   }, []);
 
   useEffect(() => {
+    if (initialQuery) setQ(initialQuery);
     if (initialQuery.trim().length >= 2) run(initialQuery);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
