@@ -1212,10 +1212,24 @@ export default function ProductsManager({ initialProducts }: Props) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse table-fixed">
+              <colgroup>
+                <col style={{ width: '3%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '20%' : '27%' }} />
+                {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '7%' }} />
+                <col style={{ width: '7%' }} />
+                <col style={{ width: '7%' }} />
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '7%' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider bg-slate-50/50 dark:bg-navy-950/40">
-                  <th className="py-3 px-3 w-10">
+                  <th className="py-2.5 px-2 w-10">
                     <input
                       type="checkbox"
                       checked={allFilteredSelected}
@@ -1227,17 +1241,17 @@ export default function ProductsManager({ initialProducts }: Props) {
                       title="Select all products in the current list"
                     />
                   </th>
-                  <th className="py-3 px-3">Product Name &amp; SKU</th>
-                  {highlightFilter === 'missing_details' && <th className="py-3 px-3">Missing Details</th>}
-                  <th className="py-3 px-3 text-center">Status / Availability</th>
-                  <th className="py-3 px-3">Homepage Showcase &amp; Promos</th>
-                  <th className="py-3 px-3">Category</th>
-                  <th className="py-3 px-3">Brand</th>
-                  <th className="py-3 px-3 text-right">Cost Price</th>
-                  <th className="py-3 px-3 text-right">Selling Price</th>
-                  <th className="py-3 px-3 text-center">Total Stock</th>
-                  <th className="py-3 px-3 text-center">SEO Score</th>
-                  <th className="py-3 px-3 text-center">Actions</th>
+                  <th className="py-2.5 px-2">Product Name &amp; SKU</th>
+                  {highlightFilter === 'missing_details' && <th className="py-2.5 px-2">Missing Details</th>}
+                  <th className="py-2.5 px-2 text-center">Status</th>
+                  <th className="py-2.5 px-2">Showcase</th>
+                  <th className="py-2.5 px-2">Category</th>
+                  <th className="py-2.5 px-2">Brand</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Cost</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Selling</th>
+                  <th className="py-2.5 px-2 text-center">Stock</th>
+                  <th className="py-2.5 px-2 text-center">SEO</th>
+                  <th className="py-2.5 px-2 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -1256,7 +1270,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                   return (
                     <tr key={`admin-prod-${p.id}-${idx}`} className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${selectedIds.includes(p.id) ? 'bg-brand-50/60 dark:bg-brand-950/30' : ''}`}>
                       {/* Bulk select */}
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-2">
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(p.id)}
@@ -1267,7 +1281,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* Name, Image & SKU */}
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-2">
                         <div className="flex items-center gap-3">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -1282,7 +1296,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                             loading="lazy"
                             decoding="async"
                           />
-                          <div className="min-w-0 max-w-xs">
+                          <div className="min-w-0 flex-1">
                             <Link
                               href={`/admin/products/${p.id}/edit`}
                               className="font-bold text-slate-900 dark:text-white block truncate hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
@@ -1306,7 +1320,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {highlightFilter === 'missing_details' && (
-                        <td className="py-3 px-3 min-w-56">
+                        <td className="py-2.5 px-2">
                           <div className="flex flex-wrap gap-1">
                             {missingDetails.map(detail => (
                               <span key={detail} className="px-2 py-1 rounded-md bg-orange-50 text-orange-800 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-900 text-[10px] font-semibold">
@@ -1325,7 +1339,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       )}
 
                       {/* Stock Status / Product Availability (Interactive Real-Time Quick Selector) */}
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-2.5 px-2 text-center">
                         <div className="relative inline-block">
                           <select
                             value={p.stock_status || 'In Stock'}
@@ -1364,8 +1378,8 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* Homepage Showcase & Promo Toggles */}
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                      <td className="py-2.5 px-2">
+                        <div className="flex flex-col items-start gap-1">
                           {/* Trending Toggle Button */}
                           <button
                             type="button"
@@ -1409,24 +1423,24 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* Category */}
-                      <td className="py-3 px-3 text-slate-700 dark:text-slate-300 font-medium">
+                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 font-medium truncate">
                         {highlightMatch(p.category_name, searchQuery)}
                       </td>
 
                       {/* Brand */}
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-2">
                         <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-brand-300 dark:border-transparent font-semibold text-[11px]">
                           {highlightMatch(p.brand_name, searchQuery)}
                         </span>
                       </td>
 
                       {/* Cost */}
-                      <td className="py-3 px-3 text-right font-mono text-slate-500 dark:text-slate-400">
+                      <td className="py-2.5 px-2 text-right font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         ৳{Number(p.purchase_cost).toLocaleString()}
                       </td>
 
                       {/* Selling Price & Margin */}
-                      <td className="py-3 px-3 text-right">
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         <span className="font-black text-slate-900 dark:text-white block">
                           ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()}
                         </span>
@@ -1436,7 +1450,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* Total Stock */}
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-2.5 px-2 text-center">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             (p.total_stock || 0) > 0
@@ -1449,14 +1463,14 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* SEO Score */}
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-2.5 px-2 text-center">
                         <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-950 dark:text-brand-300 dark:border-brand-800 text-[10px] font-black">
                           {p.seo_score || 90}/100
                         </span>
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-2.5 px-2 text-center">
                         <div className="flex items-center justify-center gap-1.5">
                           {/* Edit Product */}
                           <Link
