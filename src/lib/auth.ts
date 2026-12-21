@@ -2,8 +2,23 @@ import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { queryOne } from './db';
 import { User } from './types';
+import { isSuperAdmin } from './permissions';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'corenix_super_secure_jwt_token_key_2026_enterprise';
+/**
+ * No fallback secret: this repo is public, so a hardcoded fallback would
+ * let anyone forge staff tokens (including super-admin). Fail closed
+ * when JWT_SECRET is unset. Read lazily so importing this module (e.g.
+ * during `next build`) never throws — only signing/verifying does.
+ */
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error(
+      'JWT_SECRET is not set. Add JWT_SECRET=<long random string> to .env.local and restart the server. Auth is disabled until then.'
+    );
+  }
+  return secret;
+}
 
 export interface TokenPayload {
   userId: number;
@@ -15,13 +30,21 @@ export interface TokenPayload {
 }
 
 export function signToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  // Throws a clear error if JWT_SECRET is unset (fail closed).
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: '7d' });
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
+    // Pin HS256 so alg=none / algorithm-confusion tokens never verify.
+    return jwt.verify(token, getJwtSecret(), {
+      algorithms: ['HS256'],
+    }) as TokenPayload;
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('JWT_SECRET is not set')) {
+      // Fail closed, but don't crash every page render — log loudly.
+      console.error(`[auth] ${err.message}`);
+    }
     return null;
   }
 }
@@ -48,6 +71,42 @@ export async function getCurrentUser(): Promise<User | null> {
   }
 
   return null;
+}
+
+/**
+ * Route guard for API routes: returns the signed-in staff user, or null
+ * if there is no valid staff session (missing/forged/expired token,
+ * customer token, or the staff account is no longer active — the DB is
+ * re-checked via getCurrentUser, so revoked staff lose access even
+ * with an unexpired token).
+ *
+ * Usage:
+ *   const user = await requireStaff();
+ *   if (!user) {
+ *     return NextResponse.json(
+ *       { success: false, error: 'Unauthorized: staff sign-in required.' },
+ *       { status: 401 }
+ *     );
+ *   }
+ */
+export async function requireStaff(): Promise<User | null> {
+  try {
+    return await getCurrentUser();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Like requireStaff(), but additionally requires the Super Admin role
+ * (same definition as isSuperAdmin in src/lib/permissions.ts).
+ * Returns null for both unauthenticated and non-super-admin staff;
+ * use requireStaff() + isSuperAdmin(user) if a route needs to tell
+ * 401 apart from 403.
+ */
+export async function requireSuperAdmin(): Promise<User | null> {
+  const user = await requireStaff();
+  return user && isSuperAdmin(user) ? user : null;
 }
 
 export async function getCurrentCustomer(): Promise<any | null> {

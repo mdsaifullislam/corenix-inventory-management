@@ -1,15 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { ensureLandingProductTable } from '@/lib/landing-products';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
 
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
+
 const validPosition = (value: string) =>
   LANDING_PRODUCT_POSITIONS.some((position) => position.value === value);
 
 export async function GET(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureLandingProductTable();
     const position = new URL(req.url).searchParams.get('position');
     const where = position && validPosition(position) ? 'WHERE lp.position = ?' : '';
@@ -35,6 +49,8 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureLandingProductTable();
     const body = await req.json();
     const position = String(body.position || '');

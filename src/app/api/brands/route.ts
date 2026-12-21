@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export async function GET() {
   try {
@@ -18,6 +30,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const {
       name,
@@ -99,6 +113,8 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const {
       id,
@@ -195,6 +211,8 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const { searchParams } = new URL(req.url);
     const idParam = searchParams.get('id');
     const id = idParam ? parseInt(idParam) : null;

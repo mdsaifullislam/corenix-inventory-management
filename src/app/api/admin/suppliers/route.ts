@@ -1,9 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
+
 export async function GET() {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const suppliers = await query<any[]>(
       `SELECT s.*,
               (SELECT COUNT(*) FROM purchase_orders WHERE supplier_id = s.id) as total_pos,
@@ -21,6 +35,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const { name, code, contactPerson, phone, email, address, paymentTerms = 'Net 30', taxId } = body;
 

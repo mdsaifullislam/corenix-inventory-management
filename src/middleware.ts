@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import productSlugs from './product-slugs';
+import { verifyJwtHs256 } from './lib/jwt-edge';
 
-interface JwtPayload {
+interface JwtPayload extends Record<string, unknown> {
   userId: number;
   email: string;
   roleId: number;
@@ -11,31 +12,26 @@ interface JwtPayload {
   exp?: number;
 }
 
-function decodeJwtPayload(token: string): JwtPayload | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
+let warnedMissingSecret = false;
 
-    // Base64URL to Base64
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-
-    const payload = JSON.parse(jsonPayload) as JwtPayload;
-
-    // Check expiration if present
-    if (payload.exp && Date.now() >= payload.exp * 1000) {
-      return null;
+/**
+ * Verify the staff token's HMAC-SHA256 signature + expiry (edge-safe
+ * WebCrypto — see src/lib/jwt-edge.ts). Previously this only
+ * base64-decoded the payload, so a hand-forged "super-admin" cookie
+ * opened /admin. Fails closed when JWT_SECRET is not configured.
+ */
+async function verifyStaffToken(token: string): Promise<JwtPayload | null> {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    if (!warnedMissingSecret) {
+      warnedMissingSecret = true;
+      console.error(
+        '[middleware] JWT_SECRET is not set — admin access is disabled (fail closed). Set JWT_SECRET in .env.local and restart.'
+      );
     }
-
-    return payload;
-  } catch (err) {
     return null;
   }
+  return verifyJwtHs256<JwtPayload>(token, secret);
 }
 
 
@@ -49,7 +45,7 @@ const RESERVED_SLUGS = new Set([
   'api', 'uploads', 'p',
 ]);
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Only protect /admin and /api/admin routes
@@ -101,7 +97,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  const payload = decodeJwtPayload(token);
+  const payload = await verifyStaffToken(token);
 
   // Validate payload: must be staff and not customer
   if (!payload || payload.type !== 'staff' || payload.roleSlug === 'customer' || !payload.userId) {

@@ -13,6 +13,9 @@ import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import PriceFilterForm from '@/components/categories/PriceFilterForm';
+import { stripProductCosts } from '@/lib/public-product';
+import { sanitizeHtml } from '@/lib/sanitize-html';
+import { safeJsonLdStringify } from '@/lib/json-ld';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -446,7 +449,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
   const currentPage = Math.min(pageParam, totalPages);
   const { availableBrands, priceBounds, subcategories } = await getCategorySidebar(treeRootId, category.id);
-  const products = await query<Product[]>(
+  // Public ProductCards: strip cost fields p.* carries.
+  const products = stripProductCosts(await query<Product[]>(
       `SELECT p.*,
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
@@ -460,7 +464,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
        ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
       [...queryParams, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE]
-  );
+  ));
 
   // SEO content data — everything below is computed from this category's
   // real products and stored copy; nothing is invented.
@@ -494,7 +498,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(categoryJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(categoryJsonLd) }} />
       <Navbar />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
@@ -778,7 +782,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             {(category as any).long_desc && (
               <div
                 className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed [&_p]:mb-3 [&_p:last-child]:mb-0 [&_strong]:font-bold [&_strong]:text-slate-800 dark:[&_strong]:text-slate-100"
-                dangerouslySetInnerHTML={{ __html: (category as any).long_desc }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml((category as any).long_desc) }}
               />
             )}
             {categoryFaqs.length > 0 && (

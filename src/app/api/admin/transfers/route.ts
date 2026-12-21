@@ -1,12 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
     const fromBranch = searchParams.get('from_branch');
@@ -98,6 +111,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
     const { from_branch_id, to_branch_id, items, notes, status = 'received' } = body;
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import sharp from 'sharp';
 import {
   listMedia,
@@ -12,12 +13,25 @@ import {
   storeMediaFile,
 } from '@/lib/media';
 
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
+
 export const dynamic = 'force-dynamic';
 
 // Browse the Image Manager: child folders + files of a folder (staff only,
 // protected by the admin middleware like every /api/admin route).
 export async function GET(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const sp = req.nextUrl.searchParams;
     const folderParam = sp.get('folder_id');
     const folderId = folderParam ? Number(folderParam) : null;
@@ -41,6 +55,8 @@ export async function GET(req: NextRequest) {
 // Create a folder {name, parent_id} or upload an image {folder_id, filename, dataUrl}.
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     if (body?.action === 'create_folder') {
       const name = String(body.name || '').trim();
@@ -93,6 +109,8 @@ export async function POST(req: NextRequest) {
 // Delete a file (?file_id=) or an empty folder (?folder_id=).
 export async function DELETE(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const sp = req.nextUrl.searchParams;
     const fileId = sp.get('file_id');
     const folderId = sp.get('folder_id');
@@ -123,6 +141,8 @@ export async function DELETE(req: NextRequest) {
 // Rename a folder {kind: 'folder', id, name} or a file {kind: 'file', id, name}.
 export async function PUT(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const id = Number(body?.id);
     const name = String(body?.name || '').trim();

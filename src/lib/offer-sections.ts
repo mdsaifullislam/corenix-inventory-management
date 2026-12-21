@@ -1,5 +1,6 @@
 import { query } from '@/lib/db';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
+import { stripProductCosts } from './public-product';
 
 export interface OfferSection {
   id: number;
@@ -118,7 +119,8 @@ export async function getOfferSections(): Promise<OfferSection[]> {
     return sections.map((section) => ({
       ...section,
       id: Number(section.id),
-      products: products.filter((p) => Number(p.section_id) === Number(section.id)),
+      // Public offer pages: never ship cost fields to the client.
+      products: stripProductCosts(products.filter((p) => Number(p.section_id) === Number(section.id))),
     }));
   } catch (error) {
     console.error('Fetch offer sections error:', error);

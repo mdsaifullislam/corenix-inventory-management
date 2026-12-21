@@ -1,10 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin, requireStaff } from '@/lib/auth';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export async function GET() {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const roles = await query<any[]>(
       `SELECT r.*,
               COUNT(DISTINCT u.id) as user_count,

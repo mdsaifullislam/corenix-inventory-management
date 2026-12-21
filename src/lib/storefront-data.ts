@@ -4,6 +4,7 @@ import { getProductOptions } from './product-options';
 import { getApprovedReviews, getReviewSummary } from './reviews';
 import { ensureOfferTables } from './offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
+import { stripProductCost, stripProductCosts } from './public-product';
 
 // Server-side data cache for the storefront's heaviest read queries.
 // Repeat visits within the TTL are served from the cache instead of
@@ -76,9 +77,11 @@ export const getProductPageData = unstable_cache(
         ),
       ]);
 
-    return { product, allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated };
+    // Strip cost fields before caching/returning: this data is serialized
+    // into the public product page (ProductDetail + related ProductCards).
+    return { product: stripProductCost(product), allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated: stripProductCosts(rawRelated || []) };
   },
-  ['product-page-data-v1'],
+  ['product-page-data-v2'],
   { revalidate: 120, tags: ['storefront-products'] }
 );
 

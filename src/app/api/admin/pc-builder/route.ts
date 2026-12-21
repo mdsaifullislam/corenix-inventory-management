@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
@@ -8,6 +9,17 @@ import {
   type PcBuilderSelection,
 } from '@/lib/pc-builder-config';
 
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
+
 // Admin PC Builder configuration: which categories / subcategories are
 // available in the frontend PC Builder. Category/subcategory selection
 // only — products are never assigned individually; the frontend fetches
@@ -15,6 +27,8 @@ import {
 
 export async function GET() {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensurePcBuilderConfigTable();
     const [categories, selections] = await Promise.all([
       query<any[]>(
@@ -46,6 +60,8 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensurePcBuilderConfigTable();
     const body = await req.json();
 

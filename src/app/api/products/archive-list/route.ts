@@ -1,6 +1,18 @@
 import { NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { ensureRedirectsTable, ensureDeletedLogTable } from '@/lib/redirects';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 // GET /api/products/archive-list
 // Powers the admin "Archived & Deleted" viewer:
@@ -11,6 +23,8 @@ import { ensureRedirectsTable, ensureDeletedLogTable } from '@/lib/redirects';
 //   the log existed), each with its redirect target.
 export async function GET() {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureRedirectsTable();
     await ensureDeletedLogTable();
 

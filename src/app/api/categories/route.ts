@@ -1,7 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { invalidateMenuCache } from '@/lib/menu';
+import { sanitizeHtml } from '@/lib/sanitize-html';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export async function GET() {
   try {
@@ -19,6 +32,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const authError = await staffAuthError();
+  if (authError) return authError;
   invalidateMenuCache();
   try {
     const body = await req.json();
@@ -72,7 +87,8 @@ export async function POST(req: NextRequest) {
         link_url?.trim() || `/${finalSlug}`,
         h1?.trim() || `${cleanName} Price in Bangladesh`,
         short_desc?.trim() || `Browse authentic ${cleanName} products at CORENIX with official manufacturer warranty.`,
-        long_desc?.trim() || '',
+        // long_desc is rendered as HTML: allowlist-sanitize on save.
+        sanitizeHtml(long_desc?.trim() || ''),
         meta_title?.trim() || `${cleanName} Price in Bangladesh | Official CORENIX`,
         meta_desc?.trim() || `Buy genuine ${cleanName} in Bangladesh with official manufacturer warranty and fast delivery.`,
         focus_keyword?.trim() || cleanName.toLowerCase(),
@@ -105,6 +121,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const authError = await staffAuthError();
+  if (authError) return authError;
   invalidateMenuCache();
   try {
     const body = await req.json();
@@ -169,7 +187,8 @@ export async function PUT(req: NextRequest) {
         parent_id !== undefined ? (parent_id ? parseInt(parent_id) : null) : existing.parent_id,
         h1 !== undefined ? h1 : existing.h1,
         short_desc !== undefined ? short_desc : existing.short_desc,
-        long_desc !== undefined ? long_desc : existing.long_desc,
+        // long_desc is rendered as HTML: allowlist-sanitize on save.
+        long_desc !== undefined ? sanitizeHtml(long_desc) : existing.long_desc,
         meta_title !== undefined ? meta_title : existing.meta_title,
         meta_desc !== undefined ? meta_desc : existing.meta_desc,
         is_featured !== undefined ? (is_featured ? 1 : 0) : existing.is_featured,
@@ -203,6 +222,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const authError = await staffAuthError();
+  if (authError) return authError;
   invalidateMenuCache();
   try {
     const { searchParams } = new URL(req.url);

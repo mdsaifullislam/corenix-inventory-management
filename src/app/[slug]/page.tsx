@@ -12,6 +12,7 @@ import { getSiteName } from '@/lib/site-settings';
 import { permanentRedirect } from 'next/navigation';
 import { getRedirectTarget } from '@/lib/redirects';
 import ProductDetailPage, { productMetadata } from '@/components/products/ProductDetail';
+import { stripProductCosts } from '@/lib/public-product';
 import CategoryDetailPage, { categoryMetadata } from '@/components/categories/CategoryDetail';
 
 // This route renders per-request by design: category pages read
@@ -121,7 +122,8 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   if (seoPage) {
     // Fetch products matching the keyword or category
     const cleanWord = `%${seoPage.focus_keyword || slug}%`;
-    const products = await query<Product[]>(
+    // Public ProductCards: strip cost fields p.* carries.
+    const products = stripProductCosts(await query<Product[]>(
       `SELECT p.*,
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
@@ -135,7 +137,7 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
        ORDER BY p.is_featured DESC
        LIMIT 12`,
       [cleanWord, cleanWord, cleanWord, cleanWord]
-    );
+    ));
 
     return (
       <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">

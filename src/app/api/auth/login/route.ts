@@ -3,6 +3,17 @@ import bcrypt from 'bcryptjs';
 import { queryOne } from '@/lib/db';
 import { signToken } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
+import {
+  checkRateLimit,
+  clearFailures,
+  clientIp,
+  recordFailure,
+} from '@/lib/rate-limit';
+
+// Brute-force guard: 10 failed logins from one IP locks that IP out
+// for 5 minutes. A successful login clears the counter.
+const LOGIN_MAX_FAILS = 10;
+const LOGIN_LOCKOUT_MS = 5 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +25,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Please enter your email or phone number and password.' },
         { status: 400 }
+      );
+    }
+
+    const rateLimitKey = `login:${clientIp(req)}`;
+    const limit = checkRateLimit(rateLimitKey);
+    if (limit.limited) {
+      const mins = Math.ceil(limit.retryAfterSeconds / 60);
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Too many failed login attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`,
+        },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
       );
     }
 
@@ -32,6 +56,7 @@ export async function POST(req: NextRequest) {
     if (staffUser) {
       const isMatch = await bcrypt.compare(password, staffUser.password_hash);
       if (isMatch) {
+        clearFailures(rateLimitKey);
         const token = signToken({
           userId: staffUser.id,
           email: staffUser.email,
@@ -99,6 +124,7 @@ export async function POST(req: NextRequest) {
     if (customer) {
       const isMatch = await bcrypt.compare(password, customer.password_hash);
       if (isMatch) {
+        clearFailures(rateLimitKey);
         const token = signToken({
           userId: customer.id,
           email: customer.email,
@@ -145,6 +171,16 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Neither staff nor customer matched credentials
+    const failure = recordFailure(rateLimitKey, LOGIN_MAX_FAILS, LOGIN_LOCKOUT_MS);
+    if (failure.limited) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Too many failed login attempts. Locked for 5 minutes.',
+        },
+        { status: 429, headers: { 'Retry-After': String(failure.retryAfterSeconds) } }
+      );
+    }
     return NextResponse.json(
       {
         success: false,

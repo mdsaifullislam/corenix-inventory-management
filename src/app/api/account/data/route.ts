@@ -9,30 +9,13 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const customerPhone = customer.phone || '';
-    const customerEmail = customer.email || '';
-
-    // 1. Auto-link unlinked orders matching customer phone or email
-    if (customerPhone || customerEmail) {
-      try {
-        await query(
-          `UPDATE orders
-           SET customer_id = ?
-           WHERE customer_id IS NULL
-             AND (
-               (? != '' AND (shipping_address_json LIKE ? OR notes LIKE ?))
-               OR (? != '' AND (shipping_address_json LIKE ? OR notes LIKE ?))
-             )`,
-          [
-            customer.id,
-            customerPhone, `%${customerPhone}%`, `%${customerPhone}%`,
-            customerEmail, `%${customerEmail}%`, `%${customerEmail}%`
-          ]
-        );
-      } catch (e) {}
-    }
-
-    // 2. Fetch customer's orders
+    // Orders are visible only when they are linked to the signed-in
+    // customer's own id. Phone/email are NOT verified at registration (no
+    // OTP), so matching orders by phone or email — even an exact match —
+    // would let anyone who registers with someone else's number claim and
+    // read that person's orders. Guest/POS checkout already sets
+    // customer_id at order creation; genuinely unlinked orders must be
+    // linked by staff, never auto-reassigned from a phone/email string.
     const orders = await query<any[]>(
       `SELECT o.id, o.order_number, o.customer_id, o.branch_id, o.order_type, o.order_status, o.payment_status,
               o.payment_method, o.subtotal, o.discount_amount, o.coupon_code, o.shipping_fee,
@@ -42,16 +25,8 @@ export async function GET() {
        FROM orders o
        LEFT JOIN branches b ON o.branch_id = b.id
        WHERE o.customer_id = ?
-          OR (? != '' AND o.shipping_address_json LIKE ?)
-          OR (? != '' AND o.shipping_address_json LIKE ?)
-          OR (? != '' AND o.notes LIKE ?)
        ORDER BY o.created_at DESC`,
-      [
-        customer.id,
-        customerPhone, `%${customerPhone}%`,
-        customerEmail, `%${customerEmail}%`,
-        customerEmail, `%${customerEmail}%`
-      ]
+      [customer.id]
     );
 
     // 3. Fetch order items with product details & image

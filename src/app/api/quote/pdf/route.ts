@@ -5,7 +5,8 @@ import { query, queryOne } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { getSiteName } from '@/lib/site-settings';
-import { quoteConfig, QuoteItem } from '@/lib/quote-config';
+import { quoteConfig, quoteTotals, QuoteItem } from '@/lib/quote-config';
+import { getCurrentUser } from '@/lib/auth';
 import QuoteDocument from '@/components/quote/QuoteDocument';
 
 export const dynamic = 'force-dynamic';
@@ -114,6 +115,22 @@ export async function POST(req: NextRequest) {
       customer.name = undefined;
     }
 
+    // Discount/delivery are staff-only inputs. This endpoint is public
+    // (PC Builder quote download), so a client-sent discount would let
+    // anyone mint an official-looking quote at any price. Ignore both
+    // unless a staff session is present, and cap each at the subtotal
+    // even for staff so a typo can't produce a negative/absurd total.
+    const staffUser = await getCurrentUser().catch(() => null);
+    const { subtotal } = quoteTotals(items);
+    const staffAmount = (value: unknown): number | undefined => {
+      if (!staffUser) return undefined;
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return undefined;
+      return Math.min(n, subtotal) || undefined;
+    };
+    const discount = staffAmount(body?.discount);
+    const delivery = staffAmount(body?.delivery);
+
     const buffer = await renderToBuffer(
       // QuoteDocument returns a <Document>; renderToBuffer's typing wants
       // the Document element directly, hence the cast.
@@ -124,8 +141,8 @@ export async function POST(req: NextRequest) {
           validUntil: fmtDate(validUntil),
           customer,
           items,
-          discount: Math.max(0, Number(body?.discount) || 0) || undefined,
-          delivery: Math.max(0, Number(body?.delivery) || 0) || undefined,
+          discount,
+          delivery,
           compatibilityNote: body?.compatibilityNote
             ? String(body.compatibilityNote).slice(0, 200)
             : undefined,

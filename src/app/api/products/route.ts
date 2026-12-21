@@ -7,6 +7,20 @@ import { removeRedirectForSlug } from '@/lib/redirects';
 import { getPcBuilderSlots } from '@/lib/pc-builder-config';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
+import { stripProductCosts } from '@/lib/public-product';
+import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +31,14 @@ export async function GET(req: NextRequest) {
     // over the wide products row. Includes draft rows, excludes archived —
     // the manager applies its own search/filters on the client.
     if (searchParams.get('fields') === 'list') {
+      // Staff only: this mode includes purchase_cost and draft products.
+      const staffUser = await getCurrentUser();
+      if (!staffUser) {
+        return NextResponse.json(
+          { error: 'You must be signed in as staff to view the full product list.' },
+          { status: 401 }
+        );
+      }
       const listLimit = Math.min(
         Math.max(1, parseInt(searchParams.get('limit') || '5000', 10) || 5000),
         5000
@@ -115,7 +137,13 @@ export async function GET(req: NextRequest) {
       params
     );
 
-    return NextResponse.json({ products });
+    // p.* includes purchase_cost/avg_cost/min_selling_price. Staff callers
+    // (admin managers fetching this same endpoint) keep them; everyone
+    // else gets the public shape with cost fields removed.
+    const staffUser = await getCurrentUser();
+    return NextResponse.json({
+      products: staffUser ? products : stripProductCosts(products || []),
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error' }, { status: 500 });
   }
@@ -123,6 +151,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const {
       name,
@@ -310,12 +340,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Structured Product Overview & Description
+    // Overview is rendered as HTML on the storefront: allowlist-sanitize
+    // on save (render-side sanitizing covers rows stored before this).
     await query(
       `INSERT INTO product_descriptions (product_id, overview, key_features_json, what_in_box, warranty_info)
        VALUES (?, ?, ?, ?, ?)`,
       [
         productId,
-        overview || '',
+        sanitizeHtmlIfMarkup(overview),
         JSON.stringify(key_features),
         what_in_box || 'Product, manual, documentation',
         warranty_info || warranty_period || 'Official Manufacturer Warranty'

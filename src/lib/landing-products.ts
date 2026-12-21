@@ -2,6 +2,7 @@ import { query } from '@/lib/db';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
+import { stripProductCosts } from '@/lib/public-product';
 
 export { LANDING_PRODUCT_POSITIONS };
 
@@ -38,7 +39,7 @@ export async function getLandingProducts(position: string, limit?: number) {
     await ensureSpecialPriceTable();
     // No cap by default: every saved placement for the position is returned.
     const limitClause = typeof limit === 'number' && limit > 0 ? `LIMIT ${Math.floor(limit)}` : '';
-    return query<any[]>(
+    const products = await query<any[]>(
       `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
@@ -54,6 +55,8 @@ export async function getLandingProducts(position: string, limit?: number) {
        ${limitClause}`,
       [position]
     );
+    // Public home-page cards: never ship cost fields to the client.
+    return stripProductCosts(products || []);
   } catch (error) {
     console.error('Fetch landing product placement error:', error);
     return [];

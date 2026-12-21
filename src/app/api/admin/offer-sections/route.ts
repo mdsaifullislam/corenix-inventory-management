@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { ensureOfferTables, slugifyOffer, uniqueOfferSlug } from '@/lib/offer-sections';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
 
@@ -41,6 +53,8 @@ async function loadSections() {
 
 export async function GET() {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureOfferTables();
     return NextResponse.json({ success: true, sections: await loadSections() }, noStore);
   } catch (error) {
@@ -54,6 +68,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureOfferTables(true);
     const body = await req.json();
     const title = String(body.title || '').trim();
@@ -95,6 +111,8 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureOfferTables(true);
     const body = await req.json();
     const id = Number(body.id);
@@ -186,6 +204,8 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     await ensureOfferTables();
     const id = Number(new URL(req.url).searchParams.get('id'));
     if (!Number.isInteger(id) || id <= 0) {

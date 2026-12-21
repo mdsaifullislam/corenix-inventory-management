@@ -36,7 +36,7 @@ export async function GET(
     // Ensure filePath is strictly within public/uploads
     const uploadsRoot = path.join(process.cwd(), 'public', 'uploads');
     const resolvedFilePath = path.resolve(filePath);
-    if (!resolvedFilePath.startsWith(uploadsRoot)) {
+    if (resolvedFilePath !== uploadsRoot && !resolvedFilePath.startsWith(uploadsRoot + path.sep)) {
       return new NextResponse('Forbidden', { status: 403 });
     }
 
@@ -60,6 +60,17 @@ export async function GET(
         'Content-Type': contentType,
         'Cache-Control': 'public, max-age=31536000, immutable',
         'Content-Length': fileBuffer.length.toString(),
+        'X-Content-Type-Options': 'nosniff',
+        // SVG can carry <script>: inert inside <img>, but direct
+        // navigation would run it on the shop origin. Sandbox it
+        // (no allow-scripts) while keeping it usable as a logo.
+        ...(ext === '.svg'
+          ? {
+              'Content-Security-Policy': 'sandbox',
+              'Content-Disposition': 'inline',
+            }
+          : {}),
+        ...(MIME_TYPES[ext] ? {} : { 'Content-Disposition': 'attachment' }),
       },
     });
   } catch (error) {

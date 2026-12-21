@@ -12,6 +12,7 @@ import {
   type Vocabulary,
 } from './correct';
 import { FIELD_WEIGHTS, BUSINESS_BOOSTS, MATCH_BONUSES } from './rank';
+import { stripProductCosts } from '../public-product';
 
 /**
  * Typo-tolerant product search on PostgreSQL: pg_trgm (fuzzy/typo +
@@ -551,7 +552,8 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
   }
 
   return {
-    products: Array.isArray(products) ? products : [],
+    // Public search results: never ship cost fields to the client.
+    products: Array.isArray(products) ? stripProductCosts(products) : [],
     total,
     didYouMean,
     correctedQuery: cleanQ,

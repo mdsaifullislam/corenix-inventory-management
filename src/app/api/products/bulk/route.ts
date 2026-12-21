@@ -4,8 +4,19 @@ import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { createRedirect, isValidRedirectTarget, logDeletedProduct, removeRedirectForSlug } from '@/lib/redirects';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 // POST /api/products/bulk  { action: 'archive' | 'delete', ids: number[], redirectTo?: string }
 // Bulk actions for the admin product list multi-select.
@@ -15,6 +26,8 @@ import { createProductDeleteRequest } from '@/lib/delete-requests';
 //   back in `blocked` so the admin can archive those instead.
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const action = body?.action;
     const rawIds: unknown[] = Array.isArray(body?.ids) ? body.ids : [];

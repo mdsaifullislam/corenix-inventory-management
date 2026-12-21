@@ -7,6 +7,7 @@ import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 export async function GET() {
   try {
     const currentUser = await getCurrentUser();
+    if (!currentUser) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const isSuper = isSuperAdmin(currentUser);
 
     const users = await query<any[]>(

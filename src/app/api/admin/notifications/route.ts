@@ -1,5 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query } from '@/lib/db';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +30,8 @@ const NOTIF_TTL_MS = 30_000;
 
 export async function GET(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const { searchParams } = new URL(req.url);
     const branch = searchParams.get('branch'); // 'all', 'shop1', 'shop2', 'wh', 'rma', or branch ID
 

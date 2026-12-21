@@ -1,7 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import sharp from 'sharp';
 import { getFolderBySlug, storeMediaFile } from '@/lib/media';
 import { query } from '@/lib/db';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 // If the requested folder is a category slug without its own media folder
 // (e.g. a level-3 brand category), walk up the category tree until a
@@ -42,6 +54,8 @@ const LEGACY_FOLDERS: Record<string, string> = {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     if (!file) {

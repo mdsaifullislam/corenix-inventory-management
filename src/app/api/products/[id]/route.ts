@@ -4,8 +4,21 @@ import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { createRedirect, isValidRedirectTarget, removeRedirectForSlug, logDeletedProduct } from '@/lib/redirects';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
+import { stripProductCost } from '@/lib/public-product';
+import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -33,6 +46,16 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     if (!product) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
+
+    // Staff may fetch any product (incl. draft/archived, with cost fields)
+    // for the admin editor. The public only ever sees published products
+    // and never the cost fields p.* carries — draft/archived ids answer
+    // 404 so their existence is not leaked either.
+    const staffUser = await getCurrentUser();
+    if (!staffUser && product.status !== 'published') {
+      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+    const safeProduct = staffUser ? product : stripProductCost(product);
 
     const images = await query<any[]>(
       `SELECT id, image_url, alt_text, is_primary, order_index FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, id ASC`,
@@ -70,7 +93,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
     return NextResponse.json({
       product: {
-        ...product,
+        ...safeProduct,
         images,
         description,
         seo,
@@ -86,6 +109,8 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
 export async function PUT(req: NextRequest, { params }: RouteContext) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const { id } = await params;
     const productId = parseInt(id, 10);
     if (isNaN(productId)) {
@@ -286,6 +311,10 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       [productId]
     );
 
+    // Overview is rendered as HTML on the storefront: allowlist-sanitize
+    // on save (render-side sanitizing covers rows stored before this).
+    const cleanOverview = sanitizeHtmlIfMarkup(overview);
+
     const keyFeaturesJson = Array.isArray(key_features)
       ? JSON.stringify(key_features)
       : typeof key_features === 'string'
@@ -301,7 +330,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
           warranty_info = ?
          WHERE product_id = ?`,
         [
-          overview || '',
+          cleanOverview,
           keyFeaturesJson,
           what_in_box || 'Product, manual, documentation',
           warranty_info || warranty_period || 'Official Manufacturer Warranty',
@@ -314,7 +343,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
          VALUES (?, ?, ?, ?, ?)`,
         [
           productId,
-          overview || '',
+          cleanOverview,
           keyFeaturesJson,
           what_in_box || 'Product, manual, documentation',
           warranty_info || warranty_period || 'Official Manufacturer Warranty',
@@ -455,6 +484,8 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 
 export async function DELETE(req: NextRequest, { params }: RouteContext) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const { id } = await params;
     const productId = parseInt(id, 10);
     if (isNaN(productId)) {
@@ -578,6 +609,8 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
 
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const { id } = await params;
     const productId = parseInt(id, 10);
     if (isNaN(productId)) {

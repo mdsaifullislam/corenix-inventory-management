@@ -1,0 +1,25 @@
+// Cost fields that must never reach the public storefront or an
+// unauthenticated API response. `purchase_cost` is the headline leak;
+// `avg_cost` and `min_selling_price` reveal the same margin information,
+// so they are stripped alongside it. Staff/admin responses keep all three.
+export const PRODUCT_COST_FIELDS = [
+  'purchase_cost',
+  'avg_cost',
+  'min_selling_price',
+] as const;
+
+/** Return a copy of a product row without any cost fields. */
+export function stripProductCost<T extends Record<string, any>>(product: T): T {
+  if (!product || typeof product !== 'object') return product;
+  const copy: Record<string, any> = { ...product };
+  for (const field of PRODUCT_COST_FIELDS) {
+    delete copy[field];
+  }
+  return copy as T;
+}
+
+/** Strip cost fields from every row in a product list. */
+export function stripProductCosts<T extends Record<string, any>>(products: T[]): T[] {
+  if (!Array.isArray(products)) return products;
+  return products.map((product) => stripProductCost(product));
+}

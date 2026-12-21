@@ -9,6 +9,7 @@ import { Layers, ArrowUpDown, Filter } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
+import { stripProductCosts } from '@/lib/public-product';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -103,7 +104,8 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
   const totalProducts = Number(countRows[0]?.total || 0);
   const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
   const currentPage = Math.min(pageParam, totalPages);
-  const products = await query<Product[]>(
+  // Public ProductCards: strip cost fields p.* carries.
+  const products = stripProductCosts(await query<Product[]>(
     `SELECT p.*,
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
@@ -117,7 +119,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
      ORDER BY ${orderBy}
      LIMIT ? OFFSET ?`,
     [...params, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE]
-  );
+  ));
 
   const buildHref = (overrides: Record<string, string | null>) => {
     const merged: Record<string, string | undefined> = {

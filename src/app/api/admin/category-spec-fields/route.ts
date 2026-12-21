@@ -1,11 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 // Returns the spec field labels most used by products in a category, so the
 // product form can offer proper input fields for categories that have no
 // official spec template. Falls back to sibling categories (same parent)
 // when the category itself has few products with specifications yet.
 export async function GET(req: NextRequest) {
+  const authError = await staffAuthError();
+  if (authError) return authError;
   const categoryId = Number(req.nextUrl.searchParams.get('category_id'));
   if (!categoryId) return NextResponse.json({ fields: [] });
 

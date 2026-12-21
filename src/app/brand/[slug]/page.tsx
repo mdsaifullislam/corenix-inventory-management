@@ -10,6 +10,8 @@ import { Globe, ArrowRight, ShieldCheck, ArrowUpDown } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
+import { stripProductCosts } from '@/lib/public-product';
+import { safeJsonLdStringify } from '@/lib/json-ld';
 
 // Brand pages render per-request (sort/pagination read searchParams).
 
@@ -80,7 +82,8 @@ export default async function BrandPage({ params, searchParams }: Props) {
   if (sortBy === 'newest') orderBy = 'p.created_at DESC';
 
   // 3. Fetch Brand Products (Deduplicated with subquery image)
-  const products = await query<Product[]>(
+  // Public ProductCards: strip cost fields p.* carries.
+  const products = stripProductCosts(await query<Product[]>(
     `SELECT p.*,
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
@@ -93,7 +96,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
      GROUP BY p.id, b.id, c.id
      ORDER BY ${orderBy}`,
     [brand.id]
-  );
+  ));
 
   // 4. Fetch categories containing this brand's products
   const categories = await query<any[]>(
@@ -117,7 +120,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(brandJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(brandJsonLd) }} />
       <Navbar />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">

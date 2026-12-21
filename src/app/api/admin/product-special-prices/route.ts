@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { ensureSpecialPriceTable } from '@/lib/special-prices';
+
+// Staff-session guard. requireStaff() only returns a user for a valid,
+// DB-verified staff token (anonymous and customer sessions get null), so
+// this in-route check does not rely on middleware alone.
+async function staffAuthError(): Promise<NextResponse | null> {
+  const user = await requireStaff();
+  if (!user) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  return null;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +71,8 @@ async function priorityTaken(productId: number, priority: number, excludeId?: nu
 
 export async function GET(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const productId = Number(new URL(req.url).searchParams.get('product_id'));
     if (!Number.isInteger(productId) || productId <= 0) {
       return NextResponse.json({ error: 'product_id is required' }, { status: 400 });
@@ -72,6 +86,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const productId = Number(body.product_id);
     const entry = parseEntry(body);
@@ -111,6 +127,8 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const body = await req.json();
     const id = Number(body.id);
     const entry = parseEntry(body);
@@ -158,6 +176,8 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const authError = await staffAuthError();
+    if (authError) return authError;
     const id = Number(new URL(req.url).searchParams.get('id'));
     if (!Number.isInteger(id) || id <= 0) {
       return NextResponse.json({ error: 'id is required' }, { status: 400 });
