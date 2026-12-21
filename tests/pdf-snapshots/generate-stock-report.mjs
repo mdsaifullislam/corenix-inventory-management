@@ -105,13 +105,27 @@ assert(pagesText.length >= 3, 'long category should span pages + keyboard page')
 
 const [p1, p2] = pagesText;
 const last = pagesText[pagesText.length - 1];
+// Category first pages: page 1 (Monitor) and last page (Keyboard).
+// Everything between is a Monitor continuation page.
+const firstPages = new Set([0, pagesText.length - 1]);
 for (const [i, page] of pagesText.entries()) {
-  assert(page.includes('Stock Report (Category & Brand Wise)'), `title on page ${i + 1}`);
   assert(page.includes('Item Name') && page.includes('Serial Numbers') && page.includes('Qty') && page.includes('Stock Value'), `columns on page ${i + 1}`);
   assert(!page.includes('Item Code') && !page.includes('Opening') && !page.includes('In Qty') && !page.includes('Out Qty') && !page.includes('Closing'), `no removed columns on page ${i + 1}`);
-  assert(page.includes('As on:'), `as-on header on page ${i + 1}`);
   assert(page.includes(`Page ${i + 1} of ${pagesText.length}`), `footer on page ${i + 1}`);
   assert(page.includes('Printed:'), `printed time on page ${i + 1}`);
+  if (firstPages.has(i)) {
+    // Full report header on each category's first page.
+    assert(page.includes('Stock Report (Category & Brand Wise)'), `title on category first page ${i + 1}`);
+    assert(page.includes('As on:'), `as-on header on category first page ${i + 1}`);
+    assert(page.includes('Mobile:'), `company header on category first page ${i + 1}`);
+  } else {
+    // Continued pages: NO report header, only (continued) bar + columns.
+    assert(page.includes('Category: Monitor (continued)'), `continued bar on page ${i + 1}`);
+    assert(!page.includes('Stock Report (Category & Brand Wise)'), `no title on continued page ${i + 1}`);
+    assert(!page.includes('As on:'), `no as-on meta on continued page ${i + 1}`);
+    assert(!page.includes('Mobile:'), `no company header on continued page ${i + 1}`);
+    assert(!page.includes('Branch:'), `no branch meta on continued page ${i + 1}`);
+  }
 }
 assert(p1.includes('Category: Monitor') && !p1.includes('(continued)'), 'page 1 category bar');
 assert(p1.includes('Brand: ASUS'), 'page 1 brand header');

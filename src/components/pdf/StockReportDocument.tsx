@@ -12,11 +12,16 @@ import type { PdfConfig } from './PdfShell';
  * Pagination mechanics (react-pdf):
  * - Each category is its own <Page>, so it always starts on a fresh page
  *   and flows onto continuation pages when long.
- * - The full report header + category bar + column headings are `fixed`,
- *   repeating at the top of every page. The category bar uses
- *   subPageNumber: "Category: X" on the category's first page,
- *   "Category: X (continued)" after that. Being fixed, the category
- *   header can never be orphaned at a page bottom.
+ * - The header block is `fixed` with a render prop keyed on
+ *   subPageNumber: a category's FIRST page gets the full report header
+ *   (company/title/meta) + category bar + column headings; continuation
+ *   pages get ONLY the "Category: X (continued)" bar + column headings
+ *   (Saiful: continued page won't need report header).
+ * - Page paddingTop only reserves the compact bar+headings height, so
+ *   continuation pages reclaim the full-header space for more rows. On
+ *   the first page an in-flow spacer of FULL_EXTRA height pushes rows
+ *   below the full header. Being fixed, the category bar can never be
+ *   orphaned at a page bottom.
  * - Brand sub-header is wrapped with its first item row (wrap={false}),
  *   item/total rows never split (wrap={false}).
  */
@@ -63,11 +68,15 @@ const HEAD_FILL = '#e5e7eb';
 const CAT_FILL = '#374151';
 const BRAND_FILL = '#f3f4f6';
 const MARGIN = 28.35; // 10mm
-const HEADER_H = 130; // fixed header block height incl. column headings
+const HEADER_H = 130; // full header block height incl. bar + column headings
+const COMPACT_H = 36; // category bar + column headings only (continued pages)
+const FULL_EXTRA = HEADER_H - COMPACT_H; // extra space full header needs
 
 const s = StyleSheet.create({
   page: {
-    paddingTop: MARGIN + HEADER_H + 4,
+    // Only the compact bar+headings are reserved on every page; the
+    // first page adds an in-flow FULL_EXTRA spacer (see below).
+    paddingTop: MARGIN + COMPACT_H + 4,
     paddingBottom: 42,
     paddingHorizontal: MARGIN,
     fontFamily: 'Helvetica',
@@ -285,42 +294,11 @@ function FixedHeader({
   categoryName: string;
   cols: Col[];
 }) {
-  return (
-    <View style={s.fixedHeader} fixed>
-      <View style={s.companyRow}>
-        <View>
-          {config.logoPath ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image src={config.logoPath} style={{ height: 30, objectFit: 'contain' }} />
-          ) : (
-            <Text style={s.logoText}>{config.logoText || config.shopName}</Text>
-          )}
-        </View>
-        <View style={s.companyMeta}>
-          <Text style={s.companyName}>{config.shopName}</Text>
-          {config.address ? <Text>{config.address}</Text> : null}
-          {config.phones.length ? <Text>Mobile: {config.phones.join(', ')}</Text> : null}
-          {config.website ? <Text>{config.website}</Text> : null}
-        </View>
-      </View>
-      <Text style={s.title}>Stock Report (Category &amp; Brand Wise)</Text>
-      <View style={s.metaRow}>
-        <Text>
-          As on: <Text style={s.metaStrong}>{data.asOnLabel}</Text>
-        </Text>
-        <Text>
-          Branch: <Text style={s.metaStrong}>{data.branchLabel}</Text>
-          {'   '}Filter: <Text style={s.metaStrong}>{data.filterLabel}</Text>
-        </Text>
-      </View>
-      <Text
-        style={s.categoryBar}
-        render={({ subPageNumber }: any) =>
-          subPageNumber > 1
-            ? `Category: ${categoryName} (continued)`
-            : `Category: ${categoryName}`
-        }
-      />
+  const barAndHeadings = (continued: boolean) => (
+    <>
+      <Text style={s.categoryBar}>
+        {continued ? `Category: ${categoryName} (continued)` : `Category: ${categoryName}`}
+      </Text>
       <View style={[s.tr, { borderBottomWidth: 0.9 }]}>
         {cols.map((c, i) => (
           <Text
@@ -336,7 +314,53 @@ function FixedHeader({
           </Text>
         ))}
       </View>
-    </View>
+    </>
+  );
+
+  return (
+    <View
+      style={s.fixedHeader}
+      fixed
+      render={({ subPageNumber }: any) =>
+        subPageNumber > 1 ? (
+          // Continued page: category bar + column headings only,
+          // no company/title/meta report header.
+          barAndHeadings(true)
+        ) : (
+          <>
+            <View style={s.companyRow}>
+              <View>
+                {config.logoPath ? (
+                  // eslint-disable-next-line jsx-a11y/alt-text
+                  <Image src={config.logoPath} style={{ height: 30, objectFit: 'contain' }} />
+                ) : (
+                  <Text style={s.logoText}>{config.logoText || config.shopName}</Text>
+                )}
+              </View>
+              <View style={s.companyMeta}>
+                <Text style={s.companyName}>{config.shopName}</Text>
+                {config.address ? <Text>{config.address}</Text> : null}
+                {config.phones.length ? (
+                  <Text>Mobile: {config.phones.join(', ')}</Text>
+                ) : null}
+                {config.website ? <Text>{config.website}</Text> : null}
+              </View>
+            </View>
+            <Text style={s.title}>Stock Report (Category &amp; Brand Wise)</Text>
+            <View style={s.metaRow}>
+              <Text>
+                As on: <Text style={s.metaStrong}>{data.asOnLabel}</Text>
+              </Text>
+              <Text>
+                Branch: <Text style={s.metaStrong}>{data.branchLabel}</Text>
+                {'   '}Filter: <Text style={s.metaStrong}>{data.filterLabel}</Text>
+              </Text>
+            </View>
+            {barAndHeadings(false)}
+          </>
+        )
+      }
+    />
   );
 }
 
@@ -361,6 +385,10 @@ export function StockReportDocument({
         return (
           <Page key={catIndex} size="A4" orientation="portrait" style={s.page}>
             <FixedHeader data={data} config={config} categoryName={category.name} cols={cols} />
+            {/* First page only (flow starts there): reserve the extra
+                height the full report header needs beyond the compact
+                bar+headings already reserved by page paddingTop. */}
+            <View style={{ height: FULL_EXTRA }} wrap={false} />
             {category.brands.map((brand, brandIndex) => (
               <React.Fragment key={brandIndex}>
                 {/* Brand header kept with its first item row */}
