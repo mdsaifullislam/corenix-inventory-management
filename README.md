@@ -189,3 +189,53 @@ All weights are in `src/lib/search/rank.ts`: field weights
 match bonuses, and business boosts (in stock, featured, popularity).
 The rating weight is intentionally `0` until the catalogue has real
 reviews; raise `BUSINESS_BOOSTS.rating` then.
+
+## 🎨 Admin Shell, Themes & Charts (Paces-style)
+
+The admin (`/admin`) uses an original Paces-style shell: grouped collapsible
+sidebar, utility topbar, card content, ApexCharts, and a live theme
+customizer (floating gear button, right side). Settings persist per device
+in `localStorage` (`bytex_admin_theme`) and apply before first paint.
+
+- **Tokens & skins:** CSS variables in `src/styles/themes/tokens.css`
+  (primary 50–900, semantic colours, surfaces, radius/shadow/border) and
+  skin presets in `src/styles/themes/skins.css` (Default, Minimal, Modern,
+  Material, SaaS, Flat, Soft, Mono, Zen, Elegant). Settings state lives in
+  `src/lib/theme-store.ts` (zustand); the pre-paint script is
+  `src/components/layout/theme-script.ts`.
+- **Shell components:** `src/components/layout/` — `AdminShell`, `Sidebar`,
+  `Topbar`, `PageHeader`, `AdminFooter`, `ThemeCustomizer`, and the menu
+  definition in `menu.ts`.
+- **Charts:** reusable wrapper in `src/components/charts/` (theme-aware via
+  CSS variables, lazy-loaded with `next/dynamic`, skeleton loaders).
+  Pages live under `/admin/charts/apex/*` (area, line, bar, column, mixed,
+  pie, radialbar, heatmap, candlestick, sparklines) with sample data.
+
+### Adding a skin
+
+1. Add the name to `SKINS` in `src/lib/theme-store.ts`.
+2. Add a variable-override block in `src/styles/themes/skins.css`:
+   `html[data-admin-skin='myskin'] .paces-admin { --pa-radius-card: …; }`
+3. Add its label to `SKIN_LABELS` in `ThemeCustomizer.tsx`.
+
+### Adding a menu item
+
+Add an entry to a group in `src/components/layout/menu.ts`
+(`{ label, href, icon, children? }`, up to 3 levels; role flags like
+`financeAccess` hide items per staff role).
+
+### Adding a chart
+
+Import the wrapper and pass type/series/options — theming, gradient fills,
+tooltips, export menu, and responsiveness are handled for you:
+
+```tsx
+import ApexChart from '@/components/charts/ApexChart';
+import ChartCard from '@/components/charts/ChartCard';
+
+<ChartCard title="Revenue">
+  <ApexChart type="area" height={320}
+    series={[{ name: 'Sales', data: [31, 40, 28, 51] }]}
+    options={{ xaxis: { categories: ['Jan', 'Feb', 'Mar', 'Apr'] } }} />
+</ChartCard>
+```

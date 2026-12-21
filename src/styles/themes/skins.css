@@ -1,0 +1,91 @@
+/*
+ * Skin presets — each skin is only a set of CSS-variable overrides.
+ * To add a skin: add its name to SKINS in src/lib/theme-store.ts, add a
+ * block here, and add a thumbnail entry in ThemeCustomizer.
+ */
+
+html[data-admin-skin='minimal'] .paces-admin {
+  --pa-radius-card: 8px;
+  --pa-radius-control: 6px;
+  --pa-shadow-card: none;
+  --pa-weight-title: 500;
+  --pa-card-padding: 18px;
+}
+html[data-admin-skin='modern'] .paces-admin {
+  --pa-radius-card: 16px;
+  --pa-radius-control: 10px;
+  --pa-shadow-card: 0 8px 24px -12px rgba(79, 70, 229, 0.18);
+  --pa-border: transparent;
+  --pa-weight-title: 700;
+}
+html[data-admin-skin='material'] .paces-admin {
+  --pa-radius-card: 6px;
+  --pa-radius-control: 4px;
+  --pa-shadow-card: 0 2px 4px rgba(16, 24, 40, 0.12), 0 4px 12px rgba(16, 24, 40, 0.08);
+  --pa-border: transparent;
+  --pa-weight-title: 600;
+  --pa-weight-label: 700;
+}
+html[data-admin-skin='saas'] .paces-admin {
+  --pa-radius-card: 14px;
+  --pa-radius-control: 9px;
+  --pa-shadow-card: 0 4px 16px -6px rgba(16, 24, 40, 0.1);
+  --pa-bg: #eef1f8;
+  --pa-weight-title: 700;
+}
+html[data-admin-skin='flat'] .paces-admin {
+  --pa-radius-card: 4px;
+  --pa-radius-control: 3px;
+  --pa-shadow-card: none;
+  --pa-border-width: 1px;
+  --pa-weight-title: 600;
+}
+html[data-admin-skin='soft'] .paces-admin {
+  --pa-radius-card: 20px;
+  --pa-radius-control: 12px;
+  --pa-shadow-card: 0 10px 30px -14px rgba(99, 102, 241, 0.25);
+  --pa-border: transparent;
+  --pa-bg: #f3f1fb;
+  --pa-weight-title: 600;
+}
+html[data-admin-skin='mono'] .paces-admin {
+  --pa-primary-50: #f4f4f5;
+  --pa-primary-100: #e4e4e7;
+  --pa-primary-200: #d4d4d8;
+  --pa-primary-300: #a1a1aa;
+  --pa-primary-400: #71717a;
+  --pa-primary-500: #52525b;
+  --pa-primary-600: #3f3f46;
+  --pa-primary-700: #27272a;
+  --pa-primary-800: #18181b;
+  --pa-primary-900: #09090b;
+  --pa-radius-card: 8px;
+  --pa-radius-control: 6px;
+  --pa-shadow-card: none;
+}
+html[data-admin-skin='zen'] .paces-admin {
+  --pa-radius-card: 18px;
+  --pa-radius-control: 12px;
+  --pa-shadow-card: none;
+  --pa-border: #eef0f4;
+  --pa-bg: #fafafa;
+  --pa-card-padding: 26px;
+  --pa-weight-title: 500;
+  --pa-weight-label: 500;
+}
+html[data-admin-skin='elegant'] .paces-admin {
+  --pa-primary-50: #faf5ff;
+  --pa-primary-100: #f3e8ff;
+  --pa-primary-200: #e9d5ff;
+  --pa-primary-300: #d8b4fe;
+  --pa-primary-400: #c084fc;
+  --pa-primary-500: #a855f7;
+  --pa-primary-600: #9333ea;
+  --pa-primary-700: #7e22ce;
+  --pa-primary-800: #6b21a8;
+  --pa-primary-900: #581c87;
+  --pa-radius-card: 14px;
+  --pa-radius-control: 8px;
+  --pa-shadow-card: 0 12px 28px -16px rgba(147, 51, 234, 0.28);
+  --pa-weight-title: 700;
+}

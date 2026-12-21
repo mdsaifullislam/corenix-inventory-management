@@ -1,0 +1,210 @@
+/*
+ * Admin design tokens (Paces-style shell).
+ * All theme values are CSS variables scoped to the admin shell so the
+ * storefront is never affected. Skins override radius/shadow/border/weight
+ * in skins.css; dark scheme overrides surface colours below.
+ */
+
+.paces-admin {
+  /* Primary ramp (indigo/blue) */
+  --pa-primary-50: #eef2ff;
+  --pa-primary-100: #e0e7ff;
+  --pa-primary-200: #c7d2fe;
+  --pa-primary-300: #a5b4fc;
+  --pa-primary-400: #818cf8;
+  --pa-primary-500: #6366f1;
+  --pa-primary-600: #4f46e5;
+  --pa-primary-700: #4338ca;
+  --pa-primary-800: #3730a3;
+  --pa-primary-900: #312e81;
+  --pa-primary: var(--pa-primary-600);
+  --pa-primary-hover: var(--pa-primary-700);
+  --pa-primary-soft: var(--pa-primary-50);
+  --pa-on-primary: #ffffff;
+
+  /* Semantic */
+  --pa-success: #16a34a;
+  --pa-success-soft: #f0fdf4;
+  --pa-warning: #d97706;
+  --pa-warning-soft: #fffbeb;
+  --pa-danger: #dc2626;
+  --pa-danger-soft: #fef2f2;
+  --pa-info: #0284c7;
+  --pa-info-soft: #f0f9ff;
+
+  /* Surfaces / text (light) */
+  --pa-bg: #f4f6fb;
+  --pa-surface: #ffffff;
+  --pa-surface-2: #f8fafc;
+  --pa-border: #e6eaf2;
+  --pa-text: #1e293b;
+  --pa-text-2: #475569;
+  --pa-text-muted: #94a3b8;
+  --pa-sidebar-bg: #ffffff;
+  --pa-sidebar-text: #475569;
+  --pa-sidebar-muted: #94a3b8;
+  --pa-sidebar-hover: #f4f6fb;
+  --pa-topbar-bg: #ffffff;
+  --pa-topbar-text: #334155;
+  --pa-input-bg: #f4f6fb;
+  --pa-chart-grid: #e6eaf2;
+  --pa-chart-label: #94a3b8;
+
+  /* Shape (skin-overridable) */
+  --pa-radius-card: 12px;
+  --pa-radius-control: 8px;
+  --pa-radius-pill: 999px;
+  --pa-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+  --pa-shadow-pop: 0 12px 32px -8px rgba(16, 24, 40, 0.18);
+  --pa-border-width: 1px;
+  --pa-weight-title: 600;
+  --pa-weight-label: 600;
+  --pa-card-padding: 20px;
+  --pa-sidebar-width: 264px;
+  --pa-sidebar-compact-width: 96px;
+  --pa-sidebar-condensed-width: 72px;
+  --pa-topbar-height: 64px;
+  --pa-transition: 180ms ease;
+}
+
+/* Dark scheme */
+html[data-admin-scheme='dark'] .paces-admin {
+  --pa-bg: #0e1526;
+  --pa-surface: #16203a;
+  --pa-surface-2: #1b2745;
+  --pa-border: #263356;
+  --pa-text: #e2e8f0;
+  --pa-text-2: #b6c2d9;
+  --pa-text-muted: #7c8db0;
+  --pa-sidebar-bg: #131d33;
+  --pa-sidebar-text: #b6c2d9;
+  --pa-sidebar-muted: #7c8db0;
+  --pa-sidebar-hover: #1b2745;
+  --pa-topbar-bg: #16203a;
+  --pa-topbar-text: #e2e8f0;
+  --pa-input-bg: #1b2745;
+  --pa-primary-soft: rgba(99, 102, 241, 0.16);
+  --pa-success-soft: rgba(22, 163, 74, 0.14);
+  --pa-warning-soft: rgba(217, 119, 6, 0.14);
+  --pa-danger-soft: rgba(220, 38, 38, 0.14);
+  --pa-info-soft: rgba(2, 132, 199, 0.14);
+  --pa-chart-grid: #263356;
+  --pa-chart-label: #7c8db0;
+  --pa-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --pa-shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Topbar colour variants */
+html[data-admin-topbar='dark'] .paces-admin {
+  --pa-topbar-bg: #1e293b;
+  --pa-topbar-text: #e2e8f0;
+}
+html[data-admin-topbar='gray'] .paces-admin {
+  --pa-topbar-bg: #e8ecf4;
+  --pa-topbar-text: #334155;
+}
+html[data-admin-topbar='gradient'] .paces-admin {
+  --pa-topbar-bg: linear-gradient(90deg, var(--pa-primary-700), var(--pa-primary-500));
+  --pa-topbar-text: #ffffff;
+}
+
+/* Sidenav colour variants */
+html[data-admin-sidenav='dark'] .paces-admin {
+  --pa-sidebar-bg: #1e293b;
+  --pa-sidebar-text: #cbd5e1;
+  --pa-sidebar-muted: #94a3b8;
+  --pa-sidebar-hover: rgba(255, 255, 255, 0.07);
+}
+html[data-admin-sidenav='gray'] .paces-admin {
+  --pa-sidebar-bg: #e8ecf4;
+  --pa-sidebar-text: #334155;
+  --pa-sidebar-hover: rgba(255, 255, 255, 0.65);
+}
+html[data-admin-sidenav='gradient'] .paces-admin {
+  --pa-sidebar-bg: linear-gradient(180deg, var(--pa-primary-800), var(--pa-primary-600));
+  --pa-sidebar-text: #e0e7ff;
+  --pa-sidebar-muted: #a5b4fc;
+  --pa-sidebar-hover: rgba(255, 255, 255, 0.12);
+}
+html[data-admin-sidenav='image'] .paces-admin {
+  /* Original CSS-only backdrop (no template assets): layered gradients. */
+  --pa-sidebar-bg:
+    radial-gradient(420px 260px at 0% 0%, rgba(99, 102, 241, 0.55), transparent 60%),
+    radial-gradient(360px 300px at 100% 100%, rgba(14, 165, 233, 0.4), transparent 60%),
+    linear-gradient(180deg, #1e293b, #0f172a);
+  --pa-sidebar-text: #e2e8f0;
+  --pa-sidebar-muted: #94a3b8;
+  --pa-sidebar-hover: rgba(255, 255, 255, 0.09);
+}
+
+/* Shared shell primitives */
+.paces-card {
+  background: var(--pa-surface);
+  border: var(--pa-border-width) solid var(--pa-border);
+  border-radius: var(--pa-radius-card);
+  box-shadow: var(--pa-shadow-card);
+}
+.paces-card-title {
+  font-weight: var(--pa-weight-title);
+  color: var(--pa-text);
+  font-size: 15px;
+}
+.paces-label {
+  font-size: 11px;
+  font-weight: var(--pa-weight-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pa-text-muted);
+}
+.paces-input {
+  background: var(--pa-input-bg);
+  border: var(--pa-border-width) solid var(--pa-border);
+  border-radius: var(--pa-radius-control);
+  color: var(--pa-text);
+  transition: border-color var(--pa-transition), background var(--pa-transition),
+    box-shadow var(--pa-transition);
+}
+.paces-input:focus-visible {
+  outline: none;
+  border-color: var(--pa-primary-400);
+  box-shadow: 0 0 0 3px var(--pa-primary-100);
+  background: var(--pa-surface);
+}
+.paces-focus:focus-visible {
+  outline: 2px solid var(--pa-primary-400);
+  outline-offset: 2px;
+}
+.paces-badge {
+  border-radius: var(--pa-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.paces-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ApexCharts tooltip to match UI */
+.paces-admin .apexcharts-tooltip {
+  border-radius: var(--pa-radius-control) !important;
+  border: 1px solid var(--pa-border) !important;
+  box-shadow: var(--pa-shadow-pop) !important;
+  background: var(--pa-surface) !important;
+  color: var(--pa-text) !important;
+  font-family: inherit !important;
+}
+.paces-admin .apexcharts-tooltip-title {
+  background: var(--pa-surface-2) !important;
+  border-bottom: 1px solid var(--pa-border) !important;
+  font-weight: 600 !important;
+}
+.paces-admin .apexcharts-menu {
+  border-radius: var(--pa-radius-control);
+  border: 1px solid var(--pa-border);
+  background: var(--pa-surface);
+  color: var(--pa-text);
+  box-shadow: var(--pa-shadow-pop);
+}

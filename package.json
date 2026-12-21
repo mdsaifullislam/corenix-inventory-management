@@ -17,14 +17,17 @@
     "@radix-ui/react-dropdown-menu": "^2.2.1",
     "@radix-ui/react-slot": "^1.5.0",
     "@radix-ui/react-tooltip": "^1.4.1",
+    "apexcharts": "^8.10.1",
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.469.0",
     "next": "15.5.9",
     "pg": "^8.23.1",
     "react": "^19.0.0",
+    "react-apexcharts": "^2.2.1",
     "react-dom": "^19.0.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

@@ -1,16 +1,19 @@
 import React from 'react';
 import Link from 'next/link';
 import { query } from '@/lib/db';
+import PageHeader from '@/components/layout/PageHeader';
+import {
+  StatCards,
+  RevenueChart,
+  SalesDonut,
+  RecentOrdersTable,
+  TopProducts,
+  ActivityTimeline,
+} from '@/components/dashboard';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import {
-  DollarSign,
-  ShoppingCart,
-  Truck,
   TrendingUp,
   Warehouse,
-  AlertTriangle,
-  Wrench,
-  Users,
   Building2,
   ArrowUpRight,
   Package,
@@ -103,14 +106,14 @@ export default async function AdminDashboardPage() {
        LEFT JOIN customers c ON o.customer_id = c.id
        WHERE o.branch_id = ?
        ORDER BY o.created_at DESC
-       LIMIT 5`
+       LIMIT 25`
     : `SELECT o.id, o.order_number, o.total_amount, o.order_status, o.payment_status,
               o.payment_method, o.created_at, b.name as branch_name, c.name as customer_name
        FROM orders o
        JOIN branches b ON o.branch_id = b.id
        LEFT JOIN customers c ON o.customer_id = c.id
        ORDER BY o.created_at DESC
-       LIMIT 5`;
+       LIMIT 25`;
 
   const [salesStats, todayStats, inventoryStats, lowStockRows, rmaStats, branchBreakdown, recentOrders, promoStats, recentAuditLogs] =
     await Promise.all([
@@ -187,17 +190,20 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Title & Live Status */}
+      <PageHeader
+        title="Executive Analytics Dashboard"
+        breadcrumb={[
+          { label: 'Admin', href: '/admin' },
+          { label: stats.branchName },
+          { label: 'Dashboard' },
+        ]}
+      />
+      {/* Quick actions */}
       <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5" />
-            <span>{stats.branchName} • Command Center</span>
-          </span>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 dark:text-white mt-1">
-            Executive Analytics Dashboard
-          </h1>
-        </div>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <Building2 className="w-3.5 h-3.5" />
+          <span>{stats.branchName} • Command Center</span>
+        </span>
 
         <div className="flex items-center gap-3">
           <Link
@@ -224,59 +230,15 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* KPI Cards Grid (Requirement 39 & Store Manager Sales Workflow) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Sales & Today's Sales */}
-        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Total Sales</span>
-            <span className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 flex items-center justify-center shrink-0"><DollarSign className="w-[18px] h-[18px]" /></span>
-          </div>
-          <div className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">৳{stats.revenue.toLocaleString()}</div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
-            <TrendingUp className="w-3.5 h-3.5" /> Today: <strong>৳{stats.todaySales.toLocaleString()}</strong> ({stats.todayOrders} Orders)
-          </div>
-        </div>
+      {/* KPI stat cards (real numbers, sample sparklines) */}
+      <StatCards stats={stats} />
 
-        {/* Gross Profit & Today's Profit */}
-        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Gross Profit (COGS)</span>
-            <span className="w-9 h-9 rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 flex items-center justify-center shrink-0"><TrendingUp className="w-[18px] h-[18px]" /></span>
-          </div>
-          <div className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">৳{stats.profit.toLocaleString()}</div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Today&apos;s Profit: <strong className="text-slate-800 dark:text-slate-200">৳{stats.todayProfit.toLocaleString()}</strong>
-          </div>
+      {/* Revenue + sales-by-location donut */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div className="xl:col-span-2">
+          <RevenueChart branchBreakdown={branchBreakdown} totalRevenue={stats.revenue} />
         </div>
-
-
-        {/* Total Inventory Value */}
-        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Inventory Asset Value</span>
-            <span className="w-9 h-9 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/10 flex items-center justify-center shrink-0"><Warehouse className="w-[18px] h-[18px]" /></span>
-          </div>
-          <div className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">৳{stats.inventoryValue.toLocaleString()}</div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Across 4 Locations (WH, Shop 1, 2, RMA)
-          </div>
-        </div>
-
-        {/* Pending RMA & Low Stock */}
-        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Service & Alerts</span>
-            <span className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/10 flex items-center justify-center shrink-0"><AlertTriangle className="w-[18px] h-[18px]" /></span>
-          </div>
-          <div className="flex items-baseline gap-3">
-            <span className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">{stats.pendingRma} Active RMA</span>
-            <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">{stats.lowStock} Low Stock</span>
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Total RMA Cost: ৳{stats.rmaCost.toLocaleString()}
-          </div>
-        </div>
+        <SalesDonut branchBreakdown={branchBreakdown} />
       </div>
 
       {/* Storefront Promotion Showcase Control Widget (Trending & Hot Deals) */}
@@ -533,55 +495,18 @@ export default async function AdminDashboardPage() {
       </div>
 
 
-      {/* Recent Orders Table */}
-      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-brand-600 dark:text-brand-400" />
-            <span>Recent Orders & Transactions</span>
-          </h2>
-          <Link href="/admin/orders" className="text-xs text-brand-600 dark:text-brand-400 hover:underline font-semibold">
-            View All Orders
-          </Link>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-4">Order #</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Location</th>
-                <th className="py-3 px-4">Payment</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {recentOrders.map((o) => (
-                <tr key={o.id} className="hover:bg-[#f9fafb] dark:hover:bg-slate-800/40 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-brand-600 dark:text-brand-400">{o.order_number}</td>
-                  <td className="py-3 px-4 text-slate-900 dark:text-white font-medium">{o.customer_name || 'Walk-in / Online'}</td>
-                  <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{o.branch_name}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 uppercase font-medium text-[11px]">
-                      {o.payment_method}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300 font-semibold text-[11px] capitalize">
-                      {o.order_status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-white">
-                    ৳{Number(o.total_amount).toLocaleString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {/* Top locations + activity timeline */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <TopProducts
+          trendingCount={stats.trendingCount}
+          hotDealsCount={stats.hotDealsCount}
+          branchBreakdown={branchBreakdown}
+        />
+        <ActivityTimeline logs={recentAuditLogs} />
       </div>
+
+      {/* Recent orders (search / sort / pagination) */}
+      <RecentOrdersTable orders={recentOrders} />
     </div>
   );
 }
