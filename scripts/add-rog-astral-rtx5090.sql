@@ -88,7 +88,10 @@ BEGIN
         ('Cooling', 'Quad Axial-tech fans, patented vapor chamber, phase-change GPU thermal pad', 22)
       ) AS t(label, val, ord)
     LOOP
-      SELECT id INTO v_attr_id FROM attributes WHERE lower(name) = lower(spec.label) LIMIT 1;
+      SELECT id INTO v_attr_id FROM attributes
+       WHERE lower(name) = lower(spec.label)
+          OR code = trim(both '_' from regexp_replace(lower(spec.label), '[^a-z0-9]+', '_', 'g'))
+       LIMIT 1;
       IF v_attr_id IS NULL THEN
         INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index)
         VALUES (NULL, spec.label,
