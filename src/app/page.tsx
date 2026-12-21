@@ -4,7 +4,10 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
 import HeroSlider from '@/components/layout/HeroSlider';
-import PromotionPopup from '@/components/layout/PromotionPopup';
+import dynamic from 'next/dynamic';
+
+// Interaction-only popup: keep it out of the home page's first-load JS.
+const PromotionPopup = dynamic(() => import('@/components/layout/PromotionPopup'));
 import AnnouncementMarquee from '@/components/layout/AnnouncementMarquee';
 import { query } from '@/lib/db';
 import { Category, Brand } from '@/lib/types';
