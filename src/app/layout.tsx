@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { Lato } from 'next/font/google';
+
+const lato = Lato({ subsets: ['latin'], weight: ['300', '400', '700', '900'], display: 'swap', variable: '--font-lato' });
 import './globals.css';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { CartProvider } from '@/context/CartContext';
@@ -44,7 +47,7 @@ export default async function RootLayout({
   const siteName = await getSiteName();
   const menuTree = await getMenuTree();
   return (
-    <html lang="en" className="light font-sans" data-theme="light" suppressHydrationWarning>
+    <html lang="en" className={`light font-sans ${lato.variable}`} data-theme="light" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{

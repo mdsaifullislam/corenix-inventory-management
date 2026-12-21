@@ -4,7 +4,7 @@ import { BadgePercent, CalendarDays, Store } from 'lucide-react';
 import { getOfferSections } from '@/lib/offer-sections';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 30;
 
 export const metadata: Metadata = {
   title: 'Offers',

@@ -6,7 +6,7 @@ import ProductCard from '@/components/products/ProductCard';
 import { getOfferSectionBySlug } from '@/lib/offer-sections';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 30;
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;
