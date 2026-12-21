@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Heart,
   ArrowLeftRight,
@@ -138,18 +139,27 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
           href={`/${product.slug}`}
           className="flex h-full w-full items-center justify-center"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={product.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80'}
-            alt={product.name}
-            width={400}
-            height={400}
-            className={`max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105 ${
+          {(() => {
+            const src = product.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80';
+            const cls = `max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105 ${
               isOutOfStock ? 'opacity-60 grayscale-[30%]' : ''
-            }`}
-            loading="lazy"
-            decoding="async"
-          />
+            }`;
+            // next/image cannot optimize data: URIs — keep plain img for those.
+            return src.startsWith('data:') ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={src} alt={product.name} width={400} height={400} className={cls} loading="lazy" decoding="async" />
+            ) : (
+              <Image
+                src={src}
+                alt={product.name}
+                width={400}
+                height={400}
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px"
+                className={cls}
+                loading="lazy"
+              />
+            );
+          })()}
         </Link>
       </div>
 
