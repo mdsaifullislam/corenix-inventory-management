@@ -58,29 +58,48 @@ BEGIN
     NULL
   );
 
-  INSERT INTO product_specifications (product_id, attribute_id, attribute_value, custom_label, order_index) VALUES
-    (v_product_id, NULL, 'ROG Astral GeForce RTX 5090 32GB GDDR7 OC Edition', 'Model', 1),
-    (v_product_id, NULL, 'NVIDIA GeForce RTX 5090', 'Graphic Engine', 2),
-    (v_product_id, NULL, '3352 TOPs', 'AI Performance', 3),
-    (v_product_id, NULL, 'PCI Express 5.0', 'Bus Standard', 4),
-    (v_product_id, NULL, 'OpenGL 4.6', 'OpenGL', 5),
-    (v_product_id, NULL, '32GB GDDR7', 'Video Memory', 6),
-    (v_product_id, NULL, 'OC mode: 2610 MHz, Default mode: 2580 MHz (Boost clock)', 'Engine Clock', 7),
-    (v_product_id, NULL, '21760', 'CUDA Core', 8),
-    (v_product_id, NULL, '28 Gbps', 'Memory Speed', 9),
-    (v_product_id, NULL, '512-bit', 'Memory Interface', 10),
-    (v_product_id, NULL, '7680 x 4320', 'Digital Max Resolution', 11),
-    (v_product_id, NULL, '2 x Native HDMI 2.1b, 3 x Native DisplayPort 2.1b', 'Interface', 12),
-    (v_product_id, NULL, 'Yes (2.3)', 'HDCP Support', 13),
-    (v_product_id, NULL, '4', 'Maximum Display Support', 14),
-    (v_product_id, NULL, 'No', 'NVlink / Crossfire Support', 15),
-    (v_product_id, NULL, 'ASUS GPU Tweak III, MuseTree, GeForce Game Ready Driver, Studio Driver', 'Software', 16),
-    (v_product_id, NULL, '357.6 x 149.3 x 76 mm (14.1 x 5.9 x 3 inch)', 'Dimensions', 17),
-    (v_product_id, NULL, '1000W', 'Recommended PSU', 18),
-    (v_product_id, NULL, '1 x 16-pin', 'Power Connectors', 19),
-    (v_product_id, NULL, '3.8 Slot', 'Slot', 20),
-    (v_product_id, NULL, 'ARGB', 'AURA SYNC', 21),
-    (v_product_id, NULL, 'Quad Axial-tech fans, patented vapor chamber, phase-change GPU thermal pad', 'Cooling', 22);
+  DECLARE
+    spec RECORD;
+    v_attr_id INTEGER;
+  BEGIN
+    FOR spec IN
+      SELECT * FROM (VALUES
+        ('Model', 'ROG Astral GeForce RTX 5090 32GB GDDR7 OC Edition', 1),
+        ('Graphic Engine', 'NVIDIA GeForce RTX 5090', 2),
+        ('AI Performance', '3352 TOPs', 3),
+        ('Bus Standard', 'PCI Express 5.0', 4),
+        ('OpenGL', 'OpenGL 4.6', 5),
+        ('Video Memory', '32GB GDDR7', 6),
+        ('Engine Clock', 'OC mode: 2610 MHz, Default mode: 2580 MHz (Boost clock)', 7),
+        ('CUDA Core', '21760', 8),
+        ('Memory Speed', '28 Gbps', 9),
+        ('Memory Interface', '512-bit', 10),
+        ('Digital Max Resolution', '7680 x 4320', 11),
+        ('Interface', '2 x Native HDMI 2.1b, 3 x Native DisplayPort 2.1b', 12),
+        ('HDCP Support', 'Yes (2.3)', 13),
+        ('Maximum Display Support', '4', 14),
+        ('NVlink / Crossfire Support', 'No', 15),
+        ('Software', 'ASUS GPU Tweak III, MuseTree, GeForce Game Ready Driver, Studio Driver', 16),
+        ('Dimensions', '357.6 x 149.3 x 76 mm (14.1 x 5.9 x 3 inch)', 17),
+        ('Recommended PSU', '1000W', 18),
+        ('Power Connectors', '1 x 16-pin', 19),
+        ('Slot', '3.8 Slot', 20),
+        ('AURA SYNC', 'ARGB', 21),
+        ('Cooling', 'Quad Axial-tech fans, patented vapor chamber, phase-change GPU thermal pad', 22)
+      ) AS t(label, val, ord)
+    LOOP
+      SELECT id INTO v_attr_id FROM attributes WHERE lower(name) = lower(spec.label) LIMIT 1;
+      IF v_attr_id IS NULL THEN
+        INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index)
+        VALUES (NULL, spec.label,
+                trim(both '_' from regexp_replace(lower(spec.label), '[^a-z0-9]+', '_', 'g')),
+                'text', 0, 0, 0)
+        RETURNING id INTO v_attr_id;
+      END IF;
+      INSERT INTO product_specifications (product_id, attribute_id, attribute_value, custom_label, order_index)
+      VALUES (v_product_id, v_attr_id, spec.val, spec.label, spec.ord);
+    END LOOP;
+  END;
 
   RAISE NOTICE 'Added product id %', v_product_id;
 END $$;
