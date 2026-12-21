@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
@@ -60,6 +60,11 @@ function AccountPageContent() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginSuccessMessage, setLoginSuccessMessage] = useState('');
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [loginShake, setLoginShake] = useState(0);
+  const identifierRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const loginSubmittingRef = useRef(false);
 
   // Form states - Register
   const [regName, setRegName] = useState('');
@@ -86,6 +91,20 @@ function AccountPageContent() {
   // Fetch session on mount
   useEffect(() => {
     checkSession();
+    // Prefill remembered email/phone and focus the right field.
+    try {
+      const remembered = localStorage.getItem('corenix_login_identifier');
+      if (remembered) {
+        setLoginIdentifier(remembered);
+        setTimeout(() => passwordRef.current?.focus(), 50);
+      } else {
+        setTimeout(() => identifierRef.current?.focus(), 50);
+      }
+    } catch {}
+    // Warm both post-login destinations so redirect feels instant.
+    router.prefetch('/admin');
+    router.prefetch('/');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const checkSession = async () => {
@@ -149,14 +168,17 @@ function AccountPageContent() {
   // Handle Unified Login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loginSubmittingRef.current) return; // prevent double submit
     setLoginError('');
     setLoginSuccessMessage('');
 
-    if (!loginIdentifier.trim() || !loginPassword.trim()) {
+    if (!loginIdentifier.trim() || !loginPassword) {
       setLoginError('Please enter your email or phone number and password.');
+      (loginIdentifier.trim() ? passwordRef : identifierRef).current?.focus();
       return;
     }
 
+    loginSubmittingRef.current = true;
     setLoginLoading(true);
 
     try {
@@ -169,27 +191,39 @@ function AccountPageContent() {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
-        setLoginError(data.error || 'Invalid email or password.');
+        setLoginError(
+          res.status === 401
+            ? 'Wrong email/phone or password. Please check and try again.'
+            : data.error || 'Sign in failed. Please try again.'
+        );
+        setLoginPassword('');
+        setLoginShake((n) => n + 1);
         setLoginLoading(false);
+        loginSubmittingRef.current = false;
+        setTimeout(() => passwordRef.current?.focus(), 50);
         return;
       }
 
-      setLoginSuccessMessage(data.message);
+      // Remember identifier for next time (never the password).
+      try {
+        localStorage.setItem('corenix_login_identifier', loginIdentifier.trim());
+        sessionStorage.setItem(
+          'corenix_user_session',
+          JSON.stringify({ authenticated: true, userType: data.userType, user: data.user })
+        );
+      } catch {}
 
-      // Route based on role: Admin/Staff -> /admin, Customer -> /
-      setTimeout(() => {
-        if (data.userType === 'staff') {
-          window.location.href = data.redirect || '/admin';
-        } else {
-          window.location.href = data.redirect || '/';
-        }
-      }, 1000);
+      setLoginSuccessMessage(data.message || 'Welcome back!');
+      // Instant client-side redirect (destinations prefetched on mount).
+      router.replace(data.redirect || (data.userType === 'staff' ? '/admin' : '/'));
+      router.refresh();
     } catch (err: any) {
-      setLoginError('An error occurred during sign in. Please try again.');
+      setLoginError('Network problem — check your connection and try again.');
       setLoginLoading(false);
+      loginSubmittingRef.current = false;
     }
   };
 
@@ -1050,10 +1084,15 @@ function AccountPageContent() {
           )}
 
           {/* Condition 3: NOT Logged In - Show Unified Auth Form */}
-          {!session.authenticated && (
+          {!session.authenticated && isLoadingSession && (
+            <div className="flex items-center justify-center py-20" aria-label="Checking session">
+              <div className="w-8 h-8 border-[3px] border-sky-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          )}
+          {!session.authenticated && !isLoadingSession && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* Left Column: Unified Auth Box */}
-              <div className="lg:col-span-7 bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-xl relative">
+              <div key={loginShake} className={`lg:col-span-7 bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-xl relative login-card-enter ${loginShake ? 'login-shake' : ''}`}>
                 {/* Mode Selector Tabs */}
                 <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl mb-6">
                   <button
@@ -1094,7 +1133,7 @@ function AccountPageContent() {
                     </div>
 
                     {loginError && (
-                      <div className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                      <div role="alert" className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 flex-shrink-0" />
                         <span>{loginError}</span>
                       </div>
@@ -1114,8 +1153,14 @@ function AccountPageContent() {
                         </label>
                         <div className="relative">
                           <input
+                            ref={identifierRef}
                             type="text"
                             required
+                            autoComplete="username"
+                            inputMode="email"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            aria-invalid={Boolean(loginError)}
                             value={loginIdentifier}
                             onChange={(e) => setLoginIdentifier(e.target.value)}
                             placeholder="admin@corenix.com or customer@gmail.com"
@@ -1136,10 +1181,16 @@ function AccountPageContent() {
                         </div>
                         <div className="relative">
                           <input
+                            ref={passwordRef}
                             type={showPassword ? 'text' : 'password'}
                             required
+                            autoComplete="current-password"
+                            aria-invalid={Boolean(loginError)}
                             value={loginPassword}
                             onChange={(e) => setLoginPassword(e.target.value)}
+                            onKeyDown={(e) => setCapsLockOn(e.getModifierState?.('CapsLock') ?? false)}
+                            onKeyUp={(e) => setCapsLockOn(e.getModifierState?.('CapsLock') ?? false)}
+                            onBlur={() => setCapsLockOn(false)}
                             placeholder="Enter your account password"
                             className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 pl-10 pr-10 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
                           />
@@ -1147,6 +1198,7 @@ function AccountPageContent() {
                           <button
                             type="button"
                             onClick={() => setShowPassword(!showPassword)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
                             className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                           >
                             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1154,9 +1206,16 @@ function AccountPageContent() {
                         </div>
                       </div>
 
+                      {capsLockOn && (
+                        <p role="status" className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 -mt-1">
+                          <AlertCircle className="w-3.5 h-3.5" /> Caps Lock is on
+                        </p>
+                      )}
+
                       <button
                         type="submit"
                         disabled={loginLoading}
+                        aria-busy={loginLoading}
                         className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white font-bold text-sm shadow-md shadow-sky-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                       >
                         {loginLoading ? (

@@ -74,14 +74,15 @@ export async function POST(req: NextRequest) {
           maxAge: 0,
         });
 
-        await logAudit({
+        // Fire-and-forget: audit must not delay the login response.
+        logAudit({
           userId: staffUser.id,
           userName: staffUser.name,
           roleName: staffUser.role_name,
           module: 'auth',
           action: 'login_staff',
           newData: { email: staffUser.email, role: staffUser.role_slug },
-        });
+        }).catch(() => {});
 
         return response;
       }
