@@ -208,7 +208,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
         className={`
           fixed inset-y-0 start-0 z-50 flex h-full w-[264px] flex-col transition-all duration-300
           ${mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full rtl:translate-x-full'}
-          ${isOffcanvas ? 'lg:fixed lg:z-50' : 'lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:rtl:translate-x-0'}
+          ${isOffcanvas ? 'lg:fixed lg:z-50' : 'lg:sticky lg:top-0 lg:h-full lg:self-start lg:translate-x-0 lg:rtl:translate-x-0'}
           ${isOffcanvas && !mobileOpen ? 'lg:-translate-x-full lg:rtl:translate-x-full' : ''}
           ${widthClass}
         `}

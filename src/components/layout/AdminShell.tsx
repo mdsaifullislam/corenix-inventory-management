@@ -72,13 +72,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   return (
     <div
-      className="paces-admin flex min-h-screen text-sm"
+      className="paces-admin flex h-screen overflow-hidden text-sm"
       style={{ background: 'var(--pa-bg)', color: 'var(--pa-text)' }}
       suppressHydrationWarning
     >
       <div
         className={`mx-auto flex w-full ${boxed ? 'max-w-[1440px] shadow-xl' : ''} ${
-          fixed ? 'h-screen overflow-hidden' : 'min-h-screen'
+          'h-full overflow-hidden'
         }`}
         style={boxed ? { background: 'var(--pa-bg)' } : undefined}
       >
@@ -87,7 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <Topbar user={user} onToggleSidebar={toggleSidebar} />
           <AdminEventAlerts />
           <main
-            className={`flex-1 p-4 sm:p-6 ${fixed ? 'overflow-y-auto' : ''}`}
+            className="flex-1 overflow-y-auto p-4 sm:p-6"
             id="admin-main"
           >
             {children}
