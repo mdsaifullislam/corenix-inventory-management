@@ -166,7 +166,9 @@ export async function GET(req: NextRequest) {
     const safeTable = quoteIdent(exists.table_name);
 
     const columns = await query<any[]>(
-      `SELECT column_name AS name, data_type AS type, udt_name
+      `SELECT column_name AS name, data_type AS type, udt_name,
+              character_maximum_length AS max_length,
+              numeric_precision, numeric_scale
          FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = ?
         ORDER BY ordinal_position ASC`,
@@ -195,9 +197,17 @@ export async function GET(req: NextRequest) {
       [exists.table_name]
     );
     const columnNames = new Set(columns.map((c) => c.name));
-    const orderColumns = pkRows.map((r) => r.name).filter((n) => columnNames.has(n));
+    const pkColumns = new Set(pkRows.map((r) => r.name).filter((n) => columnNames.has(n)));
+    const orderColumns = [...pkColumns];
     if (orderColumns.length === 0) orderColumns.push(columns[0].name);
-    const orderBy = orderColumns.map(quoteIdent).join(', ');
+
+    // Optional user sort: column must exist (whitelist), direction asc/desc.
+    const sortColumn = params.get('sort') || '';
+    const sortDir = params.get('dir') === 'desc' ? 'DESC' : 'ASC';
+    const orderBy =
+      sortColumn && columnNames.has(sortColumn)
+        ? `${quoteIdent(sortColumn)} ${sortDir}, ${orderColumns.map(quoteIdent).join(', ')}`
+        : orderColumns.map(quoteIdent).join(', ');
 
     // Search across text-ish, non-sensitive columns (capped).
     const search = (params.get('search') || '').trim().slice(0, 200);
@@ -241,11 +251,22 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       table: exists.table_name,
-      columns: columns.map((c, i) => ({
-        name: c.name,
-        type: c.type === 'USER-DEFINED' ? c.udt_name : c.type,
-        masked: maskedFlags[i],
-      })),
+      columns: columns.map((c, i) => {
+        // pgAdmin-style type label, e.g. "character varying (50)".
+        let typeLabel = c.type === 'USER-DEFINED' ? c.udt_name : c.type;
+        if (c.max_length) typeLabel += ` (${c.max_length})`;
+        else if (c.type === 'numeric' && c.numeric_precision)
+          typeLabel += ` (${c.numeric_precision},${c.numeric_scale ?? 0})`;
+        return {
+          name: c.name,
+          type: typeLabel,
+          dataType: c.type,
+          masked: maskedFlags[i],
+          isPrimaryKey: pkColumns.has(c.name),
+        };
+      }),
+      sort: sortColumn && columnNames.has(sortColumn) ? sortColumn : null,
+      sortDir: sortDir.toLowerCase(),
       rows: rows.map((row) =>
         columns.map((c, i) => serializeCell(row[c.name], maskedFlags[i]))
       ),

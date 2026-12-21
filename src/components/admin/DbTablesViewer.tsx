@@ -10,6 +10,9 @@ import {
   ChevronRight,
   Lock,
   Eye,
+  Pencil,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 
 interface TableInfo {
@@ -21,8 +24,14 @@ interface TableInfo {
 interface ColumnInfo {
   name: string;
   type: string;
+  dataType?: string;
   masked: boolean;
+  isPrimaryKey?: boolean;
 }
+
+const NUMERIC_TYPES = new Set([
+  'integer', 'bigint', 'smallint', 'numeric', 'double precision', 'real', 'money',
+]);
 
 interface Cell {
   v: string | number | boolean | null;
@@ -56,6 +65,7 @@ export default function DbTablesViewer() {
   const [pageSize, setPageSize] = useState(50);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -104,6 +114,7 @@ export default function DbTablesViewer() {
         pageSize: String(pageSize),
       });
       if (search) qs.set('search', search);
+      if (sort) { qs.set('sort', sort.column); qs.set('dir', sort.dir); }
       const res = await fetch(`/api/admin/db-tables?${qs.toString()}`, {
         signal: controller.signal,
       });
@@ -118,7 +129,7 @@ export default function DbTablesViewer() {
     } finally {
       if (!controller.signal.aborted) setDataLoading(false);
     }
-  }, [selected, page, pageSize, search]);
+  }, [selected, page, pageSize, search, sort]);
 
   useEffect(() => {
     loadData();
@@ -129,6 +140,18 @@ export default function DbTablesViewer() {
     setPage(1);
     setSearchInput('');
     setSearch('');
+    setSort(null);
+  };
+
+  const toggleSort = (column: string) => {
+    setPage(1);
+    setSort((prev) =>
+      prev?.column === column
+        ? prev.dir === 'asc'
+          ? { column, dir: 'desc' }
+          : null
+        : { column, dir: 'asc' }
+    );
   };
 
   const visibleTables = tables.filter((t) =>
@@ -284,78 +307,131 @@ export default function DbTablesViewer() {
                   <Loader2 className="w-4 h-4 animate-spin" /> Loading rows…
                 </div>
               )}
-              <table className="min-w-full text-[13px] border-collapse">
+              {/* pgAdmin-style grid */}
+              <table
+                className="min-w-full text-[13px] border-collapse"
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
                 <thead>
                   <tr>
-                    {(data?.columns || []).map((col) => (
-                      <th
-                        key={col.name}
-                        className="sticky top-0 z-[1] text-left px-3 py-2 border-b whitespace-nowrap"
-                        style={{
-                          background: 'var(--pa-surface-2)',
-                          borderColor: 'var(--pa-border)',
-                          color: 'var(--pa-text)',
-                        }}
-                      >
-                        <span className="font-mono font-bold">{col.name}</span>
-                        {col.masked && (
-                          <Lock className="w-3 h-3 inline ms-1 opacity-60" aria-label="Masked" />
-                        )}
-                        <span
-                          className="block text-[10px] font-medium uppercase tracking-wide"
-                          style={{ color: 'var(--pa-text-muted)' }}
+                    <th
+                      className="sticky top-0 left-0 z-[2] w-12 min-w-12 px-2 py-1.5 border"
+                      style={{
+                        background: 'color-mix(in srgb, var(--pa-primary) 22%, var(--pa-surface))',
+                        borderColor: 'color-mix(in srgb, var(--pa-primary) 30%, var(--pa-surface))',
+                      }}
+                      aria-label="Row number"
+                    />
+                    {(data?.columns || []).map((col) => {
+                      const sorted = sort?.column === col.name;
+                      return (
+                        <th
+                          key={col.name}
+                          className="sticky top-0 z-[1] text-left px-2.5 py-1.5 border align-top whitespace-nowrap"
+                          style={{
+                            background: 'color-mix(in srgb, var(--pa-primary) 18%, var(--pa-surface))',
+                            borderColor: 'color-mix(in srgb, var(--pa-primary) 30%, var(--pa-surface))',
+                            color: 'var(--pa-text)',
+                          }}
                         >
-                          {col.type}
-                        </span>
-                      </th>
-                    ))}
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.name)}
+                            className="block w-full text-left cursor-pointer"
+                            title={`Sort by ${col.name}`}
+                            aria-label={`Sort by ${col.name}`}
+                          >
+                            <span className="flex items-start justify-between gap-3">
+                              <span className="font-bold leading-tight">
+                                {col.name}
+                                {col.masked && (
+                                  <Lock className="w-3 h-3 inline ms-1 opacity-60" aria-label="Masked" />
+                                )}
+                              </span>
+                              {sorted ? (
+                                sort.dir === 'asc' ? (
+                                  <ArrowUp className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                ) : (
+                                  <ArrowDown className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                )
+                              ) : (
+                                <Pencil className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-70" aria-hidden="true" />
+                              )}
+                            </span>
+                            <span className="block text-[12px] font-normal leading-tight opacity-80">
+                              {col.isPrimaryKey ? `[PK] ${col.type}` : col.type}
+                            </span>
+                          </button>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
                   {(data?.rows || []).map((row, ri) => (
                     <tr
                       key={ri}
-                      style={ri % 2 === 1 ? { background: 'var(--pa-surface-2)' } : undefined}
+                      style={
+                        ri % 2 === 1
+                          ? { background: 'color-mix(in srgb, var(--pa-primary) 6%, var(--pa-surface))' }
+                          : { background: 'var(--pa-surface)' }
+                      }
                     >
-                      {row.map((cell, ci) => (
-                        <td
-                          key={ci}
-                          className="px-3 py-1.5 border-b align-top max-w-[320px]"
-                          style={{ borderColor: 'var(--pa-border)' }}
-                          title={
-                            cell.truncated
-                              ? 'Value truncated for display'
-                              : cell.v === null
-                                ? undefined
-                                : String(cell.v)
-                          }
-                        >
-                          {cell.v === null ? (
-                            <span className="italic" style={{ color: 'var(--pa-text-muted)' }}>
-                              NULL
-                            </span>
-                          ) : (
-                            <span className="block truncate font-mono text-[12px]">
-                              {String(cell.v)}
-                              {cell.truncated && (
-                                <span style={{ color: 'var(--pa-warning)' }}> (truncated)</span>
-                              )}
-                            </span>
-                          )}
-                        </td>
-                      ))}
+                      <td
+                        className="sticky left-0 z-[1] w-12 min-w-12 px-2 py-1 border text-center align-middle"
+                        style={{
+                          background: 'color-mix(in srgb, var(--pa-primary) 14%, var(--pa-surface))',
+                          borderColor: 'color-mix(in srgb, var(--pa-primary) 25%, var(--pa-surface))',
+                          color: 'var(--pa-text-2)',
+                        }}
+                      >
+                        {data ? (data.page - 1) * data.pageSize + ri + 1 : ri + 1}
+                      </td>
+                      {row.map((cell, ci) => {
+                        const numeric = NUMERIC_TYPES.has(data?.columns[ci]?.dataType || '');
+                        return (
+                          <td
+                            key={ci}
+                            className={`px-2.5 py-1 border align-middle max-w-[360px] ${numeric ? 'text-right' : 'text-left'}`}
+                            style={{
+                              borderColor: 'color-mix(in srgb, var(--pa-primary) 18%, var(--pa-surface))',
+                            }}
+                            title={
+                              cell.truncated
+                                ? 'Value truncated for display'
+                                : cell.v === null
+                                  ? undefined
+                                  : String(cell.v)
+                            }
+                          >
+                            {cell.v === null ? (
+                              <span className="italic" style={{ color: 'var(--pa-text-muted)' }}>
+                                NULL
+                              </span>
+                            ) : (
+                              <span className="block truncate">
+                                {String(cell.v)}
+                                {cell.truncated && (
+                                  <span style={{ color: 'var(--pa-warning)' }}> (truncated)</span>
+                                )}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                   {data && data.rows.length === 0 && !dataLoading && (
                     <tr>
                       <td
-                        colSpan={Math.max(1, data.columns.length)}
-                        className="px-3 py-6 text-center"
-                        style={{ color: 'var(--pa-text-muted)' }}
+                        colSpan={Math.max(1, data.columns.length) + 1}
+                        className="px-3 py-6 text-center border"
+                        style={{
+                          color: 'var(--pa-text-muted)',
+                          borderColor: 'color-mix(in srgb, var(--pa-primary) 18%, var(--pa-surface))',
+                        }}
                       >
-                        {search
-                          ? `No rows match “${search}”.`
-                          : 'This table is empty.'}
+                        {search ? `No rows match “${search}”.` : 'This table is empty.'}
                       </td>
                     </tr>
                   )}
