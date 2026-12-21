@@ -766,19 +766,22 @@ export default function PcBuilderPage() {
         throw new Error(data.error || 'Could not generate the PDF quote.');
       }
       const blob = await res.blob();
-      const disposition = res.headers.get('Content-Disposition') || '';
-      const match = disposition.match(/filename="([^"]+)"/);
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = match ? match[1] : 'PC-Quote.pdf';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Revoke late: revoking immediately can make Chrome open the PDF
-      // in a tab instead of downloading it.
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      showToast('PDF quote downloaded.', 'success');
+      // Open in the browser's PDF viewer first; download from there.
+      const win = window.open(url, '_blank');
+      if (!win) {
+        // Popup blocked: fall back to direct download.
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="([^"]+)"/);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = match ? match[1] : 'PC-Quote.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      showToast('PDF quote opened.', 'success');
     } catch (e: any) {
       showToast(e.message || 'Could not generate the PDF quote.', 'error');
     } finally {
