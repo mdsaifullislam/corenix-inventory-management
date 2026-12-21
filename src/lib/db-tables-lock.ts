@@ -3,26 +3,44 @@ import crypto from 'crypto';
 /**
  * Password gate for Admin -> Database Tables.
  *
- * Only the SHA-256 hash of the password lives here, never the plaintext.
- * To change the password: compute the SHA-256 hex digest of the new
- * password (e.g. `printf %s 'new-password' | sha256sum`) and replace
- * PASSWORD_SHA256 below, then redeploy/restart.
+ * The password hash lives ONLY in the server environment, never in this
+ * (public) repo: set DB_TABLES_PASSWORD_HASH in .env.local to the output of
+ *   node scripts/set-db-tables-password.mjs
+ * Format: scrypt$N$r$p$saltHex$hashHex (salted, memory-hard).
+ * If the variable is missing the gate fails closed (nothing unlocks).
+ * Use a long password (12+ characters): a short numeric code can be
+ * brute-forced offline if a hash ever leaks.
  */
-const PASSWORD_SHA256 =
-  '3a182f6a3eefe4149e0801fc23031f7cd03244a1e0f066790872a664fa00121c';
-
 export const DB_TABLES_COOKIE = 'db_tables_unlock';
 export const DB_TABLES_UNLOCK_TTL_SECONDS = 2 * 60 * 60; // 2 hours
 
-// Same secret + fallback pattern as src/lib/auth.ts.
-const SECRET =
-  process.env.JWT_SECRET || 'corenix_super_secure_jwt_token_key_2026_enterprise';
+export function isDbTablesPasswordConfigured(): boolean {
+  return Boolean(process.env.DB_TABLES_PASSWORD_HASH);
+}
 
 export function verifyDbTablesPassword(candidate: string): boolean {
-  const digest = crypto.createHash('sha256').update(candidate, 'utf8').digest();
-  const expected = Buffer.from(PASSWORD_SHA256, 'hex');
-  return digest.length === expected.length && crypto.timingSafeEqual(digest, expected);
+  const stored = process.env.DB_TABLES_PASSWORD_HASH || '';
+  const parts = stored.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const [, n, r, p, saltHex, hashHex] = parts;
+  try {
+    const expected = Buffer.from(hashHex, 'hex');
+    const derived = crypto.scryptSync(candidate, Buffer.from(saltHex, 'hex'), expected.length, {
+      N: Number(n),
+      r: Number(r),
+      p: Number(p),
+      maxmem: 256 * 1024 * 1024,
+    });
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
 }
+
+// Unlock tokens are signed with JWT_SECRET. No fallback secret: a known
+// fallback in a public repo would let anyone forge an unlock cookie, so
+// without JWT_SECRET the gate fails closed.
+const SECRET = process.env.JWT_SECRET || '';
 
 function sign(payload: string): string {
   return crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
@@ -37,7 +55,7 @@ export function createDbTablesUnlockToken(): string {
 }
 
 export function isDbTablesUnlocked(token: string | undefined | null): boolean {
-  if (!token) return false;
+  if (!SECRET || !token) return false;
   const [payload, signature] = token.split('.');
   if (!payload || !signature) return false;
   const expected = Buffer.from(sign(payload));

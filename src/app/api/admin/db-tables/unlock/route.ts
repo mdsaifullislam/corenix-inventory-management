@@ -4,6 +4,7 @@ import {
   DB_TABLES_COOKIE,
   DB_TABLES_UNLOCK_TTL_SECONDS,
   createDbTablesUnlockToken,
+  isDbTablesPasswordConfigured,
   isDbTablesUnlocked,
   verifyDbTablesPassword,
 } from '@/lib/db-tables-lock';
@@ -15,8 +16,8 @@ export const dynamic = 'force-dynamic';
  *   GET  -> { unlocked: boolean }
  *   POST { password } -> sets httpOnly unlock cookie (2 hours)
  *   POST { lock: true } -> clears the cookie
- * Change the password by replacing the SHA-256 hash in
- * src/lib/db-tables-lock.ts (see comment there).
+ * The hash lives in DB_TABLES_PASSWORD_HASH (.env.local), never in git.
+ * Set/change it with: node scripts/set-db-tables-password.mjs
  */
 
 const MAX_FAILS = 5;
@@ -85,6 +86,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (!isDbTablesPasswordConfigured()) {
+    return NextResponse.json(
+      { success: false, error: 'No Database Tables password set yet. Run: node scripts/set-db-tables-password.mjs, add the line to .env.local, restart.' },
+      { status: 503 }
+    );
+  }
   const password = typeof body.password === 'string' ? body.password : '';
   if (!password || !verifyDbTablesPassword(password)) {
     const fails = (entry?.fails || 0) + 1;

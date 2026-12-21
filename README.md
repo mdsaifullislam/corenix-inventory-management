@@ -264,8 +264,4 @@ and checks page counts and embedded fonts.
 
 ## Database Tables password
 
-Admin → System → Database Tables is Super-Admin only and password-gated
-(unlock lasts 2 hours; 5 wrong attempts lock it for 5 minutes). Only the
-SHA-256 hash of the password is stored, in `src/lib/db-tables-lock.ts`.
-To change the password, replace that hash with the SHA-256 hex digest of
-the new password (`printf %s 'new-password' | sha256sum`) and restart.
+Admin → Database Tables is locked behind a password. Its hash is **not** in this repo: run `node scripts/set-db-tables-password.mjs`, paste the printed `DB_TABLES_PASSWORD_HASH=...` line into `.env.local`, and restart. Use 12+ characters. Without that variable (or `JWT_SECRET`) the gate stays locked.
