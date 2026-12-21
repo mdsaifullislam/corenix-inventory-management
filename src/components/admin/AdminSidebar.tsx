@@ -75,6 +75,7 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'SEO & Landing Pages', href: '/admin/seo', icon: Search },
   { label: 'Search Insights', href: '/admin/search-insights', icon: Search, indent: true },
   { label: 'Newsletter', href: '/admin/newsletter', icon: Mail, indent: true },
+  { label: 'Site Pages', href: '/admin/site-pages', icon: FileText, indent: true },
   { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate },
   { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate },
   { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },
