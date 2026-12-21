@@ -1215,10 +1215,9 @@ export default function ProductsManager({ initialProducts }: Props) {
             <table className="w-full text-left text-xs border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '3%' }} />
-                <col style={{ width: highlightFilter === 'missing_details' ? '18%' : '24%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '24%' : '33%' }} />
                 {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
-                <col style={{ width: '10%' }} />
-                <col style={{ width: '10%' }} />
+                <col style={{ width: '11%' }} />
                 <col style={{ width: '8%' }} />
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '7%' }} />
@@ -1244,7 +1243,6 @@ export default function ProductsManager({ initialProducts }: Props) {
                   <th className="py-2.5 px-2">Product Name &amp; SKU</th>
                   {highlightFilter === 'missing_details' && <th className="py-2.5 px-2">Missing Details</th>}
                   <th className="py-2.5 px-2 text-center">Status</th>
-                  <th className="py-2.5 px-2">Showcase</th>
                   <th className="py-2.5 px-2">Category</th>
                   <th className="py-2.5 px-2">Brand</th>
                   <th className="py-2.5 px-2 text-right whitespace-nowrap">Cost</th>
@@ -1378,49 +1376,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* Homepage Showcase & Promo Toggles */}
-                      <td className="py-2.5 px-2">
-                        <div className="flex flex-col items-stretch gap-1">
-                          {/* Trending Toggle Button */}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleFlag(p.id, 'is_featured', p.is_featured)}
-                            disabled={isTrendingUpdating}
-                            title={isTrending ? 'Click to remove from Homepage Trending section' : 'Click to feature in Homepage Trending section'}
-                            className={`w-full px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center justify-center gap-1 whitespace-nowrap ${
-                              isTrending
-                                ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-700/80 shadow-2xs'
-                                : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-300 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-amber-950/40 dark:hover:text-amber-300'
-                            }`}
-                          >
-                            {isTrendingUpdating ? (
-                              <Loader2 className="w-3 h-3 animate-spin text-amber-500" />
-                            ) : (
-                              <Star className={`w-3 h-3 ${isTrending ? 'fill-amber-500 text-amber-500' : 'text-slate-400 dark:text-slate-500'}`} />
-                            )}
-                            <span>{isTrending ? 'Trending' : 'Add Trending'}</span>
-                          </button>
-
-                          {/* Hot Deal Toggle Button */}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleFlag(p.id, 'is_hot', p.is_hot)}
-                            disabled={isHotUpdating}
-                            title={isHot ? 'Click to remove Hot Deal badge' : 'Click to add Hot Deal badge & promotion'}
-                            className={`w-full px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center justify-center gap-1 whitespace-nowrap ${
-                              isHot
-                                ? 'bg-rose-100 text-rose-900 border-rose-300 hover:bg-rose-200 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-700/80 shadow-2xs'
-                                : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-300'
-                            }`}
-                          >
-                            {isHotUpdating ? (
-                              <Loader2 className="w-3 h-3 animate-spin text-rose-500" />
-                            ) : (
-                              <Flame className={`w-3 h-3 ${isHot ? 'fill-rose-500 text-rose-500' : 'text-slate-400 dark:text-slate-500'}`} />
-                            )}
-                            <span>{isHot ? 'Hot Deal' : 'Add Hot Deal'}</span>
-                          </button>
-                        </div>
-                      </td>
+                      
 
                       {/* Category */}
                       <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 font-medium truncate">
