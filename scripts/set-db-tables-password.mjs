@@ -52,4 +52,5 @@ const N = 131072, r = 8, p = 1;
 const salt = crypto.randomBytes(16);
 const hash = crypto.scryptSync(password, salt, 64, { N, r, p, maxmem: 256 * 1024 * 1024 });
 console.log('\nAdd this line to .env.local (replace any old one), then restart the dev server:\n');
-console.log(`DB_TABLES_PASSWORD_HASH=scrypt$${N}$${r}$${p}$${salt.toString('hex')}$${hash.toString('hex')}`);
+// Colon separators, NOT $: Next.js expands $VAR in .env files, which would corrupt the hash.
+console.log(`DB_TABLES_PASSWORD_HASH=scrypt:${N}:${r}:${p}:${salt.toString('hex')}:${hash.toString('hex')}`);

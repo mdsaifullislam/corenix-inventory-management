@@ -20,7 +20,7 @@ export function isDbTablesPasswordConfigured(): boolean {
 
 export function verifyDbTablesPassword(candidate: string): boolean {
   const stored = process.env.DB_TABLES_PASSWORD_HASH || '';
-  const parts = stored.split('$');
+  const parts = stored.split(/[:$]/);
   if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
   const [, n, r, p, saltHex, hashHex] = parts;
   try {
