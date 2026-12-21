@@ -101,18 +101,34 @@ const bigReport = {
   ],
 };
 
-// Stock-report style: one category per page, full header repeated on each
-// category's first page (pageBreakBefore sections).
+// Stock-report style: branch x category sections, one per page, full
+// header repeated with the SPECIFIC category and branch for that page
+// (per-section headerMeta/headerSubtitle overrides).
+const stockSections = [];
+for (const branch of ['Shop 1 Uttara', 'Shop 2 Dhanmondi']) {
+  for (const name of ['Monitor', 'Processor']) {
+    stockSections.push({ branch, name });
+  }
+}
 const categoryReport = {
   title: 'Stock Report',
   subtitle: 'All Categories · All Branches',
   meta: [
     { label: 'Category', value: 'All Categories' },
-    { label: 'Generated', value: '21 Dec 2026, 6:30 PM' },
+    { label: 'Branch', value: 'All Branches' },
+    { label: 'Filter', value: 'In stock only' },
+    { label: 'Generated', value: '21 Dec 2026, 18:56' },
   ],
-  sections: ['Processor', 'Motherboard', 'Graphics Card'].map((name, gi) => ({
-    heading: `${name} (3 products)`,
+  sections: stockSections.map(({ branch, name }, gi) => ({
+    heading: `${name} — ${branch} (3 products)`,
     pageBreakBefore: gi > 0,
+    headerSubtitle: `${name} · ${branch}`,
+    headerMeta: [
+      { label: 'Category', value: name },
+      { label: 'Branch', value: branch },
+      { label: 'Filter', value: 'In stock only' },
+      { label: 'Generated', value: '21 Dec 2026, 18:56' },
+    ],
     columns: [
       { label: '#', align: 'center', width: 0.4 },
       { label: 'Product', width: 3 },
@@ -129,12 +145,14 @@ const categoryReport = {
       tk(10000),
       tk(50000),
     ]),
-    totalsRow: ['', `${name} subtotal`, '15 serials', '15', '', tk(150000)],
+    totalsRow: ['', `${name} · ${branch} subtotal`, '15 serials', '15', '', tk(150000)],
   })),
   totals: [
-    { label: 'Grand Total Value', value: tk(450000), bold: true, green: true },
+    { label: 'Shop 1 Uttara quantity', value: '30' },
+    { label: 'Shop 2 Dhanmondi quantity', value: '30' },
+    { label: 'Grand Total Value', value: tk(600000), bold: true, green: true },
   ],
-  notes: ['Quantity is available stock (on-hand minus reserved).'],
+  notes: ['Quantity is available stock (on-hand minus reserved) in the branch named in the page header.'],
 };
 
 const invoice = {
@@ -183,7 +201,7 @@ const cases = [
   ['report-emi.pdf', React.createElement(ReportDocument, { data: report, config }), 1],
   ['report-60-rows-landscape.pdf', React.createElement(ReportDocument, { data: bigReport, config }), 2],
   ['invoice-sample.pdf', React.createElement(InvoiceDocument, { data: invoice, config }), 1],
-  ['stock-report-categories.pdf', React.createElement(ReportDocument, { data: categoryReport, config }), 3],
+  ['stock-report-categories.pdf', React.createElement(ReportDocument, { data: categoryReport, config }), 4],
 ];
 
 let failed = 0;
@@ -200,21 +218,49 @@ for (const [file, element, minPages] of cases) {
     try {
       const text = execSync(`pdftotext ${join(here, file)} -`, { encoding: 'utf8' });
       if (file === 'stock-report-categories.pdf') {
-        // Each category page must repeat the full header like page 1:
-        // shop name, report title and meta lines on every page.
+        // 2 branches x 2 categories = 4 pages, each repeating the full
+        // header with the SPECIFIC category and branch for that page —
+        // never 'All Categories / All Branches'.
+        assert.strictEqual(pages, 4, `expected 4 branch/category pages, got ${pages}`);
+        const expected = [
+          ['Monitor', 'Shop 1 Uttara'],
+          ['Processor', 'Shop 1 Uttara'],
+          ['Monitor', 'Shop 2 Dhanmondi'],
+          ['Processor', 'Shop 2 Dhanmondi'],
+        ];
         for (let pg = 1; pg <= pages; pg++) {
           const pageText = execSync(
             `pdftotext -f ${pg} -l ${pg} ${join(here, file)} -`,
             { encoding: 'utf8' }
-          );
-          for (const needle of ['Bytex', 'Stock Report', 'Generated', '21 Dec 2026']) {
+          ).replace(/\s+/g, ' ');
+          const [category, branch] = expected[pg - 1];
+          for (const needle of [
+            'Bytex',
+            'Stock Report',
+            `Category: ${category}`,
+            `Branch: ${branch}`,
+            'Filter: In stock only',
+            'Generated: 21 Dec 2026, 18:56',
+            `${category} — ${branch} (3 products)`,
+            `${category} · ${branch} subtotal`,
+          ]) {
             assert.ok(
               pageText.includes(needle),
-              `page ${pg} missing repeated header text "${needle}"`
+              `page ${pg} missing header/section text "${needle}"`
             );
           }
+          assert.ok(
+            !pageText.includes('All Categories') && !pageText.includes('All Branches'),
+            `page ${pg} header still generic (All Categories/All Branches)`
+          );
+          const otherBranch =
+            branch === 'Shop 1 Uttara' ? 'Shop 2 Dhanmondi' : 'Shop 1 Uttara';
+          assert.ok(
+            !pageText.includes(`Branch: ${otherBranch}`),
+            `page ${pg} header names the wrong branch`
+          );
         }
-        console.log(`ok - header repeated on all ${pages} category pages`);
+        console.log('ok - specific branch/category header on all 4 pages');
       }
       assert.ok(text.includes('৳'), 'taka sign ৳ missing from extracted text');
       console.log(`ok - ${file}: ${pages} page(s), ${buffer.length} bytes, ৳ verified`);

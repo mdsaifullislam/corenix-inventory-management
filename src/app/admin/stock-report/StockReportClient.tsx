@@ -81,6 +81,7 @@ export default function StockReportClient() {
   const [summary, setSummary] = useState<StockReportSummary | null>(null);
   const [rows, setRows] = useState<StockReportRow[]>([]);
   const [totalRows, setTotalRows] = useState(0);
+  const [sectionCount, setSectionCount] = useState(0);
   const [previewCapped, setPreviewCapped] = useState(false);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -109,6 +110,7 @@ export default function StockReportClient() {
       setSummary(data.summary);
       setRows(data.rows || []);
       setTotalRows(data.totalRows || 0);
+      setSectionCount(data.sectionCount || 0);
       setPreviewCapped(!!data.previewCapped);
       setTruncated(!!data.truncated);
     } catch (e: any) {
@@ -138,15 +140,23 @@ export default function StockReportClient() {
     return categories.filter((c) => c.path.toLowerCase().includes(q));
   }, [categories, catSearch]);
 
+  // Preview groups exactly like the PDF: branch x category sections
+  // (branch only when category grouping is off).
   const groupedRows = useMemo(() => {
-    if (!groupByCategory) return [{ name: '', rows }];
-    const groups = new Map<string, StockReportRow[]>();
+    const groups = new Map<string, { name: string; rows: StockReportRow[] }>();
     for (const row of rows) {
-      const list = groups.get(row.groupCategoryName) || [];
-      list.push(row);
-      groups.set(row.groupCategoryName, list);
+      const name = groupByCategory
+        ? `${row.groupCategoryName} — ${row.branchName}`
+        : row.branchName;
+      const key = `${row.branchId ?? ''}:${name}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { name, rows: [] };
+        groups.set(key, group);
+      }
+      group.rows.push(row);
     }
-    return [...groups.entries()].map(([name, groupRows]) => ({ name, rows: groupRows }));
+    return [...groups.values()];
   }, [rows, groupByCategory]);
 
   const handlePrint = async () => {
@@ -200,11 +210,14 @@ export default function StockReportClient() {
   let rowIndex = 0;
 
   // Rough page estimate so a huge print is never a surprise: with serials
-  // a portrait page holds ~7 products (header repeated per category),
-  // without serials ~20. Grouped reports also waste part-pages per
-  // category, so this stays an estimate, labelled as such.
+  // a portrait page holds ~7 product rows, without serials ~20. Every
+  // branch x category section starts a fresh page with the full header,
+  // wasting on average half a page per section.
   const estimatedPages = totalRows
-    ? Math.max(1, Math.ceil(totalRows / (includeSerials ? 7 : 20)))
+    ? Math.max(
+        sectionCount,
+        Math.ceil(totalRows / (includeSerials ? 7 : 20) + sectionCount / 2)
+      )
     : 0;
 
   return (
@@ -223,7 +236,8 @@ export default function StockReportClient() {
             Stock Report
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
-            Print stock by category with serial numbers, quantity and value.
+            Print stock by branch and category with serial numbers, quantity
+            and value — each branch/category starts on its own page.
             Selecting a category includes all its subcategories.
           </p>
         </div>
@@ -231,7 +245,7 @@ export default function StockReportClient() {
           {estimatedPages > 30 && !loading && (
             <span className="text-xs text-right" style={{ color: 'var(--pa-text-muted)' }}>
               ~{estimatedPages.toLocaleString('en-IN')} pages ·{' '}
-              {totalRows.toLocaleString('en-IN')} products
+              {totalRows.toLocaleString('en-IN')} product-branch rows · {sectionCount} sections
               <br />
               Large report — generation may take a while.
               <br />
@@ -420,7 +434,7 @@ export default function StockReportClient() {
           <span className="text-xs paces-tabular" style={{ color: 'var(--pa-text-muted)' }}>
             {loading
               ? 'Loading…'
-              : `${totalRows.toLocaleString('en-IN')} products${previewCapped ? ` · showing first ${rows.length}` : ''}`}
+              : `${totalRows.toLocaleString('en-IN')} product-branch rows · ${sectionCount} branch/category sections${previewCapped ? ` · showing first ${rows.length}` : ''}`}
           </span>
         </div>
 
@@ -452,7 +466,7 @@ export default function StockReportClient() {
               <tbody>
                 {groupedRows.map((group) => (
                   <React.Fragment key={group.name || 'all'}>
-                    {groupByCategory && group.name && (
+                    {group.name && (
                       <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.08))' }}>
                         <td
                           colSpan={3 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)}
@@ -476,7 +490,7 @@ export default function StockReportClient() {
                       const extraSerials = row.serials.length - shownSerials.length;
                       return (
                         <tr
-                          key={row.id}
+                          key={`${row.branchId ?? ''}-${row.id}`}
                           className="border-t align-top"
                           style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}
                         >
@@ -534,8 +548,8 @@ export default function StockReportClient() {
             style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text-muted)' }}
           >
             {truncated
-              ? 'Report capped at 5,000 products — narrow the category/branch filter. The PDF notes this too.'
-              : `Preview shows the first ${rows.length} products; the PDF includes all ${totalRows.toLocaleString('en-IN')}.`}
+              ? 'Report capped at 5,000 product-branch rows — narrow the category/branch filter. The PDF notes this too.'
+              : `Preview shows the first ${rows.length} rows; the PDF includes all ${totalRows.toLocaleString('en-IN')}.`}
           </div>
         )}
       </div>

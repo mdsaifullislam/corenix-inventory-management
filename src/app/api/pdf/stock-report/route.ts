@@ -171,43 +171,60 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       return cells;
     };
 
-    let sections: PdfSection[];
-    if (groupByCategory) {
-      const groups = new Map<string, StockReportRow[]>();
-      for (const row of report.rows) {
-        const list = groups.get(row.groupCategoryName) || [];
-        list.push(row);
-        groups.set(row.groupCategoryName, list);
+    // Sections split branch x category: Monitor in one branch is its own
+    // page(s) with a header naming that branch and category, Monitor in
+    // another branch is a different page with its own header. Rows arrive
+    // ordered branch (branch order), then category, then name. With
+    // grouping off, sections are per branch only.
+    const groups = new Map<
+      string,
+      { branchName: string; categoryName: string; rows: StockReportRow[] }
+    >();
+    for (const row of report.rows) {
+      const category = groupByCategory ? row.groupCategoryName : categoryLabel;
+      const key = `${row.branchId ?? ''}:${category}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { branchName: row.branchName, categoryName: category, rows: [] };
+        groups.set(key, group);
       }
-      let index = 0;
-      sections = [...groups.entries()].map(([name, rows], groupIndex) => ({
-        pageBreakBefore: groupIndex > 0,
-        heading: `${name} (${rows.length} products)`,
-        columns,
-        rows: rows.map((r) => toCells(r, index++)),
-        totalsRow: subtotalRow(rows, `${name} subtotal`),
-      }));
-    } else {
-      sections = [
-        {
-          columns,
-          rows: report.rows.map((r, i) => toCells(r, i)),
-          totalsRow: subtotalRow(report.rows, 'Grand total'),
-        },
-      ];
+      group.rows.push(row);
     }
+    let index = 0;
+    const sections: PdfSection[] = [...groups.values()].map((group, groupIndex) => {
+      // Header meta is specific to this page: the category and branch
+      // this section belongs to, never 'All Categories / All Branches'.
+      const headerCategory = params.categoryId ? categoryLabel : group.categoryName;
+      return {
+        pageBreakBefore: groupIndex > 0,
+        heading: `${group.categoryName} — ${group.branchName} (${group.rows.length} products)`,
+        headerSubtitle: `${headerCategory} · ${group.branchName}`,
+        headerMeta: [
+          { label: 'Category', value: headerCategory },
+          { label: 'Branch', value: group.branchName },
+          { label: 'Filter', value: STOCK_FILTER_LABELS[params.filter] },
+          { label: 'Generated', value: generated },
+        ],
+        columns,
+        rows: group.rows.map((r) => toCells(r, index++)),
+        totalsRow: subtotalRow(
+          group.rows,
+          `${group.categoryName} · ${group.branchName} subtotal`
+        ),
+      };
+    });
 
     const notes = [
-      'Quantity is available stock (on-hand minus reserved), published products only.',
+      'Quantity is available stock (on-hand minus reserved) in the branch named in the page header, published products only. Each branch and category starts on its own page.',
     ];
     if (includeSerials) {
       notes.push(
-        `Serial numbers are available units only, branch-filtered when a branch is selected; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
+        `Serial numbers are the available units in that branch; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
       );
     }
     if (report.truncated) {
       notes.push(
-        `Report capped at ${STOCK_REPORT_MAX_ROWS.toLocaleString('en-IN')} products — narrow the category/branch filter to see the rest. Totals cover printed rows only.`
+        `Report capped at ${STOCK_REPORT_MAX_ROWS.toLocaleString('en-IN')} product-branch rows — narrow the category/branch filter to see the rest. Totals cover printed rows only.`
       );
     }
 
@@ -224,6 +241,21 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       totals: [
         { label: 'Total products', value: report.summary.totalProducts.toLocaleString('en-IN') },
         { label: 'Total quantity', value: report.summary.totalQty.toLocaleString('en-IN') },
+        // Per-branch totals, then the overall grand totals.
+        ...report.branchTotals.flatMap((branch) => [
+          {
+            label: `${branch.branchName} quantity`,
+            value: branch.qty.toLocaleString('en-IN'),
+          },
+          ...(includePrices
+            ? [
+                {
+                  label: `${branch.branchName} value`,
+                  value: formatTaka(branch.value),
+                },
+              ]
+            : []),
+        ]),
         ...(includePrices
           ? [
               { label: 'Stock value (cost)', value: formatTaka(report.summary.totalCostValue) },
