@@ -822,6 +822,7 @@ const productSlugs: string[] = [
   "msi-cyborg-15-b13wekg-core-i7-rtx-5050-laptop",
   "msi-edgexpert-ms-c931-ai-supercomputer",
   "msi-geforce-gt-1030-aero-itx-oc-4gb-gddr4-graphic-card",
+  "msi-geforce-rtx-5070-12g-doctor-doom-edition-oc",
   "msi-gt-710-2gd3h-lp-graphics-card",
   "msi-gt-730-4gb-graphics-card",
   "msi-h410m-a-pro-motherboard",
