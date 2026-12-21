@@ -1251,11 +1251,6 @@ export default function ProductsManager({ initialProducts }: Props) {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {pagedProducts.map((p, idx) => {
-                  const margin =
-                    p.selling_price > 0
-                      ? (((p.selling_price - p.purchase_cost) / p.selling_price) * 100).toFixed(1)
-                      : 0;
-
                   const isTrending = Boolean(p.is_featured);
                   const isHot = Boolean(p.is_hot);
                   const isTrendingUpdating = updatingFlag?.id === p.id && updatingFlag.field === 'is_featured';

@@ -41,7 +41,7 @@ export function ensureSpecialPriceTable(): Promise<void> {
  * SQL fragment: the winning live special price for product alias `p`.
  * Requires ensureSpecialPriceTable() to have run.
  */
-export const LIVE_SPECIAL_JOIN = `
+export const LIVE_SPECIAL_PRICE_JOIN = `
   LEFT JOIN LATERAL (
     SELECT sp.price AS special_price,
            to_char(sp.starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS special_starts_at,
@@ -55,7 +55,8 @@ export const LIVE_SPECIAL_JOIN = `
       AND (sp.ends_at IS NULL OR sp.ends_at > CURRENT_TIMESTAMP)
     ORDER BY sp.priority ASC, sp.price ASC, sp.id ASC
     LIMIT 1
-  ) sp ON true
+  ) sp ON true`;
+export const LIVE_SPECIAL_JOIN = `${LIVE_SPECIAL_PRICE_JOIN}
   LEFT JOIN LATERAL (
     SELECT s.title AS offer_title,
            to_char(s.starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS offer_starts_at,

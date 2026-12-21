@@ -1,6 +1,7 @@
 import React from 'react';
 import { query } from '@/lib/db';
 import ProductsManager, { ProductItem } from '@/components/admin/ProductsManager';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,10 +11,11 @@ export const dynamic = 'force-dynamic';
 // background-loads the full slim list from /api/products?fields=list so
 // search, filters and bulk actions still work over the whole catalogue.
 export default async function AdminProductsPage() {
+  await ensureSpecialPriceTable();
   const products = await query<ProductItem[]>(
     `SELECT p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
             p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
-            p.discount_price, p.stock_status, p.status, p.is_featured,
+            p.discount_price, sp.special_price, p.stock_status, p.status, p.is_featured,
             p.is_hot, p.is_new, p.is_sale, p.is_pc_builder, p.created_at,
             b.name as brand_name, c.name as category_name,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -27,6 +29,7 @@ export default async function AdminProductsPage() {
      JOIN categories c ON p.category_id = c.id
      LEFT JOIN product_descriptions pd ON pd.product_id = p.id
      LEFT JOIN product_seo seo ON seo.product_id = p.id
+     ${LIVE_SPECIAL_PRICE_JOIN}
      WHERE p.status != 'archived'
      ORDER BY p.id DESC
      LIMIT 48`

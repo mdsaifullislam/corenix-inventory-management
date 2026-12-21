@@ -6,7 +6,7 @@ import { logAudit } from '@/lib/audit';
 import { removeRedirectForSlug } from '@/lib/redirects';
 import { getPcBuilderSlots } from '@/lib/pc-builder-config';
 import { ensureOfferTables } from '@/lib/offer-sections';
-import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 
 export async function GET(req: NextRequest) {
   try {
@@ -21,10 +21,11 @@ export async function GET(req: NextRequest) {
         Math.max(1, parseInt(searchParams.get('limit') || '5000', 10) || 5000),
         5000
       );
+      await ensureSpecialPriceTable();
       const products = await query<any[]>(
         `SELECT p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
                 p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
-                p.discount_price, p.stock_status, p.status, p.is_featured,
+                p.discount_price, sp.special_price, p.stock_status, p.status, p.is_featured,
                 p.is_hot, p.is_new, p.is_sale, p.is_pc_builder, p.created_at,
                 b.name as brand_name, c.name as category_name,
                 (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
          JOIN categories c ON p.category_id = c.id
          LEFT JOIN product_descriptions pd ON pd.product_id = p.id
          LEFT JOIN product_seo seo ON seo.product_id = p.id
+         ${LIVE_SPECIAL_PRICE_JOIN}
          WHERE p.status != 'archived'
          ORDER BY p.id DESC LIMIT ${listLimit}`
       );
