@@ -24,7 +24,7 @@ export default async function AdminSearchInsightsPage() {
        WHERE zero_results = 1
          AND last_searched_at >= CURRENT_TIMESTAMP - INTERVAL '7 days'
        GROUP BY query
-       ORDER BY searches DESC
+       ORDER BY last_at DESC, searches DESC
        LIMIT 50`
     );
   } catch {
@@ -37,7 +37,7 @@ export default async function AdminSearchInsightsPage() {
        WHERE was_corrected = 1 AND corrected_query IS NOT NULL
          AND last_searched_at >= CURRENT_TIMESTAMP - INTERVAL '7 days'
        GROUP BY query, corrected_query
-       ORDER BY searches DESC
+       ORDER BY last_at DESC, searches DESC
        LIMIT 50`
     );
   } catch {
