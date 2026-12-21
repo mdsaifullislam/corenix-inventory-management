@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { DB_TABLES_COOKIE } from '@/lib/db-tables-lock';
 
 export async function POST() {
   const response = NextResponse.json({
@@ -16,6 +17,14 @@ export async function POST() {
   });
 
   response.cookies.set('corenix_cust_token', '', {
+    httpOnly: true,
+    path: '/',
+    maxAge: 0,
+    expires: new Date(0),
+  });
+
+  // Re-lock Database Tables: next login must enter its password again.
+  response.cookies.set(DB_TABLES_COOKIE, '', {
     httpOnly: true,
     path: '/',
     maxAge: 0,
