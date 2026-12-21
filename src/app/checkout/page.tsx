@@ -20,6 +20,7 @@ import {
   Package
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 
 export default function CheckoutPage() {
   const { cartItems, subtotal: cartSubtotal, clearCart } = useCart();
@@ -177,7 +178,14 @@ export default function CheckoutPage() {
                 <span>View My Orders & Track Status</span>
               </Link>
               <button
-                onClick={() => window.print()}
+                onClick={() =>
+                  postPdfInBrowser('/api/pdf/invoice', {
+                    orderId: orderConfirmed.orderId,
+                    phone,
+                  }).catch((e) =>
+                    showToast(e.message || 'Could not generate the invoice PDF.', 'error')
+                  )
+                }
                 className="px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
               >
                 Print Invoice

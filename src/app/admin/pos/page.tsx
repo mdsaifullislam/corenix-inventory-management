@@ -5,6 +5,7 @@ import { showToast } from '@/components/Toast';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { effectivePrice } from '@/lib/pricing';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import Link from 'next/link';
 import {
   Receipt,
@@ -220,15 +221,13 @@ export default function PosPage() {
   }, [completedOrder]);
 
   const handlePrintReceipt = () => {
-    if (completedOrder) {
-      const rawName = completedOrder.customer?.name || 'Customer';
-      const rawPhone = completedOrder.customer?.phone || '';
-      const cleanName = rawName.trim().replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_-]/g, '');
-      const cleanPhone = rawPhone.trim().replace(/[^0-9+]/g, '');
-      const invoiceNum = completedOrder.orderNumber || 'Invoice';
-      document.title = `${cleanName}_${cleanPhone}_${invoiceNum}`;
+    if (!completedOrder?.id) {
+      showToast('No completed sale to print yet.', 'warning');
+      return;
     }
-    window.print();
+    postPdfInBrowser('/api/pdf/invoice', { orderId: completedOrder.id }).catch((e) =>
+      showToast(e.message || 'Could not generate the receipt PDF.', 'error')
+    );
   };
 
   // 3. Barcode Scanner Fast-Detection (Enter Key)

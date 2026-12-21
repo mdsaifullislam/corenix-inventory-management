@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { useCart } from '@/context/CartContext';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { showToast } from '@/components/Toast';
 import {
   CreditCard,
   Calculator,
@@ -377,10 +379,77 @@ function EmiCalculatorContent() {
     }
   };
 
+  // Print EMI Plan: branded PDF opened instantly in the browser viewer.
   const handlePrint = () => {
-    if (typeof window !== 'undefined') {
-      window.print();
+    if (principal <= 0 || calculationResults.schedule.length === 0) {
+      showToast('Enter a product price first to print an EMI plan.', 'warning');
+      return;
     }
+    const tk = (n: number) => '৳ ' + Math.round(n).toLocaleString('en-IN');
+    const bank = PARTNER_BANKS.find((b) => b.id === selectedBank) || PARTNER_BANKS[0];
+    const schemeLabel =
+      calcScheme === 'zero_percent'
+        ? '0% Interest EMI'
+        : calcScheme === 'flat_rate'
+          ? `Flat Rate (${interestRate}% p.a.)`
+          : `Reducing Balance (${interestRate}% p.a.)`;
+    postPdfInBrowser('/api/pdf/report', {
+      scope: 'public',
+      report: {
+        title: 'EMI Payment Plan',
+        subtitle: productTitle || undefined,
+        meta: [
+          { label: 'Bank / Card', value: `${bank.name} (${bank.cards})` },
+          { label: 'Scheme', value: schemeLabel },
+          { label: 'Tenure', value: `${tenureMonths} months` },
+          { label: 'Date', value: new Date().toLocaleDateString('en-GB') },
+        ],
+        sections: [
+          {
+            heading: 'Plan Summary',
+            columns: [
+              { label: 'Item', width: 2 },
+              { label: 'Amount', align: 'right', width: 1.2 },
+            ],
+            rows: [
+              ['Product Price', tk(productPrice)],
+              ['Down Payment', tk(downPayment)],
+              ['Principal (Financed)', tk(principal)],
+              ['Monthly EMI', tk(calculationResults.monthlyEmi)],
+              ['Total Interest', tk(calculationResults.totalInterest)],
+              ...(bankProcessingFeeAmount > 0
+                ? [['Bank Processing Fee', tk(bankProcessingFeeAmount)]]
+                : []),
+              ['Total Payable', tk(calculationResults.totalPayable + downPayment)],
+            ],
+          },
+          {
+            heading: 'Amortization Schedule',
+            columns: [
+              { label: 'Month', align: 'center', width: 0.7 },
+              { label: 'Beginning Balance', align: 'right', width: 1.4 },
+              { label: 'EMI', align: 'right', width: 1.1 },
+              { label: 'Principal', align: 'right', width: 1.1 },
+              { label: 'Interest', align: 'right', width: 1.1 },
+              { label: 'Ending Balance', align: 'right', width: 1.4 },
+            ],
+            rows: calculationResults.schedule.map((row) => [
+              String(row.month),
+              tk(row.beginningBalance),
+              tk(row.emi),
+              tk(row.principal),
+              tk(row.interest),
+              tk(row.endingBalance),
+            ]),
+          },
+        ],
+        notes: [
+          'EMI availability, tenure and processing fees are subject to bank approval and card eligibility.',
+          'This plan is an estimate generated from the EMI calculator; final terms are confirmed at checkout.',
+        ],
+        filename: 'EMI-Plan',
+      },
+    }).catch((e) => showToast(e.message || 'Could not generate the EMI plan PDF.', 'error'));
   };
 
   const currentBankObj = PARTNER_BANKS.find((b) => b.id === selectedBank) || PARTNER_BANKS[0];

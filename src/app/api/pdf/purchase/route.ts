@@ -1,0 +1,173 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { getCurrentUser, canPurchaseProducts } from '@/lib/auth';
+import { getInvoiceByNo, expandSerialField } from '@/lib/partner-invoices';
+import { getPartnerLedger } from '@/lib/partner-ledger';
+import { amountInWords, formatTaka } from '@/lib/quote-config';
+import { invoicePdfResponse, reportPdfResponse, fmtPdfDate } from '@/lib/pdf/server';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+const tk2 = (n: any) =>
+  '৳ ' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Purchases PDFs, loaded from the database server-side:
+ *  { kind: 'invoice', invoiceNo }                 -> partner purchase/sale invoice
+ *  { kind: 'ledger', houseName, from, to }        -> partner house ledger statement
+ * Staff + purchase permission required, same as the underlying APIs.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Please log in as staff to print this document.' }, { status: 401 });
+    }
+    if (!canPurchaseProducts(user)) {
+      return NextResponse.json({ error: 'You do not have permission to print purchase documents.' }, { status: 403 });
+    }
+
+    const body = await req.json().catch(() => null);
+
+    if (body?.kind === 'ledger') {
+      const houseName = String(body.houseName || '');
+      const from = String(body.from || '');
+      const to = String(body.to || '');
+      const data = await getPartnerLedger({ houseName, fromDate: from, toDate: to });
+      const house = data.house || { name: houseName || 'All Houses' };
+      const bal = (v: number) => `${tk2(Math.abs(v))} ${v >= 0 ? 'Dr' : 'Cr'}`;
+      const period =
+        from || to
+          ? `${from ? fmtPdfDate(from) : 'Start'} to ${to ? fmtPdfDate(to) : 'Today'}`
+          : fmtPdfDate(new Date());
+      const showHouseCol = !houseName;
+
+      return await reportPdfResponse({
+        title: 'Ledger Statement',
+        subtitle: 'Dr = house owes us · Cr = we owe the house',
+        meta: [
+          { label: 'Period', value: period },
+          { label: 'Opening Bal', value: bal(Number(data.opening_balance || 0)) },
+          { label: 'Closing Bal', value: bal(Number(data.closing_balance || 0)) },
+        ],
+        infoTitle: 'Party',
+        infoLines: [
+          String(house.name || 'All Houses'),
+          ...(house.address ? [`Address: ${house.address}`] : []),
+          ...(house.phone
+            ? [`Phone: ${house.phone}${house.contact_person ? ` (Attn: ${house.contact_person})` : ''}`]
+            : []),
+        ],
+        sections: [
+          {
+            columns: [
+              { label: 'Type', width: 1.1 },
+              { label: 'Date', width: 1.1 },
+              { label: 'Voucher No', width: 1.5 },
+              ...(showHouseCol ? [{ label: 'House', width: 1.5 }] : []),
+              { label: 'Debit (৳)', align: 'right' as const, width: 1.3 },
+              { label: 'Credit (৳)', align: 'right' as const, width: 1.3 },
+              { label: 'Balance', align: 'right' as const, width: 1.5 },
+            ],
+            rows: (data.activities || []).map((a: any) => [
+              String(a.type_display || ''),
+              fmtPdfDate(a.date),
+              String(a.doc_no || ''),
+              ...(showHouseCol ? [String(a.house_name || '')] : []),
+              a.debit ? tk2(a.debit) : '',
+              a.credit ? tk2(a.credit) : '',
+              bal(Number(a.balance || 0)),
+            ]),
+            totalsRow: [
+              'Total',
+              '',
+              '',
+              ...(showHouseCol ? [''] : []),
+              tk2(data.total_debit),
+              tk2(data.total_credit),
+              bal(Number(data.closing_balance || 0)),
+            ],
+            emptyText: 'No transactions recorded for the selected house and date period.',
+          },
+        ],
+        filename: `Ledger-${house.name || 'All-Houses'}`,
+      });
+    }
+
+    // Partner invoice
+    const invoiceNo = String(body?.invoiceNo || '');
+    if (!invoiceNo) {
+      return NextResponse.json({ error: 'Invoice number is required.' }, { status: 400 });
+    }
+    const invoice = await getInvoiceByNo(invoiceNo);
+    if (!invoice) {
+      return NextResponse.json({ error: 'Invoice not found.' }, { status: 404 });
+    }
+    const lineTable = invoice.type === 'purchase' ? 'other_house_purchases' : 'other_house_sales';
+    const lines = await query<any[]>(
+      `SELECT * FROM ${lineTable} WHERE invoice_id = ? ORDER BY id ASC`,
+      [invoice.id]
+    );
+    const payments = await query<any[]>(
+      `SELECT * FROM partner_house_payments WHERE invoice_id = ? ORDER BY created_at ASC, id ASC`,
+      [invoice.id]
+    );
+
+    const isPurchase = invoice.type === 'purchase';
+    return await invoicePdfResponse({
+      title: isPurchase ? 'Purchase Invoice' : 'Sale Invoice',
+      docNumber: String(invoice.invoice_no),
+      date: fmtPdfDate(invoice.created_at),
+      customerTitle: isPurchase ? 'Purchased From' : 'Sold To',
+      customerLines: [
+        String(invoice.house_name || ''),
+        ...(invoice.house_contact ? [`Attn: ${invoice.house_contact}`] : []),
+        ...(invoice.house_phone ? [`Phone: ${invoice.house_phone}`] : []),
+        ...(invoice.house_address ? [`Address: ${invoice.house_address}`] : []),
+      ],
+      meta: [{ label: 'Terms', value: Number(invoice.is_lend) === 1 ? 'Lend (Credit)' : 'Cash' }],
+      items: (lines || []).map((l: any) => {
+        const serials = expandSerialField(l.serial_number, Number(l.quantity || 1));
+        const unit = Number(l.unit_cost != null ? l.unit_cost : l.unit_price || 0);
+        const amount = Number(l.total_cost != null ? l.total_cost : l.total_amount || 0);
+        return {
+          name: `${l.product_name}${l.product_brand ? ` (${l.product_brand})` : ''}`,
+          detail: serials.map((s: string, i: number) => `Serial ${i + 1}: ${s}`).join('\n') || undefined,
+          warranty: l.warranty_period || undefined,
+          qty: Number(l.quantity || 1),
+          unitPrice: unit,
+          total: amount,
+        };
+      }),
+      totals: [
+        { label: 'Total', value: formatTaka(Number(invoice.total_amount || 0)) },
+        { label: 'Paid', value: formatTaka(Number(invoice.paid_amount || 0)) },
+        {
+          label: 'Due',
+          value: formatTaka(Number(invoice.due_amount || 0)),
+          bold: true,
+          green: Number(invoice.due_amount || 0) <= 0,
+        },
+      ],
+      amountInWords: amountInWords(Number(invoice.total_amount || 0)),
+      notes: payments?.length
+        ? [
+            `Payment history: ${payments
+              .map(
+                (p: any) =>
+                  `${fmtPdfDate(p.created_at)} — ${p.type === 'sale_collection' ? 'Collected' : 'Paid'} ${tk2(p.amount)} (${p.payment_method || 'Cash'})`
+              )
+              .join(' · ')}`,
+          ]
+        : undefined,
+      signatures: ['Received By', 'Authorized Signature'],
+      filename: `${isPurchase ? 'Purchase' : 'Sale'}-Invoice-${invoice.invoice_no}`,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error?.message || 'Could not generate the PDF.' },
+      { status: 500 }
+    );
+  }
+}

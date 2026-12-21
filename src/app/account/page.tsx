@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { showToast } from '@/components/Toast';
 import Footer from '@/components/layout/Footer';
 import {
   User,
@@ -1538,7 +1540,11 @@ function AccountPageContent() {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
+                  onClick={() =>
+                    postPdfInBrowser('/api/pdf/invoice', { orderId: selectedInvoiceOrder.id }).catch((e) =>
+                      showToast(e.message || 'Could not generate the invoice PDF.', 'error')
+                    )
+                  }
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                 >
                   <Printer className="w-3.5 h-3.5" />

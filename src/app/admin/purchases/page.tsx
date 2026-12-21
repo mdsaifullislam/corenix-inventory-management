@@ -8,6 +8,7 @@ import {
 import { showToast, confirmDialog } from '@/components/Toast';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { canManagePurchases, canPurchaseProducts } from '@/lib/permissions';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 
 // ---------------------------------------------------------------------------
 // Purchases & Procurement — rebuilt on the invoice-header model.
@@ -110,7 +111,6 @@ export default function PurchasesPage() {
   const [payFor, setPayFor] = useState<Invoice | null>(null);
   const [viewInvoice, setViewInvoice] = useState<{ invoice: Invoice; lines: Line[]; payments: Payment[] } | null>(null);
   const [houseForm, setHouseForm] = useState(false);
-  const [printDoc, setPrintDoc] = useState<any>(null);
 
   // ledger
   const [ledgerHouse, setLedgerHouse] = useState('');
@@ -193,9 +193,19 @@ export default function PurchasesPage() {
     } finally { setLedgerLoading(false); }
   };
 
+  // Print = server-generated PDF opened instantly in the browser viewer.
   const doPrint = (doc: any) => {
-    setPrintDoc(doc);
-    setTimeout(() => window.print(), 80);
+    const body =
+      doc?.kind === 'ledger'
+        ? { kind: 'ledger', houseName: doc.houseName || '', from: doc.from || '', to: doc.to || '' }
+        : { kind: 'invoice', invoiceNo: doc?.invoice?.invoice_no || '' };
+    if (body.kind === 'invoice' && !body.invoiceNo) {
+      showToast('No invoice selected to print.', 'warning');
+      return;
+    }
+    postPdfInBrowser('/api/pdf/purchase', body).catch((e) =>
+      showToast(e.message || 'Could not generate the PDF.', 'error')
+    );
   };
 
   const totalPayable = purchaseInvoices.reduce((s, i) => s + Number(i.due_amount || 0), 0);
@@ -502,66 +512,6 @@ export default function PurchasesPage() {
         <HouseFormModal onClose={() => setHouseForm(false)} onSaved={() => { setHouseForm(false); loadAll(); }} />
       )}
 
-      {/* Print area (page level, print only) */}
-      {printDoc && (
-        <div id="pp-print-area" className="hidden print:block">
-          {printDoc.kind === 'invoice'
-            ? <InvoicePrint doc={printDoc} siteName={siteName} />
-            : <LedgerPrint doc={printDoc} siteName={siteName} />}
-        </div>
-      )}
-      <style jsx global>{`
-        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        @media print {
-          /* Uniform 12mm/10mm page margins: every page, including
-             continuation pages, gets the same top margin (nothing sits
-             flush against the top edge), and the bottom margin holds our
-             own page counter ("1 / 1") in the @bottom-center margin box.
-             The frame's own padding is now 0 — the @page margins do the
-             spacing on all pages. */
-          @page { size: A4 portrait; margin: 12mm 10mm;
-            @bottom-center { content: counter(page) ' / ' counter(pages); font-family: Arial, sans-serif; font-size: 11px; color: #444444; }
-          }
-          html, body { width: 100%; height: 100%; margin: 0 !important; padding: 0 !important; background: #ffffff !important; }
-          /* Root cause of the gray page area: globals.css harmonization rule
-             html:not(.dark) body { background-color: var(--bg) !important }
-             (specificity 0,1,2) outranked the html,body white rule above
-             (0,0,2), so the body kept painting the light-gray theme
-             background (--bg = #F3F5F8) across the page in print. The rule
-             below ties that specificity and comes later, so white wins. */
-          html:not(.dark) body, html.dark body { background: #ffffff !important; background-color: #ffffff !important; }
-          body * { visibility: hidden !important; background: transparent !important; background-color: transparent !important; box-shadow: none !important; }
-          /* Root cause of the phantom second page: visibility:hidden keeps
-             the whole admin page in the layout, so its height paginated.
-             Remove the page's screen blocks from layout entirely and
-             collapse ancestor min-heights (the admin shell is min-h-screen,
-             whose height plus padding also spilled past one page). */
-          #pp-page-root { padding: 0 !important; margin: 0 !important; }
-          #pp-page-root > *:not(#pp-print-area) { display: none !important; }
-          body div:not(#pp-print-area), body main, body section, body article { min-height: 0 !important; }
-          header, aside, nav, footer { display: none !important; }
-          #pp-print-area, #pp-print-area * { visibility: visible !important; }
-          #pp-print-area { position: absolute !important; left: 0; top: 0; width: 100%; margin: 0 !important; box-shadow: none !important; min-height: 100vh !important; display: block !important; background: #ffffff !important; }
-          /* The print area is a full-page opaque white sheet (min-height:
-             100vh = the full page area inside the @page margins — verified
-             no second page). This is what guarantees the whole page is
-             white: the app shell's own page background is light gray
-             (body { background: var(--bg) } in globals.css), and before
-             this it painted the page area outside/below the invoice box. */
-          #pp-print-area::before { content: ''; position: fixed; inset: 0; background: #ffffff; z-index: -1; }
-          /* The ::before above is a fixed full-page white backdrop printed on
-             every page behind the document — an independent guarantee that
-             the whole A4 sheet is white even if any other background rule
-             fails to apply in the printing browser. Verified standalone in a
-             print test rig (page still pure white with the area min-height
-             and body background rules removed). */
-          #pp-print-area table { border-collapse: collapse; }
-          #pp-print-area tr { break-inside: avoid; page-break-inside: avoid; }
-          #pp-print-area thead { display: table-header-group; }
-          /* Totals + payment history + signatures travel as one unit. */
-          #pp-print-area .invoice-summary-block { break-inside: avoid; page-break-inside: avoid; }
-        }
-      `}</style>
     </div>
   );
 }
@@ -1145,176 +1095,6 @@ function PoSection({ pos, suppliers, branches, canManage, reload }: any) {
           </table>
         </div>
       </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Print documents (rendered into #pp-print-area, page level)
-// ---------------------------------------------------------------------------
-const printFrame: React.CSSProperties = { padding: '0', fontFamily: 'Arial, sans-serif', color: '#111', width: '100%', boxSizing: 'border-box' };
-const printCell: React.CSSProperties = { border: '1px solid #666', padding: '4px 7px', fontSize: '12px' };
-const printHead: React.CSSProperties = { ...printCell, background: '#ffffff', fontWeight: 700, textAlign: 'left' };
-
-function CompanyBlock({ siteName }: { siteName: string }) {
-  return (
-    <div style={{ textAlign: 'center', marginBottom: '10px' }}>
-      <div style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '0.5px' }}>{siteName}</div>
-      <div style={{ fontSize: '12px' }}>Sector 3, Uttara Model Town, Dhaka-1230, Bangladesh</div>
-      <div style={{ fontSize: '12px' }}>Mobile: +880 9600-267364 | Email: support@corenix.com.bd</div>
-    </div>
-  );
-}
-
-function InvoicePrint({ doc, siteName }: any) {
-  const inv: Invoice = doc.invoice;
-  const lines: Line[] = doc.lines || [];
-  const payments: Payment[] = doc.payments || [];
-  return (
-    <div style={printFrame}>
-      <CompanyBlock siteName={siteName} />
-      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: '15px', borderTop: '1px solid #111', borderBottom: '1px solid #111', padding: '4px 0', marginBottom: '10px' }}>
-        {inv.type === 'purchase' ? 'PURCHASE INVOICE' : 'SALE INVOICE'}
-      </div>
-      <table style={{ width: '100%', fontSize: '12px', marginBottom: '10px', borderCollapse: 'collapse' }}>
-        <tbody>
-          <tr>
-            <td style={{ width: '55%', verticalAlign: 'top' }}>
-              <div><b>{inv.type === 'purchase' ? 'Purchased From' : 'Sold To'}:</b> {inv.house_name}</div>
-              {inv.house_contact && <div><b>Attn:</b> {inv.house_contact}</div>}
-              {inv.house_phone && <div><b>Phone:</b> {inv.house_phone}</div>}
-              {inv.house_address && <div><b>Address:</b> {inv.house_address}</div>}
-            </td>
-            <td style={{ verticalAlign: 'top' }}>
-              <div><b>Invoice No:</b> {inv.invoice_no}</div>
-              <div><b>Date:</b> {fmtStmtDate(inv.created_at)}</div>
-              <div><b>Terms:</b> {Number(inv.is_lend) === 1 ? 'Lend (Credit)' : 'Cash'}</div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead>
-          <tr>
-            <th style={printHead}>#</th>
-            <th style={printHead}>Product</th>
-            <th style={{ ...printHead, textAlign: 'right' }}>Qty</th>
-            <th style={{ ...printHead, textAlign: 'right' }}>Unit Price</th>
-            <th style={{ ...printHead, textAlign: 'right' }}>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => {
-            const serials = expandSerials(l.serial_number, Number(l.quantity || 1));
-            const unit = Number(l.unit_cost != null ? l.unit_cost : l.unit_price || 0);
-            const amount = Number(l.total_cost != null ? l.total_cost : l.total_amount || 0);
-            const glue = i >= lines.length - 3 ? { breakAfter: 'avoid' as const, pageBreakAfter: 'avoid' as const } : {};
-            return (
-              <tr key={l.id} style={glue}>
-                <td style={{ ...printCell, verticalAlign: 'top' }}>{i + 1}</td>
-                <td style={printCell}>
-                  <div style={{ fontWeight: 600 }}>{l.product_name}{l.product_brand ? ` (${l.product_brand})` : ''}</div>
-                  {serials.map((s, si) => (
-                    <div key={si} style={{ fontSize: '11px', color: '#333' }}>Serial {si + 1}: {s}</div>
-                  ))}
-                </td>
-                <td style={{ ...printCell, textAlign: 'right', verticalAlign: 'top' }}>{l.quantity}</td>
-                <td style={{ ...printCell, textAlign: 'right', verticalAlign: 'top' }}>{tk2(unit)}</td>
-                <td style={{ ...printCell, textAlign: 'right', verticalAlign: 'top' }}>{tk2(amount)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div className="invoice-summary-block" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '-1px' }}>
-          <tbody>
-            <tr>
-              <td style={{ ...printCell, textAlign: 'right', fontWeight: 700 }}>Total</td>
-              <td style={{ ...printCell, textAlign: 'right', fontWeight: 700, width: '26mm' }}>{tk2(inv.total_amount)}</td>
-            </tr>
-            <tr>
-              <td style={{ ...printCell, textAlign: 'right' }}>Paid</td>
-              <td style={{ ...printCell, textAlign: 'right' }}>{tk2(inv.paid_amount)}</td>
-            </tr>
-            <tr>
-              <td style={{ ...printCell, textAlign: 'right', fontWeight: 700 }}>Due</td>
-              <td style={{ ...printCell, textAlign: 'right', fontWeight: 700 }}>{tk2(inv.due_amount)}</td>
-            </tr>
-          </tbody>
-        </table>
-        {payments.length > 0 && (
-          <div style={{ fontSize: '12px', marginTop: '10px', marginBottom: '12px' }}>
-            <b>Payment History:</b>{' '}
-            {payments.map((p) => `${fmtStmtDate(p.created_at)} — ${p.type === 'sale_collection' ? 'Collected' : 'Paid'} ${tk2(p.amount)} (${p.payment_method || 'Cash'})`).join('  ·  ')}
-          </div>
-        )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '46px', fontSize: '12px' }}>
-          <div style={{ borderTop: '1px solid #111', paddingTop: '4px', width: '180px', textAlign: 'center' }}>Received By</div>
-          <div style={{ borderTop: '1px solid #111', paddingTop: '4px', width: '180px', textAlign: 'center' }}>For {siteName}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function LedgerPrint({ doc, siteName }: any) {
-  const data = doc.data;
-  const house = data.house || { name: doc.houseName || 'All Houses' };
-  const bal = (v: number) => `${tk2(Math.abs(v))} ${v >= 0 ? 'Dr' : 'Cr'}`;
-  const period = doc.from || doc.to ? `${doc.from ? fmtStmtDate(doc.from) : 'Start'} to ${doc.to ? fmtStmtDate(doc.to) : 'Today'}` : fmtStmtDate(new Date());
-  return (
-    <div style={printFrame}>
-      <CompanyBlock siteName={siteName} />
-      <table style={{ width: '100%', fontSize: '12px', marginBottom: '10px', borderCollapse: 'collapse' }}>
-        <tbody>
-          <tr>
-            <td style={{ width: '58%', verticalAlign: 'top' }}>
-              <div><b>Party Name:</b> {house.name}</div>
-              <div><b>Address:</b> {house.address || '—'}</div>
-              <div><b>Phone:</b> {house.phone || '—'}{house.contact_person ? ` (Attn: ${house.contact_person})` : ''}</div>
-            </td>
-            <td style={{ verticalAlign: 'top' }}>
-              <div><b>Date:</b> {period}</div>
-              <div><b>Opening Bal:</b> {bal(Number(data.opening_balance || 0))}</div>
-              <div><b>Closing Bal:</b> {bal(Number(data.closing_balance || 0))}</div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead>
-          <tr>
-            <th style={{ ...printHead, width: '13%' }}>Type</th>
-            <th style={{ ...printHead, width: '14%' }}>Date</th>
-            <th style={{ ...printHead, width: '19%' }}>Voucher No</th>
-            <th style={{ ...printHead, width: '17%', textAlign: 'right' }}>Debit (৳)</th>
-            <th style={{ ...printHead, width: '17%', textAlign: 'right' }}>Credit (৳)</th>
-            <th style={{ ...printHead, width: '20%', textAlign: 'right' }}>Balance</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(data.activities || []).map((a: any, i: number) => (
-            <tr key={i} style={i >= (data.activities || []).length - 3 ? { breakAfter: 'avoid', pageBreakAfter: 'avoid' } : undefined}>
-              <td style={printCell}>{a.type_display}</td>
-              <td style={printCell}>{fmtStmtDate(a.date)}</td>
-              <td style={printCell}>{a.doc_no}</td>
-              <td style={{ ...printCell, textAlign: 'right' }}>{a.debit ? tk2(a.debit) : ''}</td>
-              <td style={{ ...printCell, textAlign: 'right' }}>{a.credit ? tk2(a.credit) : ''}</td>
-              <td style={{ ...printCell, textAlign: 'right' }}>{bal(Number(a.balance))}</td>
-            </tr>
-          ))}
-          {(data.activities || []).length === 0 && (
-            <tr><td style={{ ...printCell, textAlign: 'center' }} colSpan={6}>No transactions recorded for the selected house and date period</td></tr>
-          )}
-          <tr>
-            <td style={{ ...printCell, textAlign: 'right', fontWeight: 700, background: '#ffffff' }} colSpan={3}>Total</td>
-            <td style={{ ...printCell, textAlign: 'right', fontWeight: 700, background: '#ffffff' }}>{tk2(data.total_debit)}</td>
-            <td style={{ ...printCell, textAlign: 'right', fontWeight: 700, background: '#ffffff' }}>{tk2(data.total_credit)}</td>
-            <td style={{ ...printCell, textAlign: 'right', fontWeight: 700, background: '#ffffff' }}>{bal(Number(data.closing_balance || 0))}</td>
-          </tr>
-        </tbody>
-      </table>
     </div>
   );
 }

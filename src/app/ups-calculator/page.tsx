@@ -3,6 +3,8 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { showToast } from '@/components/Toast';
 import Footer from '@/components/layout/Footer';
 import {
   Zap,
@@ -398,10 +400,86 @@ export default function UpsCalculatorPage() {
     }
   };
 
+  // Print Load Sheet: branded PDF opened instantly in the browser viewer.
   const handlePrint = () => {
-    if (typeof window !== 'undefined') {
-      window.print();
+    if (allActiveDevices.length === 0 || totalWatts <= 0) {
+      showToast('Select at least one device first to print a load sheet.', 'warning');
+      return;
     }
+    postPdfInBrowser('/api/pdf/report', {
+      scope: 'public',
+      report: {
+        title: 'UPS Load Sheet',
+        subtitle: 'Load calculation & backup runtime estimate',
+        meta: [
+          { label: 'Total Load', value: `${totalWatts} W` },
+          { label: 'Apparent Power', value: `${apparentVA} VA (PF ${powerFactor})` },
+          { label: 'Recommended UPS', value: `${recommendedVA} VA+ (incl. ${overheadBuffer}% buffer)` },
+          { label: 'Suggested Tier', value: standardUpsTier.name },
+          { label: 'Date', value: new Date().toLocaleDateString('en-GB') },
+        ],
+        sections: [
+          {
+            heading: 'Connected Devices',
+            columns: [
+              { label: '#', align: 'center', width: 0.4 },
+              { label: 'Device', width: 2.6 },
+              { label: 'Watts Each', align: 'right', width: 1 },
+              { label: 'Qty', align: 'center', width: 0.6 },
+              { label: 'Total Watts', align: 'right', width: 1.1 },
+            ],
+            rows: allActiveDevices.map((d, i) => [
+              String(i + 1),
+              d.name,
+              `${d.watts} W`,
+              String(d.qty),
+              `${d.watts * d.qty} W`,
+            ]),
+            totalsRow: ['', 'Total Load', '', '', `${totalWatts} W`],
+          },
+          {
+            heading: `Estimated Backup Runtime at ${totalWatts}W Load`,
+            columns: [
+              { label: 'UPS / Power Station', width: 2.2 },
+              { label: 'Battery', width: 2 },
+              { label: 'Runtime', align: 'right', width: 1 },
+              { label: 'Ideal For', width: 2.2 },
+            ],
+            rows: runtimeMatrix.map((item) => [
+              item.name,
+              item.type,
+              item.runtime.formatted,
+              item.idealFor,
+            ]),
+          },
+          {
+            heading: 'Custom Battery & Target Runtime',
+            columns: [
+              { label: 'Item', width: 2.4 },
+              { label: 'Value', align: 'right', width: 1.4 },
+            ],
+            rows: [
+              ['Battery Technology', techSpecs.label],
+              [
+                `Custom Battery (${customBatteryVolts}V ${customBatteryAh}Ah x ${customBatteryQty})`,
+                `${customBatteryTotalWh}Wh · ${customBatteryRuntime.formatted}`,
+              ],
+              [`Power Station (${customPowerStationWh}Wh)`, customPowerStationRuntime.formatted],
+              [
+                `Battery Needed for ${desiredHours}h ${desiredMinutes}m Backup`,
+                `${targetRequiredWh}Wh (~${targetRequiredAhAt12V}Ah @ 12V)`,
+              ],
+              ['Suggested Models', standardUpsTier.model],
+            ],
+          },
+        ],
+        notes: [
+          'Runtime estimates use depth-of-discharge and inverter-efficiency assumptions shown in the calculator; actual backup varies with battery age and load.',
+          'Choose a UPS rated above the recommended VA so the load stays within safe operating range.',
+        ],
+        filename: 'UPS-Load-Sheet',
+      },
+    }).catch((e) => showToast(e.message || 'Could not generate the load sheet PDF.', 'error'));
   };
 
   // Load level indicator

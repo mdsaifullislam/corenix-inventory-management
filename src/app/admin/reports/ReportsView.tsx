@@ -1,6 +1,7 @@
 'use client';
 
 import { showToast } from '@/components/Toast';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -312,9 +313,174 @@ export default function ReportsView() {
     document.body.removeChild(link);
   };
 
-  // Print Report Handler
+  // Print Report: branded PDF (summary + active tab table) opened
+  // instantly in the browser viewer — no browser print header/footer.
   const handlePrint = () => {
-    window.print();
+    const tk = (n: any) => '৳ ' + Math.round(Number(n || 0)).toLocaleString('en-IN');
+    const pct = (n: any) => `${Number(n || 0).toFixed(1)}%`;
+    const branchName =
+      branchFilter === 'all'
+        ? 'All Branches'
+        : branches.find((b) => String(b.id) === branchFilter)?.name || branchFilter;
+    const period =
+      dateRange === 'custom' && startDate && endDate
+        ? `${startDate} to ${endDate}`
+        : dateRange === 'all'
+          ? 'All time'
+          : dateRange;
+    const meta = [
+      { label: 'Branch', value: branchName },
+      { label: 'Period', value: period },
+      { label: 'Channel', value: channelFilter === 'all' ? 'All' : channelFilter },
+      ...(searchQuery.trim() ? [{ label: 'Search', value: searchQuery.trim() }] : []),
+      { label: 'Generated', value: new Date().toLocaleString('en-GB') },
+    ];
+    const summarySection = {
+      heading: 'Summary',
+      columns: [
+        { label: 'Metric', width: 2 },
+        { label: 'Value', align: 'right' as const, width: 1.4 },
+      ],
+      rows: [
+        ['Total Revenue', tk(summary.totalRevenue)],
+        ['Cost of Sales (COGS)', tk(summary.totalCogs)],
+        ['Gross Profit', `${tk(summary.grossProfit)} (${pct(summary.grossMarginPct)})`],
+        ['Operating Expenses', tk(summary.operatingExpenses)],
+        ['RMA Costs', tk(summary.rmaCosts)],
+        ['Net Profit', `${tk(summary.netProfit)} (${pct(summary.netMarginPct)})`],
+        ['Total Orders', String(summary.totalOrders)],
+        ['Units Sold', String(summary.totalUnitsSold)],
+        ['POS Revenue', tk(summary.posRevenue)],
+        ['Online Revenue', tk(summary.onlineRevenue)],
+      ],
+    };
+
+    let title = 'Sales & Profit Report';
+    let section: any = null;
+    if (activeTab === 'items') {
+      title = 'Detailed Sales & Profit Report';
+      section = {
+        heading: 'Sold Items',
+        columns: [
+          { label: 'Date', width: 1.2 },
+          { label: 'Invoice', width: 1.3 },
+          { label: 'Branch', width: 1.2 },
+          { label: 'Seller / Customer', width: 1.6 },
+          { label: 'Product', width: 2.4 },
+          { label: 'Qty', align: 'center', width: 0.5 },
+          { label: 'Buying', align: 'right', width: 1 },
+          { label: 'Selling', align: 'right', width: 1 },
+          { label: 'Total Cost', align: 'right', width: 1.1 },
+          { label: 'Total Inflow', align: 'right', width: 1.1 },
+          { label: 'Gross Profit', align: 'right', width: 1.1 },
+          { label: 'Margin', align: 'right', width: 0.7 },
+        ],
+        rows: items.map((it) => [
+          formatDate(it.sale_date),
+          `${it.order_number}\n${it.order_type === 'pos' ? 'POS' : 'Online'} · ${it.payment_method || ''}`,
+          it.branch_name || '',
+          `${it.seller_name || ''}\n${it.customer_name || 'Walk-in Customer'}${it.customer_phone ? ` · ${it.customer_phone}` : ''}`,
+          `${it.product_name}${it.sku ? `\nSKU: ${it.sku}` : ''}${it.serial_number ? `\nSN: ${it.serial_number}` : ''}`,
+          String(it.quantity),
+          tk(it.buying_price),
+          tk(it.selling_price),
+          tk(it.total_buying_price),
+          tk(it.total_selling_price),
+          tk(it.gross_profit),
+          pct(it.profit_margin_pct),
+        ]),
+        emptyText: 'No sales items for the selected filters.',
+      };
+    } else if (activeTab === 'branches') {
+      title = 'Branch Performance Report';
+      section = {
+        heading: 'Branches',
+        columns: [
+          { label: 'Branch', width: 2 }, { label: 'Code', width: 1 },
+          { label: 'Orders', align: 'center', width: 0.8 }, { label: 'Units', align: 'center', width: 0.8 },
+          { label: 'Revenue', align: 'right', width: 1.3 }, { label: 'COGS', align: 'right', width: 1.3 },
+          { label: 'Gross Profit', align: 'right', width: 1.3 },
+          { label: 'Margin', align: 'right', width: 0.8 },
+        ],
+        rows: branchReport.map((b) => [
+          b.name, b.code, String(b.order_count), String(b.units_sold),
+          tk(b.revenue), tk(b.cogs), tk(b.gross_profit),
+          pct(b.revenue ? (b.gross_profit / b.revenue) * 100 : 0),
+        ]),
+        emptyText: 'No branch data for the selected filters.',
+      };
+    } else if (activeTab === 'staff') {
+      title = 'Staff Sales Report';
+      section = {
+        heading: 'Sales Representatives',
+        columns: [
+          { label: 'Staff', width: 2 }, { label: 'Branch', width: 1.4 },
+          { label: 'Orders', align: 'center', width: 0.8 }, { label: 'Units', align: 'center', width: 0.8 },
+          { label: 'Revenue', align: 'right', width: 1.3 }, { label: 'COGS', align: 'right', width: 1.3 },
+          { label: 'Gross Profit', align: 'right', width: 1.3 }, { label: 'Margin', align: 'right', width: 0.8 },
+        ],
+        rows: staffReport.map((st) => [
+          st.staff_name, st.branch_name || '', String(st.total_orders), String(st.total_units_sold),
+          tk(st.total_revenue), tk(st.total_cogs), tk(st.total_profit), pct(st.margin_pct),
+        ]),
+        emptyText: 'No staff sales for the selected filters.',
+      };
+    } else if (activeTab === 'products') {
+      title = 'Top Products Report';
+      section = {
+        heading: 'Top Products',
+        columns: [
+          { label: '#', align: 'center', width: 0.4 }, { label: 'Product', width: 2.6 },
+          { label: 'Units', align: 'center', width: 0.7 },
+          { label: 'Avg Buying', align: 'right', width: 1.1 }, { label: 'Avg Selling', align: 'right', width: 1.1 },
+          { label: 'Revenue', align: 'right', width: 1.2 }, { label: 'Cost', align: 'right', width: 1.2 },
+          { label: 'Gross Profit', align: 'right', width: 1.2 }, { label: 'Margin', align: 'right', width: 0.7 },
+        ],
+        rows: topProducts.map((tp, i) => [
+          String(i + 1), `${tp.product_name}${tp.sku ? `\nSKU: ${tp.sku}` : ''}`, String(tp.units_sold),
+          tk(tp.avg_buying_price), tk(tp.avg_selling_price), tk(tp.total_revenue),
+          tk(tp.total_cogs), tk(tp.total_profit), pct(tp.margin_pct),
+        ]),
+        emptyText: 'No product sales for the selected filters.',
+      };
+    } else {
+      title = 'Other House Sales Report';
+      section = {
+        heading: 'Other House Sales',
+        columns: [
+          { label: 'Invoice', width: 1.2 }, { label: 'House', width: 1.5 },
+          { label: 'Product', width: 2.4 }, { label: 'Qty', align: 'center', width: 0.5 },
+          { label: 'Cost', align: 'right', width: 1 }, { label: 'Selling', align: 'right', width: 1 },
+          { label: 'Total Inflow', align: 'right', width: 1.1 },
+          { label: 'Gross Profit', align: 'right', width: 1.1 },
+          { label: 'Margin', align: 'right', width: 0.7 }, { label: 'Status', align: 'center', width: 0.9 },
+        ],
+        rows: otherHouseSales.map((oh) => [
+          oh.invoice_no, oh.house_name,
+          `${oh.product_name}${oh.serial_number ? `\nSN: ${oh.serial_number}` : ''}`,
+          String(oh.quantity), tk(oh.buying_price), tk(oh.selling_price),
+          tk(oh.total_selling_price), tk(oh.gross_profit), pct(oh.margin_pct),
+          oh.payment_status || '',
+        ]),
+        emptyText: 'No other-house sales for the selected filters.',
+      };
+    }
+
+    if (!section || section.rows.length === 0) {
+      showToast('No data to print for the selected filters.', 'warning');
+      return;
+    }
+
+    postPdfInBrowser('/api/pdf/report', {
+      scope: 'admin',
+      report: {
+        title,
+        meta,
+        sections: [summarySection, section],
+        landscape: true,
+        filename: `${title.replace(/[^A-Za-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}`,
+      },
+    }).catch((e) => showToast(e.message || 'Could not generate the report PDF.', 'error'));
   };
 
   return (
