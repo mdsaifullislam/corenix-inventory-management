@@ -1,5 +1,5 @@
 import React from 'react';
-import DbTablesViewer from '@/components/admin/DbTablesViewer';
+import DbTablesGate from '@/components/admin/DbTablesGate';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,7 @@ export default function AdminDbTablesPage() {
         </p>
       </div>
 
-      <DbTablesViewer />
+      <DbTablesGate />
     </div>
   );
 }

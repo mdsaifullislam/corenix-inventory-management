@@ -261,3 +261,11 @@ for Bangla and the ৳ sign) and are embedded in every PDF.
 **Visual tests:** `node tests/pdf-snapshots/generate.mjs` renders sample
 builds (3 / 12 / 30 rows, missing price) to `tests/pdf-snapshots/*.pdf`
 and checks page counts and embedded fonts.
+
+## Database Tables password
+
+Admin → System → Database Tables is Super-Admin only and password-gated
+(unlock lasts 2 hours; 5 wrong attempts lock it for 5 minutes). Only the
+SHA-256 hash of the password is stored, in `src/lib/db-tables-lock.ts`.
+To change the password, replace that hash with the SHA-256 hex digest of
+the new password (`printf %s 'new-password' | sha256sum`) and restart.

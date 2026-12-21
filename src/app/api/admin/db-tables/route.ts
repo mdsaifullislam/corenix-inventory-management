@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { DB_TABLES_COOKIE, isDbTablesUnlocked } from '@/lib/db-tables-lock';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,6 +114,15 @@ function serializeCell(value: any, masked: boolean): Cell {
 export async function GET(req: NextRequest) {
   const denied = await requireSuperAdmin();
   if (denied) return denied;
+
+  // Password gate: no table data without a valid unlock cookie,
+  // even for a signed-in Super Admin calling the API directly.
+  if (!isDbTablesUnlocked(req.cookies.get(DB_TABLES_COOKIE)?.value)) {
+    return NextResponse.json(
+      { success: false, error: 'locked' },
+      { status: 401 }
+    );
+  }
 
   const params = new URL(req.url).searchParams;
 
