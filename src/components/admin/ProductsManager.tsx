@@ -53,6 +53,7 @@ export interface ProductItem {
   purchase_cost: number;
   selling_price: number;
   discount_price?: number | null;
+  special_price?: number | null;
   total_stock?: number | null;
   stock_status?: string | null;
   status?: string | null;
@@ -1215,13 +1216,12 @@ export default function ProductsManager({ initialProducts }: Props) {
             <table className="w-full text-left text-xs border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '3%' }} />
-                <col style={{ width: highlightFilter === 'missing_details' ? '27%' : '38%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '30%' : '41%' }} />
                 {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
                 <col style={{ width: '11%' }} />
                 <col style={{ width: '8%' }} />
                 <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '7%' }} />
+                <col style={{ width: '9%' }} />
                 <col style={{ width: '6%' }} />
                 <col style={{ width: '8%' }} />
               </colgroup>
@@ -1388,18 +1388,13 @@ export default function ProductsManager({ initialProducts }: Props) {
                         </span>
                       </td>
 
-                      {/* Cost */}
-                      <td className="py-2.5 px-2 text-right font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        ৳{Number(p.purchase_cost).toLocaleString()}
-                      </td>
-
-                      {/* Selling Price & Margin */}
+                      {/* Price: special/selling on top, cost underneath */}
                       <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         <span className="font-black text-slate-900 dark:text-white block">
-                          ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()}
+                          ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()}
                         </span>
-                        <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold block whitespace-nowrap">
-                          Margin: +{margin}%
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono block whitespace-nowrap">
+                          Cost ৳{Number(p.purchase_cost).toLocaleString()}
                         </span>
                       </td>
 
