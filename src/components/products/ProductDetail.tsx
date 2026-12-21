@@ -77,11 +77,9 @@ export async function productMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
-  const siteName = await getSiteName();
-
   // All product data comes from a 120-second server cache
   // (lib/storefront-data) — repeat visits skip the database entirely.
-  const data = await getProductPageData(slug);
+  const [siteName, data] = await Promise.all([getSiteName(), getProductPageData(slug)]);
 
   if (!data) {
     // Deleted / archived products can leave a redirect behind so their old
@@ -94,8 +92,10 @@ export default async function ProductDetailPage({ params }: Props) {
   }
 
   const { product, allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated } = data;
-  const offerCampaign = await getProductOfferCampaign(product.id);
-  const liveSpecial = await getLiveSpecialPrice(product.id).catch(() => null);
+  const [offerCampaign, liveSpecial] = await Promise.all([
+    getProductOfferCampaign(product.id),
+    getLiveSpecialPrice(product.id).catch(() => null),
+  ]);
   const liveSpecialPrice =
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
 

@@ -8,6 +8,12 @@ import OfferCountdown from '@/components/offers/OfferCountdown';
 
 export const revalidate = 30;
 
+// ISR on demand: first visit renders, then cached for 30s (countdown ticks
+// client-side). Empty params = nothing prerendered at build time.
+export async function generateStaticParams() {
+  return [];
+}
+
 function formatDate(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
