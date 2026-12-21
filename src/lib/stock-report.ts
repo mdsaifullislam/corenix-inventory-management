@@ -1,0 +1,255 @@
+import { query } from '@/lib/db';
+import { effectivePrice } from '@/lib/pricing';
+
+/**
+ * Stock Report data layer — shared by the on-screen preview
+ * (GET /api/admin/stock-report) and the PDF (POST /api/pdf/stock-report)
+ * so both always show identical numbers.
+ *
+ * Logic decisions:
+ * - Published products only (drafts/archived are not sellable stock).
+ * - Quantity = available stock: inventory.quantity - reserved_qty,
+ *   summed over the selected branch (or all branches).
+ * - Category selection includes all subcategories (recursive tree).
+ * - Low stock = qty > 0 and qty <= min_stock_level (default 5),
+ *   same rule as the dashboard low-stock count.
+ * - Unit price = effectivePrice(selling, discount) — the store-wide
+ *   price rule. Stock value uses that; cost value uses purchase_cost.
+ * - Serials = product_serials with status 'available' (branch-filtered
+ *   when a branch is selected), fetched in chunked IN queries.
+ */
+
+export type StockFilter = 'all' | 'in' | 'out' | 'low';
+
+export interface StockReportParams {
+  categoryId: number | null;
+  branchId: number | null;
+  filter: StockFilter;
+}
+
+export interface StockReportRow {
+  id: number;
+  name: string;
+  sku: string;
+  categoryId: number | null;
+  categoryName: string;
+  qty: number;
+  unitPrice: number;
+  costPrice: number;
+  /** qty * unitPrice (selling value) */
+  value: number;
+  /** qty * costPrice */
+  costValue: number;
+  serials: string[];
+  serialCount: number;
+}
+
+export interface StockReportSummary {
+  totalProducts: number;
+  totalQty: number;
+  totalValue: number;
+  totalCostValue: number;
+  outOfStock: number;
+  lowStock: number;
+}
+
+export interface StockReportResult {
+  rows: StockReportRow[];
+  summary: StockReportSummary;
+  /** True when more products matched than the row cap allowed. */
+  truncated: boolean;
+}
+
+/** Hard cap on product rows in one report (PDF + preview summary). */
+export const STOCK_REPORT_MAX_ROWS = 5000;
+/** Serials printed per product in the PDF; the rest become "+N more". */
+export const STOCK_REPORT_MAX_SERIALS_PER_PRODUCT = 100;
+
+export function parseStockReportParams(input: {
+  categoryId?: unknown;
+  branchId?: unknown;
+  filter?: unknown;
+}): StockReportParams {
+  const cat = Number(input.categoryId);
+  const branch = Number(input.branchId);
+  const filter = ['in', 'out', 'low'].includes(String(input.filter))
+    ? (String(input.filter) as StockFilter)
+    : 'all';
+  return {
+    categoryId: Number.isFinite(cat) && cat > 0 ? Math.trunc(cat) : null,
+    branchId: Number.isFinite(branch) && branch > 0 ? Math.trunc(branch) : null,
+    filter,
+  };
+}
+
+const QTY_EXPR = 'COALESCE(SUM(inv.quantity - COALESCE(inv.reserved_qty, 0)), 0)';
+const MIN_EXPR = 'COALESCE(MAX(inv.min_stock_level), 5)';
+
+export async function fetchStockReport(
+  params: StockReportParams,
+  opts: { includeSerials: boolean; rowLimit?: number }
+): Promise<StockReportResult> {
+  const rowLimit = Math.min(opts.rowLimit ?? STOCK_REPORT_MAX_ROWS, STOCK_REPORT_MAX_ROWS);
+  const sqlParams: any[] = [];
+  const ctes: string[] = [];
+  const where: string[] = ["p.status = 'published'"];
+
+  if (params.categoryId) {
+    ctes.push(
+      `cat_tree AS (
+         SELECT id FROM categories WHERE id = ?
+         UNION ALL
+         SELECT c.id FROM categories c JOIN cat_tree t ON c.parent_id = t.id
+       )`
+    );
+    sqlParams.push(params.categoryId);
+    where.push('p.category_id IN (SELECT id FROM cat_tree)');
+  }
+
+  const branchJoin = params.branchId ? 'AND inv.branch_id = ?' : '';
+  if (params.branchId) sqlParams.push(params.branchId);
+
+  let having = '';
+  if (params.filter === 'in') having = `HAVING ${QTY_EXPR} > 0`;
+  else if (params.filter === 'out') having = `HAVING ${QTY_EXPR} <= 0`;
+  else if (params.filter === 'low')
+    having = `HAVING ${QTY_EXPR} > 0 AND ${QTY_EXPR} <= ${MIN_EXPR}`;
+
+  const raw = await query<any[]>(
+    `${ctes.length ? `WITH RECURSIVE ${ctes.join(', ')}` : ''}
+     SELECT p.id, p.name, p.sku, p.selling_price, p.discount_price,
+            p.purchase_cost, p.category_id,
+            COALESCE(c.name, 'Uncategorized') AS category_name,
+            ${QTY_EXPR} AS qty,
+            ${MIN_EXPR} AS min_level
+     FROM products p
+     LEFT JOIN categories c ON c.id = p.category_id
+     LEFT JOIN inventory inv ON inv.product_id = p.id ${branchJoin}
+     WHERE ${where.join(' AND ')}
+     GROUP BY p.id, p.name, p.sku, p.selling_price, p.discount_price,
+              p.purchase_cost, p.category_id, c.name
+     ${having}
+     ORDER BY category_name ASC, p.name ASC
+     LIMIT ?`,
+    [...sqlParams, rowLimit + 1]
+  );
+
+  const truncated = raw.length > rowLimit;
+  const rows: StockReportRow[] = raw.slice(0, rowLimit).map((r) => {
+    const qty = Number(r.qty) || 0;
+    const unitPrice = effectivePrice(r.selling_price, r.discount_price);
+    const costPrice = Number(r.purchase_cost) || 0;
+    return {
+      id: Number(r.id),
+      name: r.name || '',
+      sku: r.sku || '',
+      categoryId: r.category_id != null ? Number(r.category_id) : null,
+      categoryName: r.category_name || 'Uncategorized',
+      qty,
+      unitPrice,
+      costPrice,
+      value: qty * unitPrice,
+      costValue: qty * costPrice,
+      serials: [],
+      serialCount: 0,
+    };
+  });
+
+  if (opts.includeSerials && rows.length) {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ids = rows.map((r) => r.id);
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const serialParams: any[] = [...chunk];
+      let branchClause = '';
+      if (params.branchId) {
+        branchClause = 'AND branch_id = ?';
+        serialParams.push(params.branchId);
+      }
+      const serialRows = await query<any[]>(
+        `SELECT product_id, serial_number
+         FROM product_serials
+         WHERE status = 'available' AND product_id IN (${placeholders}) ${branchClause}
+         ORDER BY product_id ASC, serial_number ASC`,
+        serialParams
+      );
+      for (const s of serialRows) {
+        const row = byId.get(Number(s.product_id));
+        if (row && s.serial_number) row.serials.push(String(s.serial_number));
+      }
+    }
+    for (const row of rows) row.serialCount = row.serials.length;
+  }
+
+  const summary: StockReportSummary = {
+    totalProducts: rows.length,
+    totalQty: rows.reduce((a, r) => a + r.qty, 0),
+    totalValue: rows.reduce((a, r) => a + r.value, 0),
+    totalCostValue: rows.reduce((a, r) => a + r.costValue, 0),
+    outOfStock: rows.filter((r) => r.qty <= 0).length,
+    lowStock: rows.filter((r) => r.qty > 0).length, // refined below
+  };
+  // Low-stock count needs min_level, which only exists on raw rows.
+  summary.lowStock = raw
+    .slice(0, rowLimit)
+    .filter((r) => Number(r.qty) > 0 && Number(r.qty) <= (Number(r.min_level) || 5)).length;
+
+  return { rows, summary, truncated };
+}
+
+export interface StockCategoryOption {
+  id: number;
+  name: string;
+  parentId: number | null;
+  depth: number;
+  /** "Parent › Child" path for the searchable selector. */
+  path: string;
+}
+
+/** Categories (with tree depth/path) + branches for the report filters. */
+export async function fetchStockReportMeta(): Promise<{
+  categories: StockCategoryOption[];
+  branches: { id: number; name: string; code: string }[];
+}> {
+  const [cats, branches] = await Promise.all([
+    query<any[]>('SELECT id, name, parent_id FROM categories ORDER BY name ASC'),
+    query<any[]>('SELECT id, name, code FROM branches ORDER BY id ASC'),
+  ]);
+
+  const byId = new Map<number, any>(cats.map((c) => [Number(c.id), c]));
+  const depthOf = (c: any, seen = new Set<number>()): number => {
+    const pid = c.parent_id != null ? Number(c.parent_id) : null;
+    if (!pid || seen.has(pid) || !byId.has(pid)) return 0;
+    seen.add(pid);
+    return 1 + depthOf(byId.get(pid), seen);
+  };
+  const pathOf = (c: any, seen = new Set<number>()): string => {
+    const pid = c.parent_id != null ? Number(c.parent_id) : null;
+    if (!pid || seen.has(pid) || !byId.has(pid)) return c.name;
+    seen.add(pid);
+    return `${pathOf(byId.get(pid), seen)} › ${c.name}`;
+  };
+
+  const categories = cats
+    .map((c) => ({
+      id: Number(c.id),
+      name: c.name,
+      parentId: c.parent_id != null ? Number(c.parent_id) : null,
+      depth: depthOf(c),
+      path: pathOf(c),
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+
+  return {
+    categories,
+    branches: branches.map((b) => ({ id: Number(b.id), name: b.name, code: b.code || '' })),
+  };
+}
+
+export const STOCK_FILTER_LABELS: Record<StockFilter, string> = {
+  all: 'All products',
+  in: 'In stock only',
+  out: 'Out of stock only',
+  low: 'Low stock only',
+};
