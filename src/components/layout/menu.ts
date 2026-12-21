@@ -21,6 +21,7 @@ import {
   CheckSquare,
   RefreshCw,
   FileText,
+  Database,
   LayoutTemplate,
   Cpu,
   MessageSquareWarning,
@@ -172,6 +173,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
       { label: 'Operator Approvals', href: '/admin/approvals', icon: CheckSquare },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw },
       { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, superAdminOnly: true },
+      { label: 'Database Tables', href: '/admin/db-tables', icon: Database, superAdminOnly: true },
     ],
   },
 ];
