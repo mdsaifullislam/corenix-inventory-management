@@ -75,11 +75,6 @@ export default function StockReportClient() {
   const [branchId, setBranchId] = useState<number | null>(null);
   const [filter, setFilter] = useState<StockFilter>('all');
   const [includeSerials, setIncludeSerials] = useState(false);
-  const [fromDate, setFromDate] = useState(() => {
-    const t = new Date().toISOString().slice(0, 10);
-    return `${t.slice(0, 8)}01`;
-  });
-  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [includePrices, setIncludePrices] = useState(true);
 
   const [summary, setSummary] = useState<StockReportSummary | null>(null);
@@ -102,8 +97,6 @@ export default function StockReportClient() {
       const qs = new URLSearchParams({
         filter,
         serials: includeSerials ? '1' : '0',
-        fromDate,
-        toDate,
       });
       if (categoryId) qs.set('categoryId', String(categoryId));
       if (branchId) qs.set('branchId', String(branchId));
@@ -122,7 +115,7 @@ export default function StockReportClient() {
     } finally {
       setLoading(false);
     }
-  }, [categoryId, branchId, filter, includeSerials, fromDate, toDate]);
+  }, [categoryId, branchId, filter, includeSerials]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -175,8 +168,6 @@ export default function StockReportClient() {
         filter,
         includeSerials,
         includePrices,
-        fromDate,
-        toDate,
       });
       showToast('Stock report PDF opened.', 'success');
     } catch (e: any) {
@@ -237,7 +228,7 @@ export default function StockReportClient() {
             Stock Report
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
-            Stock Report (Category & Brand Wise) — opening, in, out, closing, rate and stock value.
+            Stock Report (Category & Brand Wise) — quantity, rate and stock value.
             Selecting a category includes all its subcategories.
           </p>
         </div>
@@ -394,31 +385,9 @@ export default function StockReportClient() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <label className="block">
-            <span className="paces-label block mb-1.5">Period from</span>
-            <input
-              type="date"
-              value={fromDate}
-              max={toDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="paces-input px-3 py-2 text-[13px]"
-            />
-          </label>
-          <label className="block">
-            <span className="paces-label block mb-1.5">As on (to)</span>
-            <input
-              type="date"
-              value={toDate}
-              min={fromDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="paces-input px-3 py-2 text-[13px]"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pb-2">
-            <Toggle label="Include serial numbers" checked={includeSerials} onChange={setIncludeSerials} />
-            <Toggle label="Include prices" checked={includePrices} onChange={setIncludePrices} />
-          </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Toggle label="Include serial numbers" checked={includeSerials} onChange={setIncludeSerials} />
+          <Toggle label="Include prices" checked={includePrices} onChange={setIncludePrices} />
         </div>
       </div>
 
@@ -477,14 +446,10 @@ export default function StockReportClient() {
               <thead>
                 <tr className="text-left" style={{ background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
                   <th className="px-3 py-2.5 font-bold w-10 text-center">Sl.</th>
-                  <th className="px-3 py-2.5 font-bold">Item Code</th>
                   <th className="px-3 py-2.5 font-bold">Item Name</th>
                   {includeSerials && <th className="px-3 py-2.5 font-bold">Serial Numbers</th>}
                   <th className="px-3 py-2.5 font-bold text-center">Unit</th>
-                  <th className="px-3 py-2.5 font-bold text-right">Opening</th>
-                  <th className="px-3 py-2.5 font-bold text-right">In</th>
-                  <th className="px-3 py-2.5 font-bold text-right">Out</th>
-                  <th className="px-3 py-2.5 font-bold text-right">Closing</th>
+                  <th className="px-3 py-2.5 font-bold text-right">Qty</th>
                   {includePrices && <th className="px-3 py-2.5 font-bold text-right">Rate</th>}
                   {includePrices && <th className="px-3 py-2.5 font-bold text-right">Stock Value</th>}
                 </tr>
@@ -495,7 +460,7 @@ export default function StockReportClient() {
                   return (
                     <React.Fragment key={group.name}>
                       <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.10))' }}>
-                        <td colSpan={7 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-black" style={{ color: 'var(--pa-text)' }}>
+                        <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-black" style={{ color: 'var(--pa-text)' }}>
                           Category: {group.name}
                           <span className="font-medium opacity-60">
                             {' '}· {groupRows.length} products
@@ -505,7 +470,7 @@ export default function StockReportClient() {
                       {group.brands.map((brand) => (
                         <React.Fragment key={brand.name}>
                           <tr>
-                            <td colSpan={7 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-1.5 italic font-bold" style={{ color: 'var(--pa-text-muted)' }}>
+                            <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-1.5 italic font-bold" style={{ color: 'var(--pa-text-muted)' }}>
                               Brand: {brand.name}
                             </td>
                           </tr>
@@ -516,9 +481,11 @@ export default function StockReportClient() {
                             return (
                               <tr key={row.id} className="border-t align-top" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
                                 <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
-                                <td className="px-3 py-2 whitespace-nowrap">{row.sku || '—'}</td>
                                 <td className="px-3 py-2">
                                   <div className="font-medium">{row.name}</div>
+                                  {row.sku && (
+                                    <div className="text-[11px] opacity-60">{row.sku}</div>
+                                  )}
                                   {row.categoryName && row.categoryName !== group.name && (
                                     <div className="text-[11px] opacity-60">{row.categoryName}</div>
                                   )}
@@ -531,9 +498,6 @@ export default function StockReportClient() {
                                   </td>
                                 )}
                                 <td className="px-3 py-2 text-center">{row.unit}</td>
-                                <td className="px-3 py-2 text-right paces-tabular">{row.openingQty.toLocaleString('en-IN')}</td>
-                                <td className="px-3 py-2 text-right paces-tabular">{row.inQty.toLocaleString('en-IN')}</td>
-                                <td className="px-3 py-2 text-right paces-tabular">{row.outQty.toLocaleString('en-IN')}</td>
                                 <td className="px-3 py-2 text-right font-semibold paces-tabular">{row.qty.toLocaleString('en-IN')}</td>
                                 {includePrices && (
                                   <td className="px-3 py-2 text-right paces-tabular">{row.unitPrice > 0 ? formatTaka(row.unitPrice) : '—'}</td>
@@ -545,11 +509,8 @@ export default function StockReportClient() {
                             );
                           })}
                           <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
-                            <td colSpan={3 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
+                            <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
                             <td />
-                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.openingQty, 0).toLocaleString('en-IN')}</td>
-                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.inQty, 0).toLocaleString('en-IN')}</td>
-                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.outQty, 0).toLocaleString('en-IN')}</td>
                             <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>
                             {includePrices && <td />}
                             {includePrices && (
@@ -559,11 +520,8 @@ export default function StockReportClient() {
                         </React.Fragment>
                       ))}
                       <tr className="border-t-2 font-black" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
-                        <td colSpan={3 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
+                        <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
                         <td />
-                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.openingQty, 0).toLocaleString('en-IN')}</td>
-                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.inQty, 0).toLocaleString('en-IN')}</td>
-                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.outQty, 0).toLocaleString('en-IN')}</td>
                         <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>
                         {includePrices && <td />}
                         {includePrices && (

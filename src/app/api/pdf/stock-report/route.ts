@@ -31,7 +31,7 @@ const pdfInFlight = new Map<string, Promise<CachedPdf>>();
 /**
  * Stock Report PDF. The client sends only filter params — every number
  * is recomputed from the database here (staff session required).
- * body: { categoryId?, branchId?, filter?, fromDate?, toDate?, includeSerials?, includePrices? }
+ * body: { categoryId?, branchId?, filter?, includeSerials?, includePrices? }
  */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
@@ -47,8 +47,6 @@ export async function POST(req: NextRequest) {
     categoryId: parsed.categoryId,
     branchId: parsed.branchId,
     filter: parsed.filter,
-    fromDate: parsed.fromDate,
-    toDate: parsed.toDate,
     includeSerials: body?.includeSerials === true,
     includePrices: body?.includePrices !== false,
   });
@@ -116,12 +114,6 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
 
     const { categoryName, branchLabel } = labels;
     const now = new Date();
-    const fmtDate = (iso: string) =>
-      new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
     const printedAt = `${now.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
@@ -159,18 +151,14 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
             : row.name,
         serials: includeSerials ? serialCell(row) : undefined,
         unit: row.unit,
-        openingQty: row.openingQty,
-        inQty: row.inQty,
-        outQty: row.outQty,
-        closingQty: row.qty,
+        qty: row.qty,
         rate: row.unitPrice,
         value: row.value,
       });
     }
 
     const notes = [
-      'Closing Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Closing Qty x Rate.',
-      `Opening / In / Out are from stock movement history (inventory_transactions) for ${fmtDate(params.fromDate)} to ${fmtDate(params.toDate)}: In = purchases, transfers in, RMA in; Out = sales, transfers out, damaged, RMA out. Opening = Closing - In + Out. Products with no recorded movement in the period show Opening = Closing.`,
+      'Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Qty x Rate.',
     ];
     if (includeSerials) {
       notes.push(
@@ -185,8 +173,11 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
 
     const data: StockReportPdfData = {
       categories,
-      periodLabel: `${fmtDate(params.fromDate)} to ${fmtDate(params.toDate)}`,
-      asOnLabel: fmtDate(params.toDate),
+      asOnLabel: now.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
       branchLabel,
       filterLabel: STOCK_FILTER_LABELS[params.filter],
       printedAt,

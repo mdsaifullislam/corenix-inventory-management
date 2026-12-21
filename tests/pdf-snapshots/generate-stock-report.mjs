@@ -36,33 +36,32 @@ const { quoteConfig } = require(join(outDir, 'lib/quote-config.js'));
 const config = { ...quoteConfig, shopName: 'Bytex' };
 
 let sl = 0;
-const item = (name, code, opening, inn, out, rate) => {
-  const closing = opening + inn - out;
+const item = (name, code, qty, rate) => {
   sl += 1;
   return {
     sl,
     code,
     name,
+    serials: Array.from({ length: Math.min(qty, 10) }, (_, i) =>
+      `SN-${code}-${String(i + 1).padStart(3, '0')}`
+    ).join(', '),
     unit: 'Pcs',
-    openingQty: opening,
-    inQty: inn,
-    outQty: out,
-    closingQty: closing,
+    qty,
     rate,
-    value: closing * rate,
+    value: qty * rate,
   };
 };
 
 // Category 1 (Monitor): 2 brands, long enough to span pages.
 const monitorAsus = Array.from({ length: 30 }, (_, i) =>
-  item(`ASUS Monitor Model ${i + 1} 27 Inch IPS (4K Monitor)`, `ST-40${500 + i}`, 10, 2, 1, 32500)
+  item(`ASUS Monitor Model ${i + 1} 27 Inch IPS (4K Monitor)`, `ST-40${500 + i}`, 11, 32500)
 );
 const monitorLg = Array.from({ length: 25 }, (_, i) =>
-  item(`LG Monitor Model ${i + 1} 24 Inch FHD`, `ST-20${600 + i}`, 8, 0, 3, 21500)
+  item(`LG Monitor Model ${i + 1} 24 Inch FHD`, `ST-20${600 + i}`, 5, 21500)
 );
 // Category 2 (Keyboard): 2 brands, short.
-const kbFantech = [item('Fantech Shikari K515 Gaming Keyboard', 'ST-33044', 20, 5, 4, 1045)];
-const kbLogitech = [item('Logitech K120 Wired Keyboard', 'ST-11022', 15, 0, 2, 950)];
+const kbFantech = [item('Fantech Shikari K515 Gaming Keyboard', 'ST-33044', 21, 1045)];
+const kbLogitech = [item('Logitech K120 Wired Keyboard', 'ST-11022', 13, 950)];
 
 const data = {
   categories: [
@@ -81,14 +80,13 @@ const data = {
       ],
     },
   ],
-  periodLabel: '01 Dec 2026 to 21 Dec 2026',
   asOnLabel: '21 Dec 2026',
   branchLabel: 'All Branches',
   filterLabel: 'In stock only',
   printedAt: '21 Dec 2026, 19:35',
-  includeSerials: false,
+  includeSerials: true,
   includePrices: true,
-  notes: ['Opening / In / Out are from stock movement history for the period.'],
+  notes: ['Qty is available stock (on-hand minus reserved), published products only.']
 };
 
 const buffer = await renderToBuffer(
@@ -109,7 +107,9 @@ const [p1, p2] = pagesText;
 const last = pagesText[pagesText.length - 1];
 for (const [i, page] of pagesText.entries()) {
   assert(page.includes('Stock Report (Category & Brand Wise)'), `title on page ${i + 1}`);
-  assert(page.includes('Opening') && page.includes('Closing') && page.includes('Stock Value'), `columns on page ${i + 1}`);
+  assert(page.includes('Item Name') && page.includes('Serial Numbers') && page.includes('Qty') && page.includes('Stock Value'), `columns on page ${i + 1}`);
+  assert(!page.includes('Item Code') && !page.includes('Opening') && !page.includes('In Qty') && !page.includes('Out Qty') && !page.includes('Closing'), `no removed columns on page ${i + 1}`);
+  assert(page.includes('As on:'), `as-on header on page ${i + 1}`);
   assert(page.includes(`Page ${i + 1} of ${pagesText.length}`), `footer on page ${i + 1}`);
   assert(page.includes('Printed:'), `printed time on page ${i + 1}`);
 }
@@ -125,5 +125,7 @@ assert(!p1.includes('Grand Total'), 'no grand total on page 1');
 assert(pagesText.some((p) => p.includes('Brand Subtotal — ASUS')), 'ASUS subtotal');
 assert(pagesText.some((p) => p.includes('Category Total — Monitor')), 'Monitor total');
 assert(last.includes('৳'), 'taka sign renders');
+assert(last.includes('ST-33044'), 'item code under item name');
+assert(p1.includes('SN-ST-40500-001'), 'serial numbers column');
 
 console.log('ALL STOCK REPORT TESTS PASS');

@@ -23,14 +23,13 @@ import type { PdfConfig } from './PdfShell';
 
 export interface StockPdfItem {
   sl: number;
+  /** Item code, shown small/muted under the item name (no own column). */
   code: string;
   name: string;
   serials?: string;
   unit: string;
-  openingQty: number;
-  inQty: number;
-  outQty: number;
-  closingQty: number;
+  /** Available quantity. */
+  qty: number;
   rate: number;
   value: number;
 }
@@ -47,9 +46,7 @@ export interface StockPdfCategory {
 
 export interface StockReportPdfData {
   categories: StockPdfCategory[];
-  /** e.g. "01 Dec 2026 to 21 Dec 2026" */
-  periodLabel: string;
-  /** As-on date label */
+  /** As-on date label (today) */
   asOnLabel: string;
   branchLabel: string;
   filterLabel: string;
@@ -126,6 +123,7 @@ const s = StyleSheet.create({
     borderRightColor: BORDER,
   },
   tdUnicode: { fontFamily: ['Inter', 'NotoSansBengali'] },
+  codeLine: { fontSize: 7.6, color: MUTED, marginTop: 1 },
   right: { textAlign: 'right' },
   center: { textAlign: 'center' },
   brandBar: {
@@ -179,16 +177,12 @@ interface Col {
 function columnsFor(data: StockReportPdfData): Col[] {
   const cols: Col[] = [
     { label: 'Sl.', width: '4%', align: 'center' },
-    { label: 'Item Code', width: data.includeSerials ? '10%' : '11%' },
-    { label: 'Item Name', width: data.includeSerials ? '19%' : '24%' },
+    { label: 'Item Name', width: data.includeSerials ? '26%' : '42%' },
   ];
-  if (data.includeSerials) cols.push({ label: 'Serial Numbers', width: '16%' });
+  if (data.includeSerials) cols.push({ label: 'Serial Numbers', width: '28%' });
   cols.push(
-    { label: 'Unit', width: '5%', align: 'center' },
-    { label: 'Opening Qty', width: '10%', align: 'right' },
-    { label: 'In Qty', width: '7%', align: 'right' },
-    { label: 'Out Qty', width: '7%', align: 'right' },
-    { label: 'Closing Qty', width: '10%', align: 'right' }
+    { label: 'Unit', width: '6%', align: 'center' },
+    { label: 'Qty', width: '8%', align: 'right' }
   );
   if (data.includePrices) {
     cols.push(
@@ -202,16 +196,16 @@ function columnsFor(data: StockReportPdfData): Col[] {
   return cols;
 }
 
-function itemCells(item: StockPdfItem, data: StockReportPdfData): string[] {
-  const cells = [String(item.sl), item.code || '—', item.name];
+/** A cell is plain text, or a main line with a small muted line under it. */
+type Cell = string | { main: string; sub?: string };
+
+function itemCells(item: StockPdfItem, data: StockReportPdfData): Cell[] {
+  const cells: Cell[] = [
+    String(item.sl),
+    { main: item.name, sub: item.code || undefined },
+  ];
   if (data.includeSerials) cells.push(item.serials || '—');
-  cells.push(
-    item.unit,
-    num(item.openingQty),
-    num(item.inQty),
-    num(item.outQty),
-    num(item.closingQty)
-  );
+  cells.push(item.unit, num(item.qty));
   if (data.includePrices) {
     cells.push(item.rate > 0 ? formatTaka(item.rate) : '—', formatTaka(item.value));
   }
@@ -222,17 +216,11 @@ function totalCells(
   label: string,
   items: StockPdfItem[],
   data: StockReportPdfData
-): string[] {
+): Cell[] {
   const sum = (f: (i: StockPdfItem) => number) => items.reduce((a, i) => a + f(i), 0);
-  const cells = ['', '', label];
+  const cells: Cell[] = ['', label];
   if (data.includeSerials) cells.push('');
-  cells.push(
-    '',
-    num(sum((i) => i.openingQty)),
-    num(sum((i) => i.inQty)),
-    num(sum((i) => i.outQty)),
-    num(sum((i) => i.closingQty))
-  );
+  cells.push('', num(sum((i) => i.qty)));
   if (data.includePrices) cells.push('', formatTaka(sum((i) => i.value)));
   return cells;
 }
@@ -242,26 +230,46 @@ function Row({
   cols,
   style,
 }: {
-  cells: string[];
+  cells: Cell[];
   cols: Col[];
   style?: any;
 }) {
   return (
     <View style={[s.tr, style]} wrap={false}>
-      {cols.map((c, i) => (
-        <Text
-          key={i}
-          style={[
-            s.td,
-            c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
-            { width: c.width },
-            UNICODE_CELL.test(cells[i] ?? '') ? s.tdUnicode : {},
-            i === cols.length - 1 ? { borderRightWidth: 0 } : {},
-          ]}
-        >
-          {cells[i] ?? ''}
-        </Text>
-      ))}
+      {cols.map((c, i) => {
+        const cell = cells[i] ?? '';
+        const main = typeof cell === 'string' ? cell : cell.main;
+        const sub = typeof cell === 'string' ? undefined : cell.sub;
+        return (
+          <View
+            key={i}
+            style={[
+              s.td,
+              { width: c.width },
+              i === cols.length - 1 ? { borderRightWidth: 0 } : {},
+            ]}
+          >
+            <Text
+              style={[
+                c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
+                UNICODE_CELL.test(main) ? s.tdUnicode : {},
+              ]}
+            >
+              {main}
+            </Text>
+            {sub ? (
+              <Text
+                style={[
+                  s.codeLine,
+                  UNICODE_CELL.test(sub) ? s.tdUnicode : {},
+                ]}
+              >
+                {sub}
+              </Text>
+            ) : null}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -298,8 +306,7 @@ function FixedHeader({
       <Text style={s.title}>Stock Report (Category &amp; Brand Wise)</Text>
       <View style={s.metaRow}>
         <Text>
-          Period: <Text style={s.metaStrong}>{data.periodLabel}</Text>
-          {'   '}As on: <Text style={s.metaStrong}>{data.asOnLabel}</Text>
+          As on: <Text style={s.metaStrong}>{data.asOnLabel}</Text>
         </Text>
         <Text>
           Branch: <Text style={s.metaStrong}>{data.branchLabel}</Text>
@@ -343,7 +350,7 @@ export function StockReportDocument({
   registerQuoteFonts();
   const cols = columnsFor(data);
   const allItems = data.categories.flatMap((c) => c.brands.flatMap((b) => b.items));
-  const grandQty = allItems.reduce((a, i) => a + i.closingQty, 0);
+  const grandQty = allItems.reduce((a, i) => a + i.qty, 0);
   const grandValue = allItems.reduce((a, i) => a + i.value, 0);
 
   return (
@@ -383,7 +390,7 @@ export function StockReportDocument({
                 <View style={s.grandTotal} wrap={false}>
                   <Text>Grand Total</Text>
                   <Text>
-                    Closing Qty: {num(grandQty)}
+                    Qty: {num(grandQty)}
                     {data.includePrices ? `    Stock Value: ${formatTaka(grandValue)}` : ''}
                   </Text>
                 </View>
