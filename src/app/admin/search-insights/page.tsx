@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { query } from '@/lib/db';
 import { ensureSearchIndexes } from '@/lib/search';
 import { Search, AlertCircle, SpellCheck, ExternalLink } from 'lucide-react';
+import SearchDebugForm from '@/components/admin/SearchDebugForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,12 @@ export const dynamic = 'force-dynamic';
  * actually stumble. Data comes from search_analytics, written by the
  * search engine on every /search request.
  */
-export default async function AdminSearchInsightsPage() {
+export default async function AdminSearchInsightsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const debugQuery = (await searchParams).q || '';
   await ensureSearchIndexes().catch(() => false);
 
   let failed: any[] = [];
@@ -61,6 +67,8 @@ export default async function AdminSearchInsightsPage() {
         </p>
       </div>
 
+      <SearchDebugForm initialQuery={debugQuery} />
+
       <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -96,8 +104,7 @@ export default async function AdminSearchInsightsPage() {
                     </td>
                     <td className="py-3 px-4 text-center">
                       <Link
-                        href={`/search?q=${encodeURIComponent(row.query)}&debug=1`}
-                        target="_blank"
+                        href={`/admin/search-insights?q=${encodeURIComponent(row.query)}`}
                         className="inline-flex items-center gap-1 text-brand-400 hover:underline font-semibold"
                       >
                         <Search className="w-3.5 h-3.5" /> Debug
