@@ -9,7 +9,8 @@
 
 param(
     [Parameter(Mandatory = $true)]
-    [string]$SqlFile
+    [string]$SqlFile,
+    [string]$User = 'postgres'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,7 +42,7 @@ if (-not $psql) {
 }
 
 # --- Read connection parts (not the password) from .env.local ---
-$dbUser = 'postgres'
+$dbUser = $User
 $dbHost = 'localhost'
 $dbPort = '5432'
 $dbName = $null
@@ -52,7 +53,8 @@ if (Test-Path '.env.local') {
     if ($line) {
         $url = ($line.Line -replace '^\s*DATABASE_URL\s*=\s*', '').Trim().Trim('"').Trim("'")
         if ($url -match '^postgres(?:ql)?://([^:@/]+)(?::[^@/]*)?@([^:/]+)(?::(\d+))?/([^?]+)') {
-            $dbUser = $Matches[1]
+            # keep $dbUser as $User (default postgres): the app user in
+            # DATABASE_URL has a different password than the one typed here
             $dbHost = $Matches[2]
             if ($Matches[3]) { $dbPort = $Matches[3] }
             $dbName = $Matches[4]
