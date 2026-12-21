@@ -177,7 +177,7 @@ export async function POST(req: NextRequest) {
       ],
       notes,
       // Serial lists need the wide page; without them portrait reads better.
-      landscape: includeSerials,
+      landscape: false, // A4 portrait always (Saiful)
       filename: `Stock-Report-${category ? category.name : 'All-Categories'}-${now
         .toISOString()
         .slice(0, 10)}.pdf`,
