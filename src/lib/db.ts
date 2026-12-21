@@ -34,6 +34,32 @@ const pool: Pool = global._pgPool || createPool();
 // module reloads share one pool instead of leaking new pools per load.
 global._pgPool = pool;
 
+// One-time performance indexes (safe to re-run; failures ignored so a
+// missing table on a fresh database never blocks startup).
+let perfIndexesStarted = false;
+export function ensurePerfIndexes() {
+  if (perfIndexesStarted) return;
+  perfIndexesStarted = true;
+  const stmts = [
+    'CREATE INDEX IF NOT EXISTS idx_products_slug ON products (slug)',
+    'CREATE INDEX IF NOT EXISTS idx_products_status_category ON products (status, category_id)',
+    'CREATE INDEX IF NOT EXISTS idx_products_status_brand ON products (status, brand_id)',
+    'CREATE INDEX IF NOT EXISTS idx_products_status_created ON products (status, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_categories_slug ON categories (slug)',
+    'CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories (parent_id, is_active)',
+    'CREATE INDEX IF NOT EXISTS idx_brands_slug ON brands (slug)',
+    'CREATE INDEX IF NOT EXISTS idx_product_images_product ON product_images (product_id, order_index)',
+    'CREATE INDEX IF NOT EXISTS idx_product_specs_product ON product_specifications (product_id, order_index)',
+    'CREATE INDEX IF NOT EXISTS idx_offer_products_product ON offer_section_products (product_id)',
+  ];
+  (async () => {
+    for (const sql of stmts) {
+      try { await pool.query(sql); } catch { /* table may not exist yet */ }
+    }
+  })();
+}
+ensurePerfIndexes();
+
 export default pool;
 
 // ---------------------------------------------------------------------------
