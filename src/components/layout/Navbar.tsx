@@ -40,8 +40,14 @@ export default function Navbar() {
     price?: number;
     discount_price?: number;
     sku?: string;
+    category?: string;
+    brand?: string;
   }>>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [didYouMean, setDidYouMean] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [expandedMobileCat, setExpandedMobileCat] = useState<string | null>(null);
   const [session, setSession] = useState<{ authenticated: boolean; userType: 'staff' | 'customer' | null; user: any | null }>({
@@ -78,10 +84,43 @@ export default function Navbar() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('bytex_recent_searches') || '[]');
+      if (Array.isArray(saved)) setRecentSearches(saved.filter((x) => typeof x === 'string').slice(0, 6));
+    } catch {}
+  }, []);
+
+  const rememberSearch = (term: string) => {
+    const clean = term.trim();
+    if (!clean) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+      try { localStorage.setItem('bytex_recent_searches', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+
+  const highlightMatch = (text: string) => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return text;
+    const idx = text.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark className="bg-sky-100 dark:bg-brand-500/30 text-inherit rounded-sm px-0.5">{text.slice(idx, idx + q.length)}</mark>
+        {text.slice(idx + q.length)}
+      </>
+    );
+  };
+
   // Autocomplete debounced search
   useEffect(() => {
     if (!searchQuery.trim() || searchQuery.length < 2) {
       setSuggestions([]);
+      setDidYouMean(null);
+      setActiveIndex(-1);
       return;
     }
 
@@ -92,12 +131,14 @@ export default function Navbar() {
         if (res.ok) {
           const data = await res.json();
           setSuggestions(data.suggestions || []);
+          setDidYouMean(data.didYouMean || null);
+          setActiveIndex(-1);
           setShowSuggestions(true);
         }
       } catch (err) {
         // Aborted (newer keystroke) or network error — ignore
       }
-    }, 250);
+    }, 200);
 
     return () => { clearTimeout(timer); controller.abort(); };
   }, [searchQuery]);
@@ -119,9 +160,31 @@ export default function Navbar() {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    if (activeIndex >= 0 && suggestions[activeIndex]) {
+      setShowSuggestions(false);
+      router.push(suggestions[activeIndex].slug);
+      return;
+    }
+    rememberSearch(searchQuery);
     setShowSuggestions(false);
     router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
   };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' && suggestions.length > 0) {
+      e.preventDefault();
+      setShowSuggestions(true);
+      setActiveIndex((i) => (i + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
+      e.preventDefault();
+      setActiveIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+    } else if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      setActiveIndex(-1);
+    }
+  };
+
+  const POPULAR_SEARCHES = ['RTX 5060', 'Gaming Laptop', 'DDR5 RAM', 'SSD', 'Monitor', 'Keyboard'];
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
@@ -139,9 +202,16 @@ export default function Navbar() {
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"
+              role="combobox"
+              aria-expanded={showSuggestions}
+              aria-controls="search-suggestions-listbox"
+              aria-activedescendant={activeIndex >= 0 ? `search-suggestion-${activeIndex}` : undefined}
+              aria-autocomplete="list"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              onFocus={() => searchQuery.length >= 2 && setShowSuggestions(true)}
+              onKeyDown={handleSearchKeyDown}
+              onFocus={() => { setSearchFocused(true); if (searchQuery.length >= 2) setShowSuggestions(true); }}
+              onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
               placeholder="Search RTX 5060, Core i7, DDR5 RAM, Gaming Laptops, SKU..."
               className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-sky-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
             />
@@ -155,21 +225,60 @@ export default function Navbar() {
           </form>
 
           {/* Autocomplete Suggestions Dropdown */}
-          {showSuggestions && suggestions.length > 0 && (
+          {((showSuggestions && searchQuery.trim().length >= 2) ||
+            (searchFocused && !searchQuery.trim() && recentSearches.length > 0)) && (
             <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50 animate-fadeIn">
               <div className="p-2.5 px-3.5 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between bg-slate-50/70 dark:bg-navy-950/50">
                 <span className="flex items-center gap-1.5">
-                  <span>Instant Suggestions</span>
+                  <span>{searchQuery.trim() ? 'Instant Suggestions' : 'Recent Searches'}</span>
                 </span>
                 <span className="text-sky-600 dark:text-brand-400 font-semibold text-[10px]">Press Enter for full search</span>
               </div>
-              <ul className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
+              {!searchQuery.trim() && recentSearches.length > 0 ? (
+                <ul className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
+                  {recentSearches.map((term) => (
+                    <li key={term}>
+                      <button
+                        type="button"
+                        onClick={() => { setSearchQuery(term); router.push(`/search?q=${encodeURIComponent(term)}`); }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 transition-colors"
+                      >
+                        <Search className="w-3.5 h-3.5 text-slate-400" /> {term}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : suggestions.length === 0 ? (
+                <div className="p-4 space-y-3">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    No matches for &ldquo;{searchQuery.trim()}&rdquo;.
+                    {didYouMean && (
+                      <> Did you mean{' '}
+                        <button type="button" className="font-bold text-sky-600 dark:text-brand-400 hover:underline"
+                          onClick={() => { setSearchQuery(didYouMean); router.push(`/search?q=${encodeURIComponent(didYouMean)}`); }}>
+                          {didYouMean}
+                        </button>?</>
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {POPULAR_SEARCHES.map((term) => (
+                      <button key={term} type="button"
+                        onClick={() => { setSearchQuery(term); router.push(`/search?q=${encodeURIComponent(term)}`); }}
+                        className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 transition-colors">
+                        {term}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+              <ul id="search-suggestions-listbox" role="listbox" className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
                 {suggestions.map((item, idx) => (
-                  <li key={idx}>
+                  <li key={idx} id={`search-suggestion-${idx}`} role="option" aria-selected={idx === activeIndex}>
                     <Link
                       href={item.slug}
                       onClick={() => setShowSuggestions(false)}
-                      className="px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center justify-between transition-colors group gap-3"
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      className={`px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center justify-between transition-colors group gap-3 ${idx === activeIndex ? 'bg-slate-50 dark:bg-slate-800/80' : ''}`}
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         {item.type === 'product' && (
@@ -202,8 +311,13 @@ export default function Navbar() {
                             )}
                           </div>
                           <div className="text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-brand-300 font-medium truncate mt-1">
-                            {item.text}
+                            {highlightMatch(item.text)}
                           </div>
+                          {(item.category || item.brand) && (
+                            <div className="text-[10px] text-slate-400 truncate">
+                              {[item.brand, item.category].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -225,6 +339,16 @@ export default function Navbar() {
                   </li>
                 ))}
               </ul>
+              )}
+              {searchQuery.trim() && didYouMean && suggestions.length > 0 && (
+                <div className="px-3.5 py-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-navy-950/50">
+                  Did you mean{' '}
+                  <button type="button" className="font-bold text-sky-600 dark:text-brand-400 hover:underline"
+                    onClick={() => { setSearchQuery(didYouMean); router.push(`/search?q=${encodeURIComponent(didYouMean)}`); }}>
+                    {didYouMean}
+                  </button>?
+                </div>
+              )}
             </div>
           )}
         </div>

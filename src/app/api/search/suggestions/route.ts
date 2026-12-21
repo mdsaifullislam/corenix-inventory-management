@@ -1,13 +1,54 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAutocompleteSuggestions } from '@/lib/search';
 
+export const dynamic = 'force-dynamic';
+
+// Simple in-memory rate limit: 60 requests/minute per IP. Good enough for a
+// single-instance store; swap for a shared store if this ever scales out.
+const RATE_LIMIT = 60;
+const RATE_WINDOW_MS = 60_000;
+const hits = new Map<string, number[]>();
+
+function rateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) hits.clear();
+  return recent.length > RATE_LIMIT;
+}
+
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const q = searchParams.get('q') || '';
+    const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      req.headers.get('x-real-ip') ||
+      'local';
+    if (rateLimited(ip)) {
+      return NextResponse.json(
+        { suggestions: [], didYouMean: null, error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': '60' } }
+      );
+    }
 
-    const suggestions = await getAutocompleteSuggestions(q);
-    return NextResponse.json({ suggestions });
+    // Sanitize + length-limit the query.
+    const raw = new URL(req.url).searchParams.get('q') || '';
+    const q = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 100);
+    if (q.length < 2) {
+      return NextResponse.json({ suggestions: [], didYouMean: null });
+    }
+
+    const { suggestions, didYouMean } = await getAutocompleteSuggestions(q);
+    return NextResponse.json(
+      { suggestions, didYouMean },
+      {
+        headers: {
+          // Short shared cache: suggestions are near-static per query, but
+          // prices/stock must not go stale for long.
+          'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120',
+        },
+      }
+    );
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error' }, { status: 500 });
   }

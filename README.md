@@ -92,3 +92,59 @@ scripts/
 
 - Prices, stock and specifications shown on the storefront come from real catalogue data — nothing is placeholder content.
 - The database was migrated from MySQL/MariaDB to PostgreSQL (Neon) in December 2026; the query layer keeps the original `?`-placeholder call style.
+
+---
+
+## 🔎 Product Search (typo-tolerant)
+
+Search runs on the existing PostgreSQL database — no extra service. It
+combines **pg_trgm** (fuzzy/typo + prefix matching) with **tsvector**
+full-text search (stemming, multi-word), field weights, and business
+boosts. Code lives in `src/lib/search/`:
+
+| File | Purpose |
+| --- | --- |
+| `normalize.ts` | Lowercase/accents/plural stemming, Bangla + transliteration term map, typo budget |
+| `synonyms.ts` | Editable synonym groups (gpu = graphics card, mobo = motherboard, …) |
+| `rank.ts` | The one ranking formula: field weights + business boosts |
+| `engine.ts` | SQL engine, index auto-ensure, suggestions, did-you-mean |
+| `__tests__/run-tests.mjs` | Unit tests — run `node src/lib/search/__tests__/run-tests.mjs` |
+
+`src/lib/search.ts` is a re-export shim so old imports keep working.
+
+### How the index is built
+
+Nothing to run manually. On the first search request per process,
+`ensureSearchIndexes()` creates the `pg_trgm` extension, GIN trigram
+indexes on `products(name)`, `brands(name)`, `categories(name)`, a GIN
+tsvector index over product name+model+sku, and the `search_analytics`
+table if missing. Indexes are maintained by PostgreSQL automatically when
+products change — there is no sync job. If the extension cannot be created
+(permissions), search falls back to ILIKE matching with the same ranking
+shape, just without typo tolerance.
+
+### Adding synonyms
+
+Edit `SYNONYM_GROUPS` in `src/lib/search/synonyms.ts`: add a term to an
+existing group or add a new group. Expansion works both ways. Write terms
+lowercase and singular (queries are normalized before expansion).
+Bangla/transliterated terms go in `BANGLA_TERM_MAP` in `normalize.ts`.
+
+Zero-result queries are logged to `search_analytics` (`zero_results = 1`,
+visible in Admin → SEO) — check there for synonyms worth adding.
+
+### Tuning typo tolerance
+
+The budget is by word length: no typos under 4 characters, 1 typo for
+4–7, 2 typos for 8+. It is implemented as a minimum `word_similarity()`
+threshold in `fuzzyThreshold()` (`normalize.ts`): lower the threshold to
+be more forgiving, raise it to be stricter. Fuzzy matches are anchored to
+the same first letter, so "xaptop" never matches "laptop".
+
+### Tuning ranking
+
+All weights are in `src/lib/search/rank.ts`: field weights
+(name > SKU/model > brand > category > spec), per-token and all-tokens
+match bonuses, and business boosts (in stock, featured, popularity).
+The rating weight is intentionally `0` until the catalogue has real
+reviews; raise `BUSINESS_BOOSTS.rating` then.

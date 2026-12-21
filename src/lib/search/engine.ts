@@ -1,0 +1,567 @@
+import { query } from '../db';
+import { Product } from '../types';
+import { effectivePrice } from '../pricing';
+import { LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, ensureSpecialPriceTable } from '../special-prices';
+import { ensureOfferTables } from '../offer-sections';
+import { normalizeQuery, tokenizeQuery, fuzzyThreshold } from './normalize';
+import { expandTokens } from './synonyms';
+import { FIELD_WEIGHTS, BUSINESS_BOOSTS, MATCH_BONUSES } from './rank';
+
+/**
+ * Typo-tolerant product search on PostgreSQL: pg_trgm (fuzzy/typo +
+ * prefix) combined with tsvector full-text (stemming, multi-word), field
+ * weights and business boosts from rank.ts.
+ *
+ * Everything auto-ensures at runtime (extension, indexes, analytics table)
+ * like the other ensure* helpers, so no manual SQL is needed on the laptop.
+ * If pg_trgm cannot be created (permissions), search transparently falls
+ * back to ILIKE matching with the same ranking shape.
+ */
+
+export interface SearchOptions {
+  q: string;
+  category?: string;
+  brand?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  inStock?: boolean;
+  sortBy?: 'price_asc' | 'price_desc' | 'newest' | 'relevance';
+  limit?: number;
+  offset?: number;
+}
+
+export interface SearchResult {
+  products: Product[];
+  total: number;
+  didYouMean: string | null;
+  facets: {
+    categories: Array<{ id: number; name: string; slug: string; count: number }>;
+    brands: Array<{ id: number; name: string; slug: string; count: number }>;
+  };
+}
+
+export interface Suggestion {
+  id?: number;
+  text: string;
+  type: 'product' | 'category' | 'brand';
+  slug: string;
+  image?: string;
+  /** Regular selling price (strikethrough base). */
+  price?: number;
+  /** Effective price incl. discount/live special, when below selling. */
+  discount_price?: number;
+  sku?: string;
+  category?: string;
+  brand?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Index / extension auto-ensure
+// ---------------------------------------------------------------------------
+
+let ensurePromise: Promise<boolean> | null = null;
+let trgmAvailable: boolean | null = null;
+
+/**
+ * Create the pg_trgm extension and search indexes once per process.
+ * Resolves true when trigram search is usable, false for ILIKE fallback.
+ * Never throws.
+ */
+export function ensureSearchIndexes(): Promise<boolean> {
+  if (!ensurePromise) {
+    ensurePromise = (async () => {
+      try {
+        await query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+      } catch {
+        /* no permission: probe below decides */
+      }
+      try {
+        const rows = await query<any[]>(
+          `SELECT 1 AS ok FROM pg_extension WHERE extname = 'pg_trgm'`
+        );
+        trgmAvailable = Array.isArray(rows) && rows.length > 0;
+      } catch {
+        trgmAvailable = false;
+      }
+      const stmts = [
+        `CREATE TABLE IF NOT EXISTS search_analytics (
+           id SERIAL PRIMARY KEY,
+           query VARCHAR(255) NOT NULL,
+           results_count INTEGER DEFAULT 0,
+           hits_count INTEGER DEFAULT 1,
+           zero_results INTEGER DEFAULT 0,
+           last_searched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+         )`,
+      ];
+      if (trgmAvailable) {
+        stmts.push(
+          `CREATE INDEX IF NOT EXISTS idx_products_name_trgm ON products USING gin (lower(name) gin_trgm_ops)`,
+          `CREATE INDEX IF NOT EXISTS idx_brands_name_trgm ON brands USING gin (lower(name) gin_trgm_ops)`,
+          `CREATE INDEX IF NOT EXISTS idx_categories_name_trgm ON categories USING gin (lower(name) gin_trgm_ops)`,
+          `CREATE INDEX IF NOT EXISTS idx_products_search_fts ON products USING gin (to_tsvector('english', coalesce(name,'') || ' ' || coalesce(model,'') || ' ' || coalesce(sku,'')))`
+        );
+      }
+      for (const sql of stmts) {
+        try {
+          await query(sql);
+        } catch {
+          /* table may not exist yet on a fresh database */
+        }
+      }
+      return trgmAvailable;
+    })().catch(() => {
+      trgmAvailable = false;
+      return false;
+    });
+  }
+  return ensurePromise;
+}
+
+// ---------------------------------------------------------------------------
+// SQL fragment builders (params always bound, never interpolated values)
+// ---------------------------------------------------------------------------
+
+function likePattern(variant: string): string {
+  return `%${variant.replace(/[%_\\]/g, '\\$&')}%`;
+}
+
+/**
+ * Per-token match condition + score across all synonym variants.
+ * A token matches when any variant hits name/brand/category/sku/model/spec
+ * exactly-ish (ILIKE / prefix) or fuzzily (word_similarity over threshold,
+ * first character anchored to a word start in the name).
+ */
+function tokenFragments(variants: string[], useTrgm: boolean) {
+  const matchParts: string[] = [];
+  const matchParams: any[] = [];
+  const scoreParts: string[] = [];
+  const scoreParams: any[] = [];
+
+  for (const variant of variants) {
+    const like = likePattern(variant);
+    const thr = useTrgm ? fuzzyThreshold(variant) : null;
+
+    // Exact-ish matches (always available, also the no-pg_trgm fallback).
+    matchParts.push(
+      `(p.name ILIKE ? OR b.name ILIKE ? OR c.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model,'') ILIKE ? OR coalesce(p.mpn,'') ILIKE ?
+        OR EXISTS (SELECT 1 FROM product_specifications ps WHERE ps.product_id = p.id AND ps.attribute_value ILIKE ?))`
+    );
+    matchParams.push(like, like, like, like, like, like, like);
+
+    scoreParts.push(
+      `GREATEST(
+         CASE WHEN p.name ILIKE ? THEN 0.9 ELSE 0 END,
+         CASE WHEN lower(p.name) LIKE ? OR lower(p.name) LIKE ? THEN 0.95 ELSE 0 END
+       ) * ${FIELD_WEIGHTS.name}
+       + CASE WHEN b.name ILIKE ? THEN ${FIELD_WEIGHTS.brand} ELSE 0 END
+       + CASE WHEN c.name ILIKE ? THEN ${FIELD_WEIGHTS.category} ELSE 0 END
+       + CASE WHEN p.sku ILIKE ? OR coalesce(p.model,'') ILIKE ? OR coalesce(p.mpn,'') ILIKE ? THEN ${FIELD_WEIGHTS.skuModel} ELSE 0 END
+       + CASE WHEN EXISTS (SELECT 1 FROM product_specifications ps WHERE ps.product_id = p.id AND ps.attribute_value ILIKE ?) THEN ${FIELD_WEIGHTS.spec} ELSE 0 END`
+    );
+    scoreParams.push(
+      like,
+      `${variant}%`,
+      `% ${variant}%`,
+      like,
+      like,
+      like,
+      like,
+      like,
+      like
+    );
+
+    if (thr !== null) {
+      const first = variant[0];
+      // Fuzzy match, anchored: some word in the name/brand/category must
+      // start with the same first character as the typed word.
+      matchParts.push(
+        `((word_similarity(?, lower(p.name)) >= ? AND (lower(p.name) LIKE ? OR lower(p.name) LIKE ?))
+          OR (word_similarity(?, lower(b.name)) >= ? AND (lower(b.name) LIKE ? OR lower(b.name) LIKE ?))
+          OR (word_similarity(?, lower(c.name)) >= ? AND (lower(c.name) LIKE ? OR lower(c.name) LIKE ?)))`
+      );
+      matchParams.push(
+        variant, thr, `${first}%`, `% ${first}%`,
+        variant, thr, `${first}%`, `% ${first}%`,
+        variant, thr, `${first}%`, `% ${first}%`
+      );
+      scoreParts.push(
+        `word_similarity(?, lower(p.name)) * ${FIELD_WEIGHTS.name}
+         + word_similarity(?, lower(b.name)) * ${FIELD_WEIGHTS.brand}
+         + word_similarity(?, lower(c.name)) * ${FIELD_WEIGHTS.category}`
+      );
+      scoreParams.push(variant, variant, variant);
+    }
+  }
+
+  return {
+    matchSql: `(${matchParts.join(' OR ')})`,
+    matchParams,
+    // Best variant wins for this token.
+    scoreSql: `GREATEST(${scoreParts.map((s) => `(${s})`).join(', ')})`,
+    scoreParams,
+  };
+}
+
+interface BuiltQuery {
+  matchSql: string;
+  matchParams: any[];
+  scoreSql: string;
+  scoreParams: any[];
+  matchedTokensSql: string;
+  matchedTokensParams: any[];
+}
+
+function buildTextQuery(tokens: string[], phrase: string, useTrgm: boolean): BuiltQuery {
+  const expanded = expandTokens(tokens);
+  const frags = expanded.map((variants) => tokenFragments(variants, useTrgm));
+
+  const matchSql = `(${frags.map((f) => f.matchSql).join(' OR ')})`;
+  const matchParams = frags.flatMap((f) => f.matchParams);
+
+  const matchedTokensSql = `(${frags.map((f) => `CASE WHEN ${f.matchSql} THEN 1 ELSE 0 END`).join(' + ')})`;
+  const matchedTokensParams = frags.flatMap((f) => f.matchParams);
+
+  const scoreParts: string[] = [];
+  const scoreParams: any[] = [];
+  // Whole-phrase name match is the strongest signal.
+  scoreParts.push(`CASE WHEN p.name ILIKE ? THEN ${FIELD_WEIGHTS.namePhrase} ELSE 0 END`);
+  scoreParams.push(likePattern(phrase));
+  for (const f of frags) {
+    scoreParts.push(`(${f.scoreSql})`);
+    scoreParams.push(...f.scoreParams);
+  }
+  if (useTrgm && tokens.length > 0) {
+    // Full-text rank (stemming) over name+model+sku.
+    scoreParts.push(
+      `LEAST(ts_rank(to_tsvector('english', coalesce(p.name,'') || ' ' || coalesce(p.model,'') || ' ' || coalesce(p.sku,'')),
+                     plainto_tsquery('english', ?)), 1) * ${FIELD_WEIGHTS.fullText}`
+    );
+    scoreParams.push(tokens.join(' '));
+  }
+  scoreParts.push(`(${matchedTokensSql}) * ${MATCH_BONUSES.perToken}`);
+  scoreParams.push(...matchedTokensParams);
+  scoreParts.push(
+    `CASE WHEN (${matchedTokensSql}) = ${tokens.length} THEN ${MATCH_BONUSES.allTokens} ELSE 0 END`
+  );
+  scoreParams.push(...matchedTokensParams);
+
+  return {
+    matchSql,
+    matchParams,
+    scoreSql: `(${scoreParts.join(' + ')})`,
+    scoreParams,
+    matchedTokensSql,
+    matchedTokensParams,
+  };
+}
+
+const BUSINESS_SCORE_SQL = `(
+  CASE WHEN EXISTS (SELECT 1 FROM inventory inv WHERE inv.product_id = p.id AND inv.quantity > inv.reserved_qty)
+       THEN ${BUSINESS_BOOSTS.inStock} ELSE 0 END
+  + CASE WHEN p.is_featured = 1 THEN ${BUSINESS_BOOSTS.featured} ELSE 0 END
+  + CASE WHEN p.is_hot = 1 THEN ${BUSINESS_BOOSTS.hot} ELSE 0 END
+  + CASE WHEN p.is_new = 1 THEN ${BUSINESS_BOOSTS.isNew} ELSE 0 END
+  + LEAST(ln(1 + GREATEST(coalesce(p.views_count,0),0) + GREATEST(coalesce(p.sales_count,0),0) * 10)
+          * ${BUSINESS_BOOSTS.popularityPerLog}, ${BUSINESS_BOOSTS.popularityCap})
+  + CASE WHEN coalesce(p.rating_count,0) > 0 THEN (coalesce(p.rating_avg,0) / 5.0) * ${BUSINESS_BOOSTS.rating} ELSE 0 END
+)`;
+
+// ---------------------------------------------------------------------------
+// Analytics (existing search_analytics table; zero-result logging)
+// ---------------------------------------------------------------------------
+
+async function trackSearchQuery(q: string) {
+  try {
+    await query(`INSERT INTO search_analytics (query, hits_count) VALUES (?, 1)`, [
+      q.toLowerCase(),
+    ]);
+  } catch {
+    /* analytics must never break search */
+  }
+}
+
+async function markZeroResults(q: string) {
+  try {
+    await query(
+      `UPDATE search_analytics SET zero_results = 1, results_count = 0 WHERE query = ?`,
+      [q.toLowerCase()]
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Did you mean
+// ---------------------------------------------------------------------------
+
+async function findDidYouMean(tokens: string[], useTrgm: boolean): Promise<string | null> {
+  if (!useTrgm || tokens.length === 0) return null;
+  try {
+    const corrected: string[] = [];
+    let changed = false;
+    for (const token of tokens) {
+      const thr = fuzzyThreshold(token);
+      if (thr === null) {
+        corrected.push(token);
+        continue;
+      }
+      const rows = await query<any[]>(
+        `SELECT w AS word, word_similarity(?, w) AS sim
+         FROM (
+           SELECT DISTINCT lower(unnest(string_to_array(regexp_replace(p.name, '[^a-zA-Z0-9 ]', ' ', 'g'), ' '))) AS w
+           FROM products p WHERE p.status = 'published'
+         ) words
+         WHERE length(w) >= 3 AND left(w, 1) = ? AND w <> ?
+         ORDER BY sim DESC LIMIT 1`,
+        [token, token[0], token]
+      );
+      const best = rows?.[0];
+      if (best && Number(best.sim) >= thr) {
+        corrected.push(best.word);
+        changed = true;
+      } else {
+        corrected.push(token);
+      }
+    }
+    return changed ? corrected.join(' ') : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main search
+// ---------------------------------------------------------------------------
+
+export async function searchProducts(options: SearchOptions): Promise<SearchResult> {
+  const {
+    q,
+    category,
+    brand,
+    minPrice,
+    maxPrice,
+    inStock,
+    sortBy = 'relevance',
+    limit = 24,
+    offset = 0,
+  } = options;
+
+  const useTrgm = await ensureSearchIndexes();
+  const cleanQ = normalizeQuery(q || '');
+  const tokens = tokenizeQuery(q || '');
+
+  const conditions: string[] = ["p.status = 'published'"];
+  const params: any[] = [];
+
+  let built: BuiltQuery | null = null;
+  if (tokens.length > 0) {
+    built = buildTextQuery(tokens, cleanQ, useTrgm);
+    conditions.push(built.matchSql);
+    params.push(...built.matchParams);
+    trackSearchQuery(cleanQ);
+  }
+
+  // Facets are scoped to the text match (before category/brand filters).
+  const facetWhere = conditions.join(' AND ');
+  const facetParams = [...params];
+
+  if (category) {
+    conditions.push('(c.slug = ? OR c.parent_id IN (SELECT id FROM categories WHERE slug = ?))');
+    params.push(category, category);
+  }
+  if (brand) {
+    const brandSlugs = brand.split(',').filter(Boolean);
+    if (brandSlugs.length) {
+      conditions.push(`b.slug IN (${brandSlugs.map(() => '?').join(',')})`);
+      params.push(...brandSlugs);
+    }
+  }
+  if (minPrice !== undefined && minPrice > 0) {
+    conditions.push('p.selling_price >= ?');
+    params.push(minPrice);
+  }
+  if (maxPrice !== undefined && maxPrice > 0) {
+    conditions.push('p.selling_price <= ?');
+    params.push(maxPrice);
+  }
+  if (inStock) {
+    conditions.push(
+      `EXISTS (SELECT 1 FROM inventory inv WHERE inv.product_id = p.id AND inv.quantity > inv.reserved_qty)`
+    );
+  }
+
+  const whereClause = conditions.join(' AND ');
+  const safeLimit = Math.min(Math.max(1, limit || 24), 100);
+  const safeOffset = Math.max(0, offset || 0);
+
+  let orderBy = 'p.is_featured DESC, p.created_at DESC';
+  const orderParams: any[] = [];
+  if (sortBy === 'price_asc') orderBy = 'p.selling_price ASC, p.id DESC';
+  else if (sortBy === 'price_desc') orderBy = 'p.selling_price DESC, p.id DESC';
+  else if (sortBy === 'newest') orderBy = 'p.created_at DESC, p.id DESC';
+  else if (built) {
+    orderBy = `(${built.scoreSql} + ${BUSINESS_SCORE_SQL}) DESC, p.is_featured DESC, p.created_at DESC`;
+    orderParams.push(...built.scoreParams);
+  }
+
+  // Live special price columns so cards show the true effective price.
+  let specialJoin = '';
+  let specialColumns = 'NULL AS special_price, NULL AS special_starts_at, NULL AS special_ends_at, NULL AS offer_title, NULL AS offer_starts_at, NULL AS offer_ends_at';
+  try {
+    await ensureSpecialPriceTable();
+    await ensureOfferTables();
+    specialJoin = LIVE_SPECIAL_JOIN;
+    specialColumns = LIVE_SPECIAL_COLUMNS;
+  } catch {
+    /* special-price tables unavailable: search still works */
+  }
+
+  const products = await query<Product[]>(
+    `SELECT p.*, ${specialColumns},
+            b.name as brand_name, b.slug as brand_slug,
+            c.name as category_name, c.slug as category_slug,
+            (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+            (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+     FROM products p
+     JOIN brands b ON p.brand_id = b.id
+     JOIN categories c ON p.category_id = c.id
+     ${specialJoin}
+     WHERE ${whereClause}
+     ORDER BY ${orderBy}
+     LIMIT ? OFFSET ?`,
+    [...params, ...orderParams, safeLimit, safeOffset]
+  );
+
+  const countRes = await query<{ total: number }[]>(
+    `SELECT COUNT(*) as total
+     FROM products p
+     JOIN brands b ON p.brand_id = b.id
+     JOIN categories c ON p.category_id = c.id
+     WHERE ${whereClause}`,
+    params
+  );
+  const total = Number(countRes?.[0]?.total || 0);
+
+  const categoryFacets = await query<any[]>(
+    `SELECT c.id, c.name, c.slug, COUNT(p.id) as count
+     FROM products p
+     JOIN categories c ON p.category_id = c.id
+     JOIN brands b ON p.brand_id = b.id
+     WHERE ${facetWhere}
+     GROUP BY c.id, c.name, c.slug
+     ORDER BY count DESC LIMIT 10`,
+    facetParams
+  );
+  const brandFacets = await query<any[]>(
+    `SELECT b.id, b.name, b.slug, COUNT(p.id) as count
+     FROM products p
+     JOIN brands b ON p.brand_id = b.id
+     JOIN categories c ON p.category_id = c.id
+     WHERE ${facetWhere}
+     GROUP BY b.id, b.name, b.slug
+     ORDER BY count DESC LIMIT 10`,
+    facetParams
+  );
+
+  let didYouMean: string | null = null;
+  if (tokens.length > 0 && total < 3) {
+    didYouMean = await findDidYouMean(tokens, useTrgm);
+    if (total === 0) markZeroResults(cleanQ);
+  }
+
+  return {
+    products: Array.isArray(products) ? products : [],
+    total,
+    didYouMean,
+    facets: {
+      categories: Array.isArray(categoryFacets) ? categoryFacets : [],
+      brands: Array.isArray(brandFacets) ? brandFacets : [],
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Autocomplete suggestions (max 8, light fields, effective price)
+// ---------------------------------------------------------------------------
+
+export async function getAutocompleteSuggestions(
+  queryText: string
+): Promise<{ suggestions: Suggestion[]; didYouMean: string | null }> {
+  const tokens = tokenizeQuery(queryText || '');
+  if (tokens.length === 0 || normalizeQuery(queryText).length < 2) {
+    return { suggestions: [], didYouMean: null };
+  }
+  const useTrgm = await ensureSearchIndexes();
+  const built = buildTextQuery(tokens, normalizeQuery(queryText), useTrgm);
+
+  let specialJoin = '';
+  let specialColumns = 'NULL AS special_price';
+  try {
+    await ensureSpecialPriceTable();
+    await ensureOfferTables();
+    specialJoin = LIVE_SPECIAL_JOIN;
+    specialColumns = 'sp.special_price';
+  } catch {
+    /* fall back to discount price only */
+  }
+
+  const products = await query<any[]>(
+    `SELECT p.id, p.name, p.slug, p.sku, p.selling_price, p.discount_price,
+            ${specialColumns},
+            b.name as brand_name, c.name as category_name,
+            (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image
+     FROM products p
+     JOIN brands b ON p.brand_id = b.id
+     JOIN categories c ON p.category_id = c.id
+     ${specialJoin}
+     WHERE p.status = 'published' AND ${built.matchSql}
+     ORDER BY (${built.scoreSql} + ${BUSINESS_SCORE_SQL}) DESC
+     LIMIT 6`,
+    [...built.matchParams, ...built.scoreParams]
+  );
+
+  const suggestions: Suggestion[] = (Array.isArray(products) ? products : []).map((p) => {
+    const selling = Number(p.selling_price || 0);
+    const eff = effectivePrice(selling, p.discount_price, p.special_price);
+    return {
+      id: p.id,
+      text: p.name,
+      type: 'product' as const,
+      slug: `/${p.slug}`,
+      image:
+        p.primary_image ||
+        'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=150&q=80',
+      price: selling,
+      discount_price: eff < selling ? eff : undefined,
+      sku: p.sku,
+      category: p.category_name,
+      brand: p.brand_name,
+    };
+  });
+
+  const like = likePattern(tokens.join(' '));
+  const categories = await query<any[]>(
+    `SELECT name, slug FROM categories WHERE is_active = 1 AND name ILIKE ? LIMIT 2`,
+    [like]
+  );
+  for (const c of Array.isArray(categories) ? categories : []) {
+    if (suggestions.length >= 8) break;
+    suggestions.push({ text: c.name, type: 'category', slug: `/${c.slug}` });
+  }
+  const brands = await query<any[]>(
+    `SELECT name, slug FROM brands WHERE is_active = 1 AND name ILIKE ? LIMIT 2`,
+    [like]
+  );
+  for (const b of Array.isArray(brands) ? brands : []) {
+    if (suggestions.length >= 8) break;
+    suggestions.push({ text: b.name, type: 'brand', slug: `/brand/${b.slug}` });
+  }
+
+  const didYouMean =
+    suggestions.filter((s) => s.type === 'product').length < 3
+      ? await findDidYouMean(tokens, useTrgm)
+      : null;
+
+  return { suggestions: suggestions.slice(0, 8), didYouMean };
+}
