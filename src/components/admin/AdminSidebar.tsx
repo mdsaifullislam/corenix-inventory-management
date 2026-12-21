@@ -171,7 +171,7 @@ export default function AdminSidebar() {
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden transition-opacity"
           aria-hidden="true"
         />
       )}
@@ -179,7 +179,7 @@ export default function AdminSidebar() {
       {/* Main Sidebar Container */}
       <aside
         className={`
-          fixed lg:sticky top-0 z-50 lg:z-30 h-screen bg-white dark:bg-navy-900 border-r border-slate-200 dark:border-slate-800
+          fixed lg:sticky top-0 z-50 lg:z-30 h-screen bg-white dark:bg-navy-900 border-r border-slate-200/80 dark:border-slate-800 shadow-[1px_0_2px_rgba(16,24,40,0.03)]
           flex flex-col justify-between overflow-y-auto transition-all duration-300 ease-in-out
           ${/* Mobile Drawer Styling */ ''}
           ${isMobileOpen ? 'translate-x-0 w-72 max-w-[85vw] shadow-2xl' : '-translate-x-full lg:translate-x-0'}
@@ -189,12 +189,12 @@ export default function AdminSidebar() {
       >
         <div>
           {/* Brand Header & Toggle Controls */}
-          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-navy-950/40">
+          <div className="px-5 h-16 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <Link href="/admin" onClick={handleLinkClick} className="flex items-center gap-2 min-w-0 group">
-              <span className="text-2xl font-black tracking-tight text-slate-950 dark:text-white group-hover:scale-105 transition-transform">
+              <span className="text-xl font-bold tracking-tight text-slate-800 dark:text-white">
                 {siteName}
               </span>
-              <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-cyan-300 border border-sky-200 dark:border-sky-800 tracking-wider">
+              <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300 tracking-wider">
                 Hub
               </span>
             </Link>
@@ -203,7 +203,7 @@ export default function AdminSidebar() {
               <Link
                 href="/"
                 target="_blank"
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
                 title="View Storefront"
               >
                 <ExternalLink className="w-4 h-4" />
@@ -212,7 +212,7 @@ export default function AdminSidebar() {
               {/* Close / Collapse Button */}
               <button
                 onClick={toggleSidebar}
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
                 title="Hide / Collapse Menu"
               >
                 <span className="hidden lg:inline" title="Collapse Sidebar"><PanelLeftClose className="w-4 h-4" /></span>
@@ -221,7 +221,7 @@ export default function AdminSidebar() {
             </div>
           </div>
 
-          <div className="px-3 pt-3">
+          <div className="px-4 pt-4">
             <label className="relative block">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -233,13 +233,13 @@ export default function AdminSidebar() {
                 onChange={(event) => setMenuSearch(event.target.value)}
                 placeholder="Search admin menu..."
                 aria-label="Search admin menu"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-sky-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:border-cyan-400"
+                className="w-full rounded-lg border border-slate-200 bg-[#f5f6f8] py-2 pl-9 pr-3 text-[13px] text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-brand-300 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:border-brand-400"
               />
             </label>
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-3 space-y-1 text-xs font-semibold">
+          <nav className="px-3 py-3 space-y-0.5 text-[13px] font-medium">
             {menuItems.length === 0 ? (
               <p className="px-3 py-4 text-center text-xs font-medium text-slate-400">
                 No admin sections found.
@@ -252,15 +252,15 @@ export default function AdminSidebar() {
                   key={item.href}
                   href={item.href}
                   onClick={handleLinkClick}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-colors ${
-                    item.indent ? 'pl-7 text-[11px]' : ''
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg transition-colors ${
+                    item.indent ? 'pl-9 text-xs' : ''
                   } ${
                     isActive
-                      ? 'bg-sky-600 text-white font-bold shadow-md shadow-sky-600/20 dark:bg-brand-500 dark:text-navy-950 dark:shadow-cyan-500/10'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                      ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-300'
+                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white dark:text-navy-950' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-brand-600 dark:text-brand-300' : 'text-slate-400'}`} />
                   <span className="truncate">{item.label}</span>
                 </Link>
               );
@@ -269,13 +269,13 @@ export default function AdminSidebar() {
         </div>
 
         {/* Role Badge and System Status */}
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-navy-950/60 text-xs">
+        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-cyan-950 border border-sky-200 dark:border-brand-500/30 flex items-center justify-center font-bold text-sky-700 dark:text-brand-400 shrink-0">
+            <div className="w-9 h-9 rounded-full bg-brand-50 dark:bg-brand-500/15 flex items-center justify-center font-bold text-brand-700 dark:text-brand-300 shrink-0">
               {(currentUser?.role_name || 'SA').slice(0, 2).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <span className="text-slate-900 dark:text-white font-bold block truncate">
+              <span className="text-slate-700 dark:text-white font-semibold block truncate">
                 {currentUser?.role_name || 'Super Administrator'}
               </span>
               <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-mono font-medium">

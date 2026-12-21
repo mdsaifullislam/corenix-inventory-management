@@ -174,27 +174,27 @@ export default async function AdminDashboardPage() {
   const getActionBadgeColor = (action: string) => {
     const a = (action || '').toLowerCase();
     if (a.includes('delete') || a.includes('archive') || a.includes('remove')) {
-      return 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-800';
+      return 'bg-rose-50 text-rose-600 border-rose-100 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/20';
     }
     if (a.includes('create') || a.includes('add') || a.includes('insert')) {
-      return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800';
+      return 'bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/20';
     }
     if (a.includes('toggle') || a.includes('status')) {
-      return 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-800';
+      return 'bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/20';
     }
-    return 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/80 dark:text-sky-300 dark:border-sky-800';
+    return 'bg-brand-50 text-brand-700 border-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/20';
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Title & Live Status */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400 flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <Building2 className="w-3.5 h-3.5" />
             <span>{stats.branchName} • Command Center</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 dark:text-white mt-1">
             Executive Analytics Dashboard
           </h1>
         </div>
@@ -202,21 +202,21 @@ export default async function AdminDashboardPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/admin/products/create"
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+            className="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors"
           >
             <Package className="w-4 h-4" />
             <span>Add Product</span>
           </Link>
           <Link
             href="/admin/pos"
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs border border-emerald-500 flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all"
+            className="px-3.5 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
             <Receipt className="w-4 h-4" />
             <span>Launch POS Terminal</span>
           </Link>
           <Link
             href="/admin/landing-products"
-            className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 hover:border-sky-500 hover:text-sky-700 dark:hover:text-brand-300 transition-colors"
+            className="px-3.5 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
             <LayoutTemplate className="w-4 h-4" />
             <span>Landing Products</span>
@@ -227,24 +227,24 @@ export default async function AdminDashboardPage() {
       {/* KPI Cards Grid (Requirement 39 & Store Manager Sales Workflow) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Sales & Today's Sales */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-xs">
+        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Sales</span>
-            <DollarSign className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Total Sales</span>
+            <span className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 flex items-center justify-center shrink-0"><DollarSign className="w-[18px] h-[18px]" /></span>
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">৳{stats.revenue.toLocaleString()}</div>
+          <div className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">৳{stats.revenue.toLocaleString()}</div>
           <div className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
             <TrendingUp className="w-3.5 h-3.5" /> Today: <strong>৳{stats.todaySales.toLocaleString()}</strong> ({stats.todayOrders} Orders)
           </div>
         </div>
 
         {/* Gross Profit & Today's Profit */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-xs">
+        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Gross Profit (COGS)</span>
-            <TrendingUp className="w-4 h-4 text-sky-600 dark:text-brand-400" />
+            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Gross Profit (COGS)</span>
+            <span className="w-9 h-9 rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 flex items-center justify-center shrink-0"><TrendingUp className="w-[18px] h-[18px]" /></span>
           </div>
-          <div className="text-2xl font-black text-sky-600 dark:text-brand-400">৳{stats.profit.toLocaleString()}</div>
+          <div className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">৳{stats.profit.toLocaleString()}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             Today&apos;s Profit: <strong className="text-slate-800 dark:text-slate-200">৳{stats.todayProfit.toLocaleString()}</strong>
           </div>
@@ -252,25 +252,25 @@ export default async function AdminDashboardPage() {
 
 
         {/* Total Inventory Value */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-xs">
+        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Inventory Asset Value</span>
-            <Warehouse className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Inventory Asset Value</span>
+            <span className="w-9 h-9 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/10 flex items-center justify-center shrink-0"><Warehouse className="w-[18px] h-[18px]" /></span>
           </div>
-          <div className="text-2xl font-black text-purple-600 dark:text-purple-400">৳{stats.inventoryValue.toLocaleString()}</div>
+          <div className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">৳{stats.inventoryValue.toLocaleString()}</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
             Across 4 Locations (WH, Shop 1, 2, RMA)
           </div>
         </div>
 
         {/* Pending RMA & Low Stock */}
-        <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-xs">
+        <div className="p-5 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-2">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Service & Alerts</span>
-            <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Service & Alerts</span>
+            <span className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/10 flex items-center justify-center shrink-0"><AlertTriangle className="w-[18px] h-[18px]" /></span>
           </div>
           <div className="flex items-baseline gap-3">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">{stats.pendingRma} Active RMA</span>
+            <span className="text-[26px] leading-8 font-bold text-slate-800 dark:text-white">{stats.pendingRma} Active RMA</span>
             <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">{stats.lowStock} Low Stock</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -280,45 +280,45 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* Storefront Promotion Showcase Control Widget (Trending & Hot Deals) */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-navy-950 to-slate-900 border border-slate-800 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-1.5 max-w-xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
               Homepage Promotion Control
             </span>
           </div>
-          <h2 className="text-lg font-black text-white">
+          <h2 className="text-base font-semibold text-slate-800 dark:text-white">
             Manage Trending Products &amp; Hot Deals
           </h2>
-          <p className="text-xs text-slate-300 leading-relaxed">
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
             Control which hardware items feature at the top of your public storefront with 1-click toggles and promotional badges directly from the Products Catalogue.
           </p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-xl p-2.5">
+          <div className="flex items-center gap-3 bg-[#f5f6f8] dark:bg-slate-800/60 rounded-xl p-2.5">
             <div className="flex items-center gap-2 px-2">
               <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
               <div>
-                <div className="text-sm font-black text-white">{stats.trendingCount} Active</div>
-                <div className="text-[10px] text-slate-400">Trending Items</div>
+                <div className="text-sm font-bold text-slate-800 dark:text-white">{stats.trendingCount} Active</div>
+                <div className="text-[11px] text-slate-400">Trending Items</div>
               </div>
             </div>
 
-            <div className="h-8 w-px bg-white/10" />
+            <div className="h-8 w-px bg-slate-200 dark:bg-slate-700" />
 
             <div className="flex items-center gap-2 px-2">
               <Flame className="w-4 h-4 text-rose-400 fill-rose-400" />
               <div>
-                <div className="text-sm font-black text-white">{stats.hotDealsCount} Active</div>
-                <div className="text-[10px] text-slate-400">Hot Deals</div>
+                <div className="text-sm font-bold text-slate-800 dark:text-white">{stats.hotDealsCount} Active</div>
+                <div className="text-[11px] text-slate-400">Hot Deals</div>
               </div>
             </div>
           </div>
 
           <Link
             href="/admin/products"
-            className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-brand-500/20 transition-all hover:scale-102"
+            className="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors"
           >
             <span>Control Highlights</span>
             <ArrowUpRight className="w-4 h-4" />
@@ -328,12 +328,12 @@ export default async function AdminDashboardPage() {
 
       {/* Super Admin Audit Trail & Staff Change Activity Stream (Strictly Super Admin Only) */}
       {isSuper && (
-        <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
+        <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-sky-600 dark:text-brand-400" />
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                <Shield className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
                   Live Admin &amp; Staff Change Activity Trail
                 </h2>
               </div>
@@ -344,7 +344,7 @@ export default async function AdminDashboardPage() {
 
             <Link
               href="/admin/activity-log"
-              className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-brand-300 font-bold text-xs flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <span>Full Audit Log &amp; Diff Inspector</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -374,18 +374,18 @@ export default async function AdminDashboardPage() {
                 return (
                   <div
                     key={log.id}
-                    className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-2 hover:border-sky-300 dark:hover:border-slate-700 transition-colors"
+                    className="p-3.5 rounded-xl bg-[#f9fafb] dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800/80 space-y-2 hover:border-slate-200 dark:hover:border-slate-700 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-6 h-6 rounded-lg bg-sky-600 dark:bg-brand-500 text-white dark:text-navy-950 font-bold text-[10px] flex items-center justify-center flex-shrink-0">
+                        <div className="w-7 h-7 rounded-full bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 font-bold text-[11px] flex items-center justify-center flex-shrink-0">
                           {(log.user_name || 'A').charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
                           <span className="font-bold text-slate-900 dark:text-white text-xs truncate block">
                             {log.user_name || 'System Admin'}
                           </span>
-                          <span className="text-[10px] text-sky-600 dark:text-brand-400 font-semibold block">
+                          <span className="text-[10px] text-brand-600 dark:text-brand-400 font-semibold block">
                             {log.role_name || 'Super Admin'}
                           </span>
                         </div>
@@ -429,13 +429,13 @@ export default async function AdminDashboardPage() {
       {/* Two Column: Multi-Branch Comparison & Recent Orders */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Multi-Branch Performance (Requirements 26, 37) */}
-        <div className="lg:col-span-6 p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
+        <div className="lg:col-span-6 p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+            <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-brand-600 dark:text-brand-400" />
               <span>Multi-Location Performance</span>
             </h2>
-            <Link href="/admin/branches" className="text-xs text-sky-600 dark:text-brand-400 hover:underline font-semibold">
+            <Link href="/admin/branches" className="text-xs text-brand-600 dark:text-brand-400 hover:underline font-semibold">
               Manage Locations
             </Link>
           </div>
@@ -444,7 +444,7 @@ export default async function AdminDashboardPage() {
             {branchBreakdown.map((b) => (
               <div
                 key={b.code}
-                className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between"
+                className="p-3.5 rounded-xl bg-[#f9fafb] dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between"
               >
                 <div>
                   <div className="flex items-center gap-2">
@@ -459,7 +459,7 @@ export default async function AdminDashboardPage() {
                 </div>
 
                 <div className="text-right">
-                  <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 block">
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block">
                     ৳{Number(b.total_sales).toLocaleString()}
                   </span>
                   <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-semibold">Sales Volume</span>
@@ -470,18 +470,18 @@ export default async function AdminDashboardPage() {
         </div>
 
         {/* Quick Operations Links */}
-        <div className="lg:col-span-6 p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Layers className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+        <div className="lg:col-span-6 p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-4">
+          <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+            <Layers className="w-5 h-5 text-brand-600 dark:text-brand-400" />
             <span>Fast Management Shortcuts</span>
           </h2>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <Link
               href="/admin/products/create"
-              className="p-4 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 block space-y-1 transition-colors group"
+              className="p-4 rounded-xl bg-[#f9fafb] hover:bg-brand-50/60 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 block space-y-1 transition-colors group"
             >
-              <span className="font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-brand-400 block transition-colors">
+              <span className="font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 block transition-colors">
                 18-Step Product Creator
               </span>
               <p className="text-slate-500 dark:text-slate-400 text-[11px]">Add GPU, CPU, specs & multi-branch stock.</p>
@@ -489,9 +489,9 @@ export default async function AdminDashboardPage() {
 
             <Link
               href="/admin/inventory"
-              className="p-4 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 block space-y-1 transition-colors group"
+              className="p-4 rounded-xl bg-[#f9fafb] hover:bg-brand-50/60 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 block space-y-1 transition-colors group"
             >
-              <span className="font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-brand-400 block transition-colors">
+              <span className="font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 block transition-colors">
                 Stock Transfers
               </span>
               <p className="text-slate-500 dark:text-slate-400 text-[11px]">Warehouse to Shop 1 or Shop 2 transfers.</p>
@@ -499,9 +499,9 @@ export default async function AdminDashboardPage() {
 
             <Link
               href="/admin/purchases"
-              className="p-4 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 block space-y-1 transition-colors group"
+              className="p-4 rounded-xl bg-[#f9fafb] hover:bg-brand-50/60 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 block space-y-1 transition-colors group"
             >
-              <span className="font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-brand-400 block transition-colors">
+              <span className="font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 block transition-colors">
                 Procurement POs
               </span>
               <p className="text-slate-500 dark:text-slate-400 text-[11px]">Order from Global Brand, Smart Tech, etc.</p>
@@ -510,9 +510,9 @@ export default async function AdminDashboardPage() {
             {isSuper ? (
               <Link
                 href="/admin/activity-log"
-                className="p-4 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 block space-y-1 transition-colors group"
+                className="p-4 rounded-xl bg-[#f9fafb] hover:bg-brand-50/60 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 block space-y-1 transition-colors group"
               >
-                <span className="font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-brand-400 block transition-colors">
+                <span className="font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 block transition-colors">
                   Audit Trail &amp; Logs
                 </span>
                 <p className="text-slate-500 dark:text-slate-400 text-[11px]">Inspect all admin changes &amp; diffs.</p>
@@ -520,9 +520,9 @@ export default async function AdminDashboardPage() {
             ) : (
               <Link
                 href="/admin/orders"
-                className="p-4 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 block space-y-1 transition-colors group"
+                className="p-4 rounded-xl bg-[#f9fafb] hover:bg-brand-50/60 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800 block space-y-1 transition-colors group"
               >
-                <span className="font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-brand-400 block transition-colors">
+                <span className="font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 block transition-colors">
                   Customer Orders
                 </span>
                 <p className="text-slate-500 dark:text-slate-400 text-[11px]">Track invoice statuses &amp; delivery.</p>
@@ -534,21 +534,21 @@ export default async function AdminDashboardPage() {
 
 
       {/* Recent Orders Table */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
+      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.05)] space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+          <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+            <ShoppingCart className="w-5 h-5 text-brand-600 dark:text-brand-400" />
             <span>Recent Orders & Transactions</span>
           </h2>
-          <Link href="/admin/orders" className="text-xs text-sky-600 dark:text-brand-400 hover:underline font-semibold">
+          <Link href="/admin/orders" className="text-xs text-brand-600 dark:text-brand-400 hover:underline font-semibold">
             View All Orders
           </Link>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="w-full text-left text-[13px] border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-3 px-4">Order #</th>
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-4">Location</th>
@@ -559,21 +559,21 @@ export default async function AdminDashboardPage() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {recentOrders.map((o) => (
-                <tr key={o.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-sky-600 dark:text-brand-400">{o.order_number}</td>
+                <tr key={o.id} className="hover:bg-[#f9fafb] dark:hover:bg-slate-800/40 transition-colors">
+                  <td className="py-3 px-4 font-mono font-bold text-brand-600 dark:text-brand-400">{o.order_number}</td>
                   <td className="py-3 px-4 text-slate-900 dark:text-white font-medium">{o.customer_name || 'Walk-in / Online'}</td>
                   <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{o.branch_name}</td>
                   <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 uppercase font-semibold text-[10px]">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 uppercase font-medium text-[11px]">
                       {o.payment_method}
                     </span>
                   </td>
                   <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800 font-bold text-[10px] uppercase">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300 font-semibold text-[11px] capitalize">
                       {o.order_status}
                     </span>
                   </td>
-                  <td className="py-3 px-4 text-right font-black text-slate-900 dark:text-white">
+                  <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-white">
                     ৳{Number(o.total_amount).toLocaleString()}
                   </td>
                 </tr>

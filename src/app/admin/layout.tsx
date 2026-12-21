@@ -80,10 +80,10 @@ export default function AdminLayout({
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-white">
-        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-navy-900 border border-slate-800 shadow-2xl">
-          <RefreshCw className="w-6 h-6 text-sky-400 animate-spin" />
-          <p className="text-xs font-semibold text-slate-300">Verifying Admin Access Privileges...</p>
+      <div className="min-h-screen bg-[#f5f6f8] dark:bg-navy-950 flex flex-col items-center justify-center p-4 text-slate-700 dark:text-white">
+        <div className="flex flex-col items-center gap-3 p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+          <RefreshCw className="w-6 h-6 text-brand-600 animate-spin" />
+          <p className="text-[13px] font-medium text-slate-500 dark:text-slate-300">Verifying Admin Access Privileges...</p>
         </div>
       </div>
     );
@@ -91,7 +91,7 @@ export default function AdminLayout({
 
   if (!isStaff) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-white">
+      <div className="min-h-screen bg-[#f5f6f8] dark:bg-navy-950 flex flex-col items-center justify-center p-4 text-slate-700 dark:text-white">
         <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-rose-950/40 border border-rose-900 max-w-sm text-center">
           <ShieldAlert className="w-8 h-8 text-rose-500" />
           <h2 className="text-sm font-bold text-rose-200">Access Restricted</h2>
@@ -105,12 +105,12 @@ export default function AdminLayout({
 
   return (
     <AdminSidebarProvider>
-      <div className="min-h-screen flex bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
+      <div className="min-h-screen flex bg-[#f5f6f8] text-slate-700 dark:bg-navy-950 dark:text-slate-100 text-sm font-sans transition-colors duration-200">
         <AdminSidebar />
         <div className="flex-1 flex flex-col min-w-0 transition-all duration-300">
           <AdminHeader />
           <AdminEventAlerts />
-          <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
+          <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">
             {children}
           </main>
         </div>
