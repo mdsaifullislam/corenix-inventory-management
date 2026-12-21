@@ -28,8 +28,10 @@ export async function GET(req: NextRequest) {
       categoryId: sp.get('categoryId'),
       branchId: sp.get('branchId'),
       filter: sp.get('filter'),
+      fromDate: sp.get('fromDate'),
+      toDate: sp.get('toDate'),
     });
-    const includeSerials = sp.get('serials') !== '0';
+    const includeSerials = sp.get('serials') === '1';
 
     const [meta, report] = await Promise.all([
       fetchStockReportMeta(),

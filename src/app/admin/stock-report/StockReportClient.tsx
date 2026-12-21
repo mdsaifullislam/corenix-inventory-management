@@ -74,9 +74,13 @@ export default function StockReportClient() {
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [branchId, setBranchId] = useState<number | null>(null);
   const [filter, setFilter] = useState<StockFilter>('all');
-  const [includeSerials, setIncludeSerials] = useState(true);
+  const [includeSerials, setIncludeSerials] = useState(false);
+  const [fromDate, setFromDate] = useState(() => {
+    const t = new Date().toISOString().slice(0, 10);
+    return `${t.slice(0, 8)}01`;
+  });
+  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [includePrices, setIncludePrices] = useState(true);
-  const [groupByCategory, setGroupByCategory] = useState(true);
 
   const [summary, setSummary] = useState<StockReportSummary | null>(null);
   const [rows, setRows] = useState<StockReportRow[]>([]);
@@ -98,6 +102,8 @@ export default function StockReportClient() {
       const qs = new URLSearchParams({
         filter,
         serials: includeSerials ? '1' : '0',
+        fromDate,
+        toDate,
       });
       if (categoryId) qs.set('categoryId', String(categoryId));
       if (branchId) qs.set('branchId', String(branchId));
@@ -116,7 +122,7 @@ export default function StockReportClient() {
     } finally {
       setLoading(false);
     }
-  }, [categoryId, branchId, filter, includeSerials]);
+  }, [categoryId, branchId, filter, includeSerials, fromDate, toDate]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -139,15 +145,22 @@ export default function StockReportClient() {
   }, [categories, catSearch]);
 
   const groupedRows = useMemo(() => {
-    if (!groupByCategory) return [{ name: '', rows }];
-    const groups = new Map<string, StockReportRow[]>();
+    const groups: { name: string; brands: { name: string; rows: StockReportRow[] }[] }[] = [];
     for (const row of rows) {
-      const list = groups.get(row.groupCategoryName) || [];
-      list.push(row);
-      groups.set(row.groupCategoryName, list);
+      let group = groups[groups.length - 1];
+      if (!group || group.name !== row.groupCategoryName) {
+        group = { name: row.groupCategoryName, brands: [] };
+        groups.push(group);
+      }
+      let brand = group.brands[group.brands.length - 1];
+      if (!brand || brand.name !== row.brandName) {
+        brand = { name: row.brandName, rows: [] };
+        group.brands.push(brand);
+      }
+      brand.rows.push(row);
     }
-    return [...groups.entries()].map(([name, groupRows]) => ({ name, rows: groupRows }));
-  }, [rows, groupByCategory]);
+    return groups;
+  }, [rows]);
 
   const handlePrint = async () => {
     if (!totalRows) {
@@ -162,7 +175,8 @@ export default function StockReportClient() {
         filter,
         includeSerials,
         includePrices,
-        groupByCategory,
+        fromDate,
+        toDate,
       });
       showToast('Stock report PDF opened.', 'success');
     } catch (e: any) {
@@ -204,7 +218,7 @@ export default function StockReportClient() {
   // without serials ~20. Grouped reports also waste part-pages per
   // category, so this stays an estimate, labelled as such.
   const estimatedPages = totalRows
-    ? Math.max(1, Math.ceil(totalRows / (includeSerials ? 7 : 20)))
+    ? Math.max(1, Math.ceil(totalRows / (includeSerials ? 7 : 24)))
     : 0;
 
   return (
@@ -223,7 +237,7 @@ export default function StockReportClient() {
             Stock Report
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
-            Print stock by category with serial numbers, quantity and value.
+            Stock Report (Category & Brand Wise) — opening, in, out, closing, rate and stock value.
             Selecting a category includes all its subcategories.
           </p>
         </div>
@@ -380,10 +394,31 @@ export default function StockReportClient() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Toggle label="Include serial numbers" checked={includeSerials} onChange={setIncludeSerials} />
-          <Toggle label="Include prices" checked={includePrices} onChange={setIncludePrices} />
-          <Toggle label="Group by category" checked={groupByCategory} onChange={setGroupByCategory} />
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <label className="block">
+            <span className="paces-label block mb-1.5">Period from</span>
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="paces-input px-3 py-2 text-[13px]"
+            />
+          </label>
+          <label className="block">
+            <span className="paces-label block mb-1.5">As on (to)</span>
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="paces-input px-3 py-2 text-[13px]"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pb-2">
+            <Toggle label="Include serial numbers" checked={includeSerials} onChange={setIncludeSerials} />
+            <Toggle label="Include prices" checked={includePrices} onChange={setIncludePrices} />
+          </div>
         </div>
       </div>
 
@@ -441,88 +476,103 @@ export default function StockReportClient() {
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="text-left" style={{ background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
-                  <th className="px-3 py-2.5 font-bold w-10 text-center">#</th>
-                  <th className="px-3 py-2.5 font-bold">Product</th>
+                  <th className="px-3 py-2.5 font-bold w-10 text-center">Sl.</th>
+                  <th className="px-3 py-2.5 font-bold">Item Code</th>
+                  <th className="px-3 py-2.5 font-bold">Item Name</th>
                   {includeSerials && <th className="px-3 py-2.5 font-bold">Serial Numbers</th>}
-                  <th className="px-3 py-2.5 font-bold text-center w-16">Qty</th>
-                  {includePrices && <th className="px-3 py-2.5 font-bold text-right w-28">Unit Price</th>}
-                  {includePrices && <th className="px-3 py-2.5 font-bold text-right w-32">Total Value</th>}
+                  <th className="px-3 py-2.5 font-bold text-center">Unit</th>
+                  <th className="px-3 py-2.5 font-bold text-right">Opening</th>
+                  <th className="px-3 py-2.5 font-bold text-right">In</th>
+                  <th className="px-3 py-2.5 font-bold text-right">Out</th>
+                  <th className="px-3 py-2.5 font-bold text-right">Closing</th>
+                  {includePrices && <th className="px-3 py-2.5 font-bold text-right">Rate</th>}
+                  {includePrices && <th className="px-3 py-2.5 font-bold text-right">Stock Value</th>}
                 </tr>
               </thead>
               <tbody>
-                {groupedRows.map((group) => (
-                  <React.Fragment key={group.name || 'all'}>
-                    {groupByCategory && group.name && (
-                      <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.08))' }}>
-                        <td
-                          colSpan={3 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)}
-                          className="px-3 py-2 font-bold"
-                          style={{ color: 'var(--pa-text)' }}
-                        >
-                          {group.name}
+                {groupedRows.map((group) => {
+                  const groupRows = group.brands.flatMap((b) => b.rows);
+                  return (
+                    <React.Fragment key={group.name}>
+                      <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.10))' }}>
+                        <td colSpan={7 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-black" style={{ color: 'var(--pa-text)' }}>
+                          Category: {group.name}
                           <span className="font-medium opacity-60">
-                            {' '}
-                            · {group.rows.length} products · qty{' '}
-                            {group.rows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}
-                            {includePrices &&
-                              ` · ${formatTaka(group.rows.reduce((a, r) => a + r.value, 0))}`}
+                            {' '}· {groupRows.length} products
                           </span>
                         </td>
                       </tr>
-                    )}
-                    {group.rows.map((row) => {
-                      rowIndex += 1;
-                      const shownSerials = row.serials.slice(0, PREVIEW_SERIALS);
-                      const extraSerials = row.serials.length - shownSerials.length;
-                      return (
-                        <tr
-                          key={row.id}
-                          className="border-t align-top"
-                          style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}
-                        >
-                          <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
-                          <td className="px-3 py-2">
-                            <div className="font-medium">{row.name}</div>
-                            {row.sku && (
-                              <div className="text-[11px] opacity-60">SKU: {row.sku}</div>
-                            )}
-                            {row.categoryName &&
-                              row.categoryName !== row.groupCategoryName && (
-                                <div className="text-[11px] opacity-60">{row.categoryName}</div>
-                              )}
-                          </td>
-                          {includeSerials && (
-                            <td className="px-3 py-2 text-xs break-words max-w-[340px]">
-                              {row.serials.length ? (
-                                <>
-                                  {shownSerials.join(', ')}
-                                  {extraSerials > 0 && (
-                                    <span className="opacity-60">, +{extraSerials} more</span>
+                      {group.brands.map((brand) => (
+                        <React.Fragment key={brand.name}>
+                          <tr>
+                            <td colSpan={7 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-1.5 italic font-bold" style={{ color: 'var(--pa-text-muted)' }}>
+                              Brand: {brand.name}
+                            </td>
+                          </tr>
+                          {brand.rows.map((row) => {
+                            rowIndex += 1;
+                            const shownSerials = row.serials.slice(0, PREVIEW_SERIALS);
+                            const extraSerials = row.serials.length - shownSerials.length;
+                            return (
+                              <tr key={row.id} className="border-t align-top" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
+                                <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
+                                <td className="px-3 py-2 whitespace-nowrap">{row.sku || '—'}</td>
+                                <td className="px-3 py-2">
+                                  <div className="font-medium">{row.name}</div>
+                                  {row.categoryName && row.categoryName !== group.name && (
+                                    <div className="text-[11px] opacity-60">{row.categoryName}</div>
                                   )}
-                                </>
-                              ) : (
-                                <span className="opacity-50">—</span>
-                              )}
-                            </td>
-                          )}
-                          <td className="px-3 py-2 text-center font-semibold paces-tabular">
-                            {row.qty.toLocaleString('en-IN')}
-                          </td>
-                          {includePrices && (
-                            <td className="px-3 py-2 text-right paces-tabular">
-                              {row.unitPrice > 0 ? formatTaka(row.unitPrice) : '—'}
-                            </td>
-                          )}
-                          {includePrices && (
-                            <td className="px-3 py-2 text-right font-semibold paces-tabular">
-                              {formatTaka(row.value)}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </React.Fragment>
-                ))}
+                                </td>
+                                {includeSerials && (
+                                  <td className="px-3 py-2 text-xs break-words max-w-[300px]">
+                                    {row.serials.length ? (
+                                      <>{shownSerials.join(', ')}{extraSerials > 0 && <span className="opacity-60">, +{extraSerials} more</span>}</>
+                                    ) : (<span className="opacity-50">—</span>)}
+                                  </td>
+                                )}
+                                <td className="px-3 py-2 text-center">{row.unit}</td>
+                                <td className="px-3 py-2 text-right paces-tabular">{row.openingQty.toLocaleString('en-IN')}</td>
+                                <td className="px-3 py-2 text-right paces-tabular">{row.inQty.toLocaleString('en-IN')}</td>
+                                <td className="px-3 py-2 text-right paces-tabular">{row.outQty.toLocaleString('en-IN')}</td>
+                                <td className="px-3 py-2 text-right font-semibold paces-tabular">{row.qty.toLocaleString('en-IN')}</td>
+                                {includePrices && (
+                                  <td className="px-3 py-2 text-right paces-tabular">{row.unitPrice > 0 ? formatTaka(row.unitPrice) : '—'}</td>
+                                )}
+                                {includePrices && (
+                                  <td className="px-3 py-2 text-right font-semibold paces-tabular">{formatTaka(row.value)}</td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                          <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
+                            <td colSpan={3 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
+                            <td />
+                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.openingQty, 0).toLocaleString('en-IN')}</td>
+                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.inQty, 0).toLocaleString('en-IN')}</td>
+                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.outQty, 0).toLocaleString('en-IN')}</td>
+                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>
+                            {includePrices && <td />}
+                            {includePrices && (
+                              <td className="px-3 py-2 text-right paces-tabular">{formatTaka(brand.rows.reduce((a, r) => a + r.value, 0))}</td>
+                            )}
+                          </tr>
+                        </React.Fragment>
+                      ))}
+                      <tr className="border-t-2 font-black" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
+                        <td colSpan={3 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
+                        <td />
+                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.openingQty, 0).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.inQty, 0).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.outQty, 0).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>
+                        {includePrices && <td />}
+                        {includePrices && (
+                          <td className="px-3 py-2 text-right paces-tabular">{formatTaka(groupRows.reduce((a, r) => a + r.value, 0))}</td>
+                        )}
+                      </tr>
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

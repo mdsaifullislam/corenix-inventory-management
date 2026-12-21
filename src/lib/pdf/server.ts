@@ -4,6 +4,7 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { quoteConfig } from '@/lib/quote-config';
 import { getSiteName } from '@/lib/site-settings';
 import { ReportDocument, InvoiceDocument, PdfConfig } from '@/components/pdf/PdfShell';
+import { StockReportDocument, type StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import type { PdfReportData, PdfInvoiceData, PdfSection } from './report-types';
 
 /** Branded config with the live shop name, same as the quote PDF. */
@@ -37,6 +38,18 @@ export function pdfBufferResponse(
       ...extraHeaders,
     },
   });
+}
+
+/** Render the standard Category & Brand Wise stock report to a buffer. */
+export async function renderStockReportPdf(
+  data: StockReportPdfData,
+  filename: string
+): Promise<{ buffer: Buffer; filename: string }> {
+  const config = await pdfConfig();
+  const buffer = await renderToBuffer(
+    React.createElement(StockReportDocument, { data, config }) as React.ReactElement<any>
+  );
+  return { buffer, filename };
 }
 
 /** Render a report to a buffer (for callers that cache the result). */

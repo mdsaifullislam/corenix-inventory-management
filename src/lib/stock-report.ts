@@ -16,7 +16,16 @@ import { effectivePrice } from '@/lib/pricing';
  * - Unit price = effectivePrice(selling, discount) — the store-wide
  *   price rule. Stock value uses that; cost value uses purchase_cost.
  * - Serials = product_serials with status 'available' (branch-filtered
- *   when a branch is selected), fetched in chunked IN queries.
+ *   when a branch is selected), fetched in one array-parameter query.
+ * - Opening / In / Out come from inventory_transactions in the selected
+ *   period (default: 1st of current month to today). In = purchase_receipt,
+ *   transfer_in, rma_in; Out = sale, transfer_out, damaged, rma_out;
+ *   adjustment/unknown types fall back to the quantity sign. Quantity
+ *   signs in that table are inconsistent across writers (POS sale is
+ *   negative, online-order sale and transfer_out are positive), so the
+ *   type decides and ABS(quantity) is used. Opening = Closing - In + Out.
+ *   Movement history is sparse in the Dec-3 data (136 rows), so most
+ *   products honestly show Opening = Closing, In = Out = 0.
  */
 
 export type StockFilter = 'all' | 'in' | 'out' | 'low';
@@ -25,6 +34,10 @@ export interface StockReportParams {
   categoryId: number | null;
   branchId: number | null;
   filter: StockFilter;
+  /** Movement period start, YYYY-MM-DD (inclusive). */
+  fromDate: string;
+  /** Movement period end / as-on date, YYYY-MM-DD (inclusive). */
+  toDate: string;
 }
 
 export interface StockReportRow {
@@ -40,7 +53,13 @@ export interface StockReportRow {
    * categories, or the selected category when one is chosen.
    */
   groupCategoryName: string;
+  brandName: string;
+  unit: string;
+  /** Closing quantity (available stock now). */
   qty: number;
+  openingQty: number;
+  inQty: number;
+  outQty: number;
   unitPrice: number;
   costPrice: number;
   /** qty * unitPrice (selling value) */
@@ -54,6 +73,9 @@ export interface StockReportRow {
 export interface StockReportSummary {
   totalProducts: number;
   totalQty: number;
+  totalOpeningQty: number;
+  totalInQty: number;
+  totalOutQty: number;
   totalValue: number;
   totalCostValue: number;
   outOfStock: number;
@@ -72,20 +94,39 @@ export const STOCK_REPORT_MAX_ROWS = 5000;
 /** Serials printed per product in the PDF; the rest become "+N more". */
 export const STOCK_REPORT_MAX_SERIALS_PER_PRODUCT = 100;
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function validDate(v: unknown): string | null {
+  const s = String(v ?? '');
+  if (!DATE_RE.test(s)) return null;
+  const d = new Date(`${s}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : s;
+}
+
 export function parseStockReportParams(input: {
   categoryId?: unknown;
   branchId?: unknown;
   filter?: unknown;
+  fromDate?: unknown;
+  toDate?: unknown;
 }): StockReportParams {
   const cat = Number(input.categoryId);
   const branch = Number(input.branchId);
   const filter = ['in', 'out', 'low'].includes(String(input.filter))
     ? (String(input.filter) as StockFilter)
     : 'all';
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const monthStart = `${today.slice(0, 8)}01`;
+  let fromDate = validDate(input.fromDate) || monthStart;
+  let toDate = validDate(input.toDate) || today;
+  if (fromDate > toDate) [fromDate, toDate] = [toDate, fromDate];
   return {
     categoryId: Number.isFinite(cat) && cat > 0 ? Math.trunc(cat) : null,
     branchId: Number.isFinite(branch) && branch > 0 ? Math.trunc(branch) : null,
     filter,
+    fromDate,
+    toDate,
   };
 }
 
@@ -127,14 +168,16 @@ export async function fetchStockReport(
      SELECT p.id, p.name, p.sku, p.selling_price, p.discount_price,
             p.purchase_cost, p.category_id,
             COALESCE(c.name, 'Uncategorized') AS category_name,
+            COALESCE(b.name, 'No Brand') AS brand_name,
             ${QTY_EXPR} AS qty,
             ${MIN_EXPR} AS min_level
      FROM products p
      LEFT JOIN categories c ON c.id = p.category_id
+     LEFT JOIN brands b ON b.id = p.brand_id
      LEFT JOIN inventory inv ON inv.product_id = p.id ${branchJoin}
      WHERE ${where.join(' AND ')}
      GROUP BY p.id, p.name, p.sku, p.selling_price, p.discount_price,
-              p.purchase_cost, p.category_id, c.name
+              p.purchase_cost, p.category_id, c.name, b.name
      ${having}
      ORDER BY category_name ASC, p.name ASC
      LIMIT ?`,
@@ -184,7 +227,12 @@ export async function fetchStockReport(
         r.category_id != null ? Number(r.category_id) : null,
         r.category_name || 'Uncategorized'
       ),
+      brandName: r.brand_name || 'No Brand',
+      unit: 'Pcs',
       qty,
+      openingQty: qty,
+      inQty: 0,
+      outQty: 0,
       unitPrice,
       costPrice,
       value: qty * unitPrice,
@@ -197,9 +245,49 @@ export async function fetchStockReport(
   rows.sort(
     (a, b) =>
       a.groupCategoryName.localeCompare(b.groupCategoryName) ||
-      a.categoryName.localeCompare(b.categoryName) ||
+      a.brandName.localeCompare(b.brandName) ||
       a.name.localeCompare(b.name)
   );
+
+  // Opening / In / Out from inventory_transactions in the period.
+  if (rows.length) {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const moveParams: any[] = [rows.map((r) => r.id), params.fromDate, params.toDate];
+    let branchClause = '';
+    if (params.branchId) {
+      branchClause = 'AND branch_id = ?';
+      moveParams.push(params.branchId);
+    }
+    const moveRows = await query<any[]>(
+      `SELECT product_id,
+              COALESCE(SUM(CASE
+                WHEN transaction_type IN ('purchase_receipt','transfer_in','rma_in')
+                  THEN ABS(quantity)
+                WHEN transaction_type IN ('sale','transfer_out','damaged','rma_out')
+                  THEN 0
+                WHEN quantity > 0 THEN quantity ELSE 0 END), 0) AS in_qty,
+              COALESCE(SUM(CASE
+                WHEN transaction_type IN ('sale','transfer_out','damaged','rma_out')
+                  THEN ABS(quantity)
+                WHEN transaction_type IN ('purchase_receipt','transfer_in','rma_in')
+                  THEN 0
+                WHEN quantity < 0 THEN ABS(quantity) ELSE 0 END), 0) AS out_qty
+       FROM inventory_transactions
+       WHERE product_id = ANY(?::int[])
+         AND created_at >= ?::date
+         AND created_at < (?::date + INTERVAL '1 day')
+         ${branchClause}
+       GROUP BY product_id`,
+      moveParams
+    );
+    for (const m of moveRows) {
+      const row = byId.get(Number(m.product_id));
+      if (!row) continue;
+      row.inQty = Number(m.in_qty) || 0;
+      row.outQty = Number(m.out_qty) || 0;
+      row.openingQty = row.qty - row.inQty + row.outQty;
+    }
+  }
 
   if (opts.includeSerials && rows.length) {
     // One query for every serial (array parameter), instead of chunked
@@ -228,6 +316,9 @@ export async function fetchStockReport(
   const summary: StockReportSummary = {
     totalProducts: rows.length,
     totalQty: rows.reduce((a, r) => a + r.qty, 0),
+    totalOpeningQty: rows.reduce((a, r) => a + r.openingQty, 0),
+    totalInQty: rows.reduce((a, r) => a + r.inQty, 0),
+    totalOutQty: rows.reduce((a, r) => a + r.outQty, 0),
     totalValue: rows.reduce((a, r) => a + r.value, 0),
     totalCostValue: rows.reduce((a, r) => a + r.costValue, 0),
     outOfStock: rows.filter((r) => r.qty <= 0).length,

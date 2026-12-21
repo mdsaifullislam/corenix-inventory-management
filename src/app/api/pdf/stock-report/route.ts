@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { formatTaka } from '@/lib/quote-config';
-import { renderReportPdf, pdfBufferResponse } from '@/lib/pdf/server';
-import type { PdfColumn, PdfReportData, PdfSection } from '@/lib/pdf/report-types';
+import { renderStockReportPdf, pdfBufferResponse } from '@/lib/pdf/server';
+import type { StockPdfCategory, StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import {
   fetchStockReport,
   fetchStockReportLabels,
@@ -32,7 +31,7 @@ const pdfInFlight = new Map<string, Promise<CachedPdf>>();
 /**
  * Stock Report PDF. The client sends only filter params — every number
  * is recomputed from the database here (staff session required).
- * body: { categoryId?, branchId?, filter?, includeSerials?, includePrices?, groupByCategory? }
+ * body: { categoryId?, branchId?, filter?, fromDate?, toDate?, includeSerials?, includePrices? }
  */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
@@ -48,9 +47,10 @@ export async function POST(req: NextRequest) {
     categoryId: parsed.categoryId,
     branchId: parsed.branchId,
     filter: parsed.filter,
-    includeSerials: body?.includeSerials !== false,
+    fromDate: parsed.fromDate,
+    toDate: parsed.toDate,
+    includeSerials: body?.includeSerials === true,
     includePrices: body?.includePrices !== false,
-    groupByCategory: body?.groupByCategory !== false,
   });
 
   const cached = pdfCache.get(cacheKey);
@@ -96,9 +96,10 @@ async function generateStockReportPdf(body: any): Promise<CachedPdf> {
 
 async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filename: string }> {
     const params = parseStockReportParams(body ?? {});
-    const includeSerials = body?.includeSerials !== false;
+    // Standard layout columns are fixed; serials are an optional extra
+    // column (default OFF now, toggle in the UI).
+    const includeSerials = body?.includeSerials === true;
     const includePrices = body?.includePrices !== false;
-    const groupByCategory = body?.groupByCategory !== false;
 
     const [labels, report] = await Promise.all([
       fetchStockReportLabels(params.categoryId, params.branchId),
@@ -113,24 +114,19 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       throw err;
     }
 
-    const { categoryLabel, categoryName, branchLabel } = labels;
+    const { categoryName, branchLabel } = labels;
     const now = new Date();
-    const generated = `${now.toLocaleDateString('en-GB', {
+    const fmtDate = (iso: string) =>
+      new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    const printedAt = `${now.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
     })}, ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
-
-    const columns: PdfColumn[] = [
-      { label: '#', align: 'center', width: 0.35 },
-      { label: 'Product', width: includeSerials ? 2.6 : 3.6 },
-    ];
-    if (includeSerials) columns.push({ label: 'Serial Numbers', width: 3.4 });
-    columns.push({ label: 'Qty', align: 'center', width: 0.55 });
-    if (includePrices) {
-      columns.push({ label: 'Unit Price', align: 'right', width: 1.05 });
-      columns.push({ label: 'Total Value', align: 'right', width: 1.15 });
-    }
 
     const serialCell = (row: StockReportRow) => {
       if (!row.serials.length) return '—';
@@ -139,66 +135,42 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       return shown.join(', ') + (extra > 0 ? `, +${extra} more` : '');
     };
 
-    const toCells = (row: StockReportRow, index: number): string[] => {
-      const sub =
-        row.categoryName && row.categoryName !== row.groupCategoryName
-          ? `\n${row.categoryName}`
-          : '';
-      const cells = [
-        String(index + 1),
-        (row.sku ? `${row.name}\nSKU: ${row.sku}` : row.name) + sub,
-      ];
-      if (includeSerials) cells.push(serialCell(row));
-      cells.push(String(row.qty));
-      if (includePrices) {
-        cells.push(row.unitPrice > 0 ? formatTaka(row.unitPrice) : '—');
-        cells.push(formatTaka(row.value));
+    // Group Category -> Brand; rows arrive sorted that way already.
+    const categories: StockPdfCategory[] = [];
+    let sl = 0;
+    for (const row of report.rows) {
+      let category = categories[categories.length - 1];
+      if (!category || category.name !== row.groupCategoryName) {
+        category = { name: row.groupCategoryName, brands: [] };
+        categories.push(category);
       }
-      return cells;
-    };
-
-    const subtotalRow = (rows: StockReportRow[], label: string): string[] => {
-      const cells = ['', label];
-      if (includeSerials) {
-        const serialTotal = rows.reduce((a, r) => a + r.serialCount, 0);
-        cells.push(`${serialTotal.toLocaleString('en-IN')} serials`);
+      let brand = category.brands[category.brands.length - 1];
+      if (!brand || brand.name !== row.brandName) {
+        brand = { name: row.brandName, items: [] };
+        category.brands.push(brand);
       }
-      cells.push(rows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN'));
-      if (includePrices) {
-        cells.push('');
-        cells.push(formatTaka(rows.reduce((a, r) => a + r.value, 0)));
-      }
-      return cells;
-    };
-
-    let sections: PdfSection[];
-    if (groupByCategory) {
-      const groups = new Map<string, StockReportRow[]>();
-      for (const row of report.rows) {
-        const list = groups.get(row.groupCategoryName) || [];
-        list.push(row);
-        groups.set(row.groupCategoryName, list);
-      }
-      let index = 0;
-      sections = [...groups.entries()].map(([name, rows], groupIndex) => ({
-        pageBreakBefore: groupIndex > 0,
-        heading: `${name} (${rows.length} products)`,
-        columns,
-        rows: rows.map((r) => toCells(r, index++)),
-        totalsRow: subtotalRow(rows, `${name} subtotal`),
-      }));
-    } else {
-      sections = [
-        {
-          columns,
-          rows: report.rows.map((r, i) => toCells(r, i)),
-          totalsRow: subtotalRow(report.rows, 'Grand total'),
-        },
-      ];
+      sl += 1;
+      brand.items.push({
+        sl,
+        code: row.sku,
+        name:
+          row.categoryName && row.categoryName !== row.groupCategoryName
+            ? `${row.name} (${row.categoryName})`
+            : row.name,
+        serials: includeSerials ? serialCell(row) : undefined,
+        unit: row.unit,
+        openingQty: row.openingQty,
+        inQty: row.inQty,
+        outQty: row.outQty,
+        closingQty: row.qty,
+        rate: row.unitPrice,
+        value: row.value,
+      });
     }
 
     const notes = [
-      'Quantity is available stock (on-hand minus reserved), published products only.',
+      'Closing Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Closing Qty x Rate.',
+      `Opening / In / Out are from stock movement history (inventory_transactions) for ${fmtDate(params.fromDate)} to ${fmtDate(params.toDate)}: In = purchases, transfers in, RMA in; Out = sales, transfers out, damaged, RMA out. Opening = Closing - In + Out. Products with no recorded movement in the period show Opening = Closing.`,
     ];
     if (includeSerials) {
       notes.push(
@@ -211,38 +183,20 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       );
     }
 
-    const data: PdfReportData = {
-      title: 'Stock Report',
-      subtitle: `${categoryLabel} · ${branchLabel}`,
-      meta: [
-        { label: 'Category', value: categoryLabel },
-        { label: 'Branch', value: branchLabel },
-        { label: 'Filter', value: STOCK_FILTER_LABELS[params.filter] },
-        { label: 'Generated', value: generated },
-      ],
-      sections,
-      totals: [
-        { label: 'Total products', value: report.summary.totalProducts.toLocaleString('en-IN') },
-        { label: 'Total quantity', value: report.summary.totalQty.toLocaleString('en-IN') },
-        ...(includePrices
-          ? [
-              { label: 'Stock value (cost)', value: formatTaka(report.summary.totalCostValue) },
-              {
-                label: 'Stock value (selling)',
-                value: formatTaka(report.summary.totalValue),
-                bold: true,
-                green: true,
-              },
-            ]
-          : []),
-      ],
+    const data: StockReportPdfData = {
+      categories,
+      periodLabel: `${fmtDate(params.fromDate)} to ${fmtDate(params.toDate)}`,
+      asOnLabel: fmtDate(params.toDate),
+      branchLabel,
+      filterLabel: STOCK_FILTER_LABELS[params.filter],
+      printedAt,
+      includeSerials,
+      includePrices,
       notes,
-      // Serial lists need the wide page; without them portrait reads better.
-      landscape: false, // A4 portrait always (Saiful)
-      filename: `Stock-Report-${categoryName || 'All-Categories'}-${now
-        .toISOString()
-        .slice(0, 10)}.pdf`,
     };
 
-    return renderReportPdf(data);
+    return renderStockReportPdf(
+      data,
+      `Stock-Report-${categoryName || 'All-Categories'}-${now.toISOString().slice(0, 10)}.pdf`
+    );
 }
