@@ -24,6 +24,8 @@ export interface PdfSection {
   /** Optional footer row (same length as columns), rendered bold. */
   totalsRow?: string[];
   emptyText?: string;
+  /** Start this section on a new page. */
+  pageBreakBefore?: boolean;
 }
 
 export interface PdfTotalLine {

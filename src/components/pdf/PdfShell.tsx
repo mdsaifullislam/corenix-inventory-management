@@ -134,7 +134,7 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
   const alignOf = (i: number) =>
     section.columns[i].align === 'right' ? s.right : section.columns[i].align === 'center' ? s.center : {};
   return (
-    <>
+    <View break={section.pageBreakBefore}>
       {section.heading ? <Text style={s.sectionHeading}>{section.heading}</Text> : null}
       <View style={s.table}>
         <View style={s.tr} fixed>
@@ -177,7 +177,7 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
           </View>
         ) : null}
       </View>
-    </>
+    </View>
   );
 }
 

@@ -119,7 +119,8 @@ export async function POST(req: NextRequest) {
         groups.set(row.categoryName, list);
       }
       let index = 0;
-      sections = [...groups.entries()].map(([name, rows]) => ({
+      sections = [...groups.entries()].map(([name, rows], groupIndex) => ({
+        pageBreakBefore: groupIndex > 0,
         heading: `${name} (${rows.length} products)`,
         columns,
         rows: rows.map((r) => toCells(r, index++)),
