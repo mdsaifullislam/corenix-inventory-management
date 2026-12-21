@@ -1431,30 +1431,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                             <Edit3 className="w-3.5 h-3.5" />
                           </Link>
 
-                          {/* View Storefront */}
-                          <Link
-                            href={`/${p.slug}`}
-                            target="_blank"
-                            className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors"
-                            title="View public storefront page"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </Link>
-
-                          {/* Copy SKU */}
-                          <button
-                            type="button"
-                            onClick={() => handleCopySku(p.sku)}
-                            className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors"
-                            title={copiedSku === p.sku ? 'SKU Copied!' : 'Copy SKU code'}
-                          >
-                            {copiedSku === p.sku ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
+                          </div>
                       </td>
                     </tr>
                   );
