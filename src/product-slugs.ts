@@ -172,6 +172,7 @@ const productSlugs: string[] = [
   "asus-pro-ws-w680-ace-motherboard",
   "asus-pro-ws-wrx90e-sage-se-motherboard",
   "asus-proart-lc-420-420mm-all-in-one-cpu-liquid-cooler",
+  "asus-rog-astral-geforce-rtx-5090-32gb-gddr7-oc-edition",
   "asus-rog-xbox-ally-gaming-console",
   "asus-rt-ax57-ax3000-dual-band-wifi-6-router",
   "asus-rt-be58u-wifi-7-gaming-router",
