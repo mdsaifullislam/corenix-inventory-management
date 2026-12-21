@@ -24,7 +24,7 @@ export interface PdfSection {
   /** Optional footer row (same length as columns), rendered bold. */
   totalsRow?: string[];
   emptyText?: string;
-  /** Start this section on a new page. */
+  /** Start this section on a new page, repeating the full report header. */
   pageBreakBefore?: boolean;
 }
 

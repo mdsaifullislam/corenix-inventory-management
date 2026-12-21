@@ -101,6 +101,42 @@ const bigReport = {
   ],
 };
 
+// Stock-report style: one category per page, full header repeated on each
+// category's first page (pageBreakBefore sections).
+const categoryReport = {
+  title: 'Stock Report',
+  subtitle: 'All Categories · All Branches',
+  meta: [
+    { label: 'Category', value: 'All Categories' },
+    { label: 'Generated', value: '21 Dec 2026, 6:30 PM' },
+  ],
+  sections: ['Processor', 'Motherboard', 'Graphics Card'].map((name, gi) => ({
+    heading: `${name} (3 products)`,
+    pageBreakBefore: gi > 0,
+    columns: [
+      { label: '#', align: 'center', width: 0.4 },
+      { label: 'Product', width: 3 },
+      { label: 'Serial Numbers', width: 3 },
+      { label: 'Qty', align: 'center', width: 0.6 },
+      { label: 'Unit Price', align: 'right', width: 1.2 },
+      { label: 'Total Value', align: 'right', width: 1.3 },
+    ],
+    rows: [1, 2, 3].map((n) => [
+      String(gi * 3 + n),
+      `${name} Sample Product ${n}`,
+      `SN-${name.slice(0, 3).toUpperCase()}-00${n}`,
+      '5',
+      tk(10000),
+      tk(50000),
+    ]),
+    totalsRow: ['', `${name} subtotal`, '15 serials', '15', '', tk(150000)],
+  })),
+  totals: [
+    { label: 'Grand Total Value', value: tk(450000), bold: true, green: true },
+  ],
+  notes: ['Quantity is available stock (on-hand minus reserved).'],
+};
+
 const invoice = {
   title: 'Sales Invoice',
   docNumber: 'POS-SHOP-1-20261221-0001',
@@ -147,6 +183,7 @@ const cases = [
   ['report-emi.pdf', React.createElement(ReportDocument, { data: report, config }), 1],
   ['report-60-rows-landscape.pdf', React.createElement(ReportDocument, { data: bigReport, config }), 2],
   ['invoice-sample.pdf', React.createElement(InvoiceDocument, { data: invoice, config }), 1],
+  ['stock-report-categories.pdf', React.createElement(ReportDocument, { data: categoryReport, config }), 3],
 ];
 
 let failed = 0;
@@ -162,6 +199,23 @@ for (const [file, element, minPages] of cases) {
     // Taka sign check via pdftotext when available.
     try {
       const text = execSync(`pdftotext ${join(here, file)} -`, { encoding: 'utf8' });
+      if (file === 'stock-report-categories.pdf') {
+        // Each category page must repeat the full header like page 1:
+        // shop name, report title and meta lines on every page.
+        for (let pg = 1; pg <= pages; pg++) {
+          const pageText = execSync(
+            `pdftotext -f ${pg} -l ${pg} ${join(here, file)} -`,
+            { encoding: 'utf8' }
+          );
+          for (const needle of ['Bytex', 'Stock Report', 'Generated', '21 Dec 2026']) {
+            assert.ok(
+              pageText.includes(needle),
+              `page ${pg} missing repeated header text "${needle}"`
+            );
+          }
+        }
+        console.log(`ok - header repeated on all ${pages} category pages`);
+      }
       assert.ok(text.includes('৳'), 'taka sign ৳ missing from extracted text');
       console.log(`ok - ${file}: ${pages} page(s), ${buffer.length} bytes, ৳ verified`);
     } catch (e) {

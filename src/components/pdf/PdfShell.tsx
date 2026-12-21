@@ -256,44 +256,98 @@ function NotesAndSignatures({
   );
 }
 
-/** Generic tabular report document. */
-export function ReportDocument({ data, config }: { data: PdfReportData; config: PdfConfig }) {
-  registerQuoteFonts();
-  const s = makeStyles(config, data.landscape);
+/** Full first-page header: shop block, green line, title/meta, info box. */
+function ReportHeader({
+  data,
+  config,
+  s,
+}: {
+  data: PdfReportData;
+  config: PdfConfig;
+  s: Styles;
+}) {
   return (
-    <Document title={data.title} author={config.shopName}>
-      <Page size="A4" orientation={data.landscape ? 'landscape' : 'portrait'} style={s.page}>
-        <PdfHeader config={config} s={s} />
-        <View style={s.metaRow}>
-          <View>
-            <Text style={s.title}>{data.title}</Text>
-            {data.subtitle ? <Text style={s.subtitle}>{data.subtitle}</Text> : null}
-          </View>
-          {data.meta?.length ? (
-            <View style={s.meta}>
-              {data.meta.map((m, i) => (
-                <Text key={i}>
-                  {m.label}: <Text style={s.metaStrong}>{m.value}</Text>
-                </Text>
-              ))}
-            </View>
-          ) : null}
+    <>
+      <PdfHeader config={config} s={s} />
+      <View style={s.metaRow}>
+        <View>
+          <Text style={s.title}>{data.title}</Text>
+          {data.subtitle ? <Text style={s.subtitle}>{data.subtitle}</Text> : null}
         </View>
-        {data.infoLines?.length ? (
-          <View style={s.infoBox}>
-            {data.infoTitle ? <Text style={s.label}>{data.infoTitle}</Text> : null}
-            {data.infoLines.map((line, i) => (
-              <Text key={i} style={i === 0 ? { fontWeight: 'bold' } : {}}>{line}</Text>
+        {data.meta?.length ? (
+          <View style={s.meta}>
+            {data.meta.map((m, i) => (
+              <Text key={i}>
+                {m.label}: <Text style={s.metaStrong}>{m.value}</Text>
+              </Text>
             ))}
           </View>
         ) : null}
-        {data.sections.map((section, i) => (
-          <SectionTable key={i} section={section} s={s} />
-        ))}
-        <TotalsBlock totals={data.totals} amountInWords={data.amountInWords} config={config} s={s} />
-        <NotesAndSignatures notes={data.notes} signatures={data.signatures} s={s} />
-        <PdfFooter config={config} s={s} />
-      </Page>
+      </View>
+      {data.infoLines?.length ? (
+        <View style={s.infoBox}>
+          {data.infoTitle ? <Text style={s.label}>{data.infoTitle}</Text> : null}
+          {data.infoLines.map((line, i) => (
+            <Text key={i} style={i === 0 ? { fontWeight: 'bold' } : {}}>{line}</Text>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Generic tabular report document.
+ *
+ * Sections flagged `pageBreakBefore` each start a fresh <Page> that repeats
+ * the full first-page header (shop block, title, meta, info box) — e.g. one
+ * stock-report category per page, headered like page 1. Continuation pages
+ * of a long section keep only the repeating table header row + footer.
+ * Documents without pageBreakBefore render as a single flowing page,
+ * exactly as before.
+ */
+export function ReportDocument({ data, config }: { data: PdfReportData; config: PdfConfig }) {
+  registerQuoteFonts();
+  const s = makeStyles(config, data.landscape);
+
+  // Group sections into pages: a pageBreakBefore section opens a new group
+  // (unless it is the very first section — no blank first page).
+  const pageGroups: PdfSection[][] = [[]];
+  for (const section of data.sections) {
+    if (section.pageBreakBefore && pageGroups[pageGroups.length - 1].length > 0) {
+      pageGroups.push([]);
+    }
+    pageGroups[pageGroups.length - 1].push(section);
+  }
+
+  return (
+    <Document title={data.title} author={config.shopName}>
+      {pageGroups.map((group, pageIndex) => (
+        <Page
+          key={pageIndex}
+          size="A4"
+          orientation={data.landscape ? 'landscape' : 'portrait'}
+          style={s.page}
+        >
+          <ReportHeader data={data} config={config} s={s} />
+          {group.map((section, i) => (
+            // Break already handled by the page split; strip it so the
+            // section does not force an extra blank page inside its Page.
+            <SectionTable
+              key={i}
+              section={{ ...section, pageBreakBefore: false }}
+              s={s}
+            />
+          ))}
+          {pageIndex === pageGroups.length - 1 ? (
+            <>
+              <TotalsBlock totals={data.totals} amountInWords={data.amountInWords} config={config} s={s} />
+              <NotesAndSignatures notes={data.notes} signatures={data.signatures} s={s} />
+            </>
+          ) : null}
+          <PdfFooter config={config} s={s} />
+        </Page>
+      ))}
     </Document>
   );
 }
