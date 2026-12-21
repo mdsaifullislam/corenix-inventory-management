@@ -727,7 +727,9 @@ export default function PcBuilderPage() {
   };
 
   const handlePrintQuotation = () => {
-    window.print();
+    // Print = open the PDF quote in the browser viewer instantly;
+    // print/download from there. No browser header/footer.
+    handleDownloadPdf();
   };
 
   const missingPriceItems = slots.filter(
@@ -751,6 +753,8 @@ export default function PcBuilderPage() {
       if (!ok) return;
     }
     setDownloadingPdf(true);
+    const win = window.open('', '_blank');
+    if (win) win.document.write('<title>Generating quote…</title><p style="font-family:sans-serif;padding:24px">Generating your PDF quote…</p>');
     try {
       const res = await fetch('/api/quote/pdf', {
         method: 'POST',
@@ -768,7 +772,7 @@ export default function PcBuilderPage() {
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       // Open in the browser's PDF viewer first; download from there.
-      const win = window.open(url, '_blank');
+      if (win) win.location.href = url;
       if (!win) {
         // Popup blocked: fall back to direct download.
         const disposition = res.headers.get('Content-Disposition') || '';
@@ -783,6 +787,7 @@ export default function PcBuilderPage() {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       showToast('PDF quote opened.', 'success');
     } catch (e: any) {
+      if (win) win.close();
       showToast(e.message || 'Could not generate the PDF quote.', 'error');
     } finally {
       setDownloadingPdf(false);
@@ -1506,7 +1511,7 @@ export default function PcBuilderPage() {
                   <button
                     onClick={handlePrintQuotation}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-700"
-                    title="Browser print (may include browser header/footer)"
+                    title="Open PDF in browser to print"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Print</span>
