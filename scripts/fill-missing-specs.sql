@@ -1,6 +1,23 @@
 -- Bytex: fill missing specifications for 24 products (researched 2026-12-20)
 -- Sources: Star Tech / Skyland / Revolution Technology BD / solitine.com (see specs.json)
 BEGIN;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Color', 'color', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Compatibility', 'compatibility', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Dimension', 'dimension', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Dimensions', 'dimensions', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Door Type', 'door_type', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Fans', 'fans', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Form Factor', 'form_factor', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Input Voltage', 'input_voltage', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Interface', 'interface', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Load Capacity', 'load_capacity', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Model', 'model', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Operating Temperature', 'operating_temperature', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Others', 'others', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Output Power', 'output_power', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Size', 'size', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Warranty', 'warranty', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
+INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Weight', 'weight', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
 -- new attributes
 INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'Brand', 'brand', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
 INSERT INTO attributes (group_id, name, code, input_type, is_filterable, is_required, order_index) VALUES (NULL, 'MPN', 'mpn', 'text', 0, 0, 0) ON CONFLICT DO NOTHING;
