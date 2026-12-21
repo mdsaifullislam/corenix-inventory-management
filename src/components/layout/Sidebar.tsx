@@ -308,33 +308,8 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
           )}
         </nav>
 
-        {/* Promo + user footer */}
+        {/* User footer */}
         <div className="shrink-0 space-y-3 px-4 pb-4">
-          {showPromoCard && expanded && (
-            <div
-              className="relative overflow-hidden p-4 text-white"
-              style={{
-                borderRadius: 'var(--pa-radius-card)',
-                background: 'linear-gradient(135deg, var(--pa-primary-600), var(--pa-primary-800))',
-              }}
-            >
-              <Sparkles className="absolute -end-2 -top-2 h-16 w-16 opacity-15" aria-hidden="true" />
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">Limited Offer</p>
-              <p className="mt-1 text-sm font-bold leading-snug">Boost sales with offer campaigns</p>
-              <p className="mt-1 text-xs text-white/80">
-                <span className="line-through opacity-70">৳4,999</span>{' '}
-                <span className="font-bold text-white">Free</span> for your store
-              </p>
-              <Link
-                href="/admin/offers"
-                onClick={onCloseMobile}
-                className="paces-focus mt-3 inline-flex rounded-lg bg-white px-3 py-1.5 text-xs font-bold transition-transform hover:scale-[1.03]"
-                style={{ color: 'var(--pa-primary-700)' }}
-              >
-                Create Campaign
-              </Link>
-            </div>
-          )}
           {showSidebarUser && (
             <div
               className={`flex items-center gap-2.5 pt-3 ${sidebarSize === 'compact' && !expanded ? 'flex-col text-center' : ''}`}
