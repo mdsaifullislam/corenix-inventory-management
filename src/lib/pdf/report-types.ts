@@ -26,15 +26,6 @@ export interface PdfSection {
   emptyText?: string;
   /** Start this section on a new page, repeating the full report header. */
   pageBreakBefore?: boolean;
-  /**
-   * Per-section header overrides: when this section starts a page, the
-   * repeated header shows these meta lines / subtitle instead of the
-   * document-level ones (e.g. stock report: the specific category and
-   * branch that page belongs to). Server-built documents only — the
-   * generic client-report sanitizer strips these fields.
-   */
-  headerMeta?: PdfMetaLine[];
-  headerSubtitle?: string;
 }
 
 export interface PdfTotalLine {

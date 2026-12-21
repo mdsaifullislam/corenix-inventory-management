@@ -293,35 +293,27 @@ function NotesAndSignatures({
   );
 }
 
-/**
- * Full first-page header: shop block, green line, title/meta, info box.
- * `section` (the first section on the page) may override the subtitle and
- * meta lines so each page header names what that page actually contains.
- */
+/** Full first-page header: shop block, green line, title/meta, info box. */
 function ReportHeader({
   data,
   config,
   s,
-  section,
 }: {
   data: PdfReportData;
   config: PdfConfig;
   s: Styles;
-  section?: PdfSection;
 }) {
-  const subtitle = section?.headerSubtitle ?? data.subtitle;
-  const meta = section?.headerMeta ?? data.meta;
   return (
     <>
       <PdfHeader config={config} s={s} />
       <View style={s.metaRow}>
         <View>
           <Text style={s.title}>{data.title}</Text>
-          {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
+          {data.subtitle ? <Text style={s.subtitle}>{data.subtitle}</Text> : null}
         </View>
-        {meta?.length ? (
+        {data.meta?.length ? (
           <View style={s.meta}>
-            {meta.map((m, i) => (
+            {data.meta.map((m, i) => (
               <Text key={i}>
                 {m.label}: <Text style={s.metaStrong}>{m.value}</Text>
               </Text>
@@ -374,7 +366,7 @@ export function ReportDocument({ data, config }: { data: PdfReportData; config: 
           orientation={data.landscape ? 'landscape' : 'portrait'}
           style={s.page}
         >
-          <ReportHeader data={data} config={config} s={s} section={group[0]} />
+          <ReportHeader data={data} config={config} s={s} />
           {group.map((section, i) => (
             // Break already handled by the page split; strip it so the
             // section does not force an extra blank page inside its Page.

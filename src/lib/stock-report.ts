@@ -8,23 +8,15 @@ import { effectivePrice } from '@/lib/pricing';
  *
  * Logic decisions:
  * - Published products only (drafts/archived are not sellable stock).
- * - Rows are per branch: one row per product per branch it is stocked
- *   in, so the report splits branch x category (Monitor in Branch A is
- *   its own section/page, Monitor in Branch B another). Selecting one
- *   branch returns only that branch's rows.
- * - Quantity = available stock in that branch:
- *   inventory.quantity - reserved_qty. The stock filter applies to the
- *   branch quantity (out of stock in Branch A shows there even when
- *   Branch B has units).
+ * - Quantity = available stock: inventory.quantity - reserved_qty,
+ *   summed over the selected branch (or all branches).
  * - Category selection includes all subcategories (recursive tree).
  * - Low stock = qty > 0 and qty <= min_stock_level (default 5),
  *   same rule as the dashboard low-stock count.
  * - Unit price = effectivePrice(selling, discount) — the store-wide
  *   price rule. Stock value uses that; cost value uses purchase_cost.
- * - Serials = product_serials with status 'available' in that branch,
- *   fetched in one array-parameter query.
- * - Summary cards stay overall: product counts are distinct products,
- *   quantity/value are summed across branches.
+ * - Serials = product_serials with status 'available' (branch-filtered
+ *   when a branch is selected), fetched in chunked IN queries.
  */
 
 export type StockFilter = 'all' | 'in' | 'out' | 'low';
@@ -39,9 +31,6 @@ export interface StockReportRow {
   id: number;
   name: string;
   sku: string;
-  /** Branch this row's quantity/serials belong to (null = no branch). */
-  branchId: number | null;
-  branchName: string;
   categoryId: number | null;
   /** Leaf category the product sits in (e.g. '4K Monitor'). */
   categoryName: string;
@@ -60,18 +49,6 @@ export interface StockReportRow {
   costValue: number;
   serials: string[];
   serialCount: number;
-  /** Low-stock threshold for this product/branch. */
-  minLevel: number;
-}
-
-export interface StockBranchTotal {
-  branchId: number | null;
-  branchName: string;
-  /** Distinct products stocked in this branch (within the filter). */
-  products: number;
-  qty: number;
-  value: number;
-  costValue: number;
 }
 
 export interface StockReportSummary {
@@ -84,14 +61,9 @@ export interface StockReportSummary {
 }
 
 export interface StockReportResult {
-  /** One row per product per branch, ordered branch, category, name. */
   rows: StockReportRow[];
   summary: StockReportSummary;
-  /** Per-branch totals (branch order), for the PDF totals block. */
-  branchTotals: StockBranchTotal[];
-  /** Distinct branch x group-category sections (page estimate). */
-  sectionCount: number;
-  /** True when more product-branch rows matched than the cap allowed. */
+  /** True when more products matched than the row cap allowed. */
   truncated: boolean;
 }
 
@@ -150,27 +122,11 @@ export async function fetchStockReport(
   else if (params.filter === 'low')
     having = `HAVING ${QTY_EXPR} > 0 AND ${QTY_EXPR} <= ${MIN_EXPR}`;
 
-  // Branch list first: defines section order and labels, and names the
-  // branch for products with no inventory row in the selected branch.
-  const branchRows = await query<any[]>(
-    params.branchId
-      ? 'SELECT id, name FROM branches WHERE id = ?'
-      : 'SELECT id, name FROM branches ORDER BY id ASC',
-    params.branchId ? [params.branchId] : []
-  );
-  const branchNameById = new Map<number, string>(
-    branchRows.map((b) => [Number(b.id), b.name || `Branch #${b.id}`])
-  );
-  const branchOrder = new Map<number, number>(
-    branchRows.map((b, i) => [Number(b.id), i])
-  );
-
   const raw = await query<any[]>(
     `${ctes.length ? `WITH RECURSIVE ${ctes.join(', ')}` : ''}
      SELECT p.id, p.name, p.sku, p.selling_price, p.discount_price,
             p.purchase_cost, p.category_id,
             COALESCE(c.name, 'Uncategorized') AS category_name,
-            inv.branch_id,
             ${QTY_EXPR} AS qty,
             ${MIN_EXPR} AS min_level
      FROM products p
@@ -178,9 +134,9 @@ export async function fetchStockReport(
      LEFT JOIN inventory inv ON inv.product_id = p.id ${branchJoin}
      WHERE ${where.join(' AND ')}
      GROUP BY p.id, p.name, p.sku, p.selling_price, p.discount_price,
-              p.purchase_cost, p.category_id, c.name, inv.branch_id
+              p.purchase_cost, p.category_id, c.name
      ${having}
-     ORDER BY inv.branch_id ASC NULLS LAST, category_name ASC, p.name ASC
+     ORDER BY category_name ASC, p.name ASC
      LIMIT ?`,
     [...sqlParams, rowLimit + 1]
   );
@@ -218,20 +174,10 @@ export async function fetchStockReport(
     const qty = Number(r.qty) || 0;
     const unitPrice = effectivePrice(r.selling_price, r.discount_price);
     const costPrice = Number(r.purchase_cost) || 0;
-    // No inventory row: with a branch selected the product still belongs
-    // to that branch's section at qty 0; across all branches it has no
-    // branch and sorts last under 'No Branch'.
-    const branchId =
-      r.branch_id != null ? Number(r.branch_id) : params.branchId;
     return {
       id: Number(r.id),
       name: r.name || '',
       sku: r.sku || '',
-      branchId,
-      branchName:
-        branchId != null
-          ? branchNameById.get(branchId) || `Branch #${branchId}`
-          : 'No Branch',
       categoryId: r.category_id != null ? Number(r.category_id) : null,
       categoryName: r.category_name || 'Uncategorized',
       groupCategoryName: rootNameOf(
@@ -245,17 +191,11 @@ export async function fetchStockReport(
       costValue: qty * costPrice,
       serials: [],
       serialCount: 0,
-      minLevel: Number(r.min_level) || 5,
     };
   });
 
-  const branchRank = (row: StockReportRow) =>
-    row.branchId != null
-      ? branchOrder.get(row.branchId) ?? branchRows.length
-      : branchRows.length + 1;
   rows.sort(
     (a, b) =>
-      branchRank(a) - branchRank(b) ||
       a.groupCategoryName.localeCompare(b.groupCategoryName) ||
       a.categoryName.localeCompare(b.categoryName) ||
       a.name.localeCompare(b.name)
@@ -263,94 +203,42 @@ export async function fetchStockReport(
 
   if (opts.includeSerials && rows.length) {
     // One query for every serial (array parameter), instead of chunked
-    // IN (...) round-trips. Uses idx_serials_product_status. Serials are
-    // matched to the product's row in their own branch.
-    const byProductBranch = new Map<string, StockReportRow>();
-    const firstRowByProduct = new Map<number, StockReportRow>();
-    for (const row of rows) {
-      byProductBranch.set(`${row.id}:${row.branchId ?? ''}`, row);
-      if (!firstRowByProduct.has(row.id)) firstRowByProduct.set(row.id, row);
-    }
-    const serialParams: any[] = [[...firstRowByProduct.keys()]];
+    // IN (...) round-trips. Uses idx_serials_product_status.
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const serialParams: any[] = [rows.map((r) => r.id)];
     let branchClause = '';
     if (params.branchId) {
       branchClause = 'AND branch_id = ?';
       serialParams.push(params.branchId);
     }
     const serialRows = await query<any[]>(
-      `SELECT product_id, branch_id, serial_number
+      `SELECT product_id, serial_number
        FROM product_serials
        WHERE status = 'available' AND product_id = ANY(?::int[]) ${branchClause}
-       ORDER BY product_id ASC, branch_id ASC NULLS LAST, serial_number ASC`,
+       ORDER BY product_id ASC, serial_number ASC`,
       serialParams
     );
     for (const s of serialRows) {
-      if (!s.serial_number) continue;
-      // A serial with no branch recorded still belongs to the product —
-      // park it on its first row rather than dropping it. A serial in a
-      // branch the stock filter excluded stays out of that branch's
-      // section (it is not this branch's stock).
-      const row =
-        byProductBranch.get(
-          `${Number(s.product_id)}:${s.branch_id != null ? Number(s.branch_id) : ''}`
-        ) ||
-        (s.branch_id == null
-          ? firstRowByProduct.get(Number(s.product_id))
-          : undefined);
-      if (row) row.serials.push(String(s.serial_number));
+      const row = byId.get(Number(s.product_id));
+      if (row && s.serial_number) row.serials.push(String(s.serial_number));
     }
     for (const row of rows) row.serialCount = row.serials.length;
   }
 
-  // Overall summary: distinct products, quantity/value across branches.
-  const productTotals = new Map<number, { qty: number; minLevel: number }>();
-  for (const row of rows) {
-    const entry = productTotals.get(row.id) || { qty: 0, minLevel: row.minLevel };
-    entry.qty += row.qty;
-    entry.minLevel = Math.max(entry.minLevel, row.minLevel);
-    productTotals.set(row.id, entry);
-  }
   const summary: StockReportSummary = {
-    totalProducts: productTotals.size,
+    totalProducts: rows.length,
     totalQty: rows.reduce((a, r) => a + r.qty, 0),
     totalValue: rows.reduce((a, r) => a + r.value, 0),
     totalCostValue: rows.reduce((a, r) => a + r.costValue, 0),
-    outOfStock: [...productTotals.values()].filter((p) => p.qty <= 0).length,
-    lowStock: [...productTotals.values()].filter(
-      (p) => p.qty > 0 && p.qty <= p.minLevel
-    ).length,
+    outOfStock: rows.filter((r) => r.qty <= 0).length,
+    lowStock: rows.filter((r) => r.qty > 0).length, // refined below
   };
+  // Low-stock count needs min_level, which only exists on raw rows.
+  summary.lowStock = raw
+    .slice(0, rowLimit)
+    .filter((r) => Number(r.qty) > 0 && Number(r.qty) <= (Number(r.min_level) || 5)).length;
 
-  const branchTotalsMap = new Map<string, StockBranchTotal & { productIds: Set<number> }>();
-  for (const row of rows) {
-    const key = String(row.branchId ?? '');
-    let total = branchTotalsMap.get(key);
-    if (!total) {
-      total = {
-        branchId: row.branchId,
-        branchName: row.branchName,
-        products: 0,
-        qty: 0,
-        value: 0,
-        costValue: 0,
-        productIds: new Set(),
-      };
-      branchTotalsMap.set(key, total);
-    }
-    total.productIds.add(row.id);
-    total.qty += row.qty;
-    total.value += row.value;
-    total.costValue += row.costValue;
-  }
-  const branchTotals: StockBranchTotal[] = [...branchTotalsMap.values()].map(
-    ({ productIds, ...total }) => ({ ...total, products: productIds.size })
-  );
-
-  const sectionCount = new Set(
-    rows.map((r) => `${r.branchId ?? ''}:${r.groupCategoryName}`)
-  ).size;
-
-  return { rows, summary, branchTotals, sectionCount, truncated };
+  return { rows, summary, truncated };
 }
 
 export interface StockCategoryOption {

@@ -43,8 +43,6 @@ export async function GET(req: NextRequest) {
       summary: report.summary,
       rows: report.rows.slice(0, PREVIEW_ROWS),
       totalRows: report.rows.length,
-      sectionCount: report.sectionCount,
-      branchTotals: report.branchTotals,
       previewCapped: report.rows.length > PREVIEW_ROWS,
       truncated: report.truncated,
     });
