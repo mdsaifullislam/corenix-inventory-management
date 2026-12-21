@@ -2,17 +2,24 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Database,
   Search,
   Loader2,
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Lock,
   Eye,
   Pencil,
   ArrowUp,
   ArrowDown,
+  Table2,
+  Columns3,
+  KeyRound,
+  Check,
+  Network,
+  ScrollText,
+  Zap,
 } from 'lucide-react';
 
 interface TableInfo {
@@ -51,6 +58,24 @@ interface TableData {
 
 const PAGE_SIZES = [25, 50, 100];
 
+interface TreeColumn {
+  name: string;
+  type: string;
+  nullable: boolean;
+  isPrimaryKey: boolean;
+}
+
+interface TreeDetail {
+  columns: TreeColumn[];
+  constraints: Array<{ name: string; type: string; definition?: string }>;
+  indexes: Array<{ name: string; definition?: string }>;
+  policies: Array<{ name: string; detail?: string }>;
+  rules: Array<{ name: string; definition?: string }>;
+  triggers: Array<{ name: string; detail?: string }>;
+}
+
+type TreeGroupKey = 'columns' | 'constraints' | 'indexes' | 'policies' | 'rules' | 'triggers';
+
 export default function DbTablesViewer() {
   const [tables, setTables] = useState<TableInfo[]>([]);
   const [tablesLoading, setTablesLoading] = useState(true);
@@ -66,6 +91,14 @@ export default function DbTablesViewer() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<{ column: string; dir: 'asc' | 'desc' } | null>(null);
+
+  // pgAdmin tree state
+  const [rootOpen, setRootOpen] = useState(true);
+  const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [treeCache, setTreeCache] = useState<Record<string, TreeDetail>>({});
+  const [treeLoading, setTreeLoading] = useState<Set<string>>(new Set());
+  const [treeError, setTreeError] = useState<Record<string, string>>({});
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -135,13 +168,75 @@ export default function DbTablesViewer() {
     loadData();
   }, [loadData]);
 
+  const loadTree = useCallback(
+    async (name: string) => {
+      if (treeCache[name] || treeLoading.has(name)) return;
+      setTreeLoading((prev) => new Set(prev).add(name));
+      try {
+        const res = await fetch(`/api/admin/db-tables?tree=${encodeURIComponent(name)}`);
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json.error || 'Could not load table detail.');
+        setTreeCache((prev) => ({ ...prev, [name]: json }));
+      } catch (e: any) {
+        setTreeError((prev) => ({ ...prev, [name]: e.message || 'Could not load table detail.' }));
+      } finally {
+        setTreeLoading((prev) => {
+          const next = new Set(prev);
+          next.delete(name);
+          return next;
+        });
+      }
+    },
+    [treeCache, treeLoading]
+  );
+
+  const expandTable = useCallback(
+    (name: string) => {
+      setExpandedTables((prev) => new Set(prev).add(name));
+      loadTree(name);
+    },
+    [loadTree]
+  );
+
+  const toggleTableExpand = (name: string) => {
+    if (expandedTables.has(name)) {
+      setExpandedTables((prev) => {
+        const next = new Set(prev);
+        next.delete(name);
+        return next;
+      });
+    } else {
+      expandTable(name);
+    }
+  };
+
+  const toggleGroup = (table: string, group: TreeGroupKey) => {
+    const key = `${table}:${group}`;
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   const pickTable = (name: string) => {
     setSelected(name);
     setPage(1);
     setSearchInput('');
     setSearch('');
     setSort(null);
+    expandTable(name);
   };
+
+  // Auto-expand the initially selected table once.
+  const autoExpandedRef = useRef(false);
+  useEffect(() => {
+    if (selected && !autoExpandedRef.current) {
+      autoExpandedRef.current = true;
+      expandTable(selected);
+    }
+  }, [selected, expandTable]);
 
   const toggleSort = (column: string) => {
     setPage(1);
@@ -162,8 +257,8 @@ export default function DbTablesViewer() {
   const to = data ? Math.min(data.page * data.pageSize, data.total) : 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)] items-start">
-      {/* Table list */}
+    <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
+      {/* pgAdmin-style tree sidebar */}
       <div className="paces-card p-3 min-w-0">
         <div className="relative mb-2">
           <Search
@@ -188,46 +283,222 @@ export default function DbTablesViewer() {
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> {tablesError}
           </p>
         ) : (
-          <>
-            <p className="paces-label px-1 pb-1.5">
-              {visibleTables.length} of {tables.length} tables · row counts approx.
-            </p>
-            <ul className="max-h-[60vh] overflow-y-auto space-y-0.5 pr-0.5" aria-label="Database tables">
-              {visibleTables.map((t) => {
-                const active = t.name === selected;
-                return (
-                  <li key={t.name}>
-                    <button
-                      type="button"
-                      onClick={() => pickTable(t.name)}
-                      aria-current={active ? 'true' : undefined}
-                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors"
-                      style={
-                        active
-                          ? { background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }
-                          : { color: 'var(--pa-text)' }
-                      }
-                    >
-                      <Database className="w-3.5 h-3.5 shrink-0 opacity-60" aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        <span className={`block truncate font-mono ${active ? 'font-bold' : 'font-medium'}`}>
-                          {t.name}
-                        </span>
-                        <span className="block text-[11px] opacity-60">
-                          ~{t.approxRows.toLocaleString()} rows · {t.columnCount} cols
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-              {visibleTables.length === 0 && (
-                <li className="text-sm px-1 py-3" style={{ color: 'var(--pa-text-muted)' }}>
-                  No tables match “{tableFilter}”.
-                </li>
+          <div className="max-h-[70vh] overflow-y-auto overflow-x-hidden pr-0.5 text-[13px]">
+            {/* Root */}
+            <button
+              type="button"
+              onClick={() => setRootOpen((v) => !v)}
+              aria-expanded={rootOpen}
+              className="w-full flex items-center gap-1 rounded px-1 py-1 text-left font-semibold hover:bg-[color-mix(in_srgb,var(--pa-primary)_8%,transparent)]"
+              style={{ color: 'var(--pa-text)' }}
+            >
+              {rootOpen ? (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
               )}
-            </ul>
-          </>
+              <Table2 className="w-4 h-4 shrink-0" style={{ color: '#3b82f6' }} aria-hidden="true" />
+              <span>Tables ({tables.length})</span>
+              <span className="ms-auto text-[11px] font-normal" style={{ color: 'var(--pa-text-muted)' }}>
+                row counts approx.
+              </span>
+            </button>
+
+            {rootOpen && (
+              <ul className="ms-[13px] border-l ps-1" style={{ borderColor: 'var(--pa-border)' }} aria-label="Database tables">
+                {visibleTables.map((t) => {
+                  const active = t.name === selected;
+                  const expanded = expandedTables.has(t.name);
+                  const detail = treeCache[t.name];
+                  const groups: Array<{
+                    key: TreeGroupKey;
+                    label: string;
+                    count: number | null;
+                    icon: React.ReactNode;
+                  }> = [
+                    {
+                      key: 'columns', label: 'Columns',
+                      count: detail ? detail.columns.length : t.columnCount,
+                      icon: <Columns3 className="w-4 h-4 shrink-0" style={{ color: '#0d9488' }} aria-hidden="true" />,
+                    },
+                    {
+                      key: 'constraints', label: 'Constraints',
+                      count: detail ? detail.constraints.length : null,
+                      icon: <span className="shrink-0 font-black text-[11px] leading-none" style={{ color: '#dc2626' }} aria-hidden="true">▶◀</span>,
+                    },
+                    {
+                      key: 'indexes', label: 'Indexes',
+                      count: detail ? detail.indexes.length : null,
+                      icon: <Network className="w-4 h-4 shrink-0" style={{ color: '#2563eb' }} aria-hidden="true" />,
+                    },
+                    {
+                      key: 'policies', label: 'RLS Policies',
+                      count: detail ? detail.policies.length : null,
+                      icon: <Lock className="w-4 h-4 shrink-0" style={{ color: '#16a34a' }} aria-hidden="true" />,
+                    },
+                    {
+                      key: 'rules', label: 'Rules',
+                      count: detail ? detail.rules.length : null,
+                      icon: <ScrollText className="w-4 h-4 shrink-0" style={{ color: '#d97706' }} aria-hidden="true" />,
+                    },
+                    {
+                      key: 'triggers', label: 'Triggers',
+                      count: detail ? detail.triggers.length : null,
+                      icon: <Zap className="w-4 h-4 shrink-0" style={{ color: '#0d9488' }} aria-hidden="true" />,
+                    },
+                  ];
+                  return (
+                    <li key={t.name}>
+                      <div
+                        className="flex items-center gap-1 rounded px-1 py-[3px]"
+                        style={
+                          active
+                            ? { background: 'color-mix(in srgb, var(--pa-primary) 16%, var(--pa-surface))' }
+                            : undefined
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleTableExpand(t.name)}
+                          aria-expanded={expanded}
+                          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${t.name}`}
+                          className="shrink-0 rounded p-0.5 hover:bg-[color-mix(in_srgb,var(--pa-primary)_10%,transparent)]"
+                        >
+                          {expanded ? (
+                            <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                          )}
+                        </button>
+                        <Table2 className="w-4 h-4 shrink-0" style={{ color: '#3b82f6' }} aria-hidden="true" />
+                        <button
+                          type="button"
+                          onClick={() => pickTable(t.name)}
+                          aria-current={active ? 'true' : undefined}
+                          className={`min-w-0 flex-1 truncate text-left ${active ? 'font-bold' : 'font-medium'}`}
+                          style={{ color: 'var(--pa-text)' }}
+                          title={t.name}
+                        >
+                          {t.name}
+                        </button>
+                        <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--pa-text-muted)' }}>
+                          ~{t.approxRows.toLocaleString()}
+                        </span>
+                      </div>
+
+                      {expanded && (
+                        <ul className="ms-[22px] border-l ps-1" style={{ borderColor: 'var(--pa-border)' }}>
+                          {treeLoading.has(t.name) && !detail ? (
+                            <li className="flex items-center gap-1.5 px-1 py-1" style={{ color: 'var(--pa-text-muted)' }}>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading…
+                            </li>
+                          ) : treeError[t.name] && !detail ? (
+                            <li className="px-1 py-1" style={{ color: 'var(--pa-danger)' }}>
+                              {treeError[t.name]}
+                            </li>
+                          ) : (
+                            groups.map((g) => {
+                              const gKey = `${t.name}:${g.key}`;
+                              const gOpen = expandedGroups.has(gKey);
+                              const items: React.ReactNode[] = !detail
+                                ? []
+                                : g.key === 'columns'
+                                  ? detail.columns.map((c) => (
+                                      <span key={c.name} className="flex items-center gap-1.5 min-w-0">
+                                        <Columns3
+                                          className="w-3.5 h-3.5 shrink-0"
+                                          style={{ color: c.isPrimaryKey ? '#dc2626' : '#0d9488' }}
+                                          aria-hidden="true"
+                                        />
+                                        <span className="truncate">
+                                          {c.name}
+                                          {c.isPrimaryKey && (
+                                            <KeyRound className="w-3 h-3 inline ms-1" style={{ color: '#d97706' }} aria-label="Primary key" />
+                                          )}
+                                          <span style={{ color: 'var(--pa-text-muted)' }}> {c.type}</span>
+                                          {!c.nullable && !c.isPrimaryKey && (
+                                            <span className="text-[11px]" style={{ color: 'var(--pa-text-muted)' }}> · not null</span>
+                                          )}
+                                        </span>
+                                      </span>
+                                    ))
+                                  : g.key === 'constraints'
+                                    ? detail.constraints.map((c) => (
+                                        <span key={c.name} className="flex items-center gap-1.5 min-w-0" title={c.definition}>
+                                          {c.type === 'c' ? (
+                                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: '#16a34a' }} aria-hidden="true" />
+                                          ) : (
+                                            <KeyRound
+                                              className="w-3.5 h-3.5 shrink-0"
+                                              style={{ color: c.type === 'p' ? '#d97706' : '#64748b' }}
+                                              aria-hidden="true"
+                                            />
+                                          )}
+                                          <span className="truncate">{c.name}</span>
+                                        </span>
+                                      ))
+                                    : (detail[g.key] as Array<{ name: string; detail?: string; definition?: string }>).map((item) => (
+                                        <span key={item.name} className="flex items-center gap-1.5 min-w-0" title={item.definition || item.detail}>
+                                          <span className="truncate">{item.name}</span>
+                                          {item.detail && (
+                                            <span className="truncate text-[11px]" style={{ color: 'var(--pa-text-muted)' }}>
+                                              {item.detail}
+                                            </span>
+                                          )}
+                                        </span>
+                                      ));
+                              return (
+                                <li key={g.key}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleGroup(t.name, g.key)}
+                                    aria-expanded={gOpen}
+                                    className="w-full flex items-center gap-1 rounded px-1 py-[3px] text-left hover:bg-[color-mix(in_srgb,var(--pa-primary)_8%,transparent)]"
+                                    style={{ color: 'var(--pa-text)' }}
+                                  >
+                                    {gOpen ? (
+                                      <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                                    )}
+                                    {g.icon}
+                                    <span className="truncate">
+                                      {g.label}
+                                      {g.count !== null && ` (${g.count})`}
+                                    </span>
+                                  </button>
+                                  {gOpen && (
+                                    <ul className="ms-[22px] border-l ps-2 py-0.5 space-y-[2px]" style={{ borderColor: 'var(--pa-border)' }}>
+                                      {items.length > 0 ? (
+                                        items.map((node, i) => (
+                                          <li key={i} className="min-w-0">
+                                            {node}
+                                          </li>
+                                        ))
+                                      ) : (
+                                        <li className="italic" style={{ color: 'var(--pa-text-muted)' }}>
+                                          none
+                                        </li>
+                                      )}
+                                    </ul>
+                                  )}
+                                </li>
+                              );
+                            })
+                          )}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+                {visibleTables.length === 0 && (
+                  <li className="px-1 py-3" style={{ color: 'var(--pa-text-muted)' }}>
+                    No tables match “{tableFilter}”.
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
         )}
       </div>
 

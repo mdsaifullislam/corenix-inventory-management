@@ -15,6 +15,10 @@ export const dynamic = 'force-dynamic';
  *   GET /api/admin/db-tables?table=<name>&page=1&pageSize=50&search=<text>
  *     -> columns (name + type), one page of rows, exact total count.
  *
+ *   GET /api/admin/db-tables?tree=<name>
+ *     -> pgAdmin-style tree detail for one table: columns, constraints,
+ *        indexes, RLS policies, rules, triggers (lazy-loaded on expand).
+ *
  * Safety:
  *   - The table name is validated against information_schema (whitelist)
  *     and only then interpolated, always as a quoted identifier. Column
@@ -113,6 +117,129 @@ export async function GET(req: NextRequest) {
   const params = new URL(req.url).searchParams;
 
   try {
+    // ---- Tree detail for one table (lazy-loaded on expand) ----------------
+    if (params.get('tree')) {
+      const treeTable = params.get('tree') || '';
+      const exists = await queryOne<any>(
+        `SELECT table_name FROM information_schema.tables
+          WHERE table_schema = 'public'
+            AND table_type = 'BASE TABLE'
+            AND table_name = ?`,
+        [treeTable]
+      );
+      if (!exists) {
+        return NextResponse.json(
+          { success: false, error: `Table "${treeTable}" does not exist.` },
+          { status: 404 }
+        );
+      }
+      const name = exists.table_name;
+
+      const [columns, pkRows, constraints, indexes, policies, rules, triggers] =
+        await Promise.all([
+          query<any[]>(
+            `SELECT column_name AS name, data_type AS type, udt_name,
+                    character_maximum_length AS max_length,
+                    numeric_precision, numeric_scale, is_nullable
+               FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = ?
+              ORDER BY ordinal_position ASC`,
+            [name]
+          ),
+          query<any[]>(
+            `SELECT a.attname AS name
+               FROM pg_index i
+               JOIN pg_class c ON c.oid = i.indrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+               JOIN pg_attribute a
+                 ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+              WHERE n.nspname = 'public' AND c.relname = ? AND i.indisprimary`,
+            [name]
+          ),
+          query<any[]>(
+            `SELECT con.conname AS name, con.contype AS type,
+                    pg_get_constraintdef(con.oid) AS definition
+               FROM pg_constraint con
+               JOIN pg_class c ON c.oid = con.conrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = ?
+              ORDER BY CASE con.contype WHEN 'p' THEN 0 WHEN 'f' THEN 1
+                        WHEN 'u' THEN 2 ELSE 3 END, con.conname ASC`,
+            [name]
+          ),
+          query<any[]>(
+            `SELECT indexname AS name, indexdef AS definition
+               FROM pg_indexes
+              WHERE schemaname = 'public' AND tablename = ?
+              ORDER BY indexname ASC`,
+            [name]
+          ),
+          query<any[]>(
+            `SELECT policyname AS name, cmd, permissive
+               FROM pg_policies
+              WHERE schemaname = 'public' AND tablename = ?
+              ORDER BY policyname ASC`,
+            [name]
+          ),
+          query<any[]>(
+            `SELECT rulename AS name, definition
+               FROM pg_rules
+              WHERE schemaname = 'public' AND tablename = ?
+              ORDER BY rulename ASC`,
+            [name]
+          ),
+          query<any[]>(
+            `SELECT trigger_name AS name, event_manipulation AS event,
+                    action_timing AS timing
+               FROM information_schema.triggers
+              WHERE trigger_schema = 'public' AND event_object_table = ?
+              ORDER BY trigger_name ASC, event_manipulation ASC`,
+            [name]
+          ),
+        ]);
+
+      const pkColumns = new Set(pkRows.map((r) => r.name));
+      // One trigger can fire on several events; group by name.
+      const triggerMap = new Map<string, string[]>();
+      for (const t of triggers) {
+        const events = triggerMap.get(t.name) || [];
+        events.push(`${t.timing} ${t.event}`);
+        triggerMap.set(t.name, events);
+      }
+
+      return NextResponse.json({
+        success: true,
+        table: name,
+        columns: columns.map((c) => {
+          let typeLabel = c.type === 'USER-DEFINED' ? c.udt_name : c.type;
+          if (c.max_length) typeLabel += `(${c.max_length})`;
+          else if (c.type === 'numeric' && c.numeric_precision)
+            typeLabel += `(${c.numeric_precision},${c.numeric_scale ?? 0})`;
+          return {
+            name: c.name,
+            type: typeLabel,
+            nullable: c.is_nullable === 'YES',
+            isPrimaryKey: pkColumns.has(c.name),
+          };
+        }),
+        constraints: constraints.map((c) => ({
+          name: c.name,
+          type: c.type, // p | f | u | c | x
+          definition: c.definition,
+        })),
+        indexes: indexes.map((i) => ({ name: i.name, definition: i.definition })),
+        policies: policies.map((p) => ({
+          name: p.name,
+          detail: `${p.permissive} · ${p.cmd}`,
+        })),
+        rules: rules.map((r) => ({ name: r.name, definition: r.definition })),
+        triggers: [...triggerMap.entries()].map(([n, events]) => ({
+          name: n,
+          detail: events.join(', '),
+        })),
+      });
+    }
+
     // ---- Table list -------------------------------------------------------
     if (params.get('list') === '1' || !params.get('table')) {
       const tables = await query<any[]>(
