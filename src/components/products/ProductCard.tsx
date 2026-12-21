@@ -21,7 +21,12 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false }: ProductCardProps) {
-  const priceBlurred = usePriceBlur(blurPrice, offerStartsAt ?? product.offer_starts_at ?? null);
+  const revealAt = offerStartsAt ?? product.offer_starts_at ?? null;
+  // A product in an upcoming campaign blurs on every card (home, category,
+  // related products), not only on the offer page, so the teaser
+  // price cannot be read from another listing. Live/no campaign: no blur.
+  const autoBlur = revealAt ? new Date(revealAt).getTime() > Date.now() : false;
+  const priceBlurred = usePriceBlur(blurPrice || autoBlur, revealAt);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [isCompared, setIsCompared] = useState(false);
 
