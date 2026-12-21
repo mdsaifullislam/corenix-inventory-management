@@ -242,6 +242,7 @@ export default function HeroSlider({
                     alt=""
                     fill
                     priority={i === 0}
+                    loading={i === 0 ? undefined : 'lazy'}
                     sizes="(max-width: 1024px) 100vw, 66vw"
                     className="object-cover object-center"
                   />
