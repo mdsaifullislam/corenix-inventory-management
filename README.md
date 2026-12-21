@@ -239,3 +239,25 @@ import ChartCard from '@/components/charts/ChartCard';
     options={{ xaxis: { categories: ['Jan', 'Feb', 'Mar', 'Apr'] } }} />
 </ChartCard>
 ```
+
+## 🧾 PC Builder PDF Quote
+
+"Download PDF" in the PC Builder quotation modal generates a clean A4 PDF
+server-side with `@react-pdf/renderer` (no browser header/footer, ever).
+Prices are recomputed from the database in `POST /api/quote/pdf` — the
+client only sends product IDs, so quoted prices always match the store
+(including live special prices). Quote numbers are sequential per day
+(`PIT-YYYYMMDD-0001`, stored in the auto-created `quote_counter` table).
+
+**Change shop details, logo, terms, validity:** edit the one config file
+`src/lib/quote-config.ts` — shop name (empty = site name from Admin →
+Site Settings), `logoText`/`logoPath`, address, phones, website, brand
+green, `quotePrefix`, `validityDays` (default 3), `showUnselected`,
+`terms[]`, and `paymentMethods`.
+
+**Fonts** live in `src/assets/fonts/` (Inter for Latin, Noto Sans Bengali
+for Bangla and the ৳ sign) and are embedded in every PDF.
+
+**Visual tests:** `node tests/pdf-snapshots/generate.mjs` renders sample
+builds (3 / 12 / 30 rows, missing price) to `tests/pdf-snapshots/*.pdf`
+and checks page counts and embedded fonts.

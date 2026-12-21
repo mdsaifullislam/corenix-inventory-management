@@ -167,6 +167,7 @@ export default function PcBuilderPage() {
   const [quotationRefNumber, setQuotationRefNumber] = useState<string>('');
   const [quotationDate, setQuotationDate] = useState<string>('');
   const [copiedQuote, setCopiedQuote] = useState<boolean>(false);
+  const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
 
   // Custom component input state
   const [showAddCustomSlot, setShowAddCustomSlot] = useState<boolean>(false);
@@ -727,6 +728,76 @@ export default function PcBuilderPage() {
 
   const handlePrintQuotation = () => {
     window.print();
+  };
+
+  const missingPriceItems = slots.filter(
+    s => s.product && effectivePrice(s.product.selling_price, s.product.discount_price, s.product.special_price) <= 0
+  );
+
+  const handleDownloadPdf = async () => {
+    const items = slots.map(s => ({
+      productId: s.product ? s.product.id : null,
+      component: s.name,
+      qty: 1,
+    }));
+    if (!items.some(i => i.productId)) {
+      showToast('Select at least one component before downloading a quote.', 'warning');
+      return;
+    }
+    if (missingPriceItems.length > 0) {
+      const ok = window.confirm(
+        `${missingPriceItems.length} selected item(s) have no price and will show as "Price on request" in the PDF. Continue?`
+      );
+      if (!ok) return;
+    }
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch('/api/quote/pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items,
+          customer: { name: quotationCustomerName, phone: quotationCustomerPhone },
+          compatibilityNote: `Estimated build power: ${totalWattage}W. Recommended PSU: ${recommendedPsuWattage}W or higher.`,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not generate the PDF quote.');
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = match ? match[1] : 'PC-Quote.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('PDF quote downloaded.', 'success');
+    } catch (e: any) {
+      showToast(e.message || 'Could not generate the PDF quote.', 'error');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleWhatsAppShare = () => {
+    const lines = slots
+      .filter(s => s.product)
+      .map(s => {
+        const price = effectivePrice(s.product.selling_price, s.product.discount_price, s.product.special_price);
+        return `- ${s.name}: ${s.product.name} (${price > 0 ? 'BDT ' + price.toLocaleString() : 'Price on request'})`;
+      });
+    const text = [
+      'My PC Build Quotation',
+      ...lines,
+      `Total: BDT ${totalPrice.toLocaleString()} (${numberToWords(totalPrice)})`,
+      'Please share the PDF quote for full details.',
+    ].join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   };
 
   const handleCopyQuotationText = () => {
@@ -1410,11 +1481,30 @@ export default function PcBuilderPage() {
                   </button>
 
                   <button
+                    onClick={handleDownloadPdf}
+                    disabled={downloadingPdf}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{downloadingPdf ? 'Generating…' : 'Download PDF'}</span>
+                  </button>
+
+                  <button
+                    onClick={handleWhatsAppShare}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-700"
+                    title="Share quote summary via WhatsApp (attach the downloaded PDF manually)"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </button>
+
+                  <button
                     onClick={handlePrintQuotation}
-                    className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-navy-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-700"
+                    title="Browser print (may include browser header/footer)"
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    <span>Print / Save 1-Page PDF</span>
+                    <span>Print</span>
                   </button>
 
                   <button
