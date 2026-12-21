@@ -32,7 +32,14 @@ export interface StockReportRow {
   name: string;
   sku: string;
   categoryId: number | null;
+  /** Leaf category the product sits in (e.g. '4K Monitor'). */
   categoryName: string;
+  /**
+   * Group heading for the report: the root ancestor category
+   * (e.g. 'Monitor' for a '4K Monitor' product) when viewing all
+   * categories, or the selected category when one is chosen.
+   */
+  groupCategoryName: string;
   qty: number;
   unitPrice: number;
   costPrice: number;
@@ -134,6 +141,27 @@ export async function fetchStockReport(
     [...sqlParams, rowLimit + 1]
   );
 
+  // Resolve each product's group category: root ancestor of its leaf
+  // category (4K Monitor -> Monitor), or the selected category itself
+  // when the report is filtered to one category.
+  const catRows = await query<any[]>('SELECT id, name, parent_id FROM categories');
+  const catById = new Map<number, any>(catRows.map((c) => [Number(c.id), c]));
+  const rootNameOf = (categoryId: number | null, leafName: string): string => {
+    if (params.categoryId) {
+      return catById.get(params.categoryId)?.name || leafName;
+    }
+    let current = categoryId != null ? catById.get(categoryId) : null;
+    if (!current) return leafName;
+    const seen = new Set<number>();
+    while (current.parent_id != null && !seen.has(Number(current.id))) {
+      seen.add(Number(current.id));
+      const parent = catById.get(Number(current.parent_id));
+      if (!parent) break;
+      current = parent;
+    }
+    return current.name || leafName;
+  };
+
   const truncated = raw.length > rowLimit;
   const rows: StockReportRow[] = raw.slice(0, rowLimit).map((r) => {
     const qty = Number(r.qty) || 0;
@@ -145,6 +173,10 @@ export async function fetchStockReport(
       sku: r.sku || '',
       categoryId: r.category_id != null ? Number(r.category_id) : null,
       categoryName: r.category_name || 'Uncategorized',
+      groupCategoryName: rootNameOf(
+        r.category_id != null ? Number(r.category_id) : null,
+        r.category_name || 'Uncategorized'
+      ),
       qty,
       unitPrice,
       costPrice,
@@ -154,6 +186,13 @@ export async function fetchStockReport(
       serialCount: 0,
     };
   });
+
+  rows.sort(
+    (a, b) =>
+      a.groupCategoryName.localeCompare(b.groupCategoryName) ||
+      a.categoryName.localeCompare(b.categoryName) ||
+      a.name.localeCompare(b.name)
+  );
 
   if (opts.includeSerials && rows.length) {
     const byId = new Map(rows.map((r) => [r.id, r]));

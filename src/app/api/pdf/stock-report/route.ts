@@ -83,9 +83,13 @@ export async function POST(req: NextRequest) {
     };
 
     const toCells = (row: StockReportRow, index: number): string[] => {
+      const sub =
+        row.categoryName && row.categoryName !== row.groupCategoryName
+          ? `\n${row.categoryName}`
+          : '';
       const cells = [
         String(index + 1),
-        row.sku ? `${row.name}\nSKU: ${row.sku}` : row.name,
+        (row.sku ? `${row.name}\nSKU: ${row.sku}` : row.name) + sub,
       ];
       if (includeSerials) cells.push(serialCell(row));
       cells.push(String(row.qty));
@@ -114,9 +118,9 @@ export async function POST(req: NextRequest) {
     if (groupByCategory) {
       const groups = new Map<string, StockReportRow[]>();
       for (const row of report.rows) {
-        const list = groups.get(row.categoryName) || [];
+        const list = groups.get(row.groupCategoryName) || [];
         list.push(row);
-        groups.set(row.categoryName, list);
+        groups.set(row.groupCategoryName, list);
       }
       let index = 0;
       sections = [...groups.entries()].map(([name, rows], groupIndex) => ({

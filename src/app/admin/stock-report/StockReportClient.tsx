@@ -142,9 +142,9 @@ export default function StockReportClient() {
     if (!groupByCategory) return [{ name: '', rows }];
     const groups = new Map<string, StockReportRow[]>();
     for (const row of rows) {
-      const list = groups.get(row.categoryName) || [];
+      const list = groups.get(row.groupCategoryName) || [];
       list.push(row);
-      groups.set(row.categoryName, list);
+      groups.set(row.groupCategoryName, list);
     }
     return [...groups.entries()].map(([name, groupRows]) => ({ name, rows: groupRows }));
   }, [rows, groupByCategory]);
@@ -466,6 +466,10 @@ export default function StockReportClient() {
                             {row.sku && (
                               <div className="text-[11px] opacity-60">SKU: {row.sku}</div>
                             )}
+                            {row.categoryName &&
+                              row.categoryName !== row.groupCategoryName && (
+                                <div className="text-[11px] opacity-60">{row.categoryName}</div>
+                              )}
                           </td>
                           {includeSerials && (
                             <td className="px-3 py-2 text-xs break-words max-w-[340px]">
