@@ -1215,7 +1215,7 @@ export default function ProductsManager({ initialProducts }: Props) {
             <table className="w-full text-left text-xs border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '3%' }} />
-                <col style={{ width: highlightFilter === 'missing_details' ? '24%' : '33%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '27%' : '38%' }} />
                 {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
                 <col style={{ width: '11%' }} />
                 <col style={{ width: '8%' }} />
@@ -1223,7 +1223,6 @@ export default function ProductsManager({ initialProducts }: Props) {
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '6%' }} />
-                <col style={{ width: '5%' }} />
                 <col style={{ width: '8%' }} />
               </colgroup>
               <thead>
@@ -1248,7 +1247,6 @@ export default function ProductsManager({ initialProducts }: Props) {
                   <th className="py-2.5 px-2 text-right whitespace-nowrap">Cost</th>
                   <th className="py-2.5 px-2 text-right whitespace-nowrap">Selling</th>
                   <th className="py-2.5 px-2 text-center">Stock</th>
-                  <th className="py-2.5 px-2 text-center">SEO</th>
                   <th className="py-2.5 px-2 text-center">Actions</th>
                 </tr>
               </thead>
@@ -1419,11 +1417,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                       </td>
 
                       {/* SEO Score */}
-                      <td className="py-2.5 px-2 text-center">
-                        <span className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-950 dark:text-brand-300 dark:border-brand-800 text-[10px] font-black">
-                          {p.seo_score || 90}/100
-                        </span>
-                      </td>
+                      
 
                       {/* Actions */}
                       <td className="py-2.5 px-2 text-center">
