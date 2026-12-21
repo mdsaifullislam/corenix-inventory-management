@@ -90,7 +90,8 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
     const key = `${keyPrefix}/${item.label}`;
     const hasChildren = Boolean(item.children?.length);
     const isOpen = Boolean(openKeys[key]) || Boolean(menuSearch);
-    const isActive = item.href ? pathname === item.href : false;
+    // Parents with children never take the active pill - only the leaf page does.
+    const isActive = !hasChildren && item.href ? pathname === item.href : false;
     const branchActive = hasChildren && itemContainsPath(item, pathname);
     const Icon = item.icon;
 
