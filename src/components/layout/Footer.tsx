@@ -1,189 +1,192 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import Link from 'next/link';
-import { ShieldCheck, MapPin, Phone, Mail, Clock, CreditCard, Award, Truck } from 'lucide-react';
+import { Mail, Facebook, Instagram, Linkedin, Youtube, Play } from 'lucide-react';
+
+const linkCls = 'text-slate-300 transition-colors hover:text-white';
+const headCls = 'border-b border-white/10 pb-3 text-base font-bold text-white';
 
 export default function Footer() {
   const siteName = useSiteName();
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+  const [message, setMessage] = useState('');
+
+  async function subscribe(e: React.FormEvent) {
+    e.preventDefault();
+    setState('saving');
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Subscription failed.');
+      setState('done');
+      setMessage('Thanks for subscribing!');
+      setEmail('');
+    } catch (err: any) {
+      setState('error');
+      setMessage(err?.message || 'Subscription failed.');
+    }
+  }
+
   return (
-    <footer className="bg-slate-950 border-t border-slate-800 text-slate-300 text-sm mt-20 transition-colors">
-      {/* Value Proposition Highlights */}
-      <div className="border-b border-slate-800 bg-slate-900">
-        <div className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 border border-sky-200 dark:bg-cyan-950 dark:border-brand-500/30 dark:text-brand-400 flex items-center justify-center flex-shrink-0 shadow-2xs">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="text-white font-bold text-sm">100% Genuine Tech</h4>
-              <p className="text-xs text-slate-400">Official distributor warranty directly from brands.</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-950 dark:border-blue-500/30 dark:text-blue-400 flex items-center justify-center flex-shrink-0 shadow-2xs">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="text-white font-bold text-sm">Dedicated RMA Center</h4>
-              <p className="text-xs text-slate-400">Live service tracking and component repair hub.</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950 dark:border-emerald-500/30 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 shadow-2xs">
-              <Truck className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="text-white font-bold text-sm">Rapid Delivery & Pickup</h4>
-              <p className="text-xs text-slate-400">Pick up from Shop 1, Shop 2 or ship across BD.</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 border border-purple-200 dark:bg-purple-950 dark:border-purple-500/30 dark:text-purple-400 flex items-center justify-center flex-shrink-0 shadow-2xs">
-              <CreditCard className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="text-white font-bold text-sm">EMI & Digital Payments</h4>
-              <p className="text-xs text-slate-400">0% EMI on major credit cards, bKash & Nagad.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
-        {/* Brand & Overview */}
-        <div className="space-y-4">
-          <Link href="/" className="inline-block group">
-            <span className="text-2xl font-black tracking-tight text-slate-950 dark:text-white group-hover:scale-105 transition-transform inline-block">
-              {siteName}
-            </span>
-          </Link>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            {siteName} is Bangladesh&apos;s state-of-the-art enterprise computing and enthusiast hardware destination. Complete database-driven retail, inventory, POS, and custom PC engineering.
+    <footer className="mt-24 px-3 pb-3 sm:px-5 sm:pb-5">
+      {/* Newsletter card overlapping the footer top */}
+      <div className="relative z-10 mx-auto -mb-24 max-w-4xl rounded-3xl bg-white px-6 py-10 text-center shadow-[0_20px_60px_rgba(0,0,0,0.18)] dark:bg-slate-900 sm:px-12">
+        <h3 className="text-xl font-black uppercase tracking-wide text-slate-900 dark:text-white sm:text-2xl">
+          Subscribe to our newsletter
+        </h3>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          Get all the latest information on Events, Sales and Offers.
+        </p>
+        <form
+          onSubmit={subscribe}
+          className="mx-auto mt-6 flex max-w-xl items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-800"
+        >
+          <Mail className="ml-3 h-5 w-5 shrink-0 text-slate-400" />
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Enter your email"
+            className="w-full bg-transparent py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+          />
+          <button
+            type="submit"
+            disabled={state === 'saving'}
+            className="shrink-0 rounded-xl px-5 py-2.5 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-white dark:hover:bg-slate-700"
+          >
+            {state === 'saving' ? 'Subscribing…' : 'Subscribe'}
+          </button>
+        </form>
+        {message && (
+          <p className={`mt-3 text-sm font-semibold ${state === 'done' ? 'text-emerald-600' : 'text-red-600'}`}>
+            {message}
           </p>
-          <div className="space-y-1.5 text-xs">
-            <div className="flex items-center gap-2 text-slate-300">
-              <Phone className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" />
-              <span>+880 9600-267364</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-300">
-              <Mail className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" />
-              <span>support@corenix.com.bd</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-300">
-              <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" />
-              <span>Saturday - Thursday: 10:00 AM - 9:00 PM</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Physical Showrooms & Hubs */}
-        <div className="space-y-3">
-          <h4 className="text-white font-bold text-xs uppercase tracking-wider text-sky-400">
-            Showrooms & Locations
-          </h4>
-          <ul className="space-y-3 text-xs">
-            <li className="space-y-0.5">
-              <strong className="text-slate-200 flex items-center gap-1 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" /> Shop 1: Uttara Flagship
-              </strong>
-              <p className="text-slate-400 pl-4">Sector 3, Uttara Model Town, Dhaka-1230</p>
-            </li>
-            <li className="space-y-0.5">
-              <strong className="text-slate-200 flex items-center gap-1 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" /> Shop 2: Dhanmondi Branch
-              </strong>
-              <p className="text-slate-400 pl-4">Road 27, Dhanmondi, Dhaka-1209</p>
-            </li>
-            <li className="space-y-0.5">
-              <strong className="text-slate-200 flex items-center gap-1 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" /> Central Distribution
-              </strong>
-              <p className="text-slate-400 pl-4">Tejgaon Industrial Area, Dhaka-1208</p>
-            </li>
-            <li className="space-y-0.5">
-              <strong className="text-slate-200 flex items-center gap-1 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" /> RMA & Service Hub
-              </strong>
-              <p className="text-slate-400 pl-4">Level 4, IT Plaza, Agargaon, Dhaka</p>
-            </li>
-          </ul>
-        </div>
-
-        {/* Quick Links */}
-        <div className="space-y-3">
-          <h4 className="text-white font-bold text-xs uppercase tracking-wider text-sky-400">
-            Help & Enterprise
-          </h4>
-          <ul className="space-y-2 text-xs">
-            <li><Link href="/about" className="hover:text-sky-600 dark:hover:text-white transition-colors">About {siteName}</Link></li>
-            <li><Link href="/pc-builder" className="hover:text-sky-600 dark:hover:text-white transition-colors">PC Compatibility Builder</Link></li>
-            <li><Link href="/ups-calculator" className="hover:text-sky-600 dark:hover:text-white transition-colors font-semibold text-sky-600 dark:text-cyan-400">UPS & Power Station Calculator</Link></li>
-            <li><Link href="/emi-calculator" className="hover:text-sky-600 dark:hover:text-white transition-colors font-semibold text-purple-600 dark:text-purple-400">Credit Card EMI Calculator</Link></li>
-            <li><Link href="/rma" className="hover:text-sky-600 dark:hover:text-white transition-colors">RMA Case Tracking</Link></li>
-            <li><Link href="/warranty-policy" className="hover:text-sky-600 dark:hover:text-white transition-colors">Warranty & Service Policy</Link></li>
-            <li><Link href="/stores" className="hover:text-sky-600 dark:hover:text-white transition-colors">Branch Showroom Locator</Link></li>
-            <li><Link href="/complaint" className="hover:text-sky-600 dark:hover:text-white transition-colors">Submit a Complaint</Link></li>
-            <li><Link href="/admin" className="hover:text-sky-600 dark:hover:text-brand-400 font-semibold transition-colors">Admin & Staff Portal</Link></li>
-          </ul>
-        </div>
-
-        {/* Newsletter & SEO Landing Links */}
-        <div className="space-y-3">
-          <h4 className="text-white font-bold text-xs uppercase tracking-wider text-sky-400">
-            Hot Hardware Hubs
-          </h4>
-          <div className="flex flex-wrap gap-1.5 text-xs">
-            <Link href="/graphics-card" className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shadow-2xs font-medium">
-              RTX 5060
-            </Link>
-            <Link href="/laptops" className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shadow-2xs font-medium">
-              Gaming Laptop
-            </Link>
-            <Link href="/storage" className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shadow-2xs font-medium">
-              1TB NVMe SSD
-            </Link>
-            <Link href="/processor" className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shadow-2xs font-medium">
-              Core i7 14th Gen
-            </Link>
-            <Link href="/brand/msi" className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shadow-2xs font-medium">
-              MSI Official
-            </Link>
-            <Link href="/brand/asus" className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shadow-2xs font-medium">
-              ASUS ROG
-            </Link>
-          </div>
-          <div className="pt-2 text-xs">
-            <p className="text-slate-400 mb-2">Subscribe for early GPU stock drop notifications:</p>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="email"
-                placeholder="Enter your email"
-                className="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 flex-1 shadow-2xs"
-              />
-              <button className="bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-600 text-white dark:text-navy-950 font-bold px-3.5 py-2 rounded-xl text-xs transition-colors shadow-xs">
-                Join
-              </button>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Bottom Bar: Copyright & Payment Badges */}
-      <div className="border-t border-slate-800 bg-black/20 px-4 py-4 text-xs text-slate-400">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p>© {new Date().getFullYear()} {siteName} Technologies Ltd. All Rights Reserved. Enterprise Architecture.</p>
-          <div className="flex items-center gap-2 text-slate-400 font-semibold text-[11px] flex-wrap">
-            <span>Supported Payments:</span>
-            <span className="px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 border border-pink-200 dark:bg-pink-950 dark:text-pink-300 dark:border-pink-800">bKash</span>
-            <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950 dark:text-orange-300 dark:border-orange-800">Nagad</span>
-            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800">Visa / Master</span>
-            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">Cash on Delivery</span>
+      {/* Dark footer body */}
+      <div className="overflow-hidden rounded-[2rem] bg-[#15181d] text-sm text-slate-300">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 pb-14 pt-36 sm:px-10 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.3fr]">
+          {/* Brand */}
+          <div>
+            <Link href="/" className="text-4xl font-black lowercase tracking-tight text-white">
+              {siteName.toLowerCase()}
+              <sup className="ml-0.5 text-sm font-bold">™</sup>
+            </Link>
+            <p className="mt-5 max-w-xs leading-relaxed text-slate-300">
+              Shop 1: Sector 3, Uttara Model Town, Dhaka-1230. Shop 2: Road 27, Dhanmondi, Dhaka-1209.
+            </p>
+            <div className="mt-6 flex gap-3">
+              {[
+                { icon: Facebook, label: 'Facebook' },
+                { icon: Instagram, label: 'Instagram' },
+                { icon: Linkedin, label: 'LinkedIn' },
+                { icon: Youtube, label: 'YouTube' },
+              ].map(({ icon: Icon, label }) => (
+                <a
+                  key={label}
+                  href="#"
+                  aria-label={label}
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-amber-100/80 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <Icon className="h-5 w-5" />
+                </a>
+              ))}
+            </div>
+            <p className="mt-7 text-slate-300">Download Our App:</p>
+            <a
+              href="#"
+              className="mt-3 inline-flex items-center gap-2.5 rounded-lg border border-white/15 bg-black px-3.5 py-2 text-white transition-colors hover:bg-white/10"
+            >
+              <Play className="h-6 w-6 fill-current" />
+              <span className="leading-tight">
+                <span className="block text-[9px] uppercase tracking-wider text-slate-300">Get it on</span>
+                <span className="block text-base font-bold">Google Play</span>
+              </span>
+            </a>
+          </div>
+
+          {/* Company */}
+          <div>
+            <h4 className={headCls}>Company</h4>
+            <ul className="mt-5 space-y-3.5">
+              <li><Link href="/about" className={linkCls}>About Us</Link></li>
+              <li><Link href="/stores" className={linkCls}>Our Stores</Link></li>
+              <li><Link href="/offer" className={linkCls}>Offers</Link></li>
+              <li><Link href="/pc-builder" className={linkCls}>PC Builder</Link></li>
+              <li><Link href="/products" className={linkCls}>All Products</Link></li>
+              <li><Link href="/complaint" className={linkCls}>Submit a Complaint</Link></li>
+              <li><Link href="/admin" className={linkCls}>Admin &amp; Staff Portal</Link></li>
+            </ul>
+          </div>
+
+          {/* Help Center */}
+          <div>
+            <h4 className={headCls}>Help Center</h4>
+            <ul className="mt-5 space-y-3.5">
+              <li><Link href="/rma" className={linkCls}>RMA Case Tracking</Link></li>
+              <li><Link href="/emi-calculator" className={linkCls}>EMI Calculator</Link></li>
+              <li><Link href="/ups-calculator" className={linkCls}>UPS Calculator</Link></li>
+              <li><Link href="/account" className={linkCls}>My Account</Link></li>
+              <li><Link href="/cart" className={linkCls}>My Cart</Link></li>
+              <li><Link href="/checkout" className={linkCls}>Checkout</Link></li>
+              <li><Link href="/search" className={linkCls}>Search Products</Link></li>
+            </ul>
+          </div>
+
+          {/* Terms & Conditions */}
+          <div>
+            <h4 className={headCls}>Terms &amp; Conditions</h4>
+            <ul className="mt-5 space-y-3.5">
+              <li><Link href="/terms-and-conditions" className={linkCls}>Terms &amp; Conditions</Link></li>
+              <li><Link href="/refund-policy" className={linkCls}>Refund Policy</Link></li>
+              <li><Link href="/privacy-policy" className={linkCls}>Privacy Policy</Link></li>
+              <li><Link href="/warranty-policy" className={linkCls}>Warranty Policy</Link></li>
+              <li><Link href="/emi-calculator" className={linkCls}>EMI Policy</Link></li>
+              <li><Link href="/about" className={linkCls}>About {siteName}</Link></li>
+            </ul>
+          </div>
+
+          {/* Branch location */}
+          <div>
+            <h4 className={headCls}>Branch location</h4>
+            <div className="mt-5 space-y-4 leading-relaxed">
+              <p>
+                <strong className="text-white">Shop 1:</strong> Sector 3, Uttara Model Town, Dhaka-1230.
+              </p>
+              <p>
+                <strong className="text-white">Shop 2:</strong> Road 27, Dhanmondi, Dhaka-1209.
+              </p>
+              <p>
+                <strong className="text-white">RMA &amp; Service Hub:</strong> Level 4, IT Plaza, Agargaon, Dhaka.
+              </p>
+              <Link href="/stores" className="inline-block font-semibold text-white underline underline-offset-4 hover:text-amber-100">
+                See more
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom bar */}
+        <div className="px-6 pb-8 sm:px-10">
+          <div className="mx-auto max-w-4xl rounded-t-[2rem] border border-b-0 border-white/10 px-6 pb-2 pt-6 text-center">
+            <p className="text-slate-300">
+              © {new Date().getFullYear()} Thanks From {siteName} Ltd. | All rights reserved
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold">
+              <span className="rounded-md border border-pink-400/30 bg-pink-400/10 px-2 py-0.5 text-pink-300">bKash</span>
+              <span className="rounded-md border border-orange-400/30 bg-orange-400/10 px-2 py-0.5 text-orange-300">Nagad</span>
+              <span className="rounded-md border border-blue-400/30 bg-blue-400/10 px-2 py-0.5 text-blue-300">Visa / Master</span>
+              <span className="rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-300">Cash on Delivery</span>
+            </div>
           </div>
         </div>
       </div>
