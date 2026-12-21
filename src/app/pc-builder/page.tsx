@@ -775,7 +775,9 @@ export default function PcBuilderPage() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      // Revoke late: revoking immediately can make Chrome open the PDF
+      // in a tab instead of downloading it.
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
       showToast('PDF quote downloaded.', 'success');
     } catch (e: any) {
       showToast(e.message || 'Could not generate the PDF quote.', 'error');
