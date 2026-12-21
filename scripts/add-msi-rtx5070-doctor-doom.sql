@@ -11,8 +11,19 @@ DECLARE
   v_product_id INTEGER;
   v_slug TEXT := 'msi-geforce-rtx-5070-12g-doctor-doom-edition-oc';
 BEGIN
-  IF EXISTS (SELECT 1 FROM products WHERE slug = v_slug) THEN
-    RAISE NOTICE 'Product already exists, skipping.';
+  SELECT id INTO v_product_id FROM products WHERE slug = v_slug LIMIT 1;
+  IF v_product_id IS NOT NULL THEN
+    -- Product exists: refresh its gallery with official MSI images only.
+    DELETE FROM product_images WHERE product_id = v_product_id;
+    INSERT INTO product_images (product_id, image_url, alt_text, is_primary) VALUES
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/design/dr-design-lighting-big.png', 'MSI GeForce RTX 5070 12G DOCTOR DOOM EDITION OC', 1),
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-torx-fan.png', 'TORX FAN 5.0', 0),
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-cooper.png', 'Copper baseplate', 0),
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-core-pipes.png', 'Core Pipes', 0),
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-backplate.png', 'Metal backplate', 0),
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-zero-frozr.png', 'ZERO FROZR', 0),
+      (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/colorbox/doom-small-doll.png', 'Doctor Doom collectible figure', 0);
+    RAISE NOTICE 'Product exists: official MSI gallery images refreshed for id %', v_product_id;
     RETURN;
   END IF;
 
@@ -47,8 +58,13 @@ BEGIN
   ) RETURNING id INTO v_product_id;
 
   INSERT INTO product_images (product_id, image_url, alt_text, is_primary) VALUES
-    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/design/dr-design-lighting-big.png',
-     'MSI GeForce RTX 5070 12G DOCTOR DOOM EDITION OC', 1);
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/design/dr-design-lighting-big.png', 'MSI GeForce RTX 5070 12G DOCTOR DOOM EDITION OC', 1),
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-torx-fan.png', 'TORX FAN 5.0', 0),
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-cooper.png', 'Copper baseplate', 0),
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-core-pipes.png', 'Core Pipes', 0),
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-backplate.png', 'Metal backplate', 0),
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/thermal/thermal-zero-frozr.png', 'ZERO FROZR', 0),
+    (v_product_id, 'https://storage-asset.msi.com/global/picture/image/feature/vga/NVIDIA/2026/rtx-5070-12g-doctor-doom-edition/colorbox/doom-small-doll.png', 'Doctor Doom collectible figure', 0);
 
   INSERT INTO product_descriptions (product_id, overview, key_features_json, what_in_box, warranty_info) VALUES (
     v_product_id,
