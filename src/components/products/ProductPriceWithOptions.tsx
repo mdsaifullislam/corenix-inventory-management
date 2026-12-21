@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Check } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
+import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useProductVariant } from './ProductVariantContext';
 
 interface Props {
@@ -10,6 +11,9 @@ interface Props {
   stockStatus: string;
   model?: string | null;
   sku?: string | null;
+  /** Upcoming campaign teaser: blur the price until revealAt. */
+  blurPrice?: boolean;
+  revealAt?: string | null;
 }
 
 function fmt(n: number): string {
@@ -21,8 +25,9 @@ function adjustmentLabel(adj: number): string | null {
   return adj > 0 ? `+${fmt(adj)}` : `−${fmt(Math.abs(adj))}`;
 }
 
-export default function ProductPriceWithOptions({ sellingPrice, discountPrice, stockStatus, model, sku }: Props) {
+export default function ProductPriceWithOptions({ sellingPrice, discountPrice, stockStatus, model, sku, blurPrice = false, revealAt = null }: Props) {
   const variant = useProductVariant();
+  const priceBlurred = usePriceBlur(blurPrice, revealAt);
 
   const regularPrice = Number(sellingPrice || 0);
   const rawDiscount = discountPrice !== null && discountPrice !== undefined ? Number(discountPrice) : 0;
@@ -37,7 +42,10 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
   return (
     <div className="flex flex-col gap-4">
       {/* Price row (same look as before, now option-aware) */}
-      <div className="flex items-center gap-3 flex-wrap">
+      <div
+        aria-hidden={priceBlurred || undefined}
+        className={`flex items-center gap-3 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
+      >
         {isCallForPrice ? (
           <span className="text-2xl font-bold text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
         ) : isOutOfStock ? (
@@ -61,6 +69,16 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           </>
         )}
       </div>
+
+      {priceBlurred && (
+        <>
+          <span className="sr-only">Price revealed when the offer starts</span>
+          <span className="-mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-300">
+            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            Price reveals at launch
+          </span>
+        </>
+      )}
 
       {/* Option selectors — shown directly under the price */}
       {variant && variant.options.length > 0 && (
@@ -130,7 +148,10 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
                         {isActive && <Check className="w-3.5 h-3.5" />}
                         <span>{v.label}</span>
                         {adj && (
-                          <span className={`text-xs font-bold ${isActive ? 'text-white/85' : Number(v.price_adjustment) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                          <span
+                            aria-hidden={priceBlurred || undefined}
+                            className={`text-xs font-bold ${priceBlurred ? 'select-none blur-[4px]' : ''} ${isActive ? 'text-white/85' : Number(v.price_adjustment) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
+                          >
                             {adj}
                           </span>
                         )}

@@ -6,17 +6,22 @@ import Image from 'next/image';
 import {
   Heart,
   ArrowLeftRight,
+  Lock,
 } from 'lucide-react';
 import { Product } from '@/lib/types';
 import OfferCountdown from '@/components/offers/OfferCountdown';
+import { usePriceBlur } from '@/components/offers/usePriceBlur';
 
 interface ProductCardProps {
   product: Product;
   offerStartsAt?: string | null;
   offerEndsAt?: string | null;
+  /** Upcoming campaign teaser: blur the price until the campaign starts. */
+  blurPrice?: boolean;
 }
 
-export default function ProductCard({ product, offerStartsAt = null, offerEndsAt = null }: ProductCardProps) {
+export default function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false }: ProductCardProps) {
+  const priceBlurred = usePriceBlur(blurPrice, offerStartsAt ?? product.offer_starts_at ?? null);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [isCompared, setIsCompared] = useState(false);
 
@@ -95,7 +100,7 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
       className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl sm:rounded-[20px] border border-slate-200/90 bg-white font-['Inter',_'Interfallback',_sans-serif] shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_14px_30px_rgba(37,99,235,0.13)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-[0_2px_10px_rgba(0,0,0,0.2)] dark:hover:border-brand-500/60 dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.4)]"
     >
       {/* 0% EMI Badge */}
-      {isEmiEligible && (
+      {isEmiEligible && !priceBlurred && (
         <div className="absolute top-3 left-3 z-10 pointer-events-none">
           <span className="rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-300">
             0% EMI
@@ -185,6 +190,10 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
 
         {/* Pricing: Aligned to bottom with reserved height for consistency across discount & non-discount products */}
         <div className="mt-auto flex flex-col justify-end w-full">
+          <div
+            aria-hidden={priceBlurred || undefined}
+            className={priceBlurred ? 'pointer-events-none select-none blur-[6px]' : undefined}
+          >
           {isCallForPrice ? (
             <div className="h-[52px] flex items-center">
               <span className="text-xl font-bold text-slate-900 dark:text-white">
@@ -215,6 +224,16 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
                 ) : null}
               </div>
             </div>
+          )}
+          </div>
+          {priceBlurred && (
+            <>
+              <span className="sr-only">Price revealed when the offer starts</span>
+              <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                Price reveals at launch
+              </span>
+            </>
           )}
           {(offerStartsAt || offerEndsAt || product.offer_starts_at || product.offer_ends_at) ? (
             <OfferCountdown

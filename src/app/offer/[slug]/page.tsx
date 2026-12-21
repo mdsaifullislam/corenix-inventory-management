@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CalendarDays, Store } from 'lucide-react';
+import { CalendarDays, Lock, Store } from 'lucide-react';
 import ProductCard from '@/components/products/ProductCard';
-import { getOfferSectionBySlug } from '@/lib/offer-sections';
-import OfferCountdown from '@/components/offers/OfferCountdown';
+import { getOfferSectionBySlug, isOfferUpcoming } from '@/lib/offer-sections';
+import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
 
 export const revalidate = 30;
 
@@ -43,6 +43,7 @@ export default async function OfferCampaignPage({
   const section = await getOfferSectionBySlug(slug);
   if (!section) notFound();
 
+  const upcoming = isOfferUpcoming(section.starts_at);
   const startDate = formatDate(section.starts_at);
   const endDate = formatDate(section.ends_at);
   const dateRange = startDate && endDate
@@ -102,6 +103,13 @@ export default async function OfferCampaignPage({
           <div className="flex justify-center">
             <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
           </div>
+          {upcoming && (
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-300">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Prices are hidden until the offer starts — they reveal automatically at launch.
+            </p>
+          )}
+          <OfferRevealRefresh startsAt={section.starts_at} />
         </div>
       </section>
 
@@ -126,6 +134,7 @@ export default async function OfferCampaignPage({
                 product={prod}
                 offerStartsAt={section.starts_at}
                 offerEndsAt={section.ends_at}
+                blurPrice={upcoming}
               />
             ))}
           </div>

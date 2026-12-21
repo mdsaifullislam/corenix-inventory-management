@@ -11,6 +11,7 @@ import {
   Heart,
   ArrowLeftRight,
   MessageCircle,
+  Lock,
 } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { useCart } from '@/context/CartContext';
@@ -18,18 +19,25 @@ import { useProductVariant } from './ProductVariantContext';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
+import { usePriceBlur } from '@/components/offers/usePriceBlur';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
 export default function ProductActionButtons({
   product,
   liveSpecialPrice,
+  blurPrice = false,
+  revealAt = null,
 }: {
   product: Product;
   // Fresh (uncached) winning scheduled special price from the product page.
   // undefined = not supplied, fall back to product.special_price; null = none live.
   liveSpecialPrice?: number | null;
+  // Upcoming campaign teaser: purchase stays disabled until prices reveal.
+  blurPrice?: boolean;
+  revealAt?: string | null;
 }) {
+  const priceBlurred = usePriceBlur(blurPrice, revealAt);
   const { addToCart } = useCart();
   const variant = useProductVariant();
   const [added, setAdded] = useState(false);
@@ -124,12 +132,14 @@ export default function ProductActionButtons({
   };
 
   const handleAddToCart = () => {
+    if (priceBlurred) return;
     addToCart(buildCartItem());
     setAdded(true);
     setTimeout(() => setAdded(false), 2500);
   };
 
   const handleBuyNow = () => {
+    if (priceBlurred) return;
     addToCart(buildCartItem());
     window.location.href = '/checkout';
   };
@@ -201,6 +211,17 @@ export default function ProductActionButtons({
             className="flex-1 h-11 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
           >
             <span>Notify on Release</span>
+          </button>
+        ) : priceBlurred ? (
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            title="Price revealed when the offer starts"
+            className="flex-1 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+          >
+            <Lock className="w-4 h-4" aria-hidden="true" />
+            <span>Price reveals at launch</span>
           </button>
         ) : (
           <>

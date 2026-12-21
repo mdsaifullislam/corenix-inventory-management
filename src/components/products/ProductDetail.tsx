@@ -14,10 +14,10 @@ import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
-import { getProductOfferCampaign } from '@/lib/offer-sections';
+import { getProductOfferCampaign, isOfferUpcoming } from '@/lib/offer-sections';
 import { getLiveSpecialPrice } from '@/lib/special-prices';
 import { effectivePrice } from '@/lib/pricing';
-import OfferCountdown from '@/components/offers/OfferCountdown';
+import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import {
   ShieldCheck,
@@ -98,6 +98,8 @@ export default async function ProductDetailPage({ params }: Props) {
   ]);
   const liveSpecialPrice =
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
+  // Upcoming campaign teaser: blur this product's price until launch.
+  const priceBlurred = isOfferUpcoming(offerCampaign?.starts_at);
 
   const relatedMap = new Map<number, Product>();
   rawRelated.forEach((item) => {
@@ -162,7 +164,8 @@ export default async function ProductDetailPage({ params }: Props) {
           '@type': 'Offer',
           url: productUrl,
           priceCurrency: 'BDT',
-          price: currentPrice,
+          // Upcoming-campaign teaser: keep the price out of structured data too.
+          ...(priceBlurred ? {} : { price: currentPrice }),
           availability: totalAvailableStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: siteName },
@@ -262,7 +265,10 @@ export default async function ProductDetailPage({ params }: Props) {
                 }
                 model={product.model}
                 sku={product.sku}
+                blurPrice={priceBlurred}
+                revealAt={offerCampaign?.starts_at ?? null}
               />
+              <OfferRevealRefresh startsAt={offerCampaign?.starts_at ?? null} />
 
               {/* Countdown under the price: the offer campaign clock wins;
                   a scheduled special price clock shows only when the product
@@ -293,6 +299,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
                 </Link>
+                {!priceBlurred && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
                   className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
@@ -300,6 +307,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>View EMI Options</span>
                 </Link>
+                )}
                 {/* Status + SKU pills beside the quick actions */}
                 <span
                   className={`flex items-center gap-1.5 px-3 h-8 rounded-lg border text-xs font-semibold ${
@@ -337,7 +345,12 @@ export default async function ProductDetailPage({ params }: Props) {
               )}
 
               {/* Action buttons (Wishlist / Cart / Buy / contact) — under Key Features */}
-              <ProductActionButtons product={product} liveSpecialPrice={liveSpecialPrice} />
+              <ProductActionButtons
+                product={product}
+                liveSpecialPrice={liveSpecialPrice}
+                blurPrice={priceBlurred}
+                revealAt={offerCampaign?.starts_at ?? null}
+              />
 
             </div>{/* /right */}
           </div>

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Timer } from 'lucide-react';
 
 interface OfferCountdownProps {
@@ -145,4 +146,30 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
       )}
     </div>
   );
+}
+
+/**
+ * When an upcoming campaign starts, refresh the route once so server-rendered
+ * parts (EMI link, buy buttons, badges) catch up with the client-side price
+ * reveal. Renders nothing.
+ */
+export function OfferRevealRefresh({ startsAt }: { startsAt: string | null }) {
+  const router = useRouter();
+  const done = useRef(false);
+
+  useEffect(() => {
+    if (!startsAt) return;
+    const start = new Date(startsAt).getTime();
+    if (Number.isNaN(start) || start <= Date.now()) return;
+    const timer = setInterval(() => {
+      if (!done.current && Date.now() >= start) {
+        done.current = true;
+        clearInterval(timer);
+        router.refresh();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [startsAt, router]);
+
+  return null;
 }

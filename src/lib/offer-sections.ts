@@ -203,3 +203,10 @@ export async function getOfferSectionBySlug(slug: string): Promise<OfferSection 
   }
   return null;
 }
+
+/** True while a campaign has a start time still in the future (price teaser). */
+export function isOfferUpcoming(startsAt: string | null | undefined): boolean {
+  if (!startsAt) return false;
+  const start = new Date(startsAt).getTime();
+  return !Number.isNaN(start) && start > Date.now();
+}
