@@ -22,12 +22,32 @@ function safeFilename(name: string): string {
 
 async function pdfResponse(element: React.ReactElement, filename: string) {
   const buffer = await renderToBuffer(element as React.ReactElement<any>);
+  return pdfBufferResponse(buffer, filename);
+}
+
+export function pdfBufferResponse(
+  buffer: Buffer,
+  filename: string,
+  extraHeaders: Record<string, string> = {}
+) {
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${safeFilename(filename)}"`,
+      ...extraHeaders,
     },
   });
+}
+
+/** Render a report to a buffer (for callers that cache the result). */
+export async function renderReportPdf(
+  data: PdfReportData
+): Promise<{ buffer: Buffer; filename: string }> {
+  const config = await pdfConfig();
+  const buffer = await renderToBuffer(
+    React.createElement(ReportDocument, { data, config }) as React.ReactElement<any>
+  );
+  return { buffer, filename: data.filename || data.title };
 }
 
 export async function reportPdfResponse(data: PdfReportData) {

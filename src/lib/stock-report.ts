@@ -143,14 +143,19 @@ export async function fetchStockReport(
 
   // Resolve each product's group category: root ancestor of its leaf
   // category (4K Monitor -> Monitor), or the selected category itself
-  // when the report is filtered to one category.
-  const catRows = await query<any[]>('SELECT id, name, parent_id FROM categories');
-  const catById = new Map<number, any>(catRows.map((c) => [Number(c.id), c]));
+  // when the report is filtered to one category. The category tree
+  // (~1,170 rows) is cached for 60s and root lookups are memoized per
+  // category, so repeat prints skip this query entirely.
+  const catById = await fetchCategoryMap();
+  const rootMemo = new Map<number, string>();
   const rootNameOf = (categoryId: number | null, leafName: string): string => {
     if (params.categoryId) {
       return catById.get(params.categoryId)?.name || leafName;
     }
-    let current = categoryId != null ? catById.get(categoryId) : null;
+    if (categoryId == null) return leafName;
+    const memoized = rootMemo.get(categoryId);
+    if (memoized) return memoized;
+    let current = catById.get(categoryId);
     if (!current) return leafName;
     const seen = new Set<number>();
     while (current.parent_id != null && !seen.has(Number(current.id))) {
@@ -159,7 +164,9 @@ export async function fetchStockReport(
       if (!parent) break;
       current = parent;
     }
-    return current.name || leafName;
+    const root = current.name || leafName;
+    rootMemo.set(categoryId, root);
+    return root;
   };
 
   const truncated = raw.length > rowLimit;
@@ -195,28 +202,25 @@ export async function fetchStockReport(
   );
 
   if (opts.includeSerials && rows.length) {
+    // One query for every serial (array parameter), instead of chunked
+    // IN (...) round-trips. Uses idx_serials_product_status.
     const byId = new Map(rows.map((r) => [r.id, r]));
-    const ids = rows.map((r) => r.id);
-    for (let i = 0; i < ids.length; i += 500) {
-      const chunk = ids.slice(i, i + 500);
-      const placeholders = chunk.map(() => '?').join(',');
-      const serialParams: any[] = [...chunk];
-      let branchClause = '';
-      if (params.branchId) {
-        branchClause = 'AND branch_id = ?';
-        serialParams.push(params.branchId);
-      }
-      const serialRows = await query<any[]>(
-        `SELECT product_id, serial_number
-         FROM product_serials
-         WHERE status = 'available' AND product_id IN (${placeholders}) ${branchClause}
-         ORDER BY product_id ASC, serial_number ASC`,
-        serialParams
-      );
-      for (const s of serialRows) {
-        const row = byId.get(Number(s.product_id));
-        if (row && s.serial_number) row.serials.push(String(s.serial_number));
-      }
+    const serialParams: any[] = [rows.map((r) => r.id)];
+    let branchClause = '';
+    if (params.branchId) {
+      branchClause = 'AND branch_id = ?';
+      serialParams.push(params.branchId);
+    }
+    const serialRows = await query<any[]>(
+      `SELECT product_id, serial_number
+       FROM product_serials
+       WHERE status = 'available' AND product_id = ANY(?::int[]) ${branchClause}
+       ORDER BY product_id ASC, serial_number ASC`,
+      serialParams
+    );
+    for (const s of serialRows) {
+      const row = byId.get(Number(s.product_id));
+      if (row && s.serial_number) row.serials.push(String(s.serial_number));
     }
     for (const row of rows) row.serialCount = row.serials.length;
   }
@@ -244,6 +248,63 @@ export interface StockCategoryOption {
   depth: number;
   /** "Parent › Child" path for the searchable selector. */
   path: string;
+}
+
+let categoryMapCache: { map: Map<number, any>; loadedAt: number } | null = null;
+
+async function fetchCategoryMap(): Promise<Map<number, any>> {
+  if (categoryMapCache && Date.now() - categoryMapCache.loadedAt < 60_000) {
+    return categoryMapCache.map;
+  }
+  const catRows = await query<any[]>('SELECT id, name, parent_id FROM categories');
+  const map = new Map<number, any>(catRows.map((c) => [Number(c.id), c]));
+  categoryMapCache = { map, loadedAt: Date.now() };
+  return map;
+}
+
+/**
+ * Just the labels the PDF header needs (selected category path + branch
+ * name) — two tiny queries instead of building the full category tree
+ * with depth/path for every category on each print.
+ */
+export async function fetchStockReportLabels(
+  categoryId: number | null,
+  branchId: number | null
+): Promise<{ categoryLabel: string; categoryName: string | null; branchLabel: string }> {
+  let categoryLabel = 'All Categories';
+  let categoryName: string | null = null;
+  let branchLabel = 'All Branches';
+  const jobs: Promise<void>[] = [];
+  if (categoryId) {
+    jobs.push(
+      (async () => {
+        const catById = await fetchCategoryMap();
+        const names: string[] = [];
+        let current = catById.get(categoryId);
+        const seen = new Set<number>();
+        while (current && !seen.has(Number(current.id))) {
+          seen.add(Number(current.id));
+          names.unshift(current.name);
+          current =
+            current.parent_id != null ? catById.get(Number(current.parent_id)) : null;
+        }
+        if (names.length) {
+          categoryLabel = names.join(' › ');
+          categoryName = names[names.length - 1];
+        }
+      })()
+    );
+  }
+  if (branchId) {
+    jobs.push(
+      (async () => {
+        const rows = await query<any[]>('SELECT name FROM branches WHERE id = ?', [branchId]);
+        if (rows[0]?.name) branchLabel = rows[0].name;
+      })()
+    );
+  }
+  await Promise.all(jobs);
+  return { categoryLabel, categoryName, branchLabel };
 }
 
 /** Categories (with tree depth/path) + branches for the report filters. */

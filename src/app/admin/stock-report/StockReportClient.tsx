@@ -199,6 +199,14 @@ export default function StockReportClient() {
 
   let rowIndex = 0;
 
+  // Rough page estimate so a huge print is never a surprise: with serials
+  // a portrait page holds ~7 products (header repeated per category),
+  // without serials ~20. Grouped reports also waste part-pages per
+  // category, so this stays an estimate, labelled as such.
+  const estimatedPages = totalRows
+    ? Math.max(1, Math.ceil(totalRows / (includeSerials ? 7 : 20)))
+    : 0;
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -219,16 +227,28 @@ export default function StockReportClient() {
             Selecting a category includes all its subcategories.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handlePrint}
+        <div className="flex items-center gap-3">
+          {estimatedPages > 30 && !loading && (
+            <span className="text-xs text-right" style={{ color: 'var(--pa-text-muted)' }}>
+              ~{estimatedPages.toLocaleString('en-IN')} pages ·{' '}
+              {totalRows.toLocaleString('en-IN')} products
+              <br />
+              Large report — generation may take a while.
+              <br />
+              Re-print within 1 minute is instant (cached).
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handlePrint}
           disabled={printing || loading}
           className="px-4 py-2.5 rounded-xl text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all disabled:opacity-60"
           style={{ background: 'var(--pa-primary)' }}
         >
-          {printing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-          <span>{printing ? 'Generating…' : 'Print PDF'}</span>
-        </button>
+            {printing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+            <span>{printing ? 'Generating…' : 'Print PDF'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Options */}

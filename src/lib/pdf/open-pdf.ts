@@ -16,12 +16,24 @@ export async function openPdfInBrowser(
   doFetch: () => Promise<Response>
 ): Promise<void> {
   const win = window.open('', '_blank');
+  let timer: ReturnType<typeof setInterval> | undefined;
   if (win) {
     try {
       win.document.write(
         '<title>Generating PDF…</title>' +
-          '<p style="font-family:sans-serif;padding:24px;color:#374151">Generating your PDF…</p>'
+          '<p style="font-family:sans-serif;padding:24px;color:#374151">' +
+          'Generating your PDF… <span id="elapsed"></span><br>' +
+          '<small style="color:#6b7280">Large reports (hundreds of pages) can take a little while — this tab will open the PDF automatically.</small></p>'
       );
+      const startedAt = Date.now();
+      timer = setInterval(() => {
+        try {
+          const el = win.document.getElementById('elapsed');
+          if (el) el.textContent = `(${Math.round((Date.now() - startedAt) / 1000)}s)`;
+        } catch {
+          if (timer) clearInterval(timer);
+        }
+      }, 1000);
     } catch {
       /* about:blank write can fail in rare cases; navigation still works */
     }
@@ -52,6 +64,8 @@ export async function openPdfInBrowser(
   } catch (err) {
     if (win) win.close();
     throw err;
+  } finally {
+    if (timer) clearInterval(timer);
   }
 }
 

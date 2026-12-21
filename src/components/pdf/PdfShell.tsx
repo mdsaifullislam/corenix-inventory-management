@@ -54,9 +54,10 @@ function makeStyles(config: PdfConfig, landscape = false) {
     tr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: BORDER },
     th: {
       backgroundColor: '#f0fdf4', fontWeight: 'bold', fontSize: 8.3,
-      paddingVertical: 5.5, paddingHorizontal: 6, color: INK,
+      paddingVertical: 5.5, paddingHorizontal: 6, color: INK, fontFamily: 'Helvetica',
     },
-    td: { paddingVertical: 3.2, paddingHorizontal: 6, fontSize: 8.4, lineHeight: 1.25 },
+    td: { paddingVertical: 3.2, paddingHorizontal: 6, fontSize: 8.4, lineHeight: 1.25, fontFamily: 'Helvetica' },
+    tdUnicode: { fontFamily: ['Inter', 'NotoSansBengali'] },
     zebra: { backgroundColor: '#fafafa' },
     totalsRow: { backgroundColor: '#f0fdf4', fontWeight: 'bold' },
     right: { textAlign: 'right' },
@@ -128,18 +129,40 @@ function PdfFooter({ config, s }: { config: PdfConfig; s: Styles }) {
   );
 }
 
+const UNICODE_CELL = /[\u09F3\u0980-\u09FF]/;
+
 function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
   const totalWeight = section.columns.reduce((sum, c) => sum + (c.width || 1), 0) || 1;
-  const widthOf = (i: number) => `${(((section.columns[i].width || 1) / totalWeight) * 100).toFixed(2)}%`;
-  const alignOf = (i: number) =>
-    section.columns[i].align === 'right' ? s.right : section.columns[i].align === 'center' ? s.center : {};
+  // Precompute every style once per section: a stock report has ~8,400
+  // cells, and building style arrays/objects per cell measurably slows
+  // react-pdf layout. Table body text uses the built-in Helvetica (no
+  // font shaping/subsetting cost); cells containing ৳ or Bangla switch
+  // to the embedded Inter/Noto fonts so those glyphs always render.
+  const headerStyles = section.columns.map((c) => [
+    s.th,
+    c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
+    { width: `${(((c.width || 1) / totalWeight) * 100).toFixed(2)}%` },
+  ]);
+  const cellStyles = section.columns.map((c) => [
+    s.td,
+    c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
+    { width: `${(((c.width || 1) / totalWeight) * 100).toFixed(2)}%` },
+  ]);
+  const cellUnicodeStyles = cellStyles.map((style) => [...style, s.tdUnicode]);
+  const totalsStyles = cellStyles.map((style) => [...style, { fontWeight: 'bold' as const }]);
+  const totalsUnicodeStyles = totalsStyles.map((style) => [...style, s.tdUnicode]);
+  const rowEven = [s.tr];
+  const rowOdd = [s.tr, s.zebra];
+  const rowLast = [s.tr, { borderBottomWidth: 0 }];
+  const rowOddLast = [s.tr, s.zebra, { borderBottomWidth: 0 }];
+  const lastIndex = section.rows.length - 1;
   return (
     <View break={section.pageBreakBefore}>
       {section.heading ? <Text style={s.sectionHeading}>{section.heading}</Text> : null}
       <View style={s.table}>
         <View style={s.tr} fixed>
           {section.columns.map((c, i) => (
-            <Text key={i} style={[s.th, alignOf(i), { width: widthOf(i) }]}>{c.label}</Text>
+            <Text key={i} style={headerStyles[i]}>{c.label}</Text>
           ))}
         </View>
         {section.rows.length === 0 ? (
@@ -153,14 +176,21 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
             <View
               key={r}
               wrap={false}
-              style={[
-                s.tr,
-                r % 2 === 1 ? s.zebra : {},
-                r === section.rows.length - 1 && !section.totalsRow ? { borderBottomWidth: 0 } : {},
-              ]}
+              style={
+                r === lastIndex && !section.totalsRow
+                  ? r % 2 === 1
+                    ? rowOddLast
+                    : rowLast
+                  : r % 2 === 1
+                    ? rowOdd
+                    : rowEven
+              }
             >
               {section.columns.map((_, i) => (
-                <Text key={i} style={[s.td, alignOf(i), { width: widthOf(i) }]}>
+                <Text
+                  key={i}
+                  style={UNICODE_CELL.test(row[i] ?? '') ? cellUnicodeStyles[i] : cellStyles[i]}
+                >
                   {row[i] ?? ''}
                 </Text>
               ))}
@@ -170,7 +200,14 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
         {section.totalsRow ? (
           <View style={[s.tr, s.totalsRow, { borderBottomWidth: 0 }]} wrap={false}>
             {section.columns.map((_, i) => (
-              <Text key={i} style={[s.td, alignOf(i), { width: widthOf(i), fontWeight: 'bold' }]}>
+              <Text
+                key={i}
+                style={
+                  UNICODE_CELL.test(section.totalsRow![i] ?? '')
+                    ? totalsUnicodeStyles[i]
+                    : totalsStyles[i]
+                }
+              >
                 {section.totalsRow![i] ?? ''}
               </Text>
             ))}

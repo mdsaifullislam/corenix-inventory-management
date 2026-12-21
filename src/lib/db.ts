@@ -51,6 +51,8 @@ export function ensurePerfIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_product_images_product ON product_images (product_id, order_index)',
     'CREATE INDEX IF NOT EXISTS idx_product_specs_product ON product_specifications (product_id, order_index)',
     'CREATE INDEX IF NOT EXISTS idx_offer_products_product ON offer_section_products (product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_inventory_product_branch ON inventory (product_id, branch_id)',
+    'CREATE INDEX IF NOT EXISTS idx_serials_product_status ON product_serials (product_id, status, branch_id)',
   ];
   (async () => {
     for (const sql of stmts) {
