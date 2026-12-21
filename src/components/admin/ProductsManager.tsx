@@ -1244,8 +1244,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                   <th className="py-2.5 px-2 text-center">Status</th>
                   <th className="py-2.5 px-2">Category</th>
                   <th className="py-2.5 px-2">Brand</th>
-                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Cost</th>
-                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Selling</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Price</th>
                   <th className="py-2.5 px-2 text-center">Stock</th>
                   <th className="py-2.5 px-2 text-center">Actions</th>
                 </tr>
