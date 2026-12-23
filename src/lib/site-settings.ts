@@ -6,9 +6,12 @@ import { query, queryOne } from '@/lib/db';
 // follows. Falls back to the built-in default when the table is unreachable.
 export const DEFAULT_SITE_NAME = 'CORENIX';
 
-let ensured = false;
-export async function ensureSettingsTable(): Promise<void> {
-  if (ensured) return;
+let ensurePromise: Promise<void> | null = null;
+export function ensureSettingsTable(): Promise<void> {
+  // Promise-memoized: concurrent cold callers share one DDL run instead
+  // of each racing the CREATE/INSERT (flag was set only after awaits).
+  if (!ensurePromise) {
+    ensurePromise = (async () => {
   await query(
     `CREATE TABLE IF NOT EXISTS site_settings (
        key VARCHAR(80) PRIMARY KEY,
@@ -20,16 +23,22 @@ export async function ensureSettingsTable(): Promise<void> {
     `INSERT INTO site_settings (key, value) VALUES ('site_name', ?) ON CONFLICT (key) DO NOTHING`,
     [DEFAULT_SITE_NAME]
   ).catch(() => undefined);
-  ensured = true;
+    })().catch((error) => { ensurePromise = null; throw error; });
+  }
+  return ensurePromise;
 }
 
 // Small per-instance cache so a rename propagates within ~30s everywhere
 // without a database hit on every render.
 let cache: { name: string; at: number } | null = null;
+let inFlight: Promise<string> | null = null;
 const TTL_MS = 30_000;
 
 export async function getSiteName(): Promise<string> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.name;
+  // TTL expiry must not stampede: concurrent renders share one refresh.
+  if (inFlight) return inFlight;
+  inFlight = (async () => {
   try {
     await ensureSettingsTable();
     const row = await queryOne<{ value: string }>(
@@ -40,7 +49,11 @@ export async function getSiteName(): Promise<string> {
     return name;
   } catch {
     return cache?.name || DEFAULT_SITE_NAME;
+  } finally {
+    inFlight = null;
   }
+  })();
+  return inFlight;
 }
 
 export function invalidateSiteNameCache() {

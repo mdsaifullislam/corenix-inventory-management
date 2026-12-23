@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { query, queryOne } from './db';
 import { getProductOptions } from './product-options';
-import { getApprovedReviews, getReviewSummary } from './reviews';
+import { getApprovedReviewsWithSummary } from './reviews';
 import { ensureOfferTables } from './offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from './special-prices';
 import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-product';
@@ -13,8 +13,7 @@ import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-prod
 
 export const getProductPageData = unstable_cache(
   async (slug: string) => {
-    await ensureOfferTables();
-    await ensureSpecialPriceTable();
+    await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
     const product = await queryOne<any>(
       `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
@@ -32,7 +31,7 @@ export const getProductPageData = unstable_cache(
     );
     if (!product) return null;
 
-    const [allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated] =
+    const [allImages, specs, inventory, productOptions, reviewsWithSummary, rawRelated] =
       await Promise.all([
         query<any[]>(
           `SELECT image_url, alt_text, is_primary FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, id ASC`,
@@ -59,8 +58,11 @@ export const getProductPageData = unstable_cache(
           [product.id]
         ),
         getProductOptions(product.id).catch(() => []),
-        getReviewSummary(product.id).catch(() => ({ count: 0, average: 0 })),
-        getApprovedReviews(product.id).catch(() => []),
+        // Summary + approved list in one window-aggregate query.
+        getApprovedReviewsWithSummary(product.id).catch(() => ({
+          reviews: [],
+          summary: { count: 0, average: 0 },
+        })),
         query<any[]>(
           `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
                   b.name as brand_name, b.slug as brand_slug,
@@ -79,7 +81,7 @@ export const getProductPageData = unstable_cache(
 
     // Strip cost fields before caching/returning: this data is serialized
     // into the public product page (ProductDetail + related ProductCards).
-    return { product: stripProductCost(product), allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated: stripProductCosts(rawRelated || []) };
+    return { product: stripProductCost(product), allImages, specs, inventory, productOptions, reviewSummary: reviewsWithSummary.summary, approvedReviews: reviewsWithSummary.reviews, rawRelated: stripProductCosts(rawRelated || []) };
   },
   ['product-page-data-v3'],
   { revalidate: 120, tags: ['storefront-products'] }
@@ -191,5 +193,33 @@ export const getCategorySidebar = unstable_cache(
     return { availableBrands, priceBounds, subcategories };
   },
   ['category-sidebar-v2'],
+  { revalidate: 120, tags: ['storefront-categories'] }
+);
+
+/**
+ * /products sidebar (categories holding products + brands holding
+ * products): identical on every catalogue request, previously 2 fresh
+ * queries per click. Cached like the category sidebar; admin product
+ * edits purge it via the storefront-categories tag.
+ */
+export const getCatalogueSidebar = unstable_cache(
+  async () => {
+    const [categories, brands] = await Promise.all([
+      query<any[]>(
+        `SELECT id, name, slug FROM categories
+         WHERE is_active = 1 AND (
+           id IN (SELECT DISTINCT category_id FROM products WHERE status = 'published')
+           OR id IN (SELECT DISTINCT parent_id FROM categories WHERE parent_id IS NOT NULL AND id IN (SELECT DISTINCT category_id FROM products WHERE status = 'published'))
+           OR parent_id IS NULL
+         )
+         ORDER BY order_index ASC`
+      ),
+      query<any[]>(
+        `SELECT id, name, slug FROM brands WHERE is_active = 1 AND id IN (SELECT DISTINCT brand_id FROM products WHERE status = 'published') ORDER BY name ASC`
+      ),
+    ]);
+    return { categories, brands };
+  },
+  ['catalogue-sidebar-v1'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );

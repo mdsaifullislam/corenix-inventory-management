@@ -29,11 +29,28 @@ interface Props {
 // generateMetadata and the page both ask "is this slug a product / a
 // category?" — React cache() makes the second ask free within a request
 // instead of repeating the same database queries on every click.
-const lookupProductId = cache(async (slug: string) =>
-  queryOne<any>(`SELECT id FROM products WHERE slug = ? AND status = 'published'`, [slug])
+// One UNION query instead of product-then-category sequential probes
+// (category clicks paid both round-trips). Product wins on slug clash,
+// matching the previous check order.
+const lookupSlugKind = cache(async (slug: string) =>
+  queryOne<any>(
+    `SELECT kind, id FROM (
+       SELECT 'product' AS kind, id, 0 AS prio FROM products
+        WHERE slug = ? AND status = 'published'
+       UNION ALL
+       SELECT 'category' AS kind, id, 1 AS prio FROM categories
+        WHERE slug = ? AND is_active = 1
+     ) hits ORDER BY prio ASC LIMIT 1`,
+    [slug, slug]
+  )
 );
-const lookupCategoryId = cache(async (slug: string) =>
-  queryOne<any>(`SELECT id FROM categories WHERE slug = ? AND is_active = 1`, [slug])
+// SEO/CMS rows are asked for by both generateMetadata and the page;
+// cache() shares one query (full row serves both field subsets).
+const lookupSeoPage = cache(async (slug: string) =>
+  queryOne<any>(`SELECT * FROM seo_landing_pages WHERE slug = ? AND is_published = 1`, [slug])
+);
+const lookupCmsPage = cache(async (slug: string) =>
+  queryOne<any>(`SELECT * FROM cms_pages WHERE slug = ? AND is_published = 1`, [slug])
 );
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -41,19 +58,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
 
   // Products live at the root now (/<slug>) — their metadata wins first.
-  const product = await lookupProductId(slug);
-  if (product) return productMetadata({ params });
-
-  // Categories also live at the root (/<slug>) — checked second.
-  const category = await lookupCategoryId(slug);
-  if (category) return categoryMetadata({ params });
+  const hit = await lookupSlugKind(slug);
+  if (hit?.kind === 'product') return productMetadata({ params });
+  if (hit?.kind === 'category') return categoryMetadata({ params });
 
   // Check SEO landing pages
-  const seoPage = await queryOne<SeoLandingPage>(
-    `SELECT meta_title, meta_desc, canonical_url, og_title, og_desc
-     FROM seo_landing_pages WHERE slug = ? AND is_published = 1`,
-    [slug]
-  );
+  const seoPage = await lookupSeoPage(slug);
 
   if (seoPage) {
     return {
@@ -68,10 +78,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   // Check CMS pages
-  const cmsPage = await queryOne<any>(
-    `SELECT title, meta_title, meta_desc FROM cms_pages WHERE slug = ? AND is_published = 1`,
-    [slug]
-  );
+  const cmsPage = await lookupCmsPage(slug);
 
   if (cmsPage) {
     return {
@@ -87,39 +94,35 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   const siteName = await getSiteName();
   const { slug } = await params;
 
+  const hit = await lookupSlugKind(slug);
   // 0. Product detail (products are served from the root: /<slug>)
-  const product = await lookupProductId(slug);
-  if (product) {
+  if (hit?.kind === 'product') {
     return <ProductDetailPage params={params} />;
   }
 
   // 0b. Category page (categories are served from the root: /<slug>)
-  const category = await lookupCategoryId(slug);
+  const category = hit?.kind === 'category' ? hit : null;
   if (category) {
     // Clean-URL rule: a lone ?brand=<one> (nothing else in the query) goes to
     // the brand's own clean page (/<brand>-<category>) when one exists.
     const sp = (await searchParams) || {};
     const activeKeys = Object.keys(sp).filter((k) => sp[k] !== undefined && sp[k] !== '');
     if (activeKeys.length === 1 && activeKeys[0] === 'brand' && sp.brand && !sp.brand.includes(',')) {
-      const brandRow = await queryOne<any>(`SELECT name FROM brands WHERE slug = ?`, [sp.brand]);
-      if (brandRow) {
-        const child = await queryOne<any>(
-          `SELECT slug FROM categories WHERE parent_id = ? AND LOWER(name) = LOWER(?) AND is_active = 1`,
-          [category.id, brandRow.name]
-        );
-        if (child) {
-          permanentRedirect(`/${child.slug}`);
-        }
+      const child = await queryOne<any>(
+        `SELECT c.slug FROM categories c
+         JOIN brands b ON LOWER(c.name) = LOWER(b.name)
+         WHERE c.parent_id = ? AND b.slug = ? AND c.is_active = 1`,
+        [category.id, sp.brand]
+      );
+      if (child) {
+        permanentRedirect(`/${child.slug}`);
       }
     }
     return <CategoryDetailPage params={params} searchParams={searchParams} />;
   }
 
   // 1. Try SEO Landing Page
-  const seoPage = await queryOne<any>(
-    `SELECT * FROM seo_landing_pages WHERE slug = ? AND is_published = 1`,
-    [slug]
-  );
+  const seoPage = await lookupSeoPage(slug);
 
   if (seoPage) {
     // Fetch products matching the keyword or category
@@ -198,10 +201,7 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   }
 
   // 2. Try CMS Static Page (About, Contact, Complaint, Warranty Policy, etc.)
-  const cmsPage = await queryOne<any>(
-    `SELECT * FROM cms_pages WHERE slug = ? AND is_published = 1`,
-    [slug]
-  );
+  const cmsPage = await lookupCmsPage(slug);
 
   if (cmsPage) {
     return (

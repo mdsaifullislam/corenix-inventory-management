@@ -4,6 +4,10 @@ import Footer from '@/components/layout/Footer';
 import { MapPin, Phone, Mail, Clock, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import type { Metadata } from 'next';
 
+// Static content page: prerender + ISR so the layout-seeded menu/site name
+// refresh within 5 minutes instead of staying at their build-time values.
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: 'Showroom Branches & Service Hubs | CORENIX Bangladesh',
   description: 'Visit CORENIX physical showroom stores in Uttara (Shop 1), Dhanmondi (Shop 2), and our central RMA Service Hub in Agargaon.',

@@ -65,6 +65,13 @@ export function ensureOfferTables(force = false) {
       await query(
         `CREATE INDEX IF NOT EXISTS idx_offer_section_products ON offer_section_products (section_id, order_index)`
       );
+      // Covering index for the campaign lateral join in LIVE_SPECIAL_JOIN
+      // (probes by product_id on every card row). Created here, where the
+      // table is guaranteed to exist, not in db.ts startup indexes.
+      await query(
+        `CREATE INDEX IF NOT EXISTS idx_offer_section_products_product_section
+         ON offer_section_products (product_id, section_id)`
+      );
       // Old campaign URLs: when a slug changes, the previous slug is kept
       // here so /offer/<old-slug> permanently redirects to the new one.
       await query(`

@@ -124,7 +124,7 @@ export default function Footer() {
               <li><Link href="/pc-builder" className={linkCls}>PC Builder</Link></li>
               <li><Link href="/products" className={linkCls}>All Products</Link></li>
               <li><Link href="/complaint" className={linkCls}>Submit a Complaint</Link></li>
-              <li><Link href="/admin" className={linkCls}>Admin &amp; Staff Portal</Link></li>
+              <li><Link href="/admin" prefetch={false} className={linkCls}>Admin &amp; Staff Portal</Link></li>
             </ul>
           </div>
 

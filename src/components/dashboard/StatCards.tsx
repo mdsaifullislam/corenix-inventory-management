@@ -5,16 +5,16 @@
  *
  * Values, badges and sub-labels are REAL (passed from the server page).
  * The sparkline shapes are SAMPLE data: no time-series is passed to this
- * widget yet, so each card renders a fixed deterministic shape scaled to
- * its value, purely to show the trend slot. Replace `sampleSparkline`
- * with real daily series when the server query provides them.
+ * widget yet, so each card renders a fixed deterministic shape, purely to
+ * show the trend slot. Rendered as inline SVG (not ApexCharts) so the KPI
+ * row never triggers the ~1 MB chart chunk; replace the shape with a real
+ * daily series when the server query provides one.
  */
 
 import React from 'react';
 import { Banknote, TrendingUp, Warehouse, Wrench, type LucideIcon } from 'lucide-react';
-import ApexChart from '@/components/charts/ApexChart';
 import type { DashboardStats } from './types';
-import { formatBDT, formatBDTCompact, formatCount } from './format';
+import { formatBDT, formatCount } from './format';
 
 interface StatCardConfig {
   key: string;
@@ -28,8 +28,6 @@ interface StatCardConfig {
   sparkColor: string;
   /** SAMPLE sparkline shape (relative units), scaled to the card value. */
   sparkShape: number[];
-  sparkScale: number;
-  sparkIsMoney: boolean;
 }
 
 const TINT = {
@@ -39,6 +37,46 @@ const TINT = {
   danger: { bg: 'var(--pa-danger-soft)', fg: 'var(--pa-danger)' },
   info: { bg: 'var(--pa-info-soft)', fg: 'var(--pa-info)' },
 } as const;
+
+/** Tiny inline-SVG area sparkline — no chart library needed at 44px. */
+function Sparkline({ shape, color }: { shape: number[]; color: string }) {
+  const w = 100;
+  const h = 44;
+  const max = Math.max(...shape);
+  const min = Math.min(...shape);
+  const span = max - min || 1;
+  const points = shape.map((v, i) => [
+    (i / (shape.length - 1)) * w,
+    3 + (1 - (v - min) / span) * (h - 6),
+  ]);
+  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const id = `spark-${color.replace('#', '')}`;
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      className="h-11 w-full"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <polygon points={`0,${h} ${line} ${w},${h}`} fill={`url(#${id})`} />
+      <polyline
+        points={line}
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
 
 export default function StatCards({ stats }: { stats: DashboardStats }) {
   const margin =
@@ -56,8 +94,6 @@ export default function StatCards({ stats }: { stats: DashboardStats }) {
       iconTint: TINT.success,
       sparkColor: '#16a34a',
       sparkShape: [42, 48, 45, 56, 52, 63, 59, 71, 67, 78, 74, 86],
-      sparkScale: stats.revenue,
-      sparkIsMoney: true,
     },
     {
       key: 'profit',
@@ -70,8 +106,6 @@ export default function StatCards({ stats }: { stats: DashboardStats }) {
       iconTint: TINT.primary,
       sparkColor: '#4f46e5',
       sparkShape: [30, 36, 33, 41, 47, 44, 52, 49, 58, 55, 63, 69],
-      sparkScale: stats.profit,
-      sparkIsMoney: true,
     },
     {
       key: 'inventory',
@@ -87,8 +121,6 @@ export default function StatCards({ stats }: { stats: DashboardStats }) {
       iconTint: TINT.info,
       sparkColor: '#0284c7',
       sparkShape: [58, 61, 57, 64, 62, 68, 65, 70, 67, 72, 70, 75],
-      sparkScale: stats.inventoryValue,
-      sparkIsMoney: true,
     },
     {
       key: 'alerts',
@@ -104,8 +136,6 @@ export default function StatCards({ stats }: { stats: DashboardStats }) {
       iconTint: TINT.warning,
       sparkColor: '#d97706',
       sparkShape: [72, 68, 74, 63, 66, 58, 61, 54, 57, 50, 52, 47],
-      sparkScale: Math.max(stats.pendingRma + stats.lowStock, 1),
-      sparkIsMoney: false,
     },
   ];
 
@@ -114,11 +144,6 @@ export default function StatCards({ stats }: { stats: DashboardStats }) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
           const Icon = card.icon;
-          // SAMPLE sparkline: fixed shape scaled so its peak ≈ card value.
-          const peak = Math.max(...card.sparkShape);
-          const sparkData = card.sparkShape.map((v) =>
-            Math.round((v / peak) * Math.max(card.sparkScale, 1))
-          );
 
           return (
             <div key={card.key} className="paces-card p-5">
@@ -154,32 +179,7 @@ export default function StatCards({ stats }: { stats: DashboardStats }) {
               </p>
 
               <div className="-mb-1 mt-2" aria-hidden="true">
-                <ApexChart
-                  ariaLabel={`${card.label} sample trend`}
-                  type="area"
-                  height={44}
-                  series={[{ name: card.label, data: sparkData }]}
-                  options={{
-                    chart: {
-                      sparkline: { enabled: true },
-                      animations: { enabled: false },
-                    },
-                    colors: [card.sparkColor],
-                    stroke: { curve: 'smooth', width: 2 },
-                    fill: {
-                      type: 'gradient',
-                      gradient: { opacityFrom: 0.32, opacityTo: 0.02, stops: [0, 100] },
-                    },
-                    markers: { size: 0 },
-                    tooltip: {
-                      enabled: true,
-                      y: {
-                        formatter: (val: number) =>
-                          card.sparkIsMoney ? formatBDTCompact(val) : formatCount(val),
-                      },
-                    },
-                  }}
-                />
+                <Sparkline shape={card.sparkShape} color={card.sparkColor} />
               </div>
             </div>
           );

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { cache } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
@@ -24,14 +24,16 @@ interface Props {
   searchParams: Promise<{ [key: string]: string | undefined }>;
 }
 
+// generateMetadata and the page both fetched the category row; cache()
+// shares one query per request. No is_active filter here: metadata
+// historically resolved inactive categories too, the page checks below.
+const lookupCategory = cache(async (slug: string) =>
+  queryOne<Category>(`SELECT * FROM categories WHERE slug = ?`, [slug])
+);
+
 export async function categoryMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const siteName = await getSiteName();
-  const category = await queryOne<Category>(
-    `SELECT name, slug, h1, meta_title, meta_desc, focus_keyword, canonical_url, og_title, og_desc, og_image, banner, image
-     FROM categories WHERE slug = ?`,
-    [slug]
-  );
+  const [siteName, category] = await Promise.all([getSiteName(), lookupCategory(slug)]);
 
   if (!category) {
     return { title: `Category Not Found | ${siteName}` };
@@ -65,14 +67,15 @@ export async function categoryMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CategoryPage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const siteName = await getSiteName();
-  const sParams = await searchParams;
+  const [siteName, sParams, categoryRow] = await Promise.all([
+    getSiteName(),
+    searchParams,
+    lookupCategory(slug),
+  ]);
 
-  // 1. Fetch Category
-  const category = await queryOne<Category>(
-    `SELECT * FROM categories WHERE slug = ? AND is_active = 1`,
-    [slug]
-  );
+  // 1. Fetch Category (shared with generateMetadata via cache())
+  const category =
+    categoryRow && Number((categoryRow as any).is_active) === 1 ? categoryRow : null;
 
   if (!category) {
     notFound();
@@ -86,28 +89,29 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   let forcedBrandSlug: string | null = null;
   let parentCategory: Category | null = null;
   if (category.parent_id) {
-    const parent = await queryOne<Category>(
-      `SELECT * FROM categories WHERE id = ?`,
-      [category.parent_id]
+    // Parent + possible brand match in one query (was two sequential).
+    const parent = await queryOne<any>(
+      `SELECT p.*, b.slug AS matched_brand_slug
+       FROM categories p
+       LEFT JOIN brands b ON LOWER(b.name) = LOWER(?)
+       WHERE p.id = ?`,
+      [category.name, category.parent_id]
     );
-    if (parent && parent.parent_id) {
-      const brandRow = await queryOne<any>(
-        `SELECT id, name, slug FROM brands WHERE LOWER(name) = LOWER(?)`,
-        [category.name]
-      );
-      if (brandRow) {
-        parentCategory = parent;
-        treeRootId = parent.id;
-        forcedBrandSlug = brandRow.slug;
-      }
+    if (parent && parent.parent_id && parent.matched_brand_slug) {
+      parentCategory = parent;
+      treeRootId = parent.id;
+      forcedBrandSlug = parent.matched_brand_slug;
     }
   }
 
 
-  // ---- Specification facets + availability counts (real data, this tree) ----
-  const [facetRows, availabilityRows] = await Promise.all([
+  // ---- Specification facets + availability + sidebar (real data, this
+  // tree; all data-cached 120s). Sidebar used to wait for the count
+  // round below even though it only needs treeRootId/category.id. ----
+  const [facetRows, availabilityRows, sidebar] = await Promise.all([
     getCategoryFacets(treeRootId),
     getCategoryAvailability(treeRootId),
+    getCategorySidebar(treeRootId, category.id),
   ]);
   const availabilityCounts = { inStock: 0, preOrder: 0, upcoming: 0 };
   availabilityRows.forEach((r) => {
@@ -442,26 +446,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   // Special/campaign joins below need their tables to exist.
   await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
 
-  // 3. Count + sidebar in one parallel round (products needs the clamped
-  // page number from count, so it follows).
-  const [countRows, sidebar] = await Promise.all([
-    query<any[]>(
-      `SELECT COUNT(*) as total
-       FROM products p
-       JOIN brands b ON p.brand_id = b.id
-       JOIN categories c ON p.category_id = c.id
-       ${LIVE_SPECIAL_PRICE_JOIN}
-       WHERE ${conditions.join(' AND ')}`,
-      queryParams
-    ),
-    getCategorySidebar(treeRootId, category.id),
-  ]);
-  const totalProducts = Number(countRows[0]?.total || 0);
-  const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
-  const currentPage = Math.min(pageParam, totalPages);
   const { availableBrands, priceBounds, subcategories } = sidebar;
-  // Public ProductCards: card columns only.
-  const products = stripProductCosts(await query<Product[]>(
+  const fetchProducts = (page: number) =>
+    query<Product[]>(
       `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
@@ -474,8 +461,31 @@ export default async function CategoryPage({ params, searchParams }: Props) {
        WHERE ${conditions.join(' AND ')}
          ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
-      [...queryParams, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE]
-  ));
+      [...queryParams, PAGE_SIZE, (page - 1) * PAGE_SIZE]
+    );
+  // 3. Count + requested product page in one parallel round (same
+  // speculative fetch as /products; only an out-of-range page refetches
+  // clamped). Count joins brands only when the brand filter references
+  // it — FKs guarantee the join never drops rows otherwise, and the
+  // categories join was never referenced by any condition.
+  const [countRows, requestedProducts] = await Promise.all([
+    query<any[]>(
+      `SELECT COUNT(*) as total
+       FROM products p
+       ${selectedBrands.length > 0 ? 'JOIN brands b ON p.brand_id = b.id' : ''}
+       ${LIVE_SPECIAL_PRICE_JOIN}
+       WHERE ${conditions.join(' AND ')}`,
+      queryParams
+    ),
+    fetchProducts(pageParam),
+  ]);
+  const totalProducts = Number(countRows[0]?.total || 0);
+  const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
+  const currentPage = Math.min(pageParam, totalPages);
+  // Public ProductCards: card columns only.
+  const products = stripProductCosts(
+    currentPage === pageParam ? requestedProducts : await fetchProducts(currentPage)
+  );
 
   // SEO content data — everything below is computed from this category's
   // real products and stored copy; nothing is invented.

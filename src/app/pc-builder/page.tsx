@@ -2,7 +2,7 @@
 
 import { showToast } from '@/components/Toast';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -119,7 +119,15 @@ export default function PcBuilderPage() {
     { key: 'ups', name: 'UPS (Power Backup)', categoryLabel: 'UPS', icon: BatteryCharging, required: false, product: null, baseWattage: 0 },
   ]);
 
-  const [availableProducts, setAvailableProducts] = useState<any[]>([]);
+  // Perf round 3: products load per slot, on demand, when a slot modal
+  // opens — not the whole builder pool on page load. Configured slots
+  // fetch only their category ids; legacy (unconfigured) slots share one
+  // deferred pool fetch on first modal open, because their matching is
+  // the client-side keyword heuristic below and cannot be narrowed by
+  // category server-side without changing which products appear.
+  const [slotProducts, setSlotProducts] = useState<Record<string, any[]>>({});
+  const slotCacheRef = useRef<Record<string, any[]>>({});
+  const [slotLoading, setSlotLoading] = useState<boolean>(false);
   const [selectingSlot, setSelectingSlot] = useState<string | null>(null);
   const [modalSearch, setModalSearch] = useState<string>('');
   const [modalBrandFilter, setModalBrandFilter] = useState<string>('all');
@@ -160,13 +168,13 @@ export default function PcBuilderPage() {
     return true;
   };
 
-  // Fetch PC Builder eligible products from database.
-  // When the admin has selected PC Builder categories, the slots are built
-  // from that configuration and the products endpoint returns every
-  // published product in those categories/subcategories automatically.
+  // Load the admin PC Builder configuration (slots). Products are NOT
+  // fetched here any more (perf round 3) — each slot loads its own list
+  // when its modal opens (see the selectingSlot effect below). A URL
+  // pre-selection (?select=gpu&pid=12) fetches just that one product.
   useEffect(() => {
-    // Config first, then products, so a URL pre-selection applied while
-    // loading products is not overwritten when configured slots arrive.
+    // Config first, then pre-selection, so a pre-selection applied while
+    // loading is not overwritten when configured slots arrive.
     fetch('/api/pc-builder')
       .then(res => res.json())
       .then(config => {
@@ -192,53 +200,44 @@ export default function PcBuilderPage() {
       })
       .catch(() => {})
       .finally(() => {
-    fetch('/api/products?pc_builder=1&limit=5000')
-      .then(res => res.json())
-      .then(data => {
-        if (data.products && Array.isArray(data.products)) {
-          const uniqueMap = new Map();
-          data.products.forEach((prod: any) => {
-            if (prod && prod.id && !uniqueMap.has(prod.id)) {
-              uniqueMap.set(prod.id, prod);
+        if (typeof window === 'undefined') return;
+        const urlParams = new URLSearchParams(window.location.search);
+        const selectSlot = urlParams.get('select');
+        const pidStr = urlParams.get('pid');
+        if (!selectSlot || !pidStr) return;
+        const pid = parseInt(pidStr, 10);
+        if (!pid) return;
+        fetch(`/api/products?ids=${pid}&limit=1`)
+          .then(res => res.json())
+          .then(data => {
+            const targetProduct = Array.isArray(data.products) ? data.products[0] : null;
+            if (!targetProduct) return;
+            if (!isProductEligibleForPcBuilder(targetProduct)) {
+              showToast(`Notice: Only "In Stock" products can be added to the PC Builder. "${targetProduct.name}" is currently marked as "${targetProduct.stock_status || 'Unavailable'}".`, 'warning');
+              return;
             }
-          });
-          const prods = Array.from(uniqueMap.values());
-          setAvailableProducts(prods);
-
-          // Handle URL query pre-selection (e.g. ?select=gpu&pid=12)
-          if (typeof window !== 'undefined') {
-            const urlParams = new URLSearchParams(window.location.search);
-            const selectSlot = urlParams.get('select');
-            const pidStr = urlParams.get('pid');
-            if (selectSlot && pidStr) {
-              const pid = parseInt(pidStr, 10);
-              const targetProduct = prods.find((p: any) => p.id === pid);
-              if (targetProduct) {
-                if (!isProductEligibleForPcBuilder(targetProduct)) {
-                  showToast(`Notice: Only "In Stock" products can be added to the PC Builder. "${targetProduct.name}" is currently marked as "${targetProduct.stock_status || 'Unavailable'}".`, 'warning');
-                } else {
-                  setSlots(prev => {
-                    const legacyMatch = prev.some(
-                      s => s.key === selectSlot || s.key.startsWith(selectSlot)
-                    );
-                    return prev.map(s => {
-                      const matchesLegacy =
-                        s.key === selectSlot || (selectSlot === 'gpu' && s.key === 'gpu') || s.key.startsWith(selectSlot);
-                      // Configured slots have cat_<id> keys, so when no legacy
-                      // key matches, fall back to the slot whose configured
-                      // category contains this product.
-                      const matchesConfigured =
-                        !legacyMatch && !!s.categoryIds && s.categoryIds.includes(Number(targetProduct.category_id));
-                      return matchesLegacy || matchesConfigured ? { ...s, product: targetProduct } : s;
-                    });
-                  });
-                }
-              }
-            }
-          }
-        }
-      })
-      .catch(() => {});
+            setSlots(prev => {
+              const legacyMatch = prev.some(
+                s => s.key === selectSlot || s.key.startsWith(selectSlot)
+              );
+              return prev.map(s => {
+                const matchesLegacy =
+                  s.key === selectSlot || (selectSlot === 'gpu' && s.key === 'gpu') || s.key.startsWith(selectSlot);
+                // Configured slots have cat_<id> keys, so when no legacy
+                // key matches, fall back to the slot whose configured
+                // category contains this product.
+                const matchesConfigured =
+                  !legacyMatch && !!s.categoryIds && s.categoryIds.includes(Number(targetProduct.category_id));
+                if (!matchesLegacy && !matchesConfigured) return s;
+                // The ids lookup returns any published product; only
+                // pre-select when it actually belongs in this slot (the
+                // old whole-pool fetch enforced this implicitly).
+                if (!isProductMatchForSlot(targetProduct, s.key, prev)) return s;
+                return { ...s, product: targetProduct };
+              });
+            });
+          })
+          .catch(() => {});
       });
 
     // Generate quotation reference code & date
@@ -246,14 +245,15 @@ export default function PcBuilderPage() {
     setQuotationRefNumber(randomCode);
     const today = new Date();
     setQuotationDate(today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Strict helper: ensure products match ONLY their designated category
-  const isProductMatchForSlot = (p: any, slotKey: string): boolean => {
+  const isProductMatchForSlot = (p: any, slotKey: string, slotList: ComponentSlot[] = slots): boolean => {
     // Admin-configured slots match purely by catalogue category (the slot
     // category plus its descendants). This is what lets newly added
     // products appear automatically without any product-level assignment.
-    const configuredSlot = slots.find(s => s.key === slotKey);
+    const configuredSlot = slotList.find(s => s.key === slotKey);
     if (configuredSlot && configuredSlot.categoryIds && configuredSlot.categoryIds.length) {
       return configuredSlot.categoryIds.includes(Number(p.category_id));
     }
@@ -501,6 +501,62 @@ export default function PcBuilderPage() {
         return comp === targetSlot;
     }
   };
+
+  // Load the opened slot's products on demand (perf round 3), cached per
+  // slot for the session; the API response also carries a 5-minute
+  // browser cache. Custom slots never match catalogue products (existing
+  // behaviour), so they fetch nothing.
+  useEffect(() => {
+    if (!selectingSlot) {
+      setSlotLoading(false);
+      return;
+    }
+    const slot = slots.find(s => s.key === selectingSlot);
+    if (!slot || slot.isCustom) {
+      setSlotLoading(false);
+      return;
+    }
+    const cacheKey = slot.categoryIds && slot.categoryIds.length ? slot.key : '__legacy_pool__';
+    const cached = slotCacheRef.current[cacheKey];
+    if (cached) {
+      setSlotLoading(false);
+      setSlotProducts(prev =>
+        prev[selectingSlot] === cached ? prev : { ...prev, [selectingSlot]: cached }
+      );
+      return;
+    }
+    let live = true;
+    setSlotLoading(true);
+    const params = new URLSearchParams({ pc_builder: '1', limit: '5000' });
+    if (slot.categoryIds && slot.categoryIds.length) {
+      params.set('categories', slot.categoryIds.join(','));
+    }
+    fetch(`/api/products?${params.toString()}`)
+      .then(res => res.json())
+      .then(data => {
+        if (!live || !Array.isArray(data.products)) return;
+        const uniqueMap = new Map();
+        data.products.forEach((prod: any) => {
+          if (prod && prod.id && !uniqueMap.has(prod.id)) uniqueMap.set(prod.id, prod);
+        });
+        const prods = Array.from(uniqueMap.values());
+        slotCacheRef.current[cacheKey] = prods;
+        setSlotProducts(prev => ({ ...prev, [selectingSlot]: prods }));
+      })
+      .catch(() => {
+        // Leave uncached so reopening the slot retries.
+        if (live) setSlotProducts(prev => ({ ...prev, [selectingSlot]: prev[selectingSlot] || [] }));
+      })
+      .finally(() => {
+        if (live) setSlotLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectingSlot, slots]);
+
+  const availableProducts = selectingSlot ? slotProducts[selectingSlot] || [] : [];
 
   // Filter products for the active selecting slot modal
   const slotFilteredProducts = useMemo(() => {
@@ -1228,7 +1284,7 @@ export default function PcBuilderPage() {
                       Choose {activeSlotObj.name}
                     </h3>
                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                      Showing verified {activeSlotObj.categoryLabel} products ({slotFilteredProducts.length} available)
+                      Showing verified {activeSlotObj.categoryLabel} products ({slotLoading && slotFilteredProducts.length === 0 ? '…' : slotFilteredProducts.length} available)
                     </span>
                   </div>
                 </div>
@@ -1449,13 +1505,17 @@ export default function PcBuilderPage() {
                   <div className="text-center py-12 space-y-2">
                     <Package className="w-10 h-10 mx-auto text-slate-400 dark:text-slate-600" />
                     <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      No {activeSlotObj.categoryLabel} components found
+                      {slotLoading
+                        ? `Loading ${activeSlotObj.categoryLabel} components…`
+                        : `No ${activeSlotObj.categoryLabel} components found`}
                     </p>
-                    <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
-                      {modalSearch
-                        ? `No results match "${modalSearch}". Try clearing your search.`
-                        : `No ${activeSlotObj.categoryLabel} products in stock right now.`}
-                    </p>
+                    {!slotLoading && (
+                      <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
+                        {modalSearch
+                          ? `No results match "${modalSearch}". Try clearing your search.`
+                          : `No ${activeSlotObj.categoryLabel} products in stock right now.`}
+                      </p>
+                    )}
                     {modalSearch && (
                       <button
                         onClick={() => { setModalSearch(''); setModalBrandFilter('all'); }}

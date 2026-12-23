@@ -34,9 +34,11 @@ export function ensureLandingProductTable() {
 
 export async function getLandingProducts(position: string, limit?: number) {
   try {
-    await ensureLandingProductTable();
-    await ensureOfferTables();
-    await ensureSpecialPriceTable();
+    await Promise.all([
+      ensureLandingProductTable(),
+      ensureOfferTables(),
+      ensureSpecialPriceTable(),
+    ]);
     // No cap by default: every saved placement for the position is returned.
     const limitClause = typeof limit === 'number' && limit > 0 ? `LIMIT ${Math.floor(limit)}` : '';
     const products = await query<any[]>(
@@ -60,5 +62,49 @@ export async function getLandingProducts(position: string, limit?: number) {
   } catch (error) {
     console.error('Fetch landing product placement error:', error);
     return [];
+  }
+}
+
+/**
+ * Several landing positions in ONE query (home page: featured +
+ * gaming_laptops + accessories were 3 identical-shape queries).
+ * Returns a record keyed by position; per-position order preserved.
+ */
+export async function getLandingProductsForPositions(
+  positions: string[]
+): Promise<Record<string, any[]>> {
+  const out: Record<string, any[]> = {};
+  for (const pos of positions) out[pos] = [];
+  if (!positions.length) return out;
+  try {
+    await Promise.all([
+      ensureLandingProductTable(),
+      ensureOfferTables(),
+      ensureSpecialPriceTable(),
+    ]);
+    const rows = await query<any[]>(
+      `SELECT lp.position AS landing_position, ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
+              b.name as brand_name, b.slug as brand_slug,
+              c.name as category_name, c.slug as category_slug,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+       FROM landing_product_placements lp
+       JOIN products p ON p.id = lp.product_id
+       LEFT JOIN brands b ON p.brand_id = b.id
+       LEFT JOIN categories c ON p.category_id = c.id
+       ${LIVE_SPECIAL_JOIN}
+       WHERE lp.position IN (${positions.map(() => '?').join(', ')})
+         AND lp.is_active = 1 AND p.status = 'published'
+       ORDER BY lp.position ASC, lp.order_index ASC, lp.id ASC`,
+      positions
+    );
+    for (const row of stripProductCosts(rows || [])) {
+      const { landing_position, ...product } = row;
+      if (out[landing_position]) out[landing_position].push(product);
+    }
+    return out;
+  } catch (error) {
+    console.error('Fetch landing product placements error:', error);
+    return out;
   }
 }

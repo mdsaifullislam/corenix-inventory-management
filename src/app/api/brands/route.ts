@@ -22,7 +22,13 @@ export async function GET() {
        FROM brands b
        ORDER BY b.is_featured DESC, b.name ASC`
     );
-    return NextResponse.json({ brands });
+    // Short browser/shared cache: catalogue structure changes rarely.
+    // Admin also reads this — 30s max-age bounds staleness after edits made
+    // elsewhere (same-URL writes invalidate the cached GET in browsers).
+    return NextResponse.json(
+      { brands },
+      { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } }
+    );
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error fetching brands' }, { status: 500 });
   }

@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
+  // @react-pdf/renderer is server-only (API routes via src/lib/pdf/server.ts;
+  // no client component imports it). Keep it out of the server bundle and
+  // require it from node_modules at runtime instead.
+  serverExternalPackages: ["@react-pdf/renderer"],
   compress: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
@@ -14,9 +18,12 @@ const nextConfig: NextConfig = {
     // WebP only: AVIF encoding takes seconds per variant on a laptop CPU
     // (first hit in dev / after cache clear) for a small size saving.
     formats: ["image/webp"],
-    // Fewer width variants = fewer optimizer cache misses.
-    deviceSizes: [640, 828, 1080, 1200, 1920],
-    imageSizes: [64, 96, 128, 256, 384],
+    // Fewer width variants = fewer optimizer cache misses. 1600 fills the
+    // 1200->1920 jump (offer cover/popup on retina picked a full 1920 encode);
+    // 160/480 match brand-logo/cart thumbs at 2x and product cards at 2x
+    // (were rounding up to 256/640). Variants are only encoded on demand.
+    deviceSizes: [640, 828, 1080, 1200, 1600, 1920],
+    imageSizes: [64, 96, 128, 160, 256, 384, 480],
     remotePatterns: [
       {
         protocol: "https",

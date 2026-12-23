@@ -9,6 +9,6 @@ export async function GET() {
   const name = await getSiteName();
   return NextResponse.json(
     { success: true, name },
-    { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30' } }
+    { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } }
   );
 }

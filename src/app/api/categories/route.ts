@@ -25,7 +25,13 @@ export async function GET() {
        LEFT JOIN categories p ON c.parent_id = p.id
        ORDER BY c.order_index ASC, c.name ASC`
     );
-    return NextResponse.json({ categories });
+    // Short browser/shared cache: catalogue structure changes rarely.
+    // Admin also reads this — 30s max-age bounds staleness after edits made
+    // elsewhere (same-URL writes invalidate the cached GET in browsers).
+    return NextResponse.json(
+      { categories },
+      { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } }
+    );
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error fetching categories' }, { status: 500 });
   }

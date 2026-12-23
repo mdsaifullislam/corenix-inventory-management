@@ -29,6 +29,13 @@ export function ensureSpecialPriceTable(): Promise<void> {
         `CREATE INDEX IF NOT EXISTS idx_product_special_prices_product
          ON product_special_prices (product_id)`
       );
+      // Covering index for the LIVE_SPECIAL lateral join, which probes
+      // per product row on every listing/card query.
+      await query(
+        `CREATE INDEX IF NOT EXISTS idx_product_special_prices_live
+         ON product_special_prices (product_id, is_active, priority, price, id)
+         INCLUDE (starts_at, ends_at)`
+      );
     })().catch((error) => {
       ensurePromise = null;
       throw error;

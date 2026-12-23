@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import OptimizedImage from '@/components/OptimizedImage';
 import {
   ChevronLeft,
   ChevronRight,
@@ -237,13 +237,13 @@ export default function HeroSlider({
                   contain: 'paint',
                 }}
                 >
-                  <Image
+                  {/* LCP: only slide 0 gets priority/preload; the rest lazy. */}
+                  <OptimizedImage
                     src={b.image_url}
                     alt=""
                     fill
                     priority={i === 0}
-                    loading={i === 0 ? undefined : 'lazy'}
-                    sizes="(max-width: 1024px) 100vw, 66vw"
+                    sizes="(max-width: 1024px) calc(100vw - 2rem), (max-width: 1280px) 56vw, (max-width: 1440px) 64vw, 940px"
                     className="object-cover object-center"
                   />
                 </div>
@@ -370,12 +370,11 @@ export default function HeroSlider({
               className="group relative block w-full min-w-0 max-w-full aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-navy-950 shadow-md transition-shadow duration-300 hover:border-sky-500/50 hover:shadow-xl sm:rounded-3xl dark:border-slate-800/90"
             >
               {/* 100% Crisp, Clean Picture - NO TEXT, NO BLACK BLUR */}
-              <Image
+              <OptimizedImage
                 src={promo.image_url}
                 alt={promo.title || 'Promotion'}
                 fill
-                loading="lazy"
-                sizes="(max-width: 1024px) 50vw, 34vw"
+                sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 50vw, (max-width: 1280px) 40vw, (max-width: 1440px) 32vw, 460px"
                 className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
               />
             </Link>

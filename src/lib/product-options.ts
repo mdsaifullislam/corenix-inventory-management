@@ -23,10 +23,13 @@ export interface ProductOptionGroup extends Omit<ProductOptionGroupInput, 'value
   values: ProductOptionValue[];
 }
 
-let ensured = false;
+let ensurePromise: Promise<void> | null = null;
 
-export async function ensureProductOptionsTables(): Promise<void> {
-  if (ensured) return;
+export function ensureProductOptionsTables(): Promise<void> {
+  // Promise-memoized: the boolean flag was set only after 9 sequential
+  // DDL statements, so concurrent cold callers each ran all of them.
+  if (!ensurePromise) {
+    ensurePromise = (async () => {
   await query(`
     CREATE TABLE IF NOT EXISTS product_options (
       id SERIAL PRIMARY KEY,
@@ -71,42 +74,52 @@ export async function ensureProductOptionsTables(): Promise<void> {
       UNIQUE (group_id, label)
     )`);
   await query(`ALTER TABLE option_library_values ALTER COLUMN image_url TYPE TEXT`);
-  ensured = true;
+    })().catch((error) => { ensurePromise = null; throw error; });
+  }
+  return ensurePromise;
 }
 
 export async function getProductOptions(productId: number): Promise<ProductOptionGroup[]> {
   await ensureProductOptionsTables();
-  const groups = await query<any[]>(
-    `SELECT id, name, is_required FROM product_options WHERE product_id = ? ORDER BY display_order ASC, id ASC`,
+  // One LEFT JOIN instead of groups-then-values sequential queries;
+  // groups with no values still appear (value columns NULL).
+  const rows = await query<any[]>(
+    `SELECT g.id AS group_id, g.name, g.is_required,
+            v.id AS value_id, v.label, v.price_adjustment, v.quantity,
+            v.sku_suffix, v.image_url
+     FROM product_options g
+     LEFT JOIN product_option_values v ON v.option_id = g.id
+     WHERE g.product_id = ?
+     ORDER BY g.display_order ASC, g.id ASC, v.display_order ASC, v.id ASC`,
     [productId]
   );
-  if (!groups.length) return [];
-  const ids = groups.map((g) => Number(g.id));
-  const values = await query<any[]>(
-    `SELECT id, option_id, label, price_adjustment, quantity, sku_suffix, image_url
-     FROM product_option_values WHERE option_id IN (${ids.map(() => '?').join(',')})
-     ORDER BY display_order ASC, id ASC`,
-    ids
-  );
-  const byOption = new Map<number, ProductOptionValue[]>();
-  for (const v of values) {
-    const key = Number(v.option_id);
-    if (!byOption.has(key)) byOption.set(key, []);
-    byOption.get(key)!.push({
-      id: Number(v.id),
-      label: v.label,
-      price_adjustment: Number(v.price_adjustment) || 0,
-      quantity: v.quantity === null || v.quantity === undefined ? null : Number(v.quantity),
-      sku_suffix: v.sku_suffix ?? null,
-      image_url: v.image_url ?? null,
-    });
+  const groups: ProductOptionGroup[] = [];
+  const byId = new Map<number, ProductOptionGroup>();
+  for (const r of rows || []) {
+    const gid = Number(r.group_id);
+    let group = byId.get(gid);
+    if (!group) {
+      group = {
+        id: gid,
+        name: r.name,
+        is_required: Number(r.is_required) === 1,
+        values: [],
+      };
+      byId.set(gid, group);
+      groups.push(group);
+    }
+    if (r.value_id !== null && r.value_id !== undefined) {
+      group.values.push({
+        id: Number(r.value_id),
+        label: r.label,
+        price_adjustment: Number(r.price_adjustment) || 0,
+        quantity: r.quantity === null || r.quantity === undefined ? null : Number(r.quantity),
+        sku_suffix: r.sku_suffix ?? null,
+        image_url: r.image_url ?? null,
+      });
+    }
   }
-  return groups.map((g) => ({
-    id: Number(g.id),
-    name: g.name,
-    is_required: Number(g.is_required) === 1,
-    values: byOption.get(Number(g.id)) || [],
-  }));
+  return groups;
 }
 
 function cleanText(v: unknown, max: number): string {

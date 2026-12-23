@@ -33,6 +33,7 @@ function BrandFlyout({
         <span className="truncate max-w-[180px] text-slate-600 dark:text-slate-300 font-bold">{sub.name}</span>
         <Link
           href={`/${sub.slug}`}
+          prefetch={false}
           onClick={onClose}
           className="text-[11px] text-red-600 dark:text-red-400 hover:underline lowercase font-medium"
         >
@@ -44,6 +45,7 @@ function BrandFlyout({
           <Link
             key={`${child.slug}-${childIdx}`}
             href={child.href || `/${child.slug}`}
+            prefetch={false}
             onClick={onClose}
             className="block px-2.5 py-1.5 rounded-md text-[13px] text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors truncate"
             title={child.name}
@@ -429,6 +431,7 @@ export default function CategoryNav() {
                         <div key={sub.slug} className="pb-1">
                           <Link
                             href={`/${sub.slug}`}
+                            prefetch={false}
                             onClick={() => setSidebarOpen(false)}
                             className="block pl-7 pr-4 py-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400"
                           >
@@ -439,6 +442,7 @@ export default function CategoryNav() {
                               <Link
                                 key={`${child.slug}-${ci}`}
                                 href={child.href || `/${child.slug}`}
+                                prefetch={false}
                                 onClick={() => setSidebarOpen(false)}
                                 className="block pl-11 pr-4 py-1 text-xs text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
                               >

@@ -4,6 +4,7 @@ import React from 'react';
 import { Check, Lock } from 'lucide-react';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useProductVariant } from './ProductVariantContext';
+import OptimizedImage from '@/components/OptimizedImage';
 
 interface Props {
   sellingPrice: number;
@@ -174,8 +175,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
                         }`}
                       >
                         {v.image_url && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={v.image_url} alt={v.label} width={20} height={20} className="w-5 h-5 rounded object-cover -ml-1" loading="lazy" />
+                          <OptimizedImage src={v.image_url} alt={v.label} width={20} height={20} sizes="20px" className="w-5 h-5 rounded object-cover -ml-1" />
                         )}
                         {isActive && <Check className="w-3.5 h-3.5" />}
                         <span>{v.label}</span>

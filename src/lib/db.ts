@@ -16,7 +16,13 @@ function createPool(): Pool {
     // Dhaka wall-clock; a UTC session would shift CURRENT_TIMESTAMP/NOW()
     // comparisons by 6h. Startup `options` = SET TIME ZONE on connect,
     // applied before any query on the session can run.
-    return new Pool({ connectionString: url, max: 15, keepAlive: true, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, options: '-c timezone=Asia/Dhaka' });
+    // Local single-laptop hosting: 15 connections cover the widest
+    // parallel rounds (home/search/category fan out 4-6 queries) plus
+    // concurrent visitors, without pressuring Postgres. Idle clients
+    // stay warm 60s across browsing bursts. No statement_timeout:
+    // admin reports/PDFs share this pool and may legitimately run
+    // long; idle-in-transaction timeout only reaps leaked txns.
+    return new Pool({ connectionString: url, max: 15, keepAlive: true, connectionTimeoutMillis: 5000, idleTimeoutMillis: 60000, options: '-c timezone=Asia/Dhaka -c idle_in_transaction_session_timeout=60000' });
   }
   return new Pool({
     host: process.env.PGHOST || '127.0.0.1',
@@ -24,11 +30,11 @@ function createPool(): Pool {
     user: process.env.PGUSER || 'postgres',
     password: process.env.PGPASSWORD,
     database: process.env.PGDATABASE || 'corenix_db',
-    max: 15,
+    max: 15, // see pool sizing note above
     keepAlive: true,
     connectionTimeoutMillis: 5000,
-    idleTimeoutMillis: 30000,
-    options: '-c timezone=Asia/Dhaka', // see timezone note above
+    idleTimeoutMillis: 60000,
+    options: '-c timezone=Asia/Dhaka -c idle_in_transaction_session_timeout=60000',
     ...(process.env.PGSSL === 'true'
       ? { ssl: { rejectUnauthorized: false } }
       : {}),
@@ -79,9 +85,35 @@ export function ensurePerfIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_banners_active_pos ON banners (is_active, position, order_index)',
     'CREATE INDEX IF NOT EXISTS idx_media_files_folder ON media_files (folder_id, id DESC)',
     'CREATE INDEX IF NOT EXISTS idx_inventory_branch_product ON inventory (branch_id, product_id)',
+    // Round 3 (2026-12-23), columns verified against the 2026-12-03 dump:
+    // listing default sort (featured, newest) within a category/brand,
+    // per-card primary-image + stock subqueries (covering, index-only),
+    // facet/spec EXISTS probes, brand-name lookups, review list order,
+    // zero-result analytics UPDATE by query text.
+    'CREATE INDEX IF NOT EXISTS idx_products_category_featured ON products (category_id, status, is_featured DESC, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_products_brand_featured ON products (brand_id, status, is_featured DESC, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_product_images_primary ON product_images (product_id, is_primary DESC, id) INCLUDE (image_url, alt_text)',
+    'CREATE INDEX IF NOT EXISTS idx_inventory_product_stock ON inventory (product_id) INCLUDE (quantity, reserved_qty)',
+    'CREATE INDEX IF NOT EXISTS idx_product_specs_product_attr ON product_specifications (product_id, attribute_id) INCLUDE (attribute_value)',
+    'CREATE INDEX IF NOT EXISTS idx_brands_lower_name ON brands (lower(name))',
+    'CREATE INDEX IF NOT EXISTS idx_categories_parent_lower_name ON categories (parent_id, lower(name))',
+    'CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status_created ON product_reviews (product_id, status, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_search_analytics_query ON search_analytics (query)',
   ];
   (async () => {
+    // One catalog lookup instead of ~33 CREATE INDEX IF NOT EXISTS
+    // round-trips on every restart: only missing indexes are created.
+    // If the lookup fails (DB not up yet), fall back to trying them all.
+    let existing: Set<string> | null = null;
+    try {
+      const res = await pool.query(
+        `SELECT indexname FROM pg_indexes WHERE schemaname = 'public'`
+      );
+      existing = new Set(res.rows.map((r: any) => r.indexname));
+    } catch { /* fall through to full list */ }
     for (const sql of stmts) {
+      const name = sql.match(/CREATE INDEX IF NOT EXISTS (\w+)/)?.[1];
+      if (existing && name && existing.has(name)) continue;
       try { await pool.query(sql); } catch { /* table may not exist yet */ }
     }
   })();

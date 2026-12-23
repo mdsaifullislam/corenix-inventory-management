@@ -7,6 +7,7 @@ import { removeRedirectForSlug } from '@/lib/redirects';
 import { getPcBuilderSlots } from '@/lib/pc-builder-config';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
+import { fetchAdminProductList } from '@/lib/admin-products-list';
 import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { stripProductCosts } from '@/lib/public-product';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
@@ -26,10 +27,18 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
 
-    // Slim catalogue-list mode (Admin → Products background load): only the
-    // columns the list renders, via LEFT JOINs instead of per-row subqueries
-    // over the wide products row. Includes draft rows, excludes archived —
-    // the manager applies its own search/filters on the client.
+    // Staff catalogue-list mode (Admin → Products + Purchases picker).
+    // Includes draft rows, excludes archived, includes purchase_cost.
+    //
+    // Perf round 3: with a `page` param this is the server-paginated
+    // Admin → Products list — page/limit/q/field/highlight/category/
+    // brand/status all filter in SQL and the response carries the filtered
+    // `total` plus catalogue counts and category/brand facets, so the
+    // browser only ever receives one page of rows. Without `page` the
+    // response shape is unchanged (Purchases picker: q + limit, first
+    // `limit` rows, no meta queries); the only row-level change is that
+    // overview/key_features_json/meta_* are presence markers, not full
+    // text (the list UI only checks non-emptiness).
     if (searchParams.get('fields') === 'list') {
       // Staff only: this mode includes purchase_cost and draft products.
       const staffUser = await getCurrentUser();
@@ -39,48 +48,34 @@ export async function GET(req: NextRequest) {
           { status: 401 }
         );
       }
-      const listLimit = Math.min(
-        Math.max(1, parseInt(searchParams.get('limit') || '5000', 10) || 5000),
-        5000
+      const pageParam = searchParams.get('page');
+      const paginated = pageParam !== null;
+      const result = await fetchAdminProductList(
+        {
+          page: paginated ? parseInt(pageParam || '1', 10) || 1 : 1,
+          limit: parseInt(searchParams.get('limit') || (paginated ? '48' : '5000'), 10) || (paginated ? 48 : 5000),
+          q: searchParams.get('q') || undefined,
+          field: searchParams.get('field') || undefined,
+          highlight: searchParams.get('highlight') || undefined,
+          category: searchParams.get('category') || undefined,
+          brand: searchParams.get('brand') || undefined,
+          status: searchParams.get('status') || undefined,
+        },
+        { withMeta: paginated }
       );
-      await ensureSpecialPriceTable();
-      // Optional server-side search (Purchases invoice picker): same rows
-      // and columns as the full list, filtered in SQL so the picker no
-      // longer downloads the whole catalogue before suggesting anything.
-      // No q = unchanged full-list behaviour (Admin → Products).
-      const listQ = searchParams.get('q')?.trim();
-      const listParams: any[] = [];
-      let listWhere = "p.status != 'archived'";
-      if (listQ) {
-        // ILIKE + escaped wildcards, matching the public q search below.
-        const like = `%${listQ.replace(/[\\%_]/g, '\\$&')}%`;
-        listWhere +=
-          " AND (p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR b.name ILIKE ?)";
-        listParams.push(like, like, like, like);
+      if (!paginated) {
+        return NextResponse.json({ products: result.products });
       }
-      const products = await query<any[]>(
-        `SELECT p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
-                p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
-                p.discount_price, sp.special_price, p.stock_status, p.status, p.is_featured,
-                p.is_hot, p.is_new, p.is_sale, p.is_pc_builder, p.created_at,
-                b.name as brand_name, c.name as category_name,
-                (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-                (SELECT SUM(quantity) FROM inventory WHERE product_id = p.id) as total_stock,
-                CASE WHEN pd.overview IS NULL OR LENGTH(TRIM(pd.overview)) = 0 THEN '' ELSE 'has-description' END as overview,
-                pd.key_features_json,
-                (SELECT COUNT(*) FROM product_specifications ps WHERE ps.product_id = p.id) as specification_count,
-                seo.meta_title, seo.meta_desc, seo.focus_keyword
-         FROM products p
-         JOIN brands b ON p.brand_id = b.id
-         JOIN categories c ON p.category_id = c.id
-         LEFT JOIN product_descriptions pd ON pd.product_id = p.id
-         LEFT JOIN product_seo seo ON seo.product_id = p.id
-         ${LIVE_SPECIAL_PRICE_JOIN}
-         WHERE ${listWhere}
-         ORDER BY p.id DESC LIMIT ${listLimit}`,
-        listParams
-      );
-      return NextResponse.json({ products });
+      return NextResponse.json({
+        products: result.products,
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: result.totalPages,
+        counts: result.counts,
+        categories: result.categories,
+        brands: result.brands,
+      });
     }
 
     const category = searchParams.get('category');
@@ -126,16 +121,31 @@ export async function GET(req: NextRequest) {
       } else {
         conditions.push('p.is_pc_builder = 1');
       }
+      // Perf round 3: per-slot loading. The builder page passes the opened
+      // slot's category ids (slot category + descendants) so only that
+      // slot's products cross the wire instead of the whole builder pool
+      // on page load. This only ever narrows the pool above (configured
+      // categories / legacy flag still apply), never widens it.
+      const categoriesParam = searchParams.get('categories');
+      if (categoriesParam) {
+        const categoryIds = [...new Set(categoriesParam.split(',').map((v) => parseInt(v, 10)).filter((v) => v > 0))].slice(0, 500);
+        if (categoryIds.length) {
+          conditions.push(`p.category_id IN (${categoryIds.map(() => '?').join(', ')})`);
+          params.push(...categoryIds);
+        }
+      }
     }
     if (q) {
       // ILIKE, not LIKE: Postgres LIKE is case-sensitive, so an admin
       // typing "ss" would never match "SSD …" product names. Escape
       // wildcards so %/_ in the term match literally.
       const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+      // Slug included so redirect-target pickers can search by URL, as
+      // their old client-side filter allowed.
       conditions.push(
-        "(p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR b.name ILIKE ?)"
+        "(p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR b.name ILIKE ? OR p.slug ILIKE ?)"
       );
-      params.push(like, like, like, like);
+      params.push(like, like, like, like, like);
     }
     const idsParam = searchParams.get('ids');
     if (idsParam) {
@@ -151,36 +161,61 @@ export async function GET(req: NextRequest) {
     const limitParam = parseInt(searchParams.get('limit') || '50', 10);
     const limit = Math.min(Math.max(1, isNaN(limitParam) ? 50 : limitParam), 5000);
 
-    await ensureOfferTables();
+    const pcBuilderMode = isPcBuilder === '1';
+    // PC Builder rows carry no offer-campaign columns, so that mode skips
+    // the offer tables/join entirely (one less lateral join per row).
+    if (!pcBuilderMode) await ensureOfferTables();
     await ensureSpecialPriceTable();
     // Slim column list (was p.* ~35 cols): every caller of this mode
     // (PC Builder, offer/landing pickers, redirect options) needs only
-    // these. No cost fields are selected at all now.
+    // these. No cost fields are selected at all now. PC Builder mode is
+    // slimmer still (perf round 3): only the fields the builder page
+    // reads — no brand_id/status/created_at, no special-price window,
+    // no offer title/window, no brand slug.
     const products = await query<any[]>(
-      `SELECT p.id, p.name, p.slug, p.sku, p.model, p.brand_id, p.category_id,
-              p.selling_price, p.discount_price, p.stock_status, p.status,
-              p.is_pc_builder, p.pc_builder_component, p.warranty_period,
-              p.created_at, ${LIVE_SPECIAL_COLUMNS},
-              b.name as brand_name, b.slug as brand_slug,
-              c.name as category_name, c.slug as category_slug,
-              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
-       FROM products p
-       JOIN brands b ON p.brand_id = b.id
-       JOIN categories c ON p.category_id = c.id
-       ${LIVE_SPECIAL_JOIN}
-       WHERE ${conditions.join(' AND ')}
-       ORDER BY p.id DESC LIMIT ${limit}`,
+      pcBuilderMode
+        ? `SELECT p.id, p.name, p.slug, p.sku, p.model, p.category_id,
+                  p.selling_price, p.discount_price, p.stock_status,
+                  p.is_pc_builder, p.pc_builder_component, p.warranty_period,
+                  sp.special_price,
+                  b.name as brand_name,
+                  c.name as category_name, c.slug as category_slug,
+                  (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+                  (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+           FROM products p
+           JOIN brands b ON p.brand_id = b.id
+           JOIN categories c ON p.category_id = c.id
+           ${LIVE_SPECIAL_PRICE_JOIN}
+           WHERE ${conditions.join(' AND ')}
+           ORDER BY p.id DESC LIMIT ${limit}`
+        : `SELECT p.id, p.name, p.slug, p.sku, p.model, p.brand_id, p.category_id,
+                  p.selling_price, p.discount_price, p.stock_status, p.status,
+                  p.is_pc_builder, p.pc_builder_component, p.warranty_period,
+                  p.created_at, ${LIVE_SPECIAL_COLUMNS},
+                  b.name as brand_name, b.slug as brand_slug,
+                  c.name as category_name, c.slug as category_slug,
+                  (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+                  (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+           FROM products p
+           JOIN brands b ON p.brand_id = b.id
+           JOIN categories c ON p.category_id = c.id
+           ${LIVE_SPECIAL_JOIN}
+           WHERE ${conditions.join(' AND ')}
+           ORDER BY p.id DESC LIMIT ${limit}`,
       params
     );
 
     return NextResponse.json(
       { products: stripProductCosts(products || []) },
-      // PC Builder catalogue is public and identical for everyone: let the
-      // browser reuse it for a minute instead of re-downloading ~1.4k rows
-      // on every visit. Admin picker modes stay uncached (no-store fetch).
+      // PC Builder slot lists are public and identical for everyone: let
+      // the browser reuse each slot for 5 minutes (was 60s for the whole
+      // pool) instead of re-downloading on every visit/modal open. Prices
+      // and stock in a slot can therefore be up to ~5 minutes stale; the
+      // cart/checkout re-price server-side. Admin picker modes stay
+      // uncached (no-store fetch). Response compression is Next's
+      // `compress: true` (already on since round 1).
       isPcBuilder === '1'
-        ? { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } }
+        ? { headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=600' } }
         : undefined
     );
   } catch (error: any) {

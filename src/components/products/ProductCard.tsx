@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import OptimizedImage from '@/components/OptimizedImage';
 import {
   Heart,
   ArrowLeftRight,
@@ -159,19 +159,17 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
             const cls = `max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105 ${
               isOutOfStock ? 'opacity-60 grayscale-[30%]' : ''
             }`;
-            // next/image cannot optimize data: URIs — keep plain img for those.
-            return src.startsWith('data:') ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={src} alt={product.name} width={400} height={400} className={cls} loading="lazy" decoding="async" />
-            ) : (
-              <Image
+            // OptimizedImage: resized WebP, plain img for data:/SVG sources.
+            // Image area is height-capped (h-52..60), so ~256px CSS width
+            // is the real display size even in 1-column mobile grids.
+            return (
+              <OptimizedImage
                 src={src}
                 alt={product.name}
                 width={400}
                 height={400}
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px"
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 256px"
                 className={cls}
-                loading="lazy"
               />
             );
           })()}

@@ -1,9 +1,10 @@
 'use client';
 
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
+import { useProductSearch } from '@/components/admin/useProductSearch';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -66,8 +67,20 @@ export interface ProductItem {
   created_at?: string;
 }
 
+export interface ProductListCounts {
+  all: number;
+  trending: number;
+  hotDeals: number;
+  pcBuilder: number;
+  missingDetails: number;
+}
+
 interface Props {
   initialProducts: ProductItem[];
+  initialTotal: number;
+  initialCounts: ProductListCounts;
+  initialCategories: string[];
+  initialBrands: string[];
 }
 
 type SearchFieldFilter = 'all' | 'name' | 'model' | 'sku' | 'barcode';
@@ -107,35 +120,28 @@ function getMissingDetails(product: ProductItem): string[] {
   return missing;
 }
 
-export default function ProductsManager({ initialProducts }: Props) {
+export default function ProductsManager({
+  initialProducts,
+  initialTotal,
+  initialCounts,
+  initialCategories,
+  initialBrands,
+}: Props) {
+  // Perf round 3: `products` is ONE server page (48 rows), not the whole
+  // catalogue. Search/filters/pagination run in SQL via
+  // /api/products?fields=list&page=…; `total` is the filtered count and
+  // `counts`/facets are catalogue-wide. The SSR first page seeds all of
+  // it, so opening the screen needs no extra fetch. (Previously the full
+  // ~1,415-row list background-downloaded after first paint.)
   const [products, setProducts] = useState<ProductItem[]>(initialProducts);
+  const [total, setTotal] = useState(initialTotal);
+  const [counts, setCounts] = useState<ProductListCounts>(initialCounts);
+  const [categoriesList, setCategoriesList] = useState<string[]>(initialCategories);
+  const [brandsList, setBrandsList] = useState<string[]>(initialBrands);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const router = useRouter();
-  // Keep the list in sync when the server data is refreshed (e.g. after a
-  // product is restored from the archive box it belongs here again, and
-  // archived products never appear here).
-  useEffect(() => {
-    setProducts(initialProducts);
-  }, [initialProducts]);
-  // The server renders only the first page so this screen opens instantly;
-  // the full catalogue (slim list) loads in the background and swaps in,
-  // keeping search, filters and bulk select-all working over everything.
-  const [catalogueLoading, setCatalogueLoading] = useState(true);
-  useEffect(() => {
-    let live = true;
-    setCatalogueLoading(true);
-    fetch('/api/products?fields=list&limit=5000')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (live && d && Array.isArray(d.products)) setProducts(d.products);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (live) setCatalogueLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [initialProducts]);
   const [searchQuery, setSearchQuery] = useState('');
   const [listPage, setListPage] = useState(1);
   const LIST_PAGE_SIZE = 48;
@@ -144,6 +150,78 @@ export default function ProductsManager({ initialProducts }: Props) {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<string>('all');
+
+  // Fetch the current page whenever search/filters/page change (or a
+  // mutation bumps refreshKey). Typing debounces 300ms; pager/filter
+  // clicks fetch immediately; stale responses are aborted.
+  const filterKey = [searchQuery, searchField, highlightFilter, categoryFilter, brandFilter, stockFilter].join('|');
+  const prevFilterKey = useRef(filterKey);
+  const prevSearchQuery = useRef(searchQuery);
+  // SSR rendered page 1 unfiltered; remember that request so mount (and
+  // StrictMode's double effect in dev) does not refetch it.
+  const lastRequestKey = useRef(`${filterKey}|1|0`);
+  useEffect(() => {
+    if (prevFilterKey.current !== filterKey) {
+      prevFilterKey.current = filterKey;
+      // A filter change always returns to page 1 — set it and let the
+      // next effect run fetch, instead of fetching the old page first.
+      if (listPage !== 1) {
+        setListPage(1);
+        return;
+      }
+    }
+    const requestKey = `${filterKey}|${listPage}|${refreshKey}`;
+    if (requestKey === lastRequestKey.current) return;
+    lastRequestKey.current = requestKey;
+    const controller = new AbortController();
+    const delay = prevSearchQuery.current !== searchQuery ? 300 : 0;
+    prevSearchQuery.current = searchQuery;
+    setListLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({
+          fields: 'list',
+          page: String(listPage),
+          limit: String(LIST_PAGE_SIZE),
+          field: searchField,
+          highlight: highlightFilter,
+          category: categoryFilter,
+          brand: brandFilter,
+          status: stockFilter,
+        });
+        if (searchQuery.trim()) params.set('q', searchQuery.trim());
+        const res = await fetch(`/api/products?${params.toString()}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        if (!res.ok) throw new Error(data.error || 'Unable to load products.');
+        setProducts(Array.isArray(data.products) ? data.products : []);
+        setTotal(Number(data.total) || 0);
+        if (data.counts) setCounts(data.counts);
+        if (Array.isArray(data.categories)) setCategoriesList(data.categories);
+        if (Array.isArray(data.brands)) setBrandsList(data.brands);
+        setListError('');
+        // Rows deleted/archived under us can leave the page past the end.
+        if (Number(data.total) > 0 && listPage > Number(data.totalPages)) {
+          setListPage(Number(data.totalPages));
+        }
+      } catch (err: any) {
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
+        lastRequestKey.current = '';
+        setListError(err.message || 'Unable to load products.');
+      } finally {
+        if (!controller.signal.aborted) setListLoading(false);
+      }
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey, listPage, refreshKey]);
+
   const [copiedSku, setCopiedSku] = useState<string | null>(null);
   const [updatingFlag, setUpdatingFlag] = useState<{ id: number; field: 'is_featured' | 'is_hot' } | null>(null);
   const [updatingStockStatusId, setUpdatingStockStatusId] = useState<number | null>(null);
@@ -158,7 +236,13 @@ export default function ProductsManager({ initialProducts }: Props) {
   // Redirect option shared by the bulk delete/archive modals
   const [redirectChoice, setRedirectChoice] = useState<'none' | 'home' | 'product'>('none');
   const [redirectProductSlug, setRedirectProductSlug] = useState('');
-  const [redirectSearch, setRedirectSearch] = useState('');
+  const [redirectProductName, setRedirectProductName] = useState('');
+  // Redirect target search runs on the server (30 rows as you type)
+  // instead of filtering the whole downloaded catalogue. List variant =
+  // drafts included, archived excluded, as the old picker behaved.
+  const redirectPicker = useProductSearch({ variant: 'list', pageSize: 30, requireTerm: true });
+  const redirectSearch = redirectPicker.search;
+  const setRedirectSearch = redirectPicker.setSearch;
   // URL Redirects manager
   const [showRedirectsModal, setShowRedirectsModal] = useState(false);
   const [redirectsList, setRedirectsList] = useState<{ id: number; source_slug: string; target_url: string }[]>([]);
@@ -177,28 +261,13 @@ export default function ProductsManager({ initialProducts }: Props) {
   const [archiveBulkWorking, setArchiveBulkWorking] = useState(false);
   const [confirmBulkDeleteArchived, setConfirmBulkDeleteArchived] = useState(false);
 
-  // Extract unique categories & brands for dropdown filters
-  const categoriesList = useMemo(() => {
-    const set = new Set<string>();
-    initialProducts.forEach(p => {
-      if (p.category_name) set.add(p.category_name);
-    });
-    return Array.from(set).sort();
-  }, [initialProducts]);
-
-  const brandsList = useMemo(() => {
-    const set = new Set<string>();
-    initialProducts.forEach(p => {
-      if (p.brand_name) set.add(p.brand_name);
-    });
-    return Array.from(set).sort();
-  }, [initialProducts]);
-
-  // Counts for highlights
-  const trendingCount = useMemo(() => products.filter(p => Boolean(p.is_featured)).length, [products]);
-  const hotDealsCount = useMemo(() => products.filter(p => Boolean(p.is_hot)).length, [products]);
-  const pcBuilderCount = useMemo(() => products.filter(p => Boolean(p.is_pc_builder)).length, [products]);
-  const missingDetailsCount = useMemo(() => products.filter(p => getMissingDetails(p).length > 0).length, [products]);
+  // Category/brand dropdowns and highlight counts come from the server
+  // (catalogue-wide). The dropdowns previously only listed brands and
+  // categories present in the first 48 SSR rows; they are complete now.
+  const trendingCount = counts.trending;
+  const hotDealsCount = counts.hotDeals;
+  const pcBuilderCount = counts.pcBuilder;
+  const missingDetailsCount = counts.missingDetails;
 
   // Copy SKU helper
   const handleCopySku = (sku: string) => {
@@ -214,6 +283,8 @@ export default function ProductsManager({ initialProducts }: Props) {
 
     const newValue = !Boolean(currentValue);
     setUpdatingFlag({ id: productId, field });
+    const countKey = field === 'is_featured' ? 'trending' : 'hotDeals';
+    setCounts(prev => ({ ...prev, [countKey]: Math.max(0, prev[countKey] + (newValue ? 1 : -1)) }));
 
     // Optimistic UI update
     setProducts(prev =>
@@ -235,11 +306,19 @@ export default function ProductsManager({ initialProducts }: Props) {
       if (!res.ok) {
         throw new Error('Failed to update promotion status');
       }
+      // Under the matching highlight filter the row leaves the list.
+      if (
+        (field === 'is_featured' && highlightFilter === 'trending') ||
+        (field === 'is_hot' && highlightFilter === 'hot_deals')
+      ) {
+        setRefreshKey(k => k + 1);
+      }
 
       const label = field === 'is_featured' ? 'Trending Status' : 'Hot Deal Status';
       showToast(`"${targetProduct.name.slice(0, 24)}..." ${label} is now ${newValue ? 'ACTIVE ⭐' : 'OFF'}`);
     } catch (err: any) {
       // Rollback
+      setCounts(prev => ({ ...prev, [countKey]: Math.max(0, prev[countKey] + (newValue ? -1 : 1)) }));
       setProducts(prev =>
         prev.map(p => {
           if (p.id === productId) {
@@ -281,6 +360,8 @@ export default function ProductsManager({ initialProducts }: Props) {
       if (!res.ok) {
         throw new Error('Failed to update product stock status');
       }
+      // Under a stock-status filter the row may leave the list.
+      if (stockFilter !== 'all') setRefreshKey(k => k + 1);
 
       showToast(`"${targetProduct.name.slice(0, 22)}..." status changed to "${newStockStatus}" ✅`);
     } catch (err: any) {
@@ -299,89 +380,31 @@ export default function ProductsManager({ initialProducts }: Props) {
     }
   };
 
-  // Filter products by search query across Name, Model, SKU, Barcode, & Highlights
-  const filteredProducts = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-
-    return products.filter(p => {
-      // Highlight filter
-      if (highlightFilter === 'trending' && !p.is_featured) return false;
-      if (highlightFilter === 'hot_deals' && !p.is_hot) return false;
-      if (highlightFilter === 'pc_builder' && !p.is_pc_builder) return false;
-      if (highlightFilter === 'missing_details' && getMissingDetails(p).length === 0) return false;
-
-      // Category filter
-      if (categoryFilter !== 'all' && p.category_name !== categoryFilter) {
-        return false;
-      }
-
-      // Brand filter
-      if (brandFilter !== 'all' && p.brand_name !== brandFilter) {
-        return false;
-      }
-
-      // Stock status filter
-      if (stockFilter !== 'all') {
-        const currentStockStatus = p.stock_status || ((p.total_stock || 0) > 0 ? 'In Stock' : 'Out Of Stock');
-        if (stockFilter === 'in_stock' && currentStockStatus !== 'In Stock') return false;
-        if (stockFilter === 'out_of_stock' && currentStockStatus !== 'Out Of Stock') return false;
-        if (stockFilter !== 'in_stock' && stockFilter !== 'out_of_stock' && currentStockStatus !== stockFilter) return false;
-      }
-
-      // Search matching
-      if (!q) return true;
-
-      const name = (p.name || '').toLowerCase();
-      const model = (p.model || '').toLowerCase();
-      const sku = (p.sku || '').toLowerCase();
-      const barcode = (p.barcode || '').toLowerCase();
-      const brand = (p.brand_name || '').toLowerCase();
-      const category = (p.category_name || '').toLowerCase();
-
-      switch (searchField) {
-        case 'name':
-          return name.includes(q);
-        case 'model':
-          return model.includes(q);
-        case 'sku':
-          return sku.includes(q);
-        case 'barcode':
-          return barcode.includes(q);
-        case 'all':
-        default:
-          return (
-            name.includes(q) ||
-            model.includes(q) ||
-            sku.includes(q) ||
-            barcode.includes(q) ||
-            brand.includes(q) ||
-            category.includes(q)
-          );
-      }
-    });
-  }, [products, searchQuery, searchField, highlightFilter, categoryFilter, brandFilter, stockFilter]);
-
-  useEffect(() => { setListPage(1); }, [searchQuery, searchField, highlightFilter, categoryFilter, brandFilter, stockFilter]);
-
-  const totalListPages = Math.max(1, Math.ceil(filteredProducts.length / LIST_PAGE_SIZE));
+  // Search/filters/pagination are server-side now; `products` is the
+  // current page and `total` the filtered count.
+  const totalListPages = Math.max(1, Math.ceil(total / LIST_PAGE_SIZE));
   const safeListPage = Math.min(listPage, totalListPages);
-  const pagedProducts = filteredProducts.slice((safeListPage - 1) * LIST_PAGE_SIZE, safeListPage * LIST_PAGE_SIZE);
+  const pagedProducts = products;
 
   // ── Bulk multi-select helpers ──
-  const allFilteredSelected =
-    filteredProducts.length > 0 && filteredProducts.every(p => selectedIds.includes(p.id));
-  const someFilteredSelected = filteredProducts.some(p => selectedIds.includes(p.id));
+  // BEHAVIOUR CHANGE (perf round 3): select-all now selects only the
+  // current page (48 rows), not every filtered product in the catalogue
+  // — the browser no longer holds the full filtered list. Selections
+  // still accumulate across pages/filters until cleared or acted on.
+  const allPageSelected =
+    pagedProducts.length > 0 && pagedProducts.every(p => selectedIds.includes(p.id));
+  const somePageSelected = pagedProducts.some(p => selectedIds.includes(p.id));
 
   const toggleSelectProduct = (id: number) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
 
-  const toggleSelectAllFiltered = () => {
-    if (allFilteredSelected) {
-      const filteredIdSet = new Set(filteredProducts.map(p => p.id));
-      setSelectedIds(prev => prev.filter(id => !filteredIdSet.has(id)));
+  const toggleSelectAllPage = () => {
+    if (allPageSelected) {
+      const pageIdSet = new Set(pagedProducts.map(p => p.id));
+      setSelectedIds(prev => prev.filter(id => !pageIdSet.has(id)));
     } else {
-      setSelectedIds(prev => Array.from(new Set([...prev, ...filteredProducts.map(p => p.id)])));
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedProducts.map(p => p.id)])));
     }
   };
 
@@ -405,6 +428,7 @@ export default function ProductsManager({ initialProducts }: Props) {
   const resetRedirectPicker = () => {
     setRedirectChoice('none');
     setRedirectProductSlug('');
+    setRedirectProductName('');
     setRedirectSearch('');
   };
 
@@ -413,7 +437,7 @@ export default function ProductsManager({ initialProducts }: Props) {
     setBulkWorking(true);
     try {
       const data = await runBulkAction('archive', ids, redirectTo);
-      setProducts(prev => prev.filter(p => !data.processedIds.includes(p.id)));
+      setRefreshKey(k => k + 1);
       setSelectedIds(prev => prev.filter(id => !data.processedIds.includes(id)));
       setBlockedAfterDelete(prev => prev.filter(b => !data.processedIds.includes(b.id)));
       setShowBulkArchiveModal(false);
@@ -442,7 +466,7 @@ export default function ProductsManager({ initialProducts }: Props) {
         });
         return;
       }
-      setProducts(prev => prev.filter(p => !data.processedIds.includes(p.id)));
+      setRefreshKey(k => k + 1);
       setSelectedIds([]);
       setShowBulkDeleteModal(false);
       resetRedirectPicker();
@@ -520,7 +544,7 @@ export default function ProductsManager({ initialProducts }: Props) {
       });
       if (!res.ok) throw new Error('Failed to restore product');
       setArchiveData(prev => ({ ...prev, archived: prev.archived.filter(p => p.id !== id) }));
-      router.refresh();
+      setRefreshKey(k => k + 1);
       showToast('Product restored and published again ✅');
     } catch (err: any) {
       showToast('Error restoring product: ' + err.message, 'error');
@@ -543,7 +567,7 @@ export default function ProductsManager({ initialProducts }: Props) {
       }
       showToast('Product deleted permanently ✅');
       loadArchiveData();
-      setProducts(prev => prev.filter(p => p.id !== id));
+      setRefreshKey(k => k + 1);
     } catch (err: any) {
       showToast(err.message, 'info');
     }
@@ -568,7 +592,7 @@ export default function ProductsManager({ initialProducts }: Props) {
         processed.push(...data.processedIds);
       }
       setArchiveSelectedIds([]);
-      router.refresh();
+      setRefreshKey(k => k + 1);
       showToast(`${processed.length} product(s) restored and published ✅`);
       loadArchiveData();
     } catch (err: any) {
@@ -599,7 +623,7 @@ export default function ProductsManager({ initialProducts }: Props) {
         processed.push(...data.processedIds);
         blocked.push(...(data.blocked || []));
       }
-      setProducts(prev => prev.filter(p => !processed.includes(p.id)));
+      setRefreshKey(k => k + 1);
       setArchiveSelectedIds([]);
       setConfirmBulkDeleteArchived(false);
       if (blocked.length > 0) {
@@ -657,12 +681,13 @@ export default function ProductsManager({ initialProducts }: Props) {
             <div className="flex items-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2">
               <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="flex-1 min-w-0 truncate text-xs font-bold text-emerald-800 dark:text-emerald-200">
-                {products.find(p => p.slug === redirectProductSlug)?.name || redirectProductSlug}
+                {redirectProductName || redirectProductSlug}
               </span>
               <button
                 type="button"
                 onClick={() => {
                   setRedirectProductSlug('');
+                  setRedirectProductName('');
                   setRedirectSearch('');
                 }}
                 className="shrink-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 underline cursor-pointer"
@@ -681,18 +706,13 @@ export default function ProductsManager({ initialProducts }: Props) {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      const q = redirectSearch.trim().toLowerCase();
-                      const first = products.find(
-                        p =>
-                          !selectedIds.includes(p.id) &&
-                          p.status !== 'archived' &&
-                          (!q ||
-                            p.name.toLowerCase().includes(q) ||
-                            (p.sku || '').toLowerCase().includes(q) ||
-                            (p.brand_name || '').toLowerCase().includes(q) ||
-                            p.slug.toLowerCase().includes(q))
+                      const first = redirectPicker.products.find(
+                        p => !selectedIds.includes(p.id) && p.status !== 'archived' && p.slug
                       );
-                      if (first) setRedirectProductSlug(first.slug);
+                      if (first?.slug) {
+                        setRedirectProductSlug(first.slug);
+                        setRedirectProductName(first.name);
+                      }
                     }
                   }}
                   placeholder="Search product by name, SKU or brand — type & press Enter to jump"
@@ -701,24 +721,17 @@ export default function ProductsManager({ initialProducts }: Props) {
               </div>
               {redirectSearch.trim() && (
                 <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
-                  {products
-                    .filter(p => {
-                      const q = redirectSearch.trim().toLowerCase();
-                      return (
-                        !selectedIds.includes(p.id) &&
-                        p.status !== 'archived' &&
-                        (p.name.toLowerCase().includes(q) ||
-                          (p.sku || '').toLowerCase().includes(q) ||
-                          (p.brand_name || '').toLowerCase().includes(q) ||
-                          p.slug.toLowerCase().includes(q))
-                      );
-                    })
+                  {redirectPicker.products
+                    .filter(p => !selectedIds.includes(p.id) && p.status !== 'archived' && p.slug)
                     .slice(0, 30)
                     .map(p => (
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => setRedirectProductSlug(p.slug)}
+                        onClick={() => {
+                          setRedirectProductSlug(p.slug || '');
+                          setRedirectProductName(p.name);
+                        }}
                         className="w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer"
                       >
                         <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
@@ -729,19 +742,13 @@ export default function ProductsManager({ initialProducts }: Props) {
                         </span>
                       </button>
                     ))}
-                  {products.filter(p => {
-                    const q = redirectSearch.trim().toLowerCase();
-                    return (
-                      !selectedIds.includes(p.id) &&
-                      p.status !== 'archived' &&
-                      (p.name.toLowerCase().includes(q) ||
-                        (p.sku || '').toLowerCase().includes(q) ||
-                        (p.brand_name || '').toLowerCase().includes(q) ||
-                        p.slug.toLowerCase().includes(q))
-                    );
-                  }).length === 0 && (
+                  {redirectPicker.searching ? (
+                    <p className="px-3 py-2.5 text-xs text-slate-500">Searching…</p>
+                  ) : redirectPicker.products.filter(
+                      p => !selectedIds.includes(p.id) && p.status !== 'archived' && p.slug
+                    ).length === 0 ? (
                     <p className="px-3 py-2.5 text-xs text-slate-500">No product matches “{redirectSearch}”.</p>
-                  )}
+                  ) : null}
                 </div>
               )}
             </>
@@ -801,7 +808,7 @@ export default function ProductsManager({ initialProducts }: Props) {
             Hardware &amp; Homepage Promotion Management
           </span>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-            Products Catalogue ({products.length})
+            Products Catalogue ({counts.all})
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Manage pricing, inventory, specifications, and 1-click homepage <strong>Trending Hardware</strong> and <strong>Hot Deals</strong>.
@@ -848,7 +855,7 @@ export default function ProductsManager({ initialProducts }: Props) {
             <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide opacity-75 2xl:text-xs 2xl:tracking-wider">All Hardware</span>
             <Package className="w-4 h-4 opacity-75" />
           </div>
-          <div className="whitespace-nowrap text-xl font-black mt-1">{products.length} Products</div>
+          <div className="whitespace-nowrap text-xl font-black mt-1">{counts.all} Products</div>
           <div className="text-[10px] opacity-70 mt-0.5">Complete inventory catalogue</div>
         </button>
 
@@ -1112,9 +1119,10 @@ export default function ProductsManager({ initialProducts }: Props) {
 
           {/* Results Counter */}
           <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            Showing <strong className="text-slate-900 dark:text-white">{filteredProducts.length === 0 ? 0 : (safeListPage - 1) * LIST_PAGE_SIZE + 1}–{(safeListPage - 1) * LIST_PAGE_SIZE + pagedProducts.length}</strong> of{' '}
-            <strong className="text-slate-700 dark:text-slate-200">{filteredProducts.length}</strong> products
-            {catalogueLoading && <span className="text-slate-400"> · loading the full catalogue…</span>}
+            Showing <strong className="text-slate-900 dark:text-white">{total === 0 ? 0 : (safeListPage - 1) * LIST_PAGE_SIZE + 1}–{(safeListPage - 1) * LIST_PAGE_SIZE + pagedProducts.length}</strong> of{' '}
+            <strong className="text-slate-700 dark:text-slate-200">{total}</strong> products
+            {listLoading && <span className="text-slate-400"> · loading…</span>}
+            {listError && <span className="text-rose-500"> · {listError}</span>}
           </div>
         </div>
       </div>
@@ -1194,7 +1202,7 @@ export default function ProductsManager({ initialProducts }: Props) {
           </div>
         )}
 
-        {filteredProducts.length === 0 ? (
+        {pagedProducts.length === 0 && !listLoading ? (
           <div className="text-center py-16 space-y-3">
             <Package className="w-12 h-12 mx-auto text-slate-400 dark:text-slate-600" />
             <h3 className="text-base font-bold text-slate-900 dark:text-white">No products match your search or filter</h3>
@@ -1230,13 +1238,13 @@ export default function ProductsManager({ initialProducts }: Props) {
                   <th className="py-2.5 px-2 w-10">
                     <input
                       type="checkbox"
-                      checked={allFilteredSelected}
+                      checked={allPageSelected}
                       ref={(el) => {
-                        if (el) el.indeterminate = !allFilteredSelected && someFilteredSelected;
+                        if (el) el.indeterminate = !allPageSelected && somePageSelected;
                       }}
-                      onChange={toggleSelectAllFiltered}
+                      onChange={toggleSelectAllPage}
                       className="w-4 h-4 rounded accent-brand-500 cursor-pointer align-middle"
-                      title="Select all products in the current list"
+                      title="Select all products on this page"
                     />
                   </th>
                   <th className="py-2.5 px-2">Product Name &amp; SKU</th>

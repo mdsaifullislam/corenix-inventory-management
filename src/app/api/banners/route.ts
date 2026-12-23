@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
 
     const banners = await query<any[]>(sql, params);
     return NextResponse.json({ success: true, banners: banners || [] }, {
-      headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' },
+      headers: { 'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300' },
     });
   } catch (error: any) {
     console.error('Fetch public banners error:', error);

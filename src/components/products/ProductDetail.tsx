@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
+import OptimizedImage from '@/components/OptimizedImage';
 import ProductDetailActions from '@/components/products/ProductDetailActions';
 import ProductActionButtons from '@/components/products/ProductActionButtons';
 import { ProductVariantProvider } from '@/components/products/ProductVariantContext';
@@ -524,15 +525,13 @@ export default async function ProductDetailPage({ params }: Props) {
                     href={`/${rp.slug}`}
                     className="flex gap-3 p-2.5 rounded-xl hover:bg-[#F3F5F8] dark:hover:bg-slate-800 transition-colors group"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <OptimizedImage
                       src={rp.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80'}
                       alt={rp.name}
                       width={56}
                       height={56}
+                      sizes="56px"
                       className="w-14 h-14 object-contain bg-white dark:bg-slate-900 rounded-lg p-1 border border-slate-200 dark:border-slate-700 flex-shrink-0"
-                      loading="lazy"
-                      decoding="async"
                     />
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-[#2340D0] dark:group-hover:text-[#4F6BEA] line-clamp-2 leading-snug">{rp.name}</h4>

@@ -1,18 +1,29 @@
 import React from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
-import Footer from '@/components/layout/Footer';
-import ProductCard from '@/components/products/ProductCard';
 import HeroSlider from '@/components/layout/HeroSlider';
 import OptimizedImage from '@/components/OptimizedImage';
 import dynamic from 'next/dynamic';
 
 // Interaction-only popup: keep it out of the home page's first-load JS.
 const PromotionPopup = dynamic(() => import('@/components/layout/PromotionPopup'));
+// Below-the-fold client JS (first product grid sits under hero + categories):
+// split out of first-load, but SSR stays on so product/footer HTML and SEO
+// content are unchanged. Skeleton matches the card footprint for client-side
+// navigations where the chunk is not loaded yet.
+const ProductCard = dynamic(() => import('@/components/products/ProductCard'), {
+  loading: () => (
+    <div
+      aria-hidden="true"
+      className="h-[380px] animate-pulse rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900"
+    />
+  ),
+});
+const Footer = dynamic(() => import('@/components/layout/Footer'));
 import AnnouncementMarquee from '@/components/layout/AnnouncementMarquee';
 import { query } from '@/lib/db';
 import { Category, Brand } from '@/lib/types';
-import { getLandingProducts } from '@/lib/landing-products';
+import { getLandingProductsForPositions } from '@/lib/landing-products';
 import {
   ArrowRight,
   ShieldCheck,
@@ -22,13 +33,10 @@ import {
   HardDrive,
   Zap,
   MapPin,
-  Flame,
   CheckCircle,
   Truck,
   Keyboard,
   Mouse,
-  Headphones,
-  ShoppingBag,
 } from 'lucide-react';
 
 export const revalidate = 60;
@@ -37,13 +45,14 @@ export default async function HomePage() {
   const [
     allBanners,
     categories,
-    managedFeatured,
-    managedLaptops,
-    managedAccessories,
+    landingSections,
     brands,
   ] = await Promise.all([
     query<any[]>(
-      `SELECT * FROM banners WHERE is_active = 1 ORDER BY order_index ASC, id ASC`
+      `SELECT id, title, subtitle, description, image_url, link_url,
+              button_text, cta2_text, cta2_link, badge_text, text_color,
+              position, order_index
+       FROM banners WHERE is_active = 1 ORDER BY order_index ASC, id ASC`
     ),
     query<Category[]>(
       `SELECT id, name, slug, image, link_url, short_desc
@@ -51,9 +60,8 @@ export default async function HomePage() {
        WHERE is_active = 1 AND is_featured = 1
       ORDER BY order_index ASC, name ASC LIMIT 16`
     ),
-    getLandingProducts('featured'),
-    getLandingProducts('gaming_laptops'),
-    getLandingProducts('accessories'),
+    // All three landing sections in one query (was 3 identical shapes).
+    getLandingProductsForPositions(['featured', 'gaming_laptops', 'accessories']),
     query<Brand[]>(
       `SELECT id, name, slug, logo, country, short_desc
        FROM brands
@@ -75,9 +83,9 @@ export default async function HomePage() {
 
   // Landing-page product sections are fully controlled by Admin > Landing page
   // merchandising. An empty saved placement intentionally renders no products.
-  const landingFeaturedProducts = managedFeatured;
-  const landingGamingLaptops = managedLaptops;
-  const landingAccessories = managedAccessories;
+  const landingFeaturedProducts = landingSections.featured || [];
+  const landingGamingLaptops = landingSections.gaming_laptops || [];
+  const landingAccessories = landingSections.accessories || [];
 
   // Category Icon helper
   const getCatIcon = (slug: string) => {

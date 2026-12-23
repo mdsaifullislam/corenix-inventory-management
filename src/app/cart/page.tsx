@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import OptimizedImage from '@/components/OptimizedImage';
 import { SHIPPING_FEES } from '@/lib/checkout';
 import { formatTaka } from '@/lib/pricing';
 
@@ -110,15 +111,13 @@ export default function CartPage() {
                     className="py-4 first:pt-0 last:pb-0 flex items-center justify-between flex-wrap gap-4 transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-900/40 p-2 rounded-2xl"
                   >
                     <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <OptimizedImage
                         src={item.image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=400&q=80'}
                         alt={item.name}
                         width={80}
                         height={80}
+                        sizes="80px"
                         className="w-16 h-16 sm:w-20 sm:h-20 object-contain bg-slate-50 dark:bg-navy-950 rounded-2xl p-2 border border-slate-200 dark:border-slate-800 shrink-0"
-                        loading="lazy"
-                        decoding="async"
                       />
                       <div className="min-w-0 flex-1">
                         <Link

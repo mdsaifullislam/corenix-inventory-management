@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { cache } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
+import OptimizedImage from '@/components/OptimizedImage';
 import { query, queryOne } from '@/lib/db';
 import { Brand, Product, Category } from '@/lib/types';
 import { Globe, ArrowRight, ShieldCheck, ArrowUpDown } from 'lucide-react';
@@ -22,14 +23,16 @@ interface Props {
   searchParams: Promise<{ [key: string]: string | undefined }>;
 }
 
+// generateMetadata and the page both fetched the brand row; cache()
+// shares one query per request. No is_active filter here: metadata
+// historically resolved inactive brands too, the page checks it below.
+const lookupBrand = cache(async (slug: string) =>
+  queryOne<Brand>(`SELECT * FROM brands WHERE slug = ?`, [slug])
+);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const siteName = await getSiteName();
-  const brand = await queryOne<Brand>(
-    `SELECT name, slug, description, short_desc, meta_title, meta_desc, canonical_url, og_title, og_desc, og_image, banner, logo
-     FROM brands WHERE slug = ?`,
-    [slug]
-  );
+  const [siteName, brand] = await Promise.all([getSiteName(), lookupBrand(slug)]);
 
   if (!brand) {
     return { title: `Brand Not Found | ${siteName}` };
@@ -63,14 +66,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BrandPage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const siteName = await getSiteName();
-  const sParams = await searchParams;
+  const [siteName, sParams, brandRow] = await Promise.all([
+    getSiteName(),
+    searchParams,
+    lookupBrand(slug),
+  ]);
 
-  // 1. Fetch Brand
-  const brand = await queryOne<Brand>(
-    `SELECT * FROM brands WHERE slug = ? AND is_active = 1`,
-    [slug]
-  );
+  // 1. Fetch Brand (shared with generateMetadata via cache())
+  const brand = brandRow && Number((brandRow as any).is_active) === 1 ? brandRow : null;
 
   if (!brand) {
     notFound();
@@ -170,14 +173,13 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
           {brand.logo && (
             <div className="p-4 sm:p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-xs flex items-center justify-center sm:self-center min-w-[150px] max-w-[200px] h-24 sm:h-28">
-              <img
+              <OptimizedImage
                 src={brand.logo}
                 alt={`${brand.name} logo`}
                 width={160}
                 height={80}
+                sizes="140px"
                 className="max-h-12 sm:max-h-16 max-w-[140px] object-contain"
-                loading="lazy"
-                decoding="async"
               />
             </div>
           )}

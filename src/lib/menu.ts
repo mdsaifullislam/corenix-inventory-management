@@ -7,6 +7,7 @@ import type { TopCategory } from '@/lib/categories-data';
 // dropdown, and the third-level flyout lists the brands that actually have
 // published products in each subcategory (the Star Tech pattern).
 let cache: { tree: TopCategory[]; at: number } | null = null;
+let inFlight: Promise<TopCategory[]> | null = null;
 const TTL_MS = 60_000;
 
 export function invalidateMenuCache() {
@@ -15,6 +16,8 @@ export function invalidateMenuCache() {
 
 export async function getMenuTree(): Promise<TopCategory[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.tree;
+  if (inFlight) return inFlight; // one refresh, not one per render
+  inFlight = (async () => {
   try {
     const rows = await query<any[]>(
       `SELECT id, name, slug, parent_id, is_featured FROM categories
@@ -50,5 +53,9 @@ export async function getMenuTree(): Promise<TopCategory[]> {
     return tree;
   } catch {
     return cache?.tree || [];
+  } finally {
+    inFlight = null;
   }
+  })();
+  return inFlight;
 }

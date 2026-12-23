@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import OptimizedImage from '@/components/OptimizedImage';
 import { X } from 'lucide-react';
 
 interface PromotionPopupProps {
@@ -48,13 +48,15 @@ export default function PromotionPopup({ bannerId, imageUrl, href = '#', alt = '
   if (!isOpen || !imageUrl) return null;
 
   const image = (
-    <Image
+    // No priority: the popup mounts after the hero, and a preload here would
+    // compete with the hero LCP image. Eager is enough once it is open.
+    <OptimizedImage
       src={imageUrl}
       alt={alt}
       width={1600}
       height={900}
-      priority
-      sizes="(max-width: 768px) calc(100vw - 2rem), min(1024px, calc(100vw - 4rem))"
+      loading="eager"
+      sizes="(max-width: 896px) calc(100vw - 2rem), 896px"
       className="block max-h-[78vh] w-full rounded-lg object-contain"
     />
   );

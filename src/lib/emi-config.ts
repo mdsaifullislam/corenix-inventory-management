@@ -20,18 +20,28 @@ const SETTINGS_KEY = 'emi_calculator_config';
 // Small per-instance cache so product pages don't hit the DB for the
 // EMI gate on every render; an admin save invalidates it immediately.
 let cache: { config: EmiConfig; at: number } | null = null;
+let inFlight: Promise<EmiConfig> | null = null;
+let seedPromise: Promise<void> | null = null;
 const TTL_MS = 30_000;
 
 export function invalidateEmiConfigCache() {
   cache = null;
 }
 
-async function ensureEmiConfigRow(): Promise<void> {
-  await ensureSettingsTable();
-  await query(
-    `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
-    [SETTINGS_KEY, JSON.stringify(cloneDefaultEmiConfig())]
-  );
+function ensureEmiConfigRow(): Promise<void> {
+  // Seed once per process. This used to run an INSERT (write txn) on
+  // every 30s cache refresh; a missing row already falls back to the
+  // defaults in getEmiConfig, and saveEmiConfig upserts regardless.
+  if (!seedPromise) {
+    seedPromise = (async () => {
+      await ensureSettingsTable();
+      await query(
+        `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+        [SETTINGS_KEY, JSON.stringify(cloneDefaultEmiConfig())]
+      );
+    })().catch((error) => { seedPromise = null; throw error; });
+  }
+  return seedPromise;
 }
 
 /**
@@ -41,6 +51,8 @@ async function ensureEmiConfigRow(): Promise<void> {
  */
 export async function getEmiConfig(): Promise<EmiConfig> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.config;
+  if (inFlight) return inFlight; // one refresh, not one per render
+  inFlight = (async () => {
   try {
     await ensureEmiConfigRow();
     const row = await queryOne<{ value: string }>(
@@ -55,7 +67,11 @@ export async function getEmiConfig(): Promise<EmiConfig> {
   } catch (error) {
     console.error('EMI config load failed, using defaults:', (error as Error)?.message || error);
     return cache?.config || cloneDefaultEmiConfig();
+  } finally {
+    inFlight = null;
   }
+  })();
+  return inFlight;
 }
 
 /** Storefront shape: enabled banks only. */

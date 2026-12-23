@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSiteName } from '@/components/SiteNameProvider';
+import OptimizedImage from '@/components/OptimizedImage';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -289,15 +290,13 @@ export default function Navbar() {
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         {item.type === 'product' && (
                           <div className="w-11 h-11 rounded-lg bg-white dark:bg-navy-950 border border-slate-200/90 dark:border-slate-800 p-1 flex-shrink-0 flex items-center justify-center overflow-hidden">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
+                            <OptimizedImage
                               src={item.image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=150&q=80'}
                               alt={item.text}
                               width={44}
                               height={44}
+                              sizes="44px"
                               className="w-full h-full object-contain"
-                              loading="lazy"
-                              decoding="async"
                             />
                           </div>
                         )}
@@ -362,6 +361,7 @@ export default function Navbar() {
         {/* Offer Button (beside search) */}
         <Link
           href="/offer"
+          prefetch
           className="flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400 text-white text-xs font-bold tracking-wide shadow-sm transition-all"
         >
           <BadgePercent className="w-4 h-4" />
@@ -587,7 +587,7 @@ export default function Navbar() {
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <Link href="/stores" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-sky-600 dark:hover:text-brand-400">Showrooms</Link>
             <Link href="/rma" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-sky-600 dark:hover:text-brand-400">RMA Hub</Link>
-            <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-sky-600 dark:text-brand-400 font-semibold">Admin</Link>
+            <Link href="/admin" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="text-sky-600 dark:text-brand-400 font-semibold">Admin</Link>
           </div>
         </div>
       )}

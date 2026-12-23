@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Trash2, Check, X, Loader2, Archive, Search } from 'lucide-react';
 import { adminAlert } from '@/lib/admin-events';
 import ProductForm, { ProductFormInitial } from '@/components/admin/ProductForm';
+import { useProductSearch } from '@/components/admin/useProductSearch';
 import {
   getCategorySpecTemplate,
   MOTHERBOARD_SPEC_TEMPLATE,
@@ -54,8 +55,14 @@ export default function EditProductPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [redirectChoice, setRedirectChoice] = useState<'none' | 'home' | 'category' | 'product'>('none');
   const [redirectProductSlug, setRedirectProductSlug] = useState('');
-  const [redirectSearch, setRedirectSearch] = useState('');
-  const [redirectOptions, setRedirectOptions] = useState<{ id: number; name: string; slug: string }[]>([]);
+  const [redirectProductName, setRedirectProductName] = useState('');
+  // Redirect target search runs on the server (30 rows as you type,
+  // perf round 3) instead of downloading the whole catalogue
+  // (/api/products?limit=5000) when the delete modal first opened.
+  // Public variant = published only, as the old options list was.
+  const redirectPicker = useProductSearch({ pageSize: 30, requireTerm: true });
+  const redirectSearch = redirectPicker.search;
+  const setRedirectSearch = redirectPicker.setSearch;
   const [isDeleting, setIsDeleting] = useState(false);
 
   const selectedCategory = categories.find(c => Number(c.id) === Number(productInfo.category_id));
@@ -186,24 +193,6 @@ export default function EditProductPage() {
 
     if (productId) loadData();
   }, [productId]);
-
-  // Load redirect target options the first time the delete modal opens
-  useEffect(() => {
-    if (!showDeleteModal || redirectOptions.length > 0) return;
-    fetch('/api/products?limit=5000')
-      .then(r => r.json())
-      .then(d => {
-        if (Array.isArray(d.products)) {
-          setRedirectOptions(
-            d.products
-              .filter((p: any) => Number(p.id) !== Number(productId) && p.status !== 'archived')
-              .map((p: any) => ({ id: p.id, name: p.name, slug: p.slug }))
-          );
-        }
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDeleteModal]);
 
   const deleteRedirectTarget = (): string => {
     if (redirectChoice === 'home') return '/';
@@ -353,12 +342,13 @@ export default function EditProductPage() {
                     <div className="flex items-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2">
                       <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span className="flex-1 min-w-0 truncate text-xs font-bold text-emerald-800 dark:text-emerald-200">
-                        {redirectOptions.find(p => p.slug === redirectProductSlug)?.name || redirectProductSlug}
+                        {redirectProductName || redirectProductSlug}
                       </span>
                       <button
                         type="button"
                         onClick={() => {
                           setRedirectProductSlug('');
+                          setRedirectProductName('');
                           setRedirectSearch('');
                         }}
                         className="shrink-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 underline cursor-pointer"
@@ -377,11 +367,13 @@ export default function EditProductPage() {
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              const q = redirectSearch.trim().toLowerCase();
-                              const first = redirectOptions.find(
-                                p => !q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)
+                              const first = redirectPicker.products.find(
+                                p => Number(p.id) !== Number(productId) && p.slug
                               );
-                              if (first) setRedirectProductSlug(first.slug);
+                              if (first?.slug) {
+                                setRedirectProductSlug(first.slug);
+                                setRedirectProductName(first.name);
+                              }
                             }
                           }}
                           placeholder="Search product by name — type & press Enter to jump"
@@ -390,17 +382,17 @@ export default function EditProductPage() {
                       </div>
                       {redirectSearch.trim() && (
                         <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
-                          {redirectOptions
-                            .filter(p => {
-                              const q = redirectSearch.trim().toLowerCase();
-                              return p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
-                            })
+                          {redirectPicker.products
+                            .filter(p => Number(p.id) !== Number(productId) && p.slug)
                             .slice(0, 30)
                             .map(p => (
                               <button
                                 key={p.id}
                                 type="button"
-                                onClick={() => setRedirectProductSlug(p.slug)}
+                                onClick={() => {
+                                  setRedirectProductSlug(p.slug || '');
+                                  setRedirectProductName(p.name);
+                                }}
                                 className="w-full text-left px-3 py-2 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer"
                               >
                                 <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
@@ -411,12 +403,13 @@ export default function EditProductPage() {
                                 </span>
                               </button>
                             ))}
-                          {redirectOptions.filter(p => {
-                            const q = redirectSearch.trim().toLowerCase();
-                            return p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
-                          }).length === 0 && (
+                          {redirectPicker.searching ? (
+                            <p className="px-3 py-2.5 text-xs text-slate-500">Searching…</p>
+                          ) : redirectPicker.products.filter(
+                              p => Number(p.id) !== Number(productId) && p.slug
+                            ).length === 0 ? (
                             <p className="px-3 py-2.5 text-xs text-slate-500">No product matches “{redirectSearch}”.</p>
-                          )}
+                          ) : null}
                         </div>
                       )}
                     </>

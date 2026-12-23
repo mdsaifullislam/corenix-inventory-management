@@ -6,6 +6,7 @@ export interface PickerProduct {
   id: number;
   name: string;
   sku: string;
+  slug?: string;
   primary_image?: string;
   brand_name?: string;
   category_name?: string;
@@ -15,6 +16,7 @@ export interface PickerProduct {
   /** Staff list mode only — never present in public search rows. */
   purchase_cost?: number;
   stock_status?: string;
+  status?: string;
   total_stock?: number | null;
 }
 

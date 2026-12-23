@@ -4,10 +4,11 @@ import { query, queryOne } from '@/lib/db';
 // only counts publicly (display + AggregateRating schema) once a staff member
 // approves it. AggregateRating is therefore always backed by real reviews —
 // it is never emitted for a product with no approved reviews.
-let ensured = false;
+let ensurePromise: Promise<void> | null = null;
 
-export async function ensureReviewsTable(): Promise<void> {
-  if (ensured) return;
+export function ensureReviewsTable(): Promise<void> {
+  if (!ensurePromise) {
+    ensurePromise = (async () => {
   await query(
     `CREATE TABLE IF NOT EXISTS product_reviews (
        id SERIAL PRIMARY KEY,
@@ -25,7 +26,9 @@ export async function ensureReviewsTable(): Promise<void> {
   await query(
     `CREATE INDEX IF NOT EXISTS idx_product_reviews_product ON product_reviews (product_id, status)`
   ).catch(() => undefined);
-  ensured = true;
+    })().catch((error) => { ensurePromise = null; throw error; });
+  }
+  return ensurePromise;
 }
 
 export interface ReviewSummary {
@@ -73,4 +76,42 @@ export function cleanReviewInput(input: any) {
   if (!Number.isFinite(rating) || rating < 1 || rating > 5) return { error: 'Rating must be between 1 and 5.' };
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: 'Email looks invalid.' };
   return { value: { author_name: name, author_email: email || null, rating, title: title || null, body } };
+}
+
+/**
+ * Approved reviews + summary in ONE query (window aggregates over the
+ * full approved set, list capped by LIMIT) for the product page, which
+ * previously ran getReviewSummary and getApprovedReviews separately.
+ * Zero approved reviews => no rows => summary {count:0, average:0}.
+ */
+export async function getApprovedReviewsWithSummary(
+  productId: number,
+  limit = 20
+): Promise<{ reviews: any[]; summary: ReviewSummary }> {
+  try {
+    await ensureReviewsTable();
+    const rows = await query<any[]>(
+      `SELECT id, author_name, rating, title, body, created_at,
+              COUNT(*) OVER () AS total_count,
+              AVG(rating) OVER () AS avg_rating
+       FROM product_reviews
+       WHERE product_id = ? AND status = 'approved'
+       ORDER BY created_at DESC LIMIT ?`,
+      [productId, limit]
+    );
+    const list = Array.isArray(rows) ? rows : [];
+    const count = Number(list[0]?.total_count || 0);
+    const avg = list[0]?.avg_rating;
+    return {
+      reviews: list.map(({ total_count, avg_rating, ...rest }: any) => rest),
+      summary: {
+        count,
+        average: count > 0 && avg !== null && avg !== undefined
+          ? Math.round(Number(avg) * 10) / 10
+          : 0,
+      },
+    };
+  } catch {
+    return { reviews: [], summary: { count: 0, average: 0 } };
+  }
 }

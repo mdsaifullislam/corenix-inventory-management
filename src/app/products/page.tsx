@@ -12,6 +12,7 @@ import { getSiteName } from '@/lib/site-settings';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
+import { getCatalogueSidebar } from '@/lib/storefront-data';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -51,7 +52,8 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
   if (searchQuery) {
     const pat = `%${searchQuery}%`;
-    conditions.push('(p.name ILIKE ? OR p.sku ILIKE ? OR p.model ILIKE ? OR b.name ILIKE ? OR c.name ILIKE ?)');
+    // lower() LIKE so pg_trgm expression indexes can serve the probe.
+    conditions.push("(lower(p.name) LIKE lower(?) OR lower(p.sku) LIKE lower(?) OR lower(coalesce(p.model, '')) LIKE lower(?) OR lower(b.name) LIKE lower(?) OR lower(c.name) LIKE lower(?))");
     params.push(pat, pat, pat, pat, pat);
   }
 
@@ -98,33 +100,28 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
   await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
 
-  // One parallel round: count + sidebar + requested product page.
-  // (Previously products waited for count/sidebar to finish.)
-  const [countRows, categories, brands, requestedProducts] = await Promise.all([
+  // Count only joins brands/categories when a filter references them
+  // (FKs guarantee the joins never drop product rows otherwise).
+  const countJoins = [
+    searchQuery || brandFilter ? 'JOIN brands b ON p.brand_id = b.id' : '',
+    searchQuery ? 'JOIN categories c ON p.category_id = c.id' : '',
+  ].filter(Boolean).join('\n       ');
+  // One parallel round: count + requested product page + sidebar
+  // (sidebar is data-cached 120s in storefront-data, not 2 fresh
+  // queries per click).
+  const [countRows, sidebar, requestedProducts] = await Promise.all([
     query<any[]>(
       `SELECT COUNT(*) as total
        FROM products p
-       JOIN brands b ON p.brand_id = b.id
-       JOIN categories c ON p.category_id = c.id
+       ${countJoins}
        WHERE ${whereClause}`,
       params
     ),
-    // Sidebar: only categories that actually hold products (plus their parents),
-    // not all 1,119 rows — keeps the page light.
-    query<Category[]>(
-      `SELECT id, name, slug FROM categories
-       WHERE is_active = 1 AND (
-         id IN (SELECT DISTINCT category_id FROM products WHERE status = 'published')
-         OR id IN (SELECT DISTINCT parent_id FROM categories WHERE parent_id IS NOT NULL AND id IN (SELECT DISTINCT category_id FROM products WHERE status = 'published'))
-         OR parent_id IS NULL
-       )
-       ORDER BY order_index ASC`
-    ),
-    query<Brand[]>(
-      `SELECT id, name, slug FROM brands WHERE is_active = 1 AND id IN (SELECT DISTINCT brand_id FROM products WHERE status = 'published') ORDER BY name ASC`
-    ),
+    getCatalogueSidebar(),
     fetchProducts(pageParam),
   ]);
+  const categories = sidebar.categories as Category[];
+  const brands = sidebar.brands as Brand[];
   const totalProducts = Number(countRows[0]?.total || 0);
   const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
   const currentPage = Math.min(pageParam, totalPages);

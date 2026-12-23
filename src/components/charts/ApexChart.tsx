@@ -5,6 +5,9 @@
  *
  * - react-apexcharts is loaded via next/dynamic (ssr: false) behind a
  *   fixed-height skeleton, so there is no layout shift while it loads.
+ *   The ~1 MB ApexCharts chunk is only fetched once the chart nears the
+ *   viewport (IntersectionObserver, 300px margin), so below-fold charts
+ *   cost nothing on initial dashboard load.
  * - Colours come from the `--pa-*` CSS variables (see chart-theme.ts) and
  *   are re-read whenever the admin skin / resolved scheme changes.
  * - Width tracks the container via ResizeObserver.
@@ -62,6 +65,27 @@ export default function ApexChart({
   const [palette, setPalette] = useState<ChartPalette>(FALLBACK_PALETTE);
   const containerRef = useRef<HTMLDivElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | undefined>(undefined);
+  // Defer the heavy ApexCharts chunk until the chart is near the viewport.
+  const [nearViewport, setNearViewport] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Re-read CSS variables after the theme store has applied the new data
   // attributes to <html> (double rAF lets the browser apply the new vars).
@@ -113,13 +137,24 @@ export default function ApexChart({
       className={className}
       style={{ height, width: width ?? '100%', minWidth: 0 }}
     >
-      <ReactApexChart
-        type={type}
-        series={series}
-        options={merged}
-        height={height}
-        width={width ?? measuredWidth ?? '100%'}
-      />
+      {nearViewport ? (
+        <ReactApexChart
+          type={type}
+          series={series}
+          options={merged}
+          height={height}
+          width={width ?? measuredWidth ?? '100%'}
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="h-full w-full animate-pulse"
+          style={{
+            background: 'var(--pa-surface-2)',
+            borderRadius: 'var(--pa-radius-control)',
+          }}
+        />
+      )}
     </div>
   );
 }

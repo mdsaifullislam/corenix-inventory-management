@@ -110,7 +110,16 @@ export function ensureSearchIndexes(): Promise<boolean> {
           `CREATE INDEX IF NOT EXISTS idx_products_name_trgm ON products USING gin (lower(name) gin_trgm_ops)`,
           `CREATE INDEX IF NOT EXISTS idx_brands_name_trgm ON brands USING gin (lower(name) gin_trgm_ops)`,
           `CREATE INDEX IF NOT EXISTS idx_categories_name_trgm ON categories USING gin (lower(name) gin_trgm_ops)`,
-          `CREATE INDEX IF NOT EXISTS idx_products_search_fts ON products USING gin (to_tsvector('english', coalesce(name,'') || ' ' || coalesce(model,'') || ' ' || coalesce(sku,'')))`
+          `CREATE INDEX IF NOT EXISTS idx_products_search_fts ON products USING gin (to_tsvector('english', coalesce(name,'') || ' ' || coalesce(model,'') || ' ' || coalesce(sku,'')))`,
+          // Round 3: the token match also probes sku/model/mpn and spec
+          // values; without these, those OR branches force seq scans.
+          // Predicates use lower(col) LIKE lower(?) so these expression
+          // indexes (and the name ones above) are actually usable —
+          // plain ILIKE cannot use a lower(name) index.
+          `CREATE INDEX IF NOT EXISTS idx_products_sku_trgm ON products USING gin (lower(sku) gin_trgm_ops)`,
+          `CREATE INDEX IF NOT EXISTS idx_products_model_trgm ON products USING gin (lower(coalesce(model,'')) gin_trgm_ops)`,
+          `CREATE INDEX IF NOT EXISTS idx_products_mpn_trgm ON products USING gin (lower(coalesce(mpn,'')) gin_trgm_ops)`,
+          `CREATE INDEX IF NOT EXISTS idx_product_specs_value_trgm ON product_specifications USING gin (lower(attribute_value) gin_trgm_ops)`
         );
       }
       stmts.push(
@@ -139,12 +148,23 @@ export function ensureSearchIndexes(): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 let vocabCache: { vocab: Vocabulary; loadedAt: number } | null = null;
+let vocabInFlight: Promise<Vocabulary> | null = null;
 const VOCAB_TTL_MS = 60 * 60 * 1000;
 
 export async function getSearchVocabulary(): Promise<Vocabulary> {
   if (vocabCache && Date.now() - vocabCache.loadedAt < VOCAB_TTL_MS) {
     return vocabCache.vocab;
   }
+  // Hourly expiry must not stampede: concurrent searches share one
+  // reload (which pulls up to 5,000 product names).
+  if (vocabInFlight) return vocabInFlight;
+  vocabInFlight = loadSearchVocabulary().finally(() => {
+    vocabInFlight = null;
+  });
+  return vocabInFlight;
+}
+
+async function loadSearchVocabulary(): Promise<Vocabulary> {
   const vocab: Vocabulary = new Map(FALLBACK_VOCABULARY);
   try {
     const addWords = (text: string, weight: number) => {
@@ -153,13 +173,15 @@ export async function getSearchVocabulary(): Promise<Vocabulary> {
         vocab.set(word, Math.max(vocab.get(word) || 0, weight));
       }
     };
-    const brands = await query<any[]>(`SELECT name FROM brands WHERE is_active = 1`);
+    const [brands, categories, products] = await Promise.all([
+      query<any[]>(`SELECT name FROM brands WHERE is_active = 1`),
+      query<any[]>(`SELECT name FROM categories WHERE is_active = 1`),
+      query<any[]>(
+        `SELECT name, model FROM products WHERE status = 'published' LIMIT 5000`
+      ),
+    ]);
     for (const b of Array.isArray(brands) ? brands : []) addWords(b.name, 10);
-    const categories = await query<any[]>(`SELECT name FROM categories WHERE is_active = 1`);
     for (const c of Array.isArray(categories) ? categories : []) addWords(c.name, 8);
-    const products = await query<any[]>(
-      `SELECT name, model FROM products WHERE status = 'published' LIMIT 5000`
-    );
     const counts = new Map<string, number>();
     for (const prod of Array.isArray(products) ? products : []) {
       for (const word of `${prod.name || ''} ${prod.model || ''}`.toLowerCase().split(/[^a-z]+/)) {
@@ -203,20 +225,20 @@ function tokenFragments(variants: string[], useTrgm: boolean) {
 
     // Exact-ish matches (always available, also the no-pg_trgm fallback).
     matchParts.push(
-      `(p.name ILIKE ? OR b.name ILIKE ? OR c.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model,'') ILIKE ? OR coalesce(p.mpn,'') ILIKE ?
-        OR EXISTS (SELECT 1 FROM product_specifications ps WHERE ps.product_id = p.id AND ps.attribute_value ILIKE ?))`
+      `(lower(p.name) LIKE lower(?) OR lower(b.name) LIKE lower(?) OR lower(c.name) LIKE lower(?) OR lower(p.sku) LIKE lower(?) OR lower(coalesce(p.model,'')) LIKE lower(?) OR lower(coalesce(p.mpn,'')) LIKE lower(?)
+        OR EXISTS (SELECT 1 FROM product_specifications ps WHERE ps.product_id = p.id AND lower(ps.attribute_value) LIKE lower(?)))`
     );
     matchParams.push(like, like, like, like, like, like, like);
 
     scoreParts.push(
       `GREATEST(
-         CASE WHEN p.name ILIKE ? THEN 0.9 ELSE 0 END,
+         CASE WHEN lower(p.name) LIKE lower(?) THEN 0.9 ELSE 0 END,
          CASE WHEN lower(p.name) LIKE ? OR lower(p.name) LIKE ? THEN 0.95 ELSE 0 END
        ) * ${FIELD_WEIGHTS.name}
-       + CASE WHEN b.name ILIKE ? THEN ${FIELD_WEIGHTS.brand} ELSE 0 END
-       + CASE WHEN c.name ILIKE ? THEN ${FIELD_WEIGHTS.category} ELSE 0 END
-       + CASE WHEN p.sku ILIKE ? OR coalesce(p.model,'') ILIKE ? OR coalesce(p.mpn,'') ILIKE ? THEN ${FIELD_WEIGHTS.skuModel} ELSE 0 END
-       + CASE WHEN EXISTS (SELECT 1 FROM product_specifications ps WHERE ps.product_id = p.id AND ps.attribute_value ILIKE ?) THEN ${FIELD_WEIGHTS.spec} ELSE 0 END`
+       + CASE WHEN lower(b.name) LIKE lower(?) THEN ${FIELD_WEIGHTS.brand} ELSE 0 END
+       + CASE WHEN lower(c.name) LIKE lower(?) THEN ${FIELD_WEIGHTS.category} ELSE 0 END
+       + CASE WHEN lower(p.sku) LIKE lower(?) OR lower(coalesce(p.model,'')) LIKE lower(?) OR lower(coalesce(p.mpn,'')) LIKE lower(?) THEN ${FIELD_WEIGHTS.skuModel} ELSE 0 END
+       + CASE WHEN EXISTS (SELECT 1 FROM product_specifications ps WHERE ps.product_id = p.id AND lower(ps.attribute_value) LIKE lower(?)) THEN ${FIELD_WEIGHTS.spec} ELSE 0 END`
     );
     scoreParams.push(
       like,
@@ -284,7 +306,7 @@ function buildTextQuery(tokens: string[], phrase: string, useTrgm: boolean): Bui
   const scoreParts: string[] = [];
   const scoreParams: any[] = [];
   // Whole-phrase name match is the strongest signal.
-  scoreParts.push(`CASE WHEN p.name ILIKE ? THEN ${FIELD_WEIGHTS.namePhrase} ELSE 0 END`);
+  scoreParts.push(`CASE WHEN lower(p.name) LIKE lower(?) THEN ${FIELD_WEIGHTS.namePhrase} ELSE 0 END`);
   scoreParams.push(likePattern(phrase));
   for (const f of frags) {
     scoreParts.push(`(${f.scoreSql})`);
@@ -370,33 +392,31 @@ async function markZeroResults(q: string) {
 async function findDidYouMean(tokens: string[], useTrgm: boolean): Promise<string | null> {
   if (!useTrgm || tokens.length === 0) return null;
   try {
-    const corrected: string[] = [];
-    let changed = false;
-    for (const token of tokens) {
-      const thr = fuzzyThreshold(token);
-      if (thr === null) {
-        corrected.push(token);
-        continue;
-      }
-      const rows = await query<any[]>(
-        `SELECT w AS word, word_similarity(?, w) AS sim
-         FROM (
-           SELECT DISTINCT lower(unnest(string_to_array(regexp_replace(p.name, '[^a-zA-Z0-9 ]', ' ', 'g'), ' '))) AS w
-           FROM products p WHERE p.status = 'published'
-         ) words
-         WHERE length(w) >= 3 AND left(w, 1) = ? AND w <> ?
-         ORDER BY sim DESC LIMIT 1`,
-        [token, token[0], token]
-      );
-      const best = rows?.[0];
-      if (best && Number(best.sim) >= thr) {
-        corrected.push(best.word);
-        changed = true;
-      } else {
-        corrected.push(token);
-      }
-    }
-    return changed ? corrected.join(' ') : null;
+    // Per-token probes are independent; they used to run sequentially,
+    // each re-scanning every published product name's distinct words.
+    const results = await Promise.all(
+      tokens.map(async (token) => {
+        const thr = fuzzyThreshold(token);
+        if (thr === null) return { word: token, changed: false };
+        const rows = await query<any[]>(
+          `SELECT w AS word, word_similarity(?, w) AS sim
+           FROM (
+             SELECT DISTINCT lower(unnest(string_to_array(regexp_replace(p.name, '[^a-zA-Z0-9 ]', ' ', 'g'), ' '))) AS w
+             FROM products p WHERE p.status = 'published'
+           ) words
+           WHERE length(w) >= 3 AND left(w, 1) = ? AND w <> ?
+           ORDER BY sim DESC LIMIT 1`,
+          [token, token[0], token]
+        );
+        const best = rows?.[0];
+        return best && Number(best.sim) >= thr
+          ? { word: best.word as string, changed: true }
+          : { word: token, changed: false };
+      })
+    );
+    return results.some((r) => r.changed)
+      ? results.map((r) => r.word).join(' ')
+      : null;
   } catch {
     return null;
   }
@@ -489,8 +509,7 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
   let specialJoin = '';
   let specialColumns = 'NULL AS special_price, NULL AS special_starts_at, NULL AS special_ends_at, NULL AS offer_title, NULL AS offer_starts_at, NULL AS offer_ends_at';
   try {
-    await ensureSpecialPriceTable();
-    await ensureOfferTables();
+    await Promise.all([ensureSpecialPriceTable(), ensureOfferTables()]);
     specialJoin = LIVE_SPECIAL_JOIN;
     specialColumns = LIVE_SPECIAL_COLUMNS;
   } catch {
@@ -597,15 +616,19 @@ export async function getAutocompleteSuggestions(
   let specialJoin = '';
   let specialColumns = 'NULL AS special_price';
   try {
-    await ensureSpecialPriceTable();
-    await ensureOfferTables();
+    await Promise.all([ensureSpecialPriceTable(), ensureOfferTables()]);
     specialJoin = LIVE_SPECIAL_JOIN;
     specialColumns = 'sp.special_price';
   } catch {
     /* fall back to discount price only */
   }
 
-  const products = await query<any[]>(
+  const like = likePattern(tokens.join(' '));
+  // Products + category + brand suggestions in one parallel round
+  // (was 3 sequential queries per keystroke-debounce). Append order
+  // below is unchanged: products, then categories, then brands, cap 8.
+  const [products, categories, brands] = await Promise.all([
+    query<any[]>(
     `SELECT p.id, p.name, p.slug, p.sku, p.selling_price, p.discount_price,
             ${specialColumns},
             b.name as brand_name, c.name as category_name,
@@ -618,7 +641,16 @@ export async function getAutocompleteSuggestions(
      ORDER BY (${built.scoreSql} + ${BUSINESS_SCORE_SQL}) DESC
      LIMIT 6`,
     [...built.matchParams, ...built.scoreParams]
-  );
+    ),
+    query<any[]>(
+      `SELECT name, slug FROM categories WHERE is_active = 1 AND lower(name) LIKE lower(?) LIMIT 2`,
+      [like]
+    ),
+    query<any[]>(
+      `SELECT name, slug FROM brands WHERE is_active = 1 AND lower(name) LIKE lower(?) LIMIT 2`,
+      [like]
+    ),
+  ]);
 
   const suggestions: Suggestion[] = (Array.isArray(products) ? products : []).map((p) => {
     const selling = Number(p.selling_price || 0);
@@ -639,19 +671,10 @@ export async function getAutocompleteSuggestions(
     };
   });
 
-  const like = likePattern(tokens.join(' '));
-  const categories = await query<any[]>(
-    `SELECT name, slug FROM categories WHERE is_active = 1 AND name ILIKE ? LIMIT 2`,
-    [like]
-  );
   for (const c of Array.isArray(categories) ? categories : []) {
     if (suggestions.length >= 8) break;
     suggestions.push({ text: c.name, type: 'category', slug: `/${c.slug}` });
   }
-  const brands = await query<any[]>(
-    `SELECT name, slug FROM brands WHERE is_active = 1 AND name ILIKE ? LIMIT 2`,
-    [like]
-  );
   for (const b of Array.isArray(brands) ? brands : []) {
     if (suggestions.length >= 8) break;
     suggestions.push({ text: b.name, type: 'brand', slug: `/brand/${b.slug}` });

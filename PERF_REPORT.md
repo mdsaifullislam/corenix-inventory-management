@@ -106,3 +106,38 @@ special-price join missing on category/brand/products listings (price
 mismatch, correctness wave), converting 78 MB legacy uploads to WebP.
 Reminder: dev mode compiles each route on first click — browse with
 `npm run build` + `npm run start` for real speed.
+
+## Round 3 — 2026-12-23 (super fast, no loading feel)
+
+- Bundle: ApexCharts chunk (~1.02 MB raw / ~299 KB gzip) no longer loads on
+  dashboard open — KPI sparklines are inline SVG, charts mount near viewport
+  (IntersectionObserver). Home ProductCard/Footer dynamic (SSR on).
+  react-pdf verified server-only + serverExternalPackages.
+- Images: OptimizedImage quality 75, blur placeholder, priority only hero
+  slide 0 / product main / offer cover (popup demoted), raw <img> hot paths
+  converted (search thumbs, cart, related, brand logo, swatches).
+  public/uploads measured 81.4 MB (banners 72 MB, 21 duplicate groups
+  43.3 MB). New scripts/convert-uploads-webp.mjs (dry-run default,
+  non-destructive): 77.25 MB -> 7.57 MB candidates. DB URLs unchanged;
+  pointing DB at .webp is a later approved step. Do NOT run legacy
+  scripts/optimize-uploads.js (MySQL-era, edits DB).
+- Whole-catalogue loads gone: Admin Products server pagination/search/
+  filter (was 1,715 KiB background download; select-all = page only now),
+  PC Builder fetches per slot on modal open (0 product bytes on load,
+  cache 300s+SWR), delete-redirect pickers server-search.
+- Navigation: 11 missing loading.tsx added (page-matched), prefetch tuned
+  (admin links + flyout bursts off, Offer CTA on), categories/brands/
+  site-settings/banners cache headers, stores ISR 300. staleTimes dynamic
+  kept 30 for price freshness.
+- DB: home 6->4 queries, product 10->8 (3->2 rounds), category ~12->10
+  (7->4 rounds), suggestions parallel, 9+ covering/trgm indexes (columns
+  verified vs Dec-3 dump), search lower() LIKE so trgm indexes usable,
+  layout cache in-flight dedupe, startup index DDL 24 round-trips -> 1.
+- Verified: tsc clean; checkout 18, EMI 16, partner-money 12, RMA 6,
+  sanitize 14, search 29 (122/122 fixtures). No live DB in VM; build not
+  run (Google Fonts fetch). First restart creates new indexes.
+- Saiful: pull, npm run build, npm run start (production, not dev);
+  exclude repo/.next/node_modules from Defender real-time scan; smoke-test
+  dashboard charts on scroll, one PDF, Admin Products paging/filters,
+  PC Builder slot modal. Optional: node scripts/convert-uploads-webp.mjs
+  then --write.
