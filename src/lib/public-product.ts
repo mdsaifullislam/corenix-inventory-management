@@ -27,8 +27,10 @@ export function stripProductCosts<T extends Record<string, any>>(products: T[]):
 /**
  * Columns a public ProductCard actually renders. Listing queries select
  * this instead of p.* (~35 columns serialized into RSC HTML per card).
- * Assumes product table alias `p`.
+ * Assumes product table alias `p`. Every column must exist in the real
+ * products schema — there is no is_emi_eligible column (ProductCard
+ * derives EMI from price); selecting it 500s every listing.
  */
 export const CARD_COLUMNS = `p.id, p.name, p.slug, p.sku, p.brand_id, p.category_id,
               p.selling_price, p.discount_price, p.stock_status, p.status,
-              p.is_emi_eligible, p.created_at`;
+              p.created_at`;

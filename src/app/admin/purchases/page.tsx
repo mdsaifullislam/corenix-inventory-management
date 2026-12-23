@@ -9,6 +9,7 @@ import { showToast, confirmDialog } from '@/components/Toast';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { canManagePurchases, canPurchaseProducts } from '@/lib/permissions';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { useProductSearch } from '@/components/admin/useProductSearch';
 
 // ---------------------------------------------------------------------------
 // Purchases & Procurement — rebuilt on the invoice-header model.
@@ -104,7 +105,6 @@ export default function PurchasesPage() {
   const [pos, setPos] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [search, setSearch] = useState('');
-  const [products, setProducts] = useState<any[]>([]);
 
   // modals
   const [formMode, setFormMode] = useState<'purchase' | 'sale' | null>(null);
@@ -146,15 +146,6 @@ export default function PurchasesPage() {
     fetch('/api/auth/me').then((r) => r.json()).then((d) => setUser(d.user || null)).catch(() => {});
     loadAll();
   }, [loadAll]);
-
-  const loadProducts = useCallback(async () => {
-    if (products.length) return;
-    try {
-      const r = await fetch('/api/products?fields=list&limit=5000');
-      const d = await r.json();
-      setProducts(d.products || []);
-    } catch { /* picker is optional */ }
-  }, [products.length]);
 
   const openInvoice = async (inv: Invoice) => {
     try {
@@ -267,7 +258,7 @@ export default function PurchasesPage() {
           </div>
         )}
         {tab === 'purchases' && canBuy && (
-          <button onClick={() => { setFormMode('purchase'); loadProducts(); }} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Purchase</button>
+          <button onClick={() => setFormMode('purchase')} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Purchase</button>
         )}
         {tab === 'sales' && canBuy && (
           <button onClick={() => setFormMode('sale')} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Sale</button>
@@ -485,7 +476,6 @@ export default function PurchasesPage() {
           houses={houses}
           branches={branches}
           stock={stock}
-          products={products}
           onClose={() => setFormMode(null)}
           onSaved={() => { setFormMode(null); loadAll(); }}
         />
@@ -740,7 +730,7 @@ function HouseFormModal({ onClose, onSaved }: any) {
 // ---------------------------------------------------------------------------
 // New purchase / sale invoice form
 // ---------------------------------------------------------------------------
-function InvoiceFormModal({ mode, houses, branches, stock, products, onClose, onSaved }: any) {
+function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: any) {
   const isPurchase = mode === 'purchase';
   const [houseMode, setHouseMode] = useState<'existing' | 'new'>('existing');
   const [houseName, setHouseName] = useState('');
@@ -757,6 +747,12 @@ function InvoiceFormModal({ mode, houses, branches, stock, products, onClose, on
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
+  // Product suggestions search the server as you type (staff list mode:
+  // purchase_cost prefills unit cost, drafts included — same rows the old
+  // whole-catalogue download filtered client-side). One picker is open at
+  // a time, so one search state serves every line; picked name/cost are
+  // copied into the line itself and survive further searching.
+  const picker = useProductSearch({ variant: 'list', pageSize: 20, requireTerm: true });
 
   const pickHouse = (name: string) => {
     setHouseName(name);
@@ -776,6 +772,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, products, onClose, on
       model: p.model || '', unitCost: Number(p.purchase_cost || p.selling_price || 0),
     });
     setPickerFor(null);
+    picker.setSearch('');
   };
 
   const pickStock = (i: number, s: StockItem) => {
@@ -910,17 +907,27 @@ function InvoiceFormModal({ mode, houses, branches, stock, products, onClose, on
                   <div className="grid md:grid-cols-12 gap-2">
                     <div className="md:col-span-5 relative">
                       <input value={l.productName} placeholder="Product name *"
-                        onChange={(e) => { setLine(i, { productName: e.target.value, productId: null }); if (isPurchase) setPickerFor(i); }}
-                        onFocus={() => isPurchase && setPickerFor(i)} className={inputCls} />
-                      {isPurchase && pickerFor === i && l.productName && (
+                        onChange={(e) => { setLine(i, { productName: e.target.value, productId: null }); if (isPurchase) { setPickerFor(i); picker.setSearch(e.target.value); } }}
+                        onFocus={() => { if (isPurchase) { setPickerFor(i); picker.setSearch(l.productName); } }} className={inputCls} />
+                      {isPurchase && pickerFor === i && l.productName.trim() && (
                         <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-56 overflow-auto">
-                          {products.filter((p: any) => p.name.toLowerCase().includes(l.productName.toLowerCase()) || (p.sku || '').toLowerCase().includes(l.productName.toLowerCase())).slice(0, 8).map((p: any) => (
-                            <button key={p.id} onClick={() => pickProduct(i, p)} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50">
-                              <span className="font-medium">{p.name}</span>
-                              <span className="block text-xs text-slate-400">{p.brand_name} · {p.category_name} · Cost {tk(p.purchase_cost || p.selling_price)}</span>
-                            </button>
-                          ))}
-                          {products.length === 0 && <div className="px-3 py-2 text-xs text-slate-400">Loading catalogue…</div>}
+                          {picker.search !== l.productName || (picker.searching && picker.products.length === 0) ? (
+                            <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>
+                          ) : picker.searchError ? (
+                            <div className="px-3 py-2 text-xs text-red-500">{picker.searchError}</div>
+                          ) : picker.products.length === 0 ? (
+                            <div className="px-3 py-2 text-xs text-slate-400">No products match “{l.productName.trim()}”</div>
+                          ) : (
+                            <>
+                              {picker.products.slice(0, 8).map((p: any) => (
+                                <button key={p.id} onClick={() => pickProduct(i, p)} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50">
+                                  <span className="font-medium">{p.name}</span>
+                                  <span className="block text-xs text-slate-400">{p.brand_name} · {p.category_name} · Cost {tk(p.purchase_cost || p.selling_price)}</span>
+                                </button>
+                              ))}
+                              {picker.searching && <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>

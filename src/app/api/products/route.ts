@@ -44,6 +44,20 @@ export async function GET(req: NextRequest) {
         5000
       );
       await ensureSpecialPriceTable();
+      // Optional server-side search (Purchases invoice picker): same rows
+      // and columns as the full list, filtered in SQL so the picker no
+      // longer downloads the whole catalogue before suggesting anything.
+      // No q = unchanged full-list behaviour (Admin → Products).
+      const listQ = searchParams.get('q')?.trim();
+      const listParams: any[] = [];
+      let listWhere = "p.status != 'archived'";
+      if (listQ) {
+        // ILIKE + escaped wildcards, matching the public q search below.
+        const like = `%${listQ.replace(/[\\%_]/g, '\\$&')}%`;
+        listWhere +=
+          " AND (p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR b.name ILIKE ?)";
+        listParams.push(like, like, like, like);
+      }
       const products = await query<any[]>(
         `SELECT p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
                 p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
@@ -62,8 +76,9 @@ export async function GET(req: NextRequest) {
          LEFT JOIN product_descriptions pd ON pd.product_id = p.id
          LEFT JOIN product_seo seo ON seo.product_id = p.id
          ${LIVE_SPECIAL_PRICE_JOIN}
-         WHERE p.status != 'archived'
-         ORDER BY p.id DESC LIMIT ${listLimit}`
+         WHERE ${listWhere}
+         ORDER BY p.id DESC LIMIT ${listLimit}`,
+        listParams
       );
       return NextResponse.json({ products });
     }
@@ -145,7 +160,7 @@ export async function GET(req: NextRequest) {
       `SELECT p.id, p.name, p.slug, p.sku, p.model, p.brand_id, p.category_id,
               p.selling_price, p.discount_price, p.stock_status, p.status,
               p.is_pc_builder, p.pc_builder_component, p.warranty_period,
-              p.is_emi_eligible, p.created_at, ${LIVE_SPECIAL_COLUMNS},
+              p.created_at, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,

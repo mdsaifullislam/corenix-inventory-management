@@ -8,13 +8,34 @@ export interface PickerProduct {
   sku: string;
   primary_image?: string;
   brand_name?: string;
+  category_name?: string;
+  model?: string;
   selling_price?: number;
   discount_price?: number | null;
+  /** Staff list mode only — never present in public search rows. */
+  purchase_cost?: number;
   stock_status?: string;
   total_stock?: number | null;
 }
 
 const PAGE_SIZE = 200;
+
+export interface UseProductSearchOptions {
+  /**
+   * 'list' = staff-only fields=list mode (includes purchase_cost and
+   * draft products, excludes archived) — for pickers that prefill cost,
+   * e.g. Purchases invoice lines. Default 'public' = published only,
+   * no cost fields.
+   */
+  variant?: 'public' | 'list';
+  /** Rows per search page. Default 200; suggestion dropdowns use less. */
+  pageSize?: number;
+  /**
+   * Fetch only once a search term exists (no initial page load) — for
+   * type-to-search dropdowns that show nothing before typing.
+   */
+  requireTerm?: boolean;
+}
 
 /**
  * Server-side product search for admin pickers.
@@ -30,11 +51,12 @@ const PAGE_SIZE = 200;
  * kept in `knownById`, so the selected list keeps its names even when a
  * selected product is not in the current search results.
  */
-export function useProductSearch() {
+export function useProductSearch(options: UseProductSearchOptions = {}) {
+  const { variant = 'public', pageSize = PAGE_SIZE, requireTerm = false } = options;
   const [products, setProducts] = useState<PickerProduct[]>([]);
   const [knownById, setKnownById] = useState<Map<number, PickerProduct>>(new Map());
   const [search, setSearch] = useState('');
-  const [searching, setSearching] = useState(true);
+  const [searching, setSearching] = useState(!requireTerm);
   const [searchError, setSearchError] = useState('');
   const firstRun = useRef(true);
 
@@ -86,6 +108,14 @@ export function useProductSearch() {
 
   useEffect(() => {
     const term = search.trim();
+    if (requireTerm && !term) {
+      // Type-to-search dropdown: nothing to fetch or show yet.
+      firstRun.current = false;
+      setProducts([]);
+      setSearching(false);
+      setSearchError('');
+      return;
+    }
     const controller = new AbortController();
     // First load and clearing the box fetch immediately; typing debounces.
     const delay = firstRun.current || !term ? 0 : 300;
@@ -93,7 +123,8 @@ export function useProductSearch() {
     setSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+        const params = new URLSearchParams({ limit: String(pageSize) });
+        if (variant === 'list') params.set('fields', 'list');
         if (term) params.set('q', term);
         const res = await fetch(`/api/products?${params.toString()}`, {
           cache: 'no-store',
@@ -118,7 +149,7 @@ export function useProductSearch() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [search, mergeKnown]);
+  }, [search, mergeKnown, variant, pageSize, requireTerm]);
 
   return {
     products,
@@ -129,6 +160,6 @@ export function useProductSearch() {
     searchError,
     seedKnown,
     fetchKnownByIds,
-    pageSize: PAGE_SIZE,
+    pageSize,
   };
 }
