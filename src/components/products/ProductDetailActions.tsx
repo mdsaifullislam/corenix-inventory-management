@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Maximize2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { Maximize2, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { useProductVariant } from './ProductVariantContext';
 import OptimizedImage from '@/components/OptimizedImage';
@@ -41,6 +42,35 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
   }, [variant?.activeImage]);
 
   const displayImage = selectedImage || variant?.activeImage || images[0]?.image_url || '';
+
+  // Lightbox navigation cycles the gallery photos. The displayed photo may
+  // be a variant image outside the list (index -1) — arrows then start
+  // from the first/last gallery photo.
+  const zoomIndex = images.findIndex((img) => img.image_url === displayImage);
+  const stepZoom = useCallback((dir: 1 | -1) => {
+    if (images.length < 2) return;
+    const next = zoomIndex === -1
+      ? (dir === 1 ? 0 : images.length - 1)
+      : (zoomIndex + dir + images.length) % images.length;
+    setSelectedImage(images[next].image_url);
+  }, [images, zoomIndex]);
+
+  // While the lightbox is open: lock body scroll, Esc closes, arrows move.
+  useEffect(() => {
+    if (!isZoomed) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsZoomed(false);
+      else if (e.key === 'ArrowRight') stepZoom(1);
+      else if (e.key === 'ArrowLeft') stepZoom(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isZoomed, stepZoom]);
 
   return (
     <div className="flex flex-col gap-3 lg:gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
@@ -103,24 +133,64 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
         </div>
       )}
 
-      {/* Zoom Lightbox */}
-      {isZoomed && (
+      {/* Zoom Lightbox — portalled to <body>: rendered inline it sits
+          inside the sticky gallery / overflow-clip product panel, whose
+          stacking context traps its z-index below the sticky header
+          (z-50), the flip countdown and the WhatsApp button. At body
+          level z-[9999] covers the whole viewport, header included. */}
+      {isZoomed && createPortal(
         <div
-          className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 cursor-zoom-out"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${product.name} photo`}
+          className="fixed inset-0 z-[9999] bg-black/85 flex items-center justify-center p-4 sm:p-8 cursor-zoom-out"
           onClick={() => setIsZoomed(false)}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={displayImage || ''}
             alt={product.name}
-            width={1200}
-            height={1200}
-            className="max-h-[90vh] max-w-[90vw] object-contain bg-white rounded-xl p-4"
-            loading="lazy"
+            className="h-auto w-auto max-h-[92vh] max-w-[92vw] object-contain bg-white rounded-xl p-4 shadow-2xl cursor-default"
             decoding="async"
             onClick={(e) => e.stopPropagation()}
           />
-        </div>
+
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setIsZoomed(false)}
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/25"
+          >
+            <X className="h-6 w-6" />
+          </button>
+
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous photo"
+                onClick={(e) => { e.stopPropagation(); stepZoom(-1); }}
+                className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/25 sm:left-5"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next photo"
+                onClick={(e) => { e.stopPropagation(); stepZoom(1); }}
+                className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/25 sm:right-5"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+              {zoomIndex !== -1 && (
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+                  {zoomIndex + 1} / {images.length}
+                </div>
+              )}
+            </>
+          )}
+        </div>,
+        document.body
       )}
     </div>
   );
