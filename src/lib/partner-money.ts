@@ -59,6 +59,92 @@ export function validatePaymentAmount(amountRaw: any, dueRaw: any): number {
 }
 
 // ---------------------------------------------------------------------------
+// House-level payment allocation (FIFO)
+// A payment made to/from a house without picking an invoice is spread over
+// that house's open invoices of one direction (purchase dues = we pay,
+// sale dues = we collect), oldest invoice first. Pure: the caller locks and
+// re-reads the invoice rows inside its transaction, then applies exactly
+// these allocations, so the split can never disagree with the dues checked.
+// ---------------------------------------------------------------------------
+
+export interface OpenInvoiceForAllocation {
+  id: number;
+  invoice_no: string;
+  total_amount: any;
+  paid_amount: any;
+  created_at: any;
+}
+export interface HousePaymentAllocation {
+  invoice_id: number;
+  invoice_no: string;
+  amount: number;
+  due_before: number;
+  due_after: number;
+  paid_after: number;
+  payment_status: string;
+}
+
+export function allocateHousePaymentFifo(
+  invoices: OpenInvoiceForAllocation[],
+  amountRaw: any,
+  direction: 'pay' | 'collect'
+): { amount: number; total_due: number; remaining_due: number; allocations: HousePaymentAllocation[] } {
+  const amount = roundMoney(Number(amountRaw));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new PartnerPaymentError('Payment amount must be greater than zero.');
+  }
+  // Oldest first; id breaks same-instant ties (insertion order).
+  const open = (invoices || [])
+    .map((inv) => ({ inv, money: invoiceMoney(inv.total_amount, inv.paid_amount) }))
+    .filter((x) => x.money.due_amount > MONEY_EPS)
+    .sort((a, b) =>
+      new Date(a.inv.created_at).getTime() - new Date(b.inv.created_at).getTime() ||
+      Number(a.inv.id) - Number(b.inv.id));
+  const total_due = roundMoney(open.reduce((s, x) => s + x.money.due_amount, 0));
+  if (total_due <= MONEY_EPS) {
+    throw new PartnerPaymentError(
+      direction === 'pay'
+        ? 'This house has no open purchase dues — nothing to pay.'
+        : 'This house has no open sale dues — nothing to collect.',
+      400,
+      'already_paid'
+    );
+  }
+  if (amount > total_due + MONEY_EPS) {
+    throw new PartnerPaymentError(
+      `Amount exceeds the house's total ${direction === 'pay' ? 'payable' : 'receivable'} due of ${total_due.toFixed(2)}.`,
+      400,
+      'overpayment'
+    );
+  }
+  const applied = Math.min(amount, total_due);
+  let remaining = applied;
+  const allocations: HousePaymentAllocation[] = [];
+  for (const { inv, money } of open) {
+    if (remaining <= MONEY_EPS) break;
+    const pay = roundMoney(Math.min(remaining, money.due_amount));
+    if (pay <= 0) continue;
+    remaining = roundMoney(remaining - pay);
+    const after = invoiceMoney(money.total_amount, money.paid_amount + pay);
+    allocations.push({
+      invoice_id: Number(inv.id),
+      invoice_no: inv.invoice_no,
+      amount: pay,
+      due_before: money.due_amount,
+      due_after: after.due_amount,
+      paid_after: after.paid_amount,
+      payment_status: after.payment_status,
+    });
+  }
+  return {
+    amount: applied,
+    total_due,
+    remaining_due: roundMoney(total_due - applied),
+    allocations,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Ledger
 // Debit  = sale invoices (house took goods) + purchase payments (we paid)
 // Credit = purchase invoices (we took goods) + sale collections (house paid)

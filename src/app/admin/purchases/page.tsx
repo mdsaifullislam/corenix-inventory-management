@@ -110,6 +110,7 @@ export default function PurchasesPage() {
   // modals
   const [formMode, setFormMode] = useState<'purchase' | 'sale' | null>(null);
   const [payFor, setPayFor] = useState<Invoice | null>(null);
+  const [housePayFor, setHousePayFor] = useState<{ name: string; payable: number; receivable: number } | null>(null);
   const [viewInvoice, setViewInvoice] = useState<{ invoice: Invoice; lines: Line[]; payments: Payment[] } | null>(null);
   const [houseForm, setHouseForm] = useState(false);
   const [busyAction, setBusyAction] = useState(''); // in-flight delete/print, blocks double-submit
@@ -237,6 +238,17 @@ export default function PurchasesPage() {
     String(h.phone || '').toLowerCase().includes(q));
 
   const branchName = (id: number) => branches.find((b) => b.id === id)?.name || `Branch ${id}`;
+
+  // House-level dues derived from invoice headers (total - paid, clamped
+  // per invoice) — the same figures the server allocates against FIFO.
+  const houseDues = (name: string) => {
+    const key = name.replace(/\s+/g, ' ').trim().toLowerCase();
+    const dueOf = (invs: Invoice[]) => invs
+      .filter((i) => i.house_name.replace(/\s+/g, ' ').trim().toLowerCase() === key)
+      .reduce((sum, i) => sum + Math.max(0, Number(i.total_amount || 0) - Number(i.paid_amount || 0)), 0);
+    return { payable: dueOf(purchaseInvoices), receivable: dueOf(saleInvoices) };
+  };
+  const openHousePayment = (name: string) => setHousePayFor({ name, ...houseDues(name) });
 
   if (loading) {
     return <div className="p-8 text-slate-500 flex items-center gap-2"><RefreshCw className="animate-spin" size={18} /> Loading Purchases & Procurement…</div>;
@@ -374,8 +386,16 @@ export default function PurchasesPage() {
                   <div className="text-xs text-slate-400">{h.contact_person || '—'} · {h.phone || '—'}</div>
                   <div className="text-xs text-slate-400">{h.address || ''}</div>
                 </div>
-                {canManage && <button onClick={() => { setTab('ledger'); setLedgerHouse(h.name); setLedgerData(null); setTimeout(() => loadLedger(h.name), 30); }}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"><Scale size={13} /> Ledger</button>}
+                {canManage && (
+                  <div className="flex flex-col gap-1.5 shrink-0">
+                    <button onClick={() => { setTab('ledger'); setLedgerHouse(h.name); setLedgerData(null); setTimeout(() => loadLedger(h.name), 30); }}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"><Scale size={13} /> Ledger</button>
+                    {(() => { const d = houseDues(h.name); return d.payable > 0 || d.receivable > 0; })() && (
+                      <button onClick={() => openHousePayment(h.name)} title="Record a payment for this house (allocated oldest invoice first)"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Record Payment</button>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="bg-slate-50 rounded-lg p-2">
@@ -431,6 +451,10 @@ export default function PurchasesPage() {
             <button onClick={() => loadLedger()} disabled={ledgerLoading} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50">
               {ledgerLoading ? 'Loading…' : 'Show Ledger'}
             </button>
+            {canManage && ledgerHouse && (
+              <button onClick={() => openHousePayment(ledgerHouse)} title="Record a payment for this house (allocated oldest invoice first)"
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Record Payment</button>
+            )}
             {ledgerData && (
               <button onClick={() => doPrint({ kind: 'ledger', data: ledgerData, houseName: ledgerHouse, from: ledgerFrom, to: ledgerTo })}
                 className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold flex items-center gap-1.5"><Printer size={15} /> Print Statement</button>
@@ -538,6 +562,13 @@ export default function PurchasesPage() {
           invoice={payFor}
           onClose={() => setPayFor(null)}
           onSaved={() => { setPayFor(null); setViewInvoice(null); loadAll(); }}
+        />
+      )}
+      {housePayFor && (
+        <HousePaymentModal
+          house={housePayFor}
+          onClose={() => setHousePayFor(null)}
+          onSaved={() => { setHousePayFor(null); loadAll(); if (tab === 'ledger' && ledgerHouse) loadLedger(); }}
         />
       )}
       {houseForm && (
@@ -718,6 +749,121 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
           <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Cancel</button>
           <button onClick={submit} disabled={saving} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
             {saving ? 'Saving…' : isPurchase ? 'Record Payment' : 'Record Collection'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+// ---------------------------------------------------------------------------
+// House-level payment modal — pay/collect a house without picking an
+// invoice; the server allocates FIFO across its open invoices.
+// ---------------------------------------------------------------------------
+function HousePaymentModal({ house, onClose, onSaved }: any) {
+  const payable = Number(house.payable || 0);
+  const receivable = Number(house.receivable || 0);
+  const bothOpen = payable > 0 && receivable > 0;
+  const [direction, setDirection] = useState<'pay' | 'collect'>(payable > 0 ? 'pay' : 'collect');
+  const due = direction === 'pay' ? payable : receivable;
+  const [amount, setAmount] = useState(String(due));
+  const [method, setMethod] = useState('Cash');
+  const [reference, setReference] = useState('');
+  const [notes, setNotes] = useState('');
+  const today = new Date();
+  const [date, setDate] = useState(
+    `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  );
+  const [saving, setSaving] = useState(false);
+
+  const pickDirection = (d: 'pay' | 'collect') => {
+    setDirection(d);
+    setAmount(String(d === 'pay' ? payable : receivable));
+  };
+
+  const submit = async () => {
+    if (saving) return;
+    const amt = Number(amount);
+    if (!amt || amt <= 0) { showToast('Enter a valid amount', 'error'); return; }
+    if (amt > due + 0.001) { showToast(`Amount exceeds the house's total due of ${tk2(due)}`, 'error'); return; }
+    if (!date) { showToast('Pick a payment date', 'error'); return; }
+    setSaving(true);
+    try {
+      const r = await fetch('/api/admin/purchases/other-house/house-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          houseName: house.name, direction, amount: amt,
+          paymentMethod: method, paymentReference: reference, notes, date,
+        }),
+      });
+      const d = await r.json();
+      if (d.success) {
+        const allocs = (d.allocations || []).map((a: any) => `${a.invoice_no} ${tk(a.amount)}`).join(', ');
+        showToast(`${direction === 'pay' ? 'Payment' : 'Collection'} recorded — ${allocs}`, 'success');
+        onSaved();
+      } else showToast(d.error || 'Failed to record house payment', 'error');
+    } catch { showToast('Failed to record house payment', 'error'); }
+    setSaving(false);
+  };
+
+  return (
+    // z-[70]: above the invoice/house modals (z-50), same as PaymentModal
+    <div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
+      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div className="font-bold">Record Payment — {house.name}</div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+        </div>
+        <div className="px-5 py-4 space-y-3 text-sm">
+          {bothOpen ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => pickDirection('pay')}
+                className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'pay' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600'}`}>
+                Pay House<div className="text-xs font-normal opacity-80">We owe {tk2(payable)}</div>
+              </button>
+              <button onClick={() => pickDirection('collect')}
+                className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'collect' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600'}`}>
+                Collect from House<div className="text-xs font-normal opacity-80">Owes us {tk2(receivable)}</div>
+              </button>
+            </div>
+          ) : (
+            <div className="bg-slate-50 rounded-lg p-3 flex justify-between">
+              <span className="text-slate-500">{direction === 'pay' ? 'We owe this house' : 'This house owes us'}</span>
+              <span>Total due: <b className="text-red-600">{tk2(due)}</b></span>
+            </div>
+          )}
+          <p className="text-xs text-slate-400">Allocated to the oldest open {direction === 'pay' ? 'purchase' : 'sale'} invoices first.</p>
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-500">Amount (৳)</span>
+            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-500">Method</span>
+              <select value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2">
+                <option>Cash</option><option>Bank Transfer</option><option>bKash</option><option>Nagad</option><option>Cheque</option><option>Card</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-500">Date</span>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+            </label>
+          </div>
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-500">Reference</span>
+            <input value={reference} onChange={(e) => setReference(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" placeholder="Txn / cheque no" />
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-500">Notes</span>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+          </label>
+        </div>
+        <div className="px-5 py-4 border-t border-slate-100 flex justify-end gap-2">
+          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Cancel</button>
+          <button onClick={submit} disabled={saving || due <= 0} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
+            {saving ? 'Saving…' : direction === 'pay' ? 'Record Payment' : 'Record Collection'}
           </button>
         </div>
       </div>

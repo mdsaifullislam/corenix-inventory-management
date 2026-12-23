@@ -20,7 +20,7 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { deriveStatus, invoiceMoney, validatePaymentAmount, buildLedger, roundMoney } =
+const { deriveStatus, invoiceMoney, validatePaymentAmount, buildLedger, roundMoney, allocateHousePaymentFifo } =
   require(join(outDir, 'partner-money.js'));
 
 let passed = 0;
@@ -136,6 +136,47 @@ check('same-instant invoice sorts before its payment; float dust rounded', () =>
   );
   assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'PAYMENT']);
   assert.equal(l.closing_balance, 0);
+});
+
+
+const openInv = (id, no, total, paid, date) => ({
+  id, invoice_no: no, total_amount: total, paid_amount: paid, created_at: date,
+});
+
+check('house payment FIFO: oldest first, partial last, statuses derived', () => {
+  // Deliberately unordered input; P2 is older than P1, P0 already paid.
+  const plan = allocateHousePaymentFifo([
+    openInv(2, 'P1', 100000, 0, '2026-12-05T10:00:00'),
+    openInv(1, 'P2', 50000, 20000, '2026-12-01T10:00:00'),
+    openInv(3, 'P0', 9999, 9999, '2026-11-01T10:00:00'),
+    openInv(4, 'P3', 40000, 0, '2026-12-10T10:00:00'),
+  ], 100000, 'pay');
+  assert.equal(plan.total_due, 170000);
+  assert.equal(plan.remaining_due, 70000);
+  assert.deepEqual(plan.allocations.map((a) => [a.invoice_no, a.amount, a.due_after, a.payment_status]), [
+    ['P2', 30000, 0, 'paid'],
+    ['P1', 70000, 30000, 'partially_paid'],
+  ]);
+  assert.equal(plan.allocations.reduce((s, a) => s + a.amount, 0), 100000);
+});
+
+check('house payment FIFO: exact total clears all; paisa dust; same-instant id order', () => {
+  const plan = allocateHousePaymentFifo([
+    openInv(9, 'S2', 100.1, 0, '2026-12-01T10:00:00'),
+    openInv(8, 'S1', 200.2, 0, '2026-12-01T10:00:00'),
+  ], 300.304, 'collect');
+  assert.equal(plan.amount, 300.3);
+  assert.equal(plan.remaining_due, 0);
+  assert.deepEqual(plan.allocations.map((a) => a.invoice_no), ['S1', 'S2']);
+});
+
+check('house payment FIFO: overpayment / zero / nothing due rejected per direction', () => {
+  const open = [openInv(1, 'P1', 50000, 10000, '2026-12-01T10:00:00')];
+  assert.throws(() => allocateHousePaymentFifo(open, 40000.01, 'pay'), /exceeds the house's total payable due of 40000\.00/);
+  assert.throws(() => allocateHousePaymentFifo(open, 0, 'pay'), /greater than zero/);
+  assert.throws(() => allocateHousePaymentFifo(open, 'abc', 'collect'), /greater than zero/);
+  assert.throws(() => allocateHousePaymentFifo([], 100, 'pay'), /no open purchase dues/);
+  assert.throws(() => allocateHousePaymentFifo([openInv(1, 'S1', 100, 100, '2026-12-01')], 100, 'collect'), /no open sale dues/);
 });
 
 console.log(`\nAll ${passed} partner-money tests passed.`);

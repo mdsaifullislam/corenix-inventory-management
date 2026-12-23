@@ -1,6 +1,7 @@
 import { query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
 import {
   deriveStatus, invoiceMoney, roundMoney, validatePaymentAmount, PartnerPaymentError,
+  allocateHousePaymentFifo, parseLedgerDate,
 } from '@/lib/partner-money';
 
 export { deriveStatus, PartnerPaymentError };
@@ -74,6 +75,76 @@ export async function allocateToLines(
   return allocated;
 }
 
+// Apply one allocated amount to one locked invoice header + lines + log on
+// the caller's transaction connection. `invoice` must already be locked
+// (SELECT ... FOR UPDATE) and re-read inside that transaction; `amount`
+// must already be validated against its derived due. One payment-log row
+// per allocation, reference_no = invoice_no, so the ledger shows exactly
+// which invoice each slice settled and balances foot with no double count.
+async function applyPaymentToLockedInvoice(
+  conn: DbConnection,
+  invoice: any,
+  amount: number,
+  opts: {
+    kind: 'purchase_payment' | 'sale_collection';
+    paymentMethod?: string | null;
+    paymentReference?: string | null;
+    notes?: string | null;
+    actorName?: string | null;
+    actorId: number;
+    paymentDate?: string | null; // YYYY-MM-DD; null = now
+  }
+) {
+  const before = invoiceMoney(invoice.total_amount, invoice.paid_amount);
+  const after = invoiceMoney(before.total_amount, before.paid_amount + amount);
+  await conn.query(
+    `UPDATE partner_invoices SET paid_amount = ?, due_amount = ?, payment_status = ?,
+       payment_method = COALESCE(?, payment_method), updated_at = NOW() WHERE id = ?`,
+    [after.paid_amount, after.due_amount, after.payment_status, opts.paymentMethod || null, invoice.id]
+  );
+  const allocated = await allocateToLines(
+    opts.kind === 'purchase_payment' ? 'other_house_purchases' : 'other_house_sales',
+    invoice.id,
+    amount,
+    conn
+  );
+  const [inserted] = await conn.query<any>(
+    `INSERT INTO partner_house_payments (
+       house_name, branch_id, type, purchase_id, sale_id, invoice_id, reference_no,
+       product_name, serial_number, amount, payment_method, payment_reference,
+       notes, received_by_name, recorded_by, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?::timestamp, NOW()))`,
+    [
+      invoice.house_name,
+      invoice.branch_id,
+      opts.kind,
+      null,
+      null,
+      invoice.id,
+      invoice.invoice_no,
+      null,
+      null,
+      amount,
+      opts.paymentMethod || 'Cash',
+      opts.paymentReference || null,
+      opts.notes || null,
+      opts.actorName || null,
+      opts.actorId,
+      // Midday stamp: a backdated payment stays on its calendar date in the
+      // ledger whatever timezone renders it.
+      opts.paymentDate ? `${opts.paymentDate} 12:00:00` : null,
+    ]
+  );
+  return {
+    paid_amount: after.paid_amount,
+    due_amount: after.due_amount,
+    payment_status: after.payment_status,
+    amount,
+    allocated_to_lines: allocated,
+    payment_id: inserted?.insertId ?? null,
+  };
+}
+
 // Apply a payment (or collection) to an invoice header + lines + log,
 // atomically: the header row is locked (SELECT ... FOR UPDATE) and re-read
 // inside the transaction, so two concurrent settlements can never both
@@ -118,50 +189,99 @@ export async function applyInvoicePayment(opts: {
     // drifted header self-heals on the next payment instead of compounding.
     const before = invoiceMoney(invoice.total_amount, invoice.paid_amount);
     const amount = validatePaymentAmount(opts.amount, before.due_amount);
-    const after = invoiceMoney(before.total_amount, before.paid_amount + amount);
+    return applyPaymentToLockedInvoice(conn, invoice, amount, opts);
+  });
+}
 
-    await conn.query(
-      `UPDATE partner_invoices SET paid_amount = ?, due_amount = ?, payment_status = ?,
-         payment_method = COALESCE(?, payment_method), updated_at = NOW() WHERE id = ?`,
-      [after.paid_amount, after.due_amount, after.payment_status, opts.paymentMethod || null, invoice.id]
+// House-level payment, independent of any single invoice: pay a house what
+// we owe it (direction 'pay', open purchase dues) or collect what it owes
+// us ('collect', open sale dues). The amount is allocated FIFO — oldest
+// open invoice first — updating each header, its lines and one payment-log
+// row per allocation, all in one transaction with every open invoice of
+// that direction locked, so a concurrent settle can never double-spend a
+// due. Overpaying the house's total due for that direction is rejected.
+export async function applyHousePayment(opts: {
+  houseName: string;
+  direction: 'pay' | 'collect';
+  amount: number;
+  paymentMethod?: string | null;
+  paymentReference?: string | null;
+  notes?: string | null;
+  paymentDate?: string | null; // YYYY-MM-DD; null/empty = today (now)
+  actorName?: string | null;
+  actorId: number;
+}) {
+  const houseKey = normName(opts.houseName);
+  if (!houseKey) throw new PartnerPaymentError('Partner house is required.', 400, 'house_required');
+  if (opts.direction !== 'pay' && opts.direction !== 'collect') {
+    throw new PartnerPaymentError('Direction must be "pay" or "collect".', 400, 'invalid_direction');
+  }
+  validatePaymentAmount(opts.amount, Number.MAX_SAFE_INTEGER);
+  let paymentDate: string | null = null;
+  if (opts.paymentDate) {
+    const dt = parseLedgerDate(String(opts.paymentDate), 'Payment date');
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    if (dt.getTime() > today.getTime()) {
+      throw new PartnerPaymentError('Payment date cannot be in the future.', 400, 'invalid_date');
+    }
+    paymentDate = String(opts.paymentDate);
+  }
+  const type = opts.direction === 'pay' ? 'purchase' : 'sale';
+  const kind = opts.direction === 'pay' ? 'purchase_payment' : 'sale_collection';
+
+  return withTransaction(async (conn) => {
+    // Canonical house spelling from the directory when registered; an
+    // unregistered house that only exists on invoices can still be paid.
+    const [houseRows] = await conn.query<any[]>(
+      `SELECT name FROM partner_houses
+       WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = lower(?)`,
+      [houseKey]
     );
-    const allocated = await allocateToLines(
-      kind === 'purchase_payment' ? 'other_house_purchases' : 'other_house_sales',
-      invoice.id,
-      amount,
-      conn
+    const [invoices] = await conn.query<any[]>(
+      `SELECT * FROM partner_invoices
+       WHERE type = ? AND lower(regexp_replace(house_name, '\\s+', ' ', 'g')) = lower(?)
+         AND total_amount - paid_amount > 0.005
+       ORDER BY created_at ASC, id ASC
+       FOR UPDATE`,
+      [type, houseKey]
     );
-    const [inserted] = await conn.query<any>(
-      `INSERT INTO partner_house_payments (
-         house_name, branch_id, type, purchase_id, sale_id, invoice_id, reference_no,
-         product_name, serial_number, amount, payment_method, payment_reference,
-         notes, received_by_name, recorded_by, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [
-        invoice.house_name,
-        invoice.branch_id,
+    if (!houseRows?.[0] && !(invoices || []).length) {
+      // Distinguish unknown house from a known house with nothing due:
+      // check for any invoice of either type before declaring it unknown.
+      const [anyRows] = await conn.query<any[]>(
+        `SELECT id FROM partner_invoices
+         WHERE lower(regexp_replace(house_name, '\\s+', ' ', 'g')) = lower(?) LIMIT 1`,
+        [houseKey]
+      );
+      if (!anyRows?.length) {
+        throw new PartnerPaymentError(`Partner house "${houseKey}" was not found.`, 404, 'house_not_found');
+      }
+    }
+    const plan = allocateHousePaymentFifo(invoices || [], opts.amount, opts.direction);
+    const byId = new Map((invoices || []).map((inv: any) => [Number(inv.id), inv]));
+    const notePrefix = opts.direction === 'pay' ? 'House payment' : 'House collection';
+    const notes = opts.notes ? `${notePrefix} — ${opts.notes}` : notePrefix;
+    const allocations = [];
+    for (const alloc of plan.allocations) {
+      const result = await applyPaymentToLockedInvoice(conn, byId.get(alloc.invoice_id), alloc.amount, {
         kind,
-        null,
-        null,
-        invoice.id,
-        invoice.invoice_no,
-        null,
-        null,
-        amount,
-        opts.paymentMethod || 'Cash',
-        opts.paymentReference || null,
-        opts.notes || null,
-        opts.actorName || null,
-        opts.actorId,
-      ]
-    );
+        paymentMethod: opts.paymentMethod,
+        paymentReference: opts.paymentReference,
+        notes,
+        actorName: opts.actorName,
+        actorId: opts.actorId,
+        paymentDate,
+      });
+      allocations.push({ ...alloc, payment_id: result.payment_id });
+    }
     return {
-      paid_amount: after.paid_amount,
-      due_amount: after.due_amount,
-      payment_status: after.payment_status,
-      amount,
-      allocated_to_lines: allocated,
-      payment_id: inserted?.insertId ?? null,
+      house_name: houseRows?.[0]?.name || invoices?.[0]?.house_name || houseKey,
+      direction: opts.direction,
+      amount: plan.amount,
+      total_due_before: plan.total_due,
+      remaining_due: plan.remaining_due,
+      allocations,
     };
   });
 }
