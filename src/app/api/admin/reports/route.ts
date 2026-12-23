@@ -165,7 +165,7 @@ export async function GET(req: NextRequest) {
 
     const rmaDate = dateRangeSql('created_at', range);
     const rmaRes = await query<any[]>(
-      `SELECT COALESCE(SUM(total_rma_cost), 0) as total_rma FROM rma_cases WHERE 1=1${rmaDate.sql}`,
+      `SELECT COALESCE(SUM(total_rma_cost), 0) as total_rma FROM rma_cases WHERE status != 'rejected'${rmaDate.sql}`,
       rmaDate.params
     );
     const rmaCosts = Number(rmaRes[0]?.total_rma || 0);

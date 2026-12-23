@@ -51,6 +51,8 @@ export default function AdminRmaPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [drafts, setDrafts] = useState<Record<number, { resolution: string; note: string }>>({});
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +101,7 @@ export default function AdminRmaPage() {
 
   const totalRmaCost = cases.reduce((sum, c) => sum + Number(c.total_rma_cost || 0), 0);
   const activeCases = cases.filter((c) => !isRmaTerminal(c.status)).length;
+  const requestedCases = cases.filter((c) => c.status === 'requested').length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -154,7 +157,13 @@ export default function AdminRmaPage() {
         <div className="p-4 rounded-2xl bg-navy-900 border border-slate-800">
           <span className="text-xs text-slate-400 font-semibold block">Active in Hub</span>
           <span className="text-2xl font-black text-amber-400">{activeCases} Active</span>
-          <span className="text-xs text-amber-400/80 mt-1 block">Under inspection & repair</span>
+          <button
+            onClick={() => setStatusFilter('requested')}
+            className="text-xs text-amber-400/80 mt-1 block hover:text-amber-300 font-semibold"
+            title="Show warranty requests awaiting approval"
+          >
+            {requestedCases} requested for warranty — awaiting approval
+          </button>
         </div>
         <div className="p-4 rounded-2xl bg-navy-900 border border-slate-800">
           <span className="text-xs text-slate-400 font-semibold block">Total RMA Cost</span>
@@ -224,9 +233,19 @@ export default function AdminRmaPage() {
                 const currentStep = RMA_STATUS_STEP[r.status] ?? 0;
                 return (
                   <React.Fragment key={r.id}>
-                    <tr className="hover:bg-slate-800/40 transition-colors">
+                    <tr className={`hover:bg-slate-800/40 transition-colors ${r.status === 'requested' ? 'bg-amber-50 dark:bg-amber-950/30' : ''}`}>
                       <td className="py-3 px-4">
                         <span className="font-mono font-bold text-brand-400 block">{r.rma_number}</span>
+                        {r.status === 'requested' && (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-navy-950 text-[10px] font-black uppercase tracking-wide">
+                            New warranty request
+                          </span>
+                        )}
+                        {r.status === 'rejected' && (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black uppercase tracking-wide">
+                            Rejected
+                          </span>
+                        )}
                         <span className="text-[10px] text-slate-500">{fmtDate(r.created_at)}</span>
                       </td>
                       <td className="py-3 px-4">
@@ -280,8 +299,32 @@ export default function AdminRmaPage() {
                           ))}
                         </select>
                         <span className="block text-[10px] text-slate-500 mt-1">
-                          Stage {currentStep + 1}/6 · {RMA_STEPS[currentStep].label}
+                          Stage {currentStep + 1}/7 · {RMA_STEPS[currentStep].label}
                         </span>
+                        {r.status === 'requested' && (
+                          <span className="flex gap-1.5 justify-center mt-2">
+                            <button
+                              disabled={savingId === r.id}
+                              onClick={() =>
+                                patchCase(r, { status: 'received' }, `${r.rma_number} approved & received`)
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-[11px] disabled:opacity-50"
+                            >
+                              Approve / Receive
+                            </button>
+                            <button
+                              disabled={savingId === r.id}
+                              onClick={() => {
+                                setRejectingId(rejectingId === r.id ? null : r.id);
+                                setRejectReason('');
+                                setExpandedId(r.id);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right">
                         <span className="font-mono font-black text-rose-400 block">
@@ -312,7 +355,7 @@ export default function AdminRmaPage() {
                       <tr>
                         <td colSpan={7} className="py-4 px-4 bg-slate-50 dark:bg-slate-900/50">
                           {/* Stage stepper — click a stage to move the case there */}
-                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 mb-4">
+                          <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 mb-4">
                             {RMA_STEPS.map((st, idx) => (
                               <button
                                 key={st.key}
@@ -341,6 +384,42 @@ export default function AdminRmaPage() {
                             ))}
                           </div>
 
+                          {rejectingId === r.id && r.status === 'requested' && (
+                            <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-500/40 space-y-2">
+                              <label className="text-xs font-bold text-rose-700 dark:text-rose-300 block">
+                                Rejection reason (customer sees this on tracking) *
+                              </label>
+                              <textarea
+                                rows={2}
+                                className={inputCls}
+                                value={rejectReason}
+                                onChange={(e) => setRejectReason(e.target.value)}
+                                placeholder="e.g. Warranty expired on 12 Dec 2026; paid service available."
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  disabled={savingId === r.id || !rejectReason.trim()}
+                                  onClick={async () => {
+                                    const ok = await patchCase(
+                                      r,
+                                      { status: 'rejected', rejectionReason: rejectReason.trim() },
+                                      `${r.rma_number} rejected`
+                                    );
+                                    if (ok) { setRejectingId(null); setRejectReason(''); }
+                                  }}
+                                  className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs disabled:opacity-50"
+                                >
+                                  Confirm Reject
+                                </button>
+                                <button
+                                  onClick={() => { setRejectingId(null); setRejectReason(''); }}
+                                  className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold text-xs"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                             <div className="space-y-2">
                               <p>

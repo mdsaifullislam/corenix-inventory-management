@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import pool from '@/lib/db';
+import { ensureRmaStatusConstraint } from '@/lib/rma-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,9 @@ export const dynamic = 'force-dynamic';
  * product_serials (rma_cases.product_id is NOT NULL).
  * Tracking requires the exact RMA number or exact serial — not a
  * phone number alone, which would expose other customers' cases.
+ * A submitted warranty request starts as 'requested' (product not yet
+ * received, serial untouched); staff approve/receive or reject it
+ * from Admin -> RMA.
  */
 
 const unavailable = () =>
@@ -30,7 +34,7 @@ export async function GET(req: NextRequest) {
   try {
     const res = await pool.query(
       `SELECT r.rma_number, r.status, r.serial_number, r.problem_description,
-              r.resolution_notes, r.received_at, r.closed_at,
+              r.resolution_notes, r.received_at, r.closed_at, r.created_at,
               p.name AS product_name
          FROM rma_cases r
          JOIN products p ON p.id = r.product_id
@@ -64,6 +68,7 @@ export async function GET(req: NextRequest) {
         problem_description: c.problem_description,
         notes: c.resolution_notes || null,
         received_at: c.received_at,
+        created_at: c.created_at,
         closed_at: c.closed_at,
         history: history.rows,
       },
@@ -105,7 +110,7 @@ export async function POST(req: NextRequest) {
     // creating duplicates on resubmit.
     const open = await pool.query(
       `SELECT rma_number FROM rma_cases
-        WHERE serial_number = $1 AND status NOT IN ('delivered', 'closed')
+        WHERE serial_number = $1 AND status NOT IN ('delivered', 'closed', 'rejected')
         ORDER BY id DESC LIMIT 1`,
       [serialNumber]
     );
@@ -117,25 +122,40 @@ export async function POST(req: NextRequest) {
         message: 'An open service case already exists for this serial.',
       });
     }
+    await ensureRmaStatusConstraint();
     const year = new Date().getFullYear();
     for (let attempt = 0; attempt < 5; attempt++) {
       const rmaNumber = `RMA-${year}-${Math.floor(100000 + Math.random() * 900000)}`;
+      const client = await pool.connect();
       try {
-        const inserted = await pool.query(
+        await client.query('BEGIN');
+        const inserted = await client.query(
           `INSERT INTO rma_cases
-             (rma_number, customer_name, customer_phone, product_id, serial_number, problem_description, status)
-           VALUES ($1, $2, $3, $4, $5, $6, 'received')
+             (rma_number, customer_name, customer_phone, product_id, serial_number, problem_description, status, received_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'requested', NULL)
            RETURNING id`,
           [rmaNumber, customerName, phone, serial.rows[0].product_id, serialNumber, problem]
         );
-        await pool.query(
-          `INSERT INTO rma_status_history (rma_id, status, notes) VALUES ($1, 'received', 'Ticket submitted online; awaiting drop-off/inspection.')`,
+        await client.query(
+          `INSERT INTO rma_status_history (rma_id, status, notes) VALUES ($1, 'requested', 'Warranty requested online; awaiting approval. Product not yet received.')`,
           [inserted.rows[0].id]
         );
-        return NextResponse.json({ success: true, rmaNumber });
+        await client.query('COMMIT');
+        return NextResponse.json({ success: true, rmaNumber, status: 'requested' });
       } catch (e: any) {
+        await client.query('ROLLBACK').catch(() => {});
         if (e?.code === '23505') continue; // rma_number collision: retry
+        if (e?.code === '23514') {
+          // Status constraint not widened yet and app user could not ALTER.
+          console.error('RMA create blocked by status constraint; run scripts/add-rma-requested-status.sql as postgres.');
+          return NextResponse.json(
+            { success: false, error: 'Warranty requests are temporarily unavailable (database status update pending). Please contact the shop to open your service case.' },
+            { status: 503 }
+          );
+        }
         throw e;
+      } finally {
+        client.release();
       }
     }
     return unavailable();

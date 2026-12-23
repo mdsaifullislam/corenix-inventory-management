@@ -118,17 +118,28 @@ export default function RmaTrackingPage() {
               </div>
               <div className="text-right">
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Status</span>
-                <span className="px-3 py-1 rounded-full bg-sky-50 dark:bg-cyan-950 text-sky-700 dark:text-cyan-300 border border-sky-200 dark:border-brand-500/40 text-xs font-bold uppercase tracking-wider">
+                <span className={`px-3 py-1 rounded-full border text-xs font-bold uppercase tracking-wider ${searchedCase.status === 'rejected' ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/40' : searchedCase.status === 'requested' ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40' : 'bg-sky-50 dark:bg-cyan-950 text-sky-700 dark:text-cyan-300 border-sky-200 dark:border-brand-500/40'}`}>
                   {rmaStatusLabel(searchedCase.status)}
                 </span>
               </div>
             </div>
 
+            {searchedCase.status === 'requested' && (
+              <p className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs font-medium">
+                Warranty requested — awaiting approval. Please wait for our confirmation before dropping off or couriering the product.
+              </p>
+            )}
+            {searchedCase.status === 'rejected' && (
+              <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-800 dark:text-rose-200 text-xs font-medium">
+                This warranty request was rejected.{searchedCase.notes ? ` Reason: ${searchedCase.notes}` : ''} Please contact the shop if you believe this is a mistake.
+              </p>
+            )}
+
             {/* Stepper Timeline */}
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 pt-2">
               {steps.map((st, idx) => {
                 const currentIdx = RMA_STATUS_STEP[searchedCase.status] ?? 0;
-                const isPassed = idx <= currentIdx;
+                const isPassed = searchedCase.status === 'rejected' ? idx === 0 : idx <= currentIdx;
                 const isCurrent = idx === currentIdx;
                 return (
                   <div key={st.key} className="text-center space-y-2">
@@ -162,8 +173,8 @@ export default function RmaTrackingPage() {
                 <span className="text-slate-900 dark:text-white font-mono">{searchedCase.serial_number}</span>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400 block">Received:</span>
-                <span className="text-slate-800 dark:text-white font-medium">{searchedCase.received_at ? new Date(searchedCase.received_at).toLocaleDateString() : '—'}</span>
+                <span className="text-slate-500 dark:text-slate-400 block">{searchedCase.received_at ? 'Received:' : 'Requested:'}</span>
+                <span className="text-slate-800 dark:text-white font-medium">{(searchedCase.received_at || searchedCase.created_at) ? new Date(searchedCase.received_at || searchedCase.created_at).toLocaleDateString() : '—'}</span>
               </div>
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">Reported Problem:</span>
@@ -190,20 +201,20 @@ export default function RmaTrackingPage() {
         <div className="max-w-2xl mx-auto p-6 sm:p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-6 shadow-xs">
           <div className="space-y-1">
             <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">Need Service?</span>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">Submit New RMA Ticket</h2>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">Request Warranty Service</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Submit the serial number from your product/box. If it matches our records a real ticket is created; our team will then confirm drop-off or courier instructions and verify warranty at inspection.
+              Submit the serial number from your product/box. If it matches our records a warranty request is created (status: Requested for Warranty); our team will approve it and confirm drop-off or courier instructions, and verify warranty at inspection.
             </p>
           </div>
 
           {newRmaNumber ? (
             <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/40 text-center space-y-3">
               <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{submitNote ? 'Service Case Already Open' : 'RMA Ticket Created'}</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{submitNote ? 'Service Case Already Open' : 'Warranty Requested'}</h3>
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 {submitNote ? `${submitNote} ` : ''}Your tracking number is: <strong className="font-mono text-sky-600 dark:text-brand-400 text-sm">{newRmaNumber}</strong>
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Keep this number for tracking. Our team will confirm drop-off/courier instructions; warranty is verified at inspection.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Keep this number for tracking. Status starts as Requested for Warranty — please wait for approval before dropping off the product; warranty is verified at inspection.</p>
               <button
                 onClick={() => { setNewRmaNumber(null); setSubmitNote(null); }}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs rounded-xl transition-colors"
@@ -268,7 +279,7 @@ export default function RmaTrackingPage() {
                 disabled={isSubmitting}
                 className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs shadow-lg shadow-sky-600/20 dark:shadow-cyan-500/20 transition-all hover:scale-102 disabled:opacity-50"
               >
-                {isSubmitting ? 'Submitting...' : 'Submit RMA Ticket'}
+                {isSubmitting ? 'Submitting...' : 'Request Warranty Service'}
               </button>
             </form>
           )}

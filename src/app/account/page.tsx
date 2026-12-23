@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { showToast } from '@/components/Toast';
+import { rmaStatusLabel } from '@/lib/rma-status';
 import Footer from '@/components/layout/Footer';
 import {
   User,
@@ -1067,7 +1068,7 @@ function AccountPageContent() {
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-slate-900 dark:text-white">{rma.rma_number}</span>
                             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-                              Status: {rma.status}
+                              Status: {rmaStatusLabel(rma.status)}
                             </span>
                           </div>
                           <p className="text-xs font-medium text-slate-800 dark:text-slate-200 mt-1">

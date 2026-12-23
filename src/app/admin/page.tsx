@@ -134,7 +134,7 @@ export default async function AdminDashboardPage() {
       query<any[]>(
         `SELECT
            COUNT(*) as total_cases,
-           COALESCE(SUM(CASE WHEN status != 'closed' AND status != 'delivered' THEN 1 ELSE 0 END), 0) as pending_rma,
+           COALESCE(SUM(CASE WHEN status NOT IN ('closed', 'delivered', 'rejected') THEN 1 ELSE 0 END), 0) as pending_rma,
            COALESCE(SUM(total_rma_cost), 0) as total_rma_cost
          FROM rma_cases`
       ),
