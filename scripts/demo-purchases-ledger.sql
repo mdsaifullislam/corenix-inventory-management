@@ -187,6 +187,35 @@ BEGIN
   END LOOP;
 END $$;
 
+-- 4) Permissions: this script runs as postgres, so a partner_invoices table
+--    created above is owned by postgres and the app user (DATABASE_URL)
+--    would get "permission denied for table partner_invoices". Grant the
+--    app read/write on the partner tables + their id sequences.
+DO $$
+DECLARE
+  t TEXT;
+  seq TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'partner_invoices',
+    'other_house_purchases',
+    'other_house_sales',
+    'partner_house_payments',
+    'partner_houses'
+  ]
+  LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format(
+        'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO PUBLIC', t
+      );
+      seq := pg_get_serial_sequence('public.' || t, 'id');
+      IF seq IS NOT NULL THEN
+        EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %s TO PUBLIC', seq);
+      END IF;
+    END IF;
+  END LOOP;
+END $$;
+
 COMMIT;
 
 -- Summary ---------------------------------------------------------------------
