@@ -21,14 +21,15 @@ import {
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { SHIPPING_FEES, type DeliveryType } from '@/lib/checkout';
 
 export default function CheckoutPage() {
-  const { cartItems, subtotal: cartSubtotal, clearCart } = useCart();
-  const [name, setName] = useState('Mahmudul Karim');
-  const [phone, setPhone] = useState('+8801799999999');
-  const [email, setEmail] = useState('customer@gmail.com');
-  const [deliveryType, setDeliveryType] = useState<'shop1' | 'shop2' | 'inside_dhaka' | 'outside_dhaka'>('shop1');
-  const [address, setAddress] = useState('House 14, Road 5, Block B, Uttara, Dhaka');
+  const { cartItems, subtotal: cartSubtotal, clearCart, isLoaded } = useCart();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [deliveryType, setDeliveryType] = useState<DeliveryType>('shop1');
+  const [address, setAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bkash' | 'nagad' | 'card' | 'emi'>('bkash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderConfirmed, setOrderConfirmed] = useState<any | null>(null);
@@ -64,58 +65,41 @@ export default function CheckoutPage() {
   }, []);
 
   const hasCartItems = cartItems && cartItems.length > 0;
-  const subtotal = hasCartItems ? cartSubtotal : 46900;
-  const shippingFee = deliveryType === 'shop1' || deliveryType === 'shop2' ? 0 : deliveryType === 'inside_dhaka' ? 70 : 130;
+  // Display only — the server reprices everything from the database
+  // and its total (shown on the confirmation screen) is the real one.
+  const subtotal = cartSubtotal;
+  const shippingFee = SHIPPING_FEES[deliveryType];
   const total = subtotal + shippingFee;
-
-  const branchId = deliveryType === 'shop2' ? 3 : 2; // Shop 2 or Shop 1
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasCartItems) {
+      showToast('Your cart is empty. Add a product before checking out.', 'error');
+      return;
+    }
     setIsSubmitting(true);
-
-    const orderItems = hasCartItems
-      ? cartItems.map((ci) => ({
-          id: ci.id,
-          name: ci.name,
-          sku: ci.sku || `SKU-${ci.id}`,
-          price: ci.price,
-          quantity: ci.quantity,
-          warranty: ci.warranty || '1-3 Years Official Warranty',
-        }))
-      : [
-          {
-            id: 1,
-            name: 'MSI GeForce RTX 5060 Gaming X 8GB GDDR6 Graphics Card',
-            sku: 'GPU-MSI-5060-GX',
-            price: 46900,
-            quantity: 1,
-            warranty: '3 Years Official Replacement Warranty',
-          }
-        ];
 
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // Only ids + quantities: prices, shipping, branch and totals
+        // are computed server-side from the database.
         body: JSON.stringify({
           customerName: name,
           customerPhone: phone,
           customerEmail: email,
           deliveryType,
-          branchId,
           shippingAddress: address,
           paymentMethod,
-          subtotal,
-          shippingFee,
-          items: orderItems
+          items: cartItems.map((ci) => ({ id: ci.id, quantity: ci.quantity })),
         })
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
         setOrderConfirmed(data);
-        if (hasCartItems) clearCart();
+        clearCart();
       } else {
         showToast(data.error || 'Failed to place order.', 'error');
       }
@@ -198,6 +182,24 @@ export default function CheckoutPage() {
               </Link>
             </div>
           </div>
+        ) : isLoaded && !hasCartItems ? (
+          /* EMPTY CART — nothing to check out */
+          <div className="max-w-xl mx-auto p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-4 shadow-xl">
+            <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 mx-auto flex items-center justify-center">
+              <ShoppingBag className="w-8 h-8" />
+            </div>
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white">Your cart is empty</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Add a product to your cart first, then come back to check out.
+            </p>
+            <Link
+              href="/products"
+              className="inline-flex px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs transition-colors shadow-sm items-center gap-1.5"
+            >
+              <span>Browse Products</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         ) : (
           /* CHECKOUT FORM */
           <form onSubmit={handlePlaceOrder}>
@@ -217,6 +219,7 @@ export default function CheckoutPage() {
                       <input
                         type="text"
                         required
+                        placeholder="Your full name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
@@ -228,6 +231,7 @@ export default function CheckoutPage() {
                       <input
                         type="tel"
                         required
+                        placeholder="01XXXXXXXXX"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
@@ -238,6 +242,7 @@ export default function CheckoutPage() {
                       <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Email Address (Optional for Invoice & Updates)</label>
                       <input
                         type="email"
+                        placeholder="you@example.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
@@ -328,9 +333,11 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="pt-2 text-xs">
-                    <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Detailed Street Address / Landmark</label>
+                    <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Detailed Street Address / Landmark *</label>
                     <textarea
                       rows={2}
+                      required
+                      placeholder="House, road, area, city"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
@@ -414,10 +421,14 @@ export default function CheckoutPage() {
                   </h3>
 
                   <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                      <span>MSI RTX 5060 Gaming X 8GB (x1)</span>
-                      <span className="font-bold text-slate-900 dark:text-white">৳46,900</span>
-                    </div>
+                    {cartItems.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
+                        <span>{item.name} (x{item.quantity})</span>
+                        <span className="font-bold text-slate-900 dark:text-white shrink-0">
+                          ৳{(item.price * item.quantity).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
 
                     <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
                       <div className="flex justify-between text-slate-500 dark:text-slate-400">

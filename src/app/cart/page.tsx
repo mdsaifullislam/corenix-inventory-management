@@ -12,35 +12,21 @@ import {
   ArrowRight,
   ShieldCheck,
   MapPin,
-  Tag,
   ArrowLeft,
   PackageOpen,
   CheckCircle2,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { SHIPPING_FEES } from '@/lib/checkout';
 
 export default function CartPage() {
   const { cartItems, removeFromCart, updateQuantity, clearCart, subtotal, cartCount, isLoaded } = useCart();
-  const [couponCode, setCouponCode] = useState('');
-  const [discount, setDiscount] = useState(0);
   const [shippingMethod, setShippingMethod] = useState<'pickup' | 'dhaka' | 'outside'>('pickup');
   const [deletedNotice, setDeletedNotice] = useState<string | null>(null);
 
-  const shippingCost = shippingMethod === 'pickup' ? 0 : shippingMethod === 'dhaka' ? 100 : 180;
-  const total = Math.max(0, subtotal - discount + shippingCost);
-
-  const handleApplyCoupon = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (couponCode.trim().toUpperCase() === 'CORENIX500') {
-      setDiscount(500);
-      showToast('Success! ৳500 discount promo code applied.', 'success');
-    } else if (couponCode.trim().toUpperCase() === 'CORENIX1000') {
-      setDiscount(1000);
-      showToast('Success! ৳1,000 VIP discount promo code applied.', 'success');
-    } else {
-      showToast('Invalid coupon code. Try "CORENIX500"', 'error');
-    }
-  };
+  // Same rates the server charges at checkout (src/lib/checkout.ts).
+  const shippingCost = shippingMethod === 'pickup' ? SHIPPING_FEES.shop1 : shippingMethod === 'dhaka' ? SHIPPING_FEES.inside_dhaka : SHIPPING_FEES.outside_dhaka;
+  const total = Math.max(0, subtotal + shippingCost);
 
   const handleDeleteItem = (id: number | string, name: string) => {
     removeFromCart(id);
@@ -226,7 +212,7 @@ export default function CartPage() {
                         />
                         <span>Inside Dhaka Delivery</span>
                       </div>
-                      <span className="font-mono font-bold">৳100</span>
+                      <span className="font-mono font-bold">৳{SHIPPING_FEES.inside_dhaka}</span>
                     </label>
 
                     <label className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-colors ${
@@ -244,30 +230,10 @@ export default function CartPage() {
                         />
                         <span>Outside Dhaka (Courier Delivery)</span>
                       </div>
-                      <span className="font-mono font-bold">৳180</span>
+                      <span className="font-mono font-bold">৳{SHIPPING_FEES.outside_dhaka}</span>
                     </label>
                   </div>
                 </div>
-
-                {/* Promo Coupon Form */}
-                <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value)}
-                      placeholder="Promo code (e.g. CORENIX500)"
-                      className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 pl-9 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 font-mono"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition-colors shrink-0"
-                  >
-                    Apply
-                  </button>
-                </form>
 
                 {/* Pricing Breakdown */}
                 <div className="space-y-2 text-xs pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -275,13 +241,6 @@ export default function CartPage() {
                     <span>Subtotal:</span>
                     <span className="font-bold text-slate-900 dark:text-white">৳{subtotal.toLocaleString()}</span>
                   </div>
-
-                  {discount > 0 && (
-                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
-                      <span>Promo Discount:</span>
-                      <span className="font-bold">-৳{discount.toLocaleString()}</span>
-                    </div>
-                  )}
 
                   <div className="flex justify-between text-slate-600 dark:text-slate-300">
                     <span>Shipping / Fulfillment:</span>

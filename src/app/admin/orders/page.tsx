@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { showToast } from '@/components/Toast';
 import {
   ShoppingCart,
   Search,
@@ -62,6 +63,10 @@ export default function AdminOrdersPage() {
         if (selectedOrder && selectedOrder.id === orderId) {
           setSelectedOrder({ ...selectedOrder, order_status: newStatus });
         }
+      } else {
+        const data = await res.json().catch(() => null);
+        showToast(data?.error || 'Could not update the order status.', 'error');
+        fetchOrders();
       }
     } catch (err) {
       console.error(err);
@@ -85,6 +90,10 @@ export default function AdminOrdersPage() {
         if (selectedOrder && selectedOrder.id === orderId) {
           setSelectedOrder({ ...selectedOrder, payment_status: newPayment });
         }
+      } else {
+        const data = await res.json().catch(() => null);
+        showToast(data?.error || 'Could not update the payment status.', 'error');
+        fetchOrders();
       }
     } catch (err) {
       console.error(err);

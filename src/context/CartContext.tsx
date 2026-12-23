@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { MAX_QTY_PER_ITEM } from '@/lib/checkout';
 
 export interface CartItem {
   id: number | string;
@@ -39,30 +40,30 @@ const CartContext = createContext<CartContextType>({
   isLoaded: false,
 });
 
-const defaultInitialCart: CartItem[] = [
-  {
-    id: 1,
-    name: 'MSI GeForce RTX 5060 Gaming X 8GB GDDR6 Graphics Card',
-    slug: 'msi-geforce-rtx-5060-gaming-x-8gb',
-    sku: 'GPU-MSI-5060-GX',
-    price: 43500,
-    originalPrice: 46000,
-    quantity: 1,
-    image: 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=400&q=80',
-    warranty: '3 Years Official Warranty',
-  },
-  {
-    id: 17,
-    name: 'AMD Ryzen 7 9800X3D 8-Core 16-Thread Gaming Processor',
-    slug: 'amd-ryzen-7-9800x3d-processor',
-    sku: 'CPU-AMD-9800X3D',
-    price: 59900,
-    originalPrice: 64500,
-    quantity: 1,
-    image: 'https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=400&q=80',
-    warranty: '3 Years Official Warranty',
-  },
+/**
+ * Older builds seeded every first-time visitor's cart with two demo
+ * GPUs. A stored cart that is exactly that seed (same ids, names,
+ * prices and quantities, nothing added) is demo data, not the
+ * visitor's — clear it once. Any cart the visitor actually touched
+ * is left alone.
+ */
+const LEGACY_SEEDED_CART = [
+  { id: 1, name: 'MSI GeForce RTX 5060 Gaming X 8GB GDDR6 Graphics Card', price: 43500, quantity: 1 },
+  { id: 17, name: 'AMD Ryzen 7 9800X3D 8-Core 16-Thread Gaming Processor', price: 59900, quantity: 1 },
 ];
+
+function isLegacySeededCart(items: unknown): boolean {
+  if (!Array.isArray(items) || items.length !== LEGACY_SEEDED_CART.length) return false;
+  return LEGACY_SEEDED_CART.every((seed) =>
+    items.some(
+      (i: any) =>
+        Number(i?.id) === seed.id &&
+        i?.name === seed.name &&
+        Number(i?.price) === seed.price &&
+        Number(i?.quantity) === seed.quantity
+    )
+  );
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -73,13 +74,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem('corenix_shopping_cart');
       if (saved) {
-        setCartItems(JSON.parse(saved));
-      } else {
-        setCartItems(defaultInitialCart);
-        localStorage.setItem('corenix_shopping_cart', JSON.stringify(defaultInitialCart));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && !isLegacySeededCart(parsed)) {
+          setCartItems(parsed);
+        } else {
+          // Corrupt value or the old demo seed: start empty.
+          setCartItems([]);
+          localStorage.setItem('corenix_shopping_cart', JSON.stringify([]));
+        }
       }
+      // No saved cart: a new visitor starts with an empty cart.
     } catch (e) {
-      setCartItems(defaultInitialCart);
+      setCartItems([]);
     }
     setIsLoaded(true);
   }, []);
@@ -98,7 +104,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     if (existingIndex > -1) {
       updated = cartItems.map((i, index) =>
-        index === existingIndex ? { ...i, quantity: i.quantity + qty } : i
+        index === existingIndex ? { ...i, quantity: Math.min(MAX_QTY_PER_ITEM, i.quantity + qty) } : i
       );
     } else {
       const newItem: CartItem = {
@@ -108,7 +114,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         sku: item.sku || 'N/A',
         price: Number(item.price),
         originalPrice: item.originalPrice ? Number(item.originalPrice) : undefined,
-        quantity: Math.max(1, qty),
+        quantity: Math.min(MAX_QTY_PER_ITEM, Math.max(1, qty)),
         image: item.image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=400&q=80',
         warranty: item.warranty || '1 Year Official Warranty',
         specs: item.specs,
@@ -129,7 +135,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .map((i) => {
         if (String(i.id) === String(id)) {
           const newQty = i.quantity + delta;
-          return newQty > 0 ? { ...i, quantity: newQty } : null;
+          return newQty > 0 ? { ...i, quantity: Math.min(MAX_QTY_PER_ITEM, newQty) } : null;
         }
         return i;
       })
@@ -144,7 +150,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const updated = cartItems.map((i) =>
-      String(i.id) === String(id) ? { ...i, quantity: qty } : i
+      String(i.id) === String(id) ? { ...i, quantity: Math.min(MAX_QTY_PER_ITEM, qty) } : i
     );
     saveCart(updated);
   };

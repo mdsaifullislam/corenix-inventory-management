@@ -1,0 +1,316 @@
+import { effectivePrice } from './pricing';
+
+/**
+ * Online checkout truth: the single server-side source for delivery
+ * options, shipping fees, branch mapping, input validation and order
+ * pricing. The browser sends only product ids + quantities and the
+ * customer's details; every price, total and stock decision is made
+ * here / in the orders API from database rows. Client-sent prices,
+ * subtotals, shipping fees and discounts are ignored entirely.
+ *
+ * Pure module (no DB imports) so it can be unit-tested directly —
+ * see src/lib/__tests__/run-checkout-tests.mjs.
+ */
+
+export const DELIVERY_TYPES = ['shop1', 'shop2', 'inside_dhaka', 'outside_dhaka'] as const;
+export type DeliveryType = (typeof DELIVERY_TYPES)[number];
+
+/** Shipping fee in taka per delivery type. Pickup is free. */
+export const SHIPPING_FEES: Record<DeliveryType, number> = {
+  shop1: 0,
+  shop2: 0,
+  inside_dhaka: 70,
+  outside_dhaka: 130,
+};
+
+/**
+ * Branch whose stock an online order reserves against, per delivery
+ * type (Shop 1 Uttara = 2, Shop 2 Dhanmondi = 3; home delivery is
+ * dispatched from Shop 1). Derived server-side — a client-sent
+ * branchId is never trusted.
+ */
+export const DELIVERY_BRANCH_IDS: Record<DeliveryType, number> = {
+  shop1: 2,
+  shop2: 3,
+  inside_dhaka: 2,
+  outside_dhaka: 2,
+};
+
+export const PAYMENT_METHODS = ['cod', 'bkash', 'nagad', 'card', 'emi'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** Sane retail caps; the real guard is the stock check in the API. */
+export const MAX_QTY_PER_ITEM = 20;
+export const MAX_LINE_ITEMS = 50;
+
+export interface CheckoutLineInput {
+  productId: number;
+  quantity: number;
+}
+
+export interface ValidCheckoutInput {
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  deliveryType: DeliveryType;
+  branchId: number;
+  shippingAddress: string;
+  paymentMethod: PaymentMethod;
+  /** Duplicate product lines aggregated into one line per product. */
+  lines: CheckoutLineInput[];
+}
+
+export type CheckoutValidation =
+  | { ok: true; value: ValidCheckoutInput }
+  | { ok: false; error: string };
+
+function cleanString(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+/**
+ * Validate everything the browser sent. Prices/totals in the body are
+ * not even read. Returns the first problem as a customer-facing error.
+ */
+export function validateCheckoutInput(body: any): CheckoutValidation {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, error: 'Invalid checkout request.' };
+  }
+
+  const customerName = cleanString(body.customerName, 100);
+  if (customerName.length < 2) {
+    return { ok: false, error: 'Please enter your full name.' };
+  }
+
+  const customerPhone = cleanString(body.customerPhone, 30);
+  const phoneDigits = customerPhone.replace(/[^\d]/g, '');
+  if (phoneDigits.length < 6 || phoneDigits.length > 15) {
+    return { ok: false, error: 'Please enter a valid phone number.' };
+  }
+
+  const customerEmail = cleanString(body.customerEmail, 150);
+  if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+    return { ok: false, error: 'Please enter a valid email address, or leave it blank.' };
+  }
+
+  const deliveryType = body.deliveryType as DeliveryType;
+  if (!DELIVERY_TYPES.includes(deliveryType)) {
+    return { ok: false, error: 'Please choose a delivery or pickup option.' };
+  }
+
+  const shippingAddress = cleanString(body.shippingAddress, 500);
+  if (shippingAddress.length < 5) {
+    return { ok: false, error: 'Please enter your full address.' };
+  }
+
+  const paymentMethod = (body.paymentMethod || 'cod') as PaymentMethod;
+  if (!PAYMENT_METHODS.includes(paymentMethod)) {
+    return { ok: false, error: 'Please choose a valid payment method.' };
+  }
+
+  const items = body.items;
+  if (!Array.isArray(items) || items.length === 0) {
+    return { ok: false, error: 'Your cart is empty.' };
+  }
+  if (items.length > MAX_LINE_ITEMS) {
+    return { ok: false, error: `Too many items in one order (maximum ${MAX_LINE_ITEMS} lines).` };
+  }
+
+  const byProduct = new Map<number, number>();
+  for (const item of items) {
+    const productId = Number(item?.id ?? item?.productId);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      return { ok: false, error: 'One of the items in your cart is invalid. Please remove it and try again.' };
+    }
+    const quantity = Number(item?.quantity ?? item?.qty);
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return { ok: false, error: 'Item quantities must be whole numbers of at least 1.' };
+    }
+    byProduct.set(productId, (byProduct.get(productId) || 0) + quantity);
+  }
+
+  const lines: CheckoutLineInput[] = [];
+  for (const [productId, quantity] of byProduct) {
+    if (quantity > MAX_QTY_PER_ITEM) {
+      return {
+        ok: false,
+        error: `Maximum ${MAX_QTY_PER_ITEM} units of one product per online order. For bulk orders, please call the shop.`,
+      };
+    }
+    lines.push({ productId, quantity });
+  }
+  // Deterministic order: the API locks inventory rows in this order,
+  // which keeps concurrent checkouts deadlock-free.
+  lines.sort((a, b) => a.productId - b.productId);
+
+  return {
+    ok: true,
+    value: {
+      customerName,
+      customerPhone,
+      customerEmail,
+      deliveryType,
+      branchId: DELIVERY_BRANCH_IDS[deliveryType],
+      shippingAddress,
+      paymentMethod,
+      lines,
+    },
+  };
+}
+
+export interface PricedProductRow {
+  id: number;
+  name: string;
+  sku: string;
+  warranty_period?: string | null;
+  selling_price: number | string;
+  discount_price?: number | string | null;
+  /** Winning live scheduled special price (priority 0 first), if any. */
+  special_price?: number | string | null;
+  purchase_cost?: number | string | null;
+  avg_cost?: number | string | null;
+}
+
+export interface PricedLine {
+  productId: number;
+  productName: string;
+  sku: string;
+  warrantyDetails: string;
+  unitPrice: number;
+  unitCost: number;
+  quantity: number;
+  totalPrice: number;
+  totalCost: number;
+}
+
+export interface PricedOrder {
+  lines: PricedLine[];
+  subtotal: number;
+  shippingFee: number;
+  /** Always 0: there is no server-side coupon mechanism. */
+  discountAmount: number;
+  totalAmount: number;
+  cogsTotal: number;
+  /** subtotal − real COGS. Shipping is not profit. */
+  grossProfit: number;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Price an order from database product rows using the store-wide price
+ * rule (effectivePrice: a special/discount price counts only when it
+ * is below the selling price). Throws with a customer-facing message
+ * for a product that cannot be sold online (no price / Call for Price).
+ */
+export function priceOrder(
+  rows: { product: PricedProductRow; quantity: number }[],
+  deliveryType: DeliveryType
+): PricedOrder {
+  const lines: PricedLine[] = rows.map(({ product, quantity }) => {
+    const unitPrice = round2(
+      effectivePrice(product.selling_price, product.discount_price, product.special_price)
+    );
+    if (!(unitPrice > 0)) {
+      throw new Error(
+        `"${product.name}" does not have an online price yet (Call for Price). Please call the shop to order it.`
+      );
+    }
+    const unitCost = round2(Number(product.purchase_cost) || Number(product.avg_cost) || 0);
+    return {
+      productId: Number(product.id),
+      productName: product.name,
+      sku: product.sku,
+      warrantyDetails: product.warranty_period || 'Official Warranty',
+      unitPrice,
+      unitCost,
+      quantity,
+      totalPrice: round2(unitPrice * quantity),
+      totalCost: round2(unitCost * quantity),
+    };
+  });
+
+  const subtotal = round2(lines.reduce((sum, l) => sum + l.totalPrice, 0));
+  const cogsTotal = round2(lines.reduce((sum, l) => sum + l.totalCost, 0));
+  const shippingFee = SHIPPING_FEES[deliveryType];
+  const discountAmount = 0;
+
+  return {
+    lines,
+    subtotal,
+    shippingFee,
+    discountAmount,
+    totalAmount: round2(subtotal + shippingFee - discountAmount),
+    cogsTotal,
+    grossProfit: round2(subtotal - cogsTotal),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reservation lifecycle for online orders.
+//
+// An online order holds stock in exactly one of three states, decided
+// purely by its status:
+//   reserved — pending/confirmed/processing/shipped: reserved_qty holds it
+//   deducted — delivered: quantity and reserved_qty both came down
+//   none     — cancelled/returned: nothing held
+// A status change moves stock from the old state's effect to the new
+// one's, so double-cancel / double-deliver (same state) move nothing,
+// and reversing a mistake (delivered → pending, cancelled → pending)
+// puts stock back exactly. POS orders are not handled here: POS
+// deducts quantity at sale time and never reserves.
+// ---------------------------------------------------------------------------
+
+export const ORDER_STATUSES = [
+  'pending',
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'returned',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const PAYMENT_STATUSES = ['unpaid', 'paid', 'partially_paid', 'refunded'] as const;
+
+export type StockEffect = 'reserved' | 'deducted' | 'none';
+
+export function stockEffectForStatus(status: string): StockEffect {
+  if (status === 'delivered') return 'deducted';
+  if (status === 'cancelled' || status === 'returned') return 'none';
+  return 'reserved';
+}
+
+export interface StockTransition {
+  /** reserved_qty change per unit ordered. */
+  reservedDelta: number;
+  /** quantity change per unit ordered. */
+  quantityDelta: number;
+  /**
+   * True when the move takes stock that must currently be available
+   * (quantity − reserved_qty), so the caller must check availability
+   * under lock before applying it.
+   */
+  requiresAvailable: boolean;
+}
+
+export function stockTransition(fromStatus: string, toStatus: string): StockTransition {
+  const from = stockEffectForStatus(fromStatus);
+  const to = stockEffectForStatus(toStatus);
+  if (from === to) {
+    return { reservedDelta: 0, quantityDelta: 0, requiresAvailable: false };
+  }
+  // Undo the old effect, then apply the new one.
+  let reservedDelta = 0;
+  let quantityDelta = 0;
+  if (from === 'reserved') reservedDelta -= 1;
+  if (from === 'deducted') quantityDelta += 1;
+  if (to === 'reserved') reservedDelta += 1;
+  if (to === 'deducted') quantityDelta -= 1;
+  // Net new claim on available stock: reserving from none, or
+  // deducting from none. reserved→deducted was already claimed;
+  // deducted→reserved keeps the same claim.
+  const requiresAvailable = from === 'none' && to !== 'none';
+  return { reservedDelta, quantityDelta, requiresAvailable };
+}

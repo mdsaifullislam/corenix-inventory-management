@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
-import { query, queryOne } from '@/lib/db';
+import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { ORDER_STATUSES, PAYMENT_STATUSES, stockTransition } from '@/lib/checkout';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -66,49 +67,160 @@ export async function GET(req: NextRequest) {
   }
 }
 
+/**
+ * Update an order's status / payment status.
+ *
+ * For ONLINE orders the status also drives the stock reservation
+ * (see stockTransition in src/lib/checkout.ts): cancelling releases
+ * reserved_qty, delivering deducts quantity + reserved_qty, and
+ * reversing either move puts stock back exactly. The order row and
+ * its inventory rows are locked inside one transaction, and moving
+ * between statuses with the same stock effect (e.g. cancelling an
+ * already-cancelled order) changes no stock, so repeats are safe.
+ *
+ * POS orders get no stock movement here: POS deducts quantity at
+ * sale time and never reserves.
+ *
+ * Serial numbers are NOT touched: online orders never had a serial
+ * assigned, so staff must still mark the shipped unit's serial sold
+ * through the existing serial flow.
+ */
 export async function PATCH(req: NextRequest) {
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
-    const body = await req.json();
-    const { id, orderStatus, paymentStatus } = body;
+    const body = await req.json().catch(() => null);
+    const { id, orderStatus, paymentStatus } = body || {};
 
-    if (!id) {
+    const orderId = Number(id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
       return NextResponse.json({ success: false, error: 'Order ID is required' }, { status: 400 });
     }
+    if (orderStatus !== undefined && !ORDER_STATUSES.includes(orderStatus)) {
+      return NextResponse.json({ success: false, error: `Invalid order status: ${orderStatus}` }, { status: 400 });
+    }
+    if (paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {
+      return NextResponse.json({ success: false, error: `Invalid payment status: ${paymentStatus}` }, { status: 400 });
+    }
+    if (orderStatus === undefined && paymentStatus === undefined) {
+      return NextResponse.json({ success: false, error: 'Nothing to update' }, { status: 400 });
+    }
 
-    const oldOrder = await queryOne<any>(`SELECT * FROM orders WHERE id = ?`, [id]);
-    if (!oldOrder) {
+    const outcome = await withTransaction(async (conn) => {
+      const [orders] = await conn.query<any[]>(
+        `SELECT id, order_number, order_type, order_status, payment_status, branch_id
+         FROM orders WHERE id = ? FOR UPDATE`,
+        [orderId]
+      );
+      if (!orders.length) return { notFound: true as const };
+      const order = orders[0];
+
+      const nextOrderStatus = orderStatus ?? order.order_status;
+      const nextPaymentStatus = paymentStatus ?? order.payment_status;
+
+      if (order.order_type === 'online' && nextOrderStatus !== order.order_status) {
+        const transition = stockTransition(order.order_status, nextOrderStatus);
+        if (transition.reservedDelta !== 0 || transition.quantityDelta !== 0) {
+          const [items] = await conn.query<any[]>(
+            `SELECT product_id, product_name, SUM(quantity) AS quantity
+             FROM order_items WHERE order_id = ?
+             GROUP BY product_id, product_name
+             ORDER BY product_id`,
+            [orderId]
+          );
+
+          for (const item of items) {
+            const qty = Number(item.quantity);
+            const reservedChange = transition.reservedDelta * qty;
+            const quantityChange = transition.quantityDelta * qty;
+
+            // Lock the inventory row (creating a zero row if the
+            // product was never stocked at this branch, so the
+            // availability check below fails cleanly instead of
+            // silently skipping).
+            await conn.query(
+              `INSERT INTO inventory (product_id, branch_id, quantity, reserved_qty, min_stock_level)
+               VALUES (?, ?, 0, 0, 5)
+               ON CONFLICT (product_id, branch_id) DO NOTHING`,
+              [item.product_id, order.branch_id]
+            );
+            const [invRows] = await conn.query<any[]>(
+              `SELECT quantity, reserved_qty FROM inventory
+               WHERE product_id = ? AND branch_id = ? FOR UPDATE`,
+              [item.product_id, order.branch_id]
+            );
+            const inv = invRows[0];
+            const available = Number(inv.quantity) - Number(inv.reserved_qty || 0);
+            if (transition.requiresAvailable && available < qty) {
+              throw new Error(
+                `Cannot move order ${order.order_number} to "${nextOrderStatus}": ` +
+                `only ${Math.max(0, available)} unit(s) of "${item.product_name}" available at this branch, ` +
+                `order needs ${qty}. Restock or transfer first.`
+              );
+            }
+
+            // GREATEST(..., 0): legacy orders (placed before the
+            // checkout-truth fix) may have inconsistent counters;
+            // never drive stock negative while releasing/deducting.
+            await conn.query(
+              `UPDATE inventory
+               SET quantity = GREATEST(0, quantity + ?),
+                   reserved_qty = GREATEST(0, reserved_qty + ?)
+               WHERE product_id = ? AND branch_id = ?`,
+              [quantityChange, reservedChange, item.product_id, order.branch_id]
+            );
+
+            await conn.query(
+              `INSERT INTO inventory_transactions (
+                product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes
+              ) VALUES (?, ?, ?, ?, 'order', ?, ?)`,
+              [
+                item.product_id,
+                order.branch_id,
+                nextOrderStatus === 'delivered' ? 'sale' : 'adjustment',
+                quantityChange !== 0 ? quantityChange : reservedChange,
+                orderId,
+                `Online order ${order.order_number}: ${order.order_status} -> ${nextOrderStatus} ` +
+                  `(quantity ${quantityChange >= 0 ? '+' : ''}${quantityChange}, ` +
+                  `reserved ${reservedChange >= 0 ? '+' : ''}${reservedChange})`,
+              ]
+            );
+          }
+        }
+      }
+
+      await conn.query(
+        `UPDATE orders SET order_status = ?, payment_status = ? WHERE id = ?`,
+        [nextOrderStatus, nextPaymentStatus, orderId]
+      );
+
+      return {
+        notFound: false as const,
+        oldStatus: order.order_status,
+        oldPayment: order.payment_status,
+        nextOrderStatus,
+        nextPaymentStatus,
+      };
+    });
+
+    if (outcome.notFound) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
     }
 
-    const updates: string[] = [];
-    const params: any[] = [];
-
-    if (orderStatus) {
-      updates.push('order_status = ?');
-      params.push(orderStatus);
-    }
-    if (paymentStatus) {
-      updates.push('payment_status = ?');
-      params.push(paymentStatus);
-    }
-
-    if (updates.length > 0) {
-      params.push(id);
-      await query(`UPDATE orders SET ${updates.join(', ')} WHERE id = ?`, params);
-
-      await logAudit({
-        module: 'orders',
-        action: 'update_order_status',
-        recordId: id,
-        oldData: { status: oldOrder.order_status, payment: oldOrder.payment_status },
-        newData: { orderStatus, paymentStatus },
-      });
-    }
+    await logAudit({
+      module: 'orders',
+      action: 'update_order_status',
+      recordId: orderId,
+      oldData: { status: outcome.oldStatus, payment: outcome.oldPayment },
+      newData: { orderStatus: outcome.nextOrderStatus, paymentStatus: outcome.nextPaymentStatus },
+    });
 
     return NextResponse.json({ success: true, message: 'Order status updated successfully' });
   } catch (error: any) {
+    // Stock-availability failures carry a staff-facing message.
+    if (error instanceof Error && error.message.startsWith('Cannot move order')) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 409 });
+    }
     console.error('Update order error:', error);
     return NextResponse.json({ success: false, error: 'Failed to update order' }, { status: 500 });
   }
