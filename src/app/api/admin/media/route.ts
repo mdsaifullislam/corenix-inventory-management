@@ -24,6 +24,28 @@ async function staffAuthError(): Promise<NextResponse | null> {
   return null;
 }
 
+// DB errors must surface (500 + message), never as an empty library:
+// query() swallows SELECT errors into [], so listMedia/searchMedia use
+// queryOrThrow and land here. Permission denied (postgres-owned tables,
+// app user without grants — same root cause as partner_invoices) gets a
+// concrete fix hint for the admin UI banner.
+function mediaErrorResponse(error: any, fallback: string): NextResponse {
+  const message = error?.message || fallback;
+  const isPermission = error?.code === '42501' || /permission denied/i.test(message);
+  return NextResponse.json(
+    {
+      success: false,
+      error: message,
+      ...(isPermission
+        ? {
+            hint: 'The app database user has no permission on the media tables. Run: .\\scripts\\run-sql.ps1 scripts\\fix-all-table-permissions.sql — then refresh.',
+          }
+        : {}),
+    },
+    { status: 500 }
+  );
+}
+
 export const dynamic = 'force-dynamic';
 
 // Browse the Image Manager: child folders + files of a folder (staff only,
@@ -48,7 +70,7 @@ export async function GET(req: NextRequest) {
     ]);
     return NextResponse.json({ success: true, breadcrumb, ...listing });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Failed to load media' }, { status: 500 });
+    return mediaErrorResponse(error, 'Failed to load media');
   }
 }
 
@@ -102,7 +124,7 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Request failed' }, { status: 500 });
+    return mediaErrorResponse(error, 'Request failed');
   }
 }
 
@@ -133,7 +155,7 @@ export async function DELETE(req: NextRequest) {
     }
     return NextResponse.json({ success: false, error: 'Nothing to delete' }, { status: 400 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Delete failed' }, { status: 500 });
+    return mediaErrorResponse(error, 'Delete failed');
   }
 }
 
@@ -155,6 +177,6 @@ export async function PUT(req: NextRequest) {
     if (!ok) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Rename failed' }, { status: 500 });
+    return mediaErrorResponse(error, 'Rename failed');
   }
 }

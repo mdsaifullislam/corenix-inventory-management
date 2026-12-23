@@ -38,6 +38,7 @@ export default function MediaPicker({
   const [search, setSearch] = useState('');
   const searchMode = search.length > 0;
   const [pages, setPages] = useState(1);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const [newFolderName, setNewFolderName] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ kind: 'folder' | 'file'; id: number; name: string } | null>(null);
@@ -51,14 +52,19 @@ export default function MediaPicker({
     try {
       const res = await fetch(`/api/admin/media?${params.toString()}`);
       const data = await res.json();
-      if (data.success) {
+      if (!res.ok || !data.success) {
+        setLoadError(
+          [data.error || `Failed to load media (HTTP ${res.status})`, data.hint].filter(Boolean).join(' ')
+        );
+      } else {
+        setLoadError(null);
         setFolders(data.folders || []);
         setFiles(data.files || []);
         setBreadcrumb(data.breadcrumb || []);
         setPages(data.pages || 1);
       }
     } catch {
-      /* ignore */
+      setLoadError('Could not reach the media API. Check the server is running, then reopen the picker.');
     }
   }, [open, folderId, page, search]);
 
@@ -304,6 +310,13 @@ export default function MediaPicker({
           ))}
         </div>
 
+        {loadError && (
+          <div className="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-[11px] text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+            <span className="font-bold">Image Manager could not load — this is an error, not an empty library.</span>{' '}
+            {loadError}
+          </div>
+        )}
+
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
           {folders.map((f) => (
             <div key={f.id} className="relative text-center group">
@@ -342,7 +355,7 @@ export default function MediaPicker({
               {tileActions('file', file.id, file.filename)}
             </div>
           ))}
-          {folders.length === 0 && files.length === 0 && (
+          {!loadError && folders.length === 0 && files.length === 0 && (
             <p className="col-span-full text-center text-[11px] text-slate-400 py-10">{searchMode ? 'No folders or images match your search.' : 'This folder is empty — upload a photo to store it here.'}</p>
           )}
         </div>

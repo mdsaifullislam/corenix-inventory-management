@@ -45,6 +45,7 @@ export default function MediaManager() {
   const [searchInput, setSearchInput] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -58,7 +59,16 @@ export default function MediaManager() {
       params.set('page', String(page));
       const res = await fetch(`/api/admin/media?${params.toString()}`);
       const data = await res.json();
-      if (data.success) {
+      if (!res.ok || !data.success) {
+        // Never render a DB failure as "folder is empty" (permission
+        // denied on media tables once showed 0 folders / 0 images).
+        const message = [data.error || `Failed to load media (HTTP ${res.status})`, data.hint]
+          .filter(Boolean)
+          .join(' ');
+        setLoadError(message);
+        adminAlert({ type: 'error', title: 'Image Manager could not load', message });
+      } else {
+        setLoadError(null);
         setSearchMode(Boolean(data.search_mode));
         setSearchFolders(data.search_mode ? data.folders || [] : []);
         setFolders(data.search_mode ? [] : data.folders || []);
@@ -69,7 +79,7 @@ export default function MediaManager() {
         setSelected(new Set());
       }
     } catch {
-      /* keep previous state */
+      setLoadError('Could not reach the media API. Check the server is running, then refresh.');
     }
     setLoading(false);
   }, [folderId, search, page]);
@@ -238,6 +248,13 @@ export default function MediaManager() {
         </span>
       </div>
 
+      {loadError && (
+        <div className="mb-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+          <span className="font-bold">Image Manager could not load — this is an error, not an empty library.</span>{' '}
+          {loadError}
+        </div>
+      )}
+
       {/* New folder inline form */}
       {showNewFolder && (
         <div className="flex items-center gap-2 mb-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
@@ -304,7 +321,7 @@ export default function MediaManager() {
             />
           </div>
         ))}
-        {!loading && folders.length === 0 && searchFolders.length === 0 && files.length === 0 && (
+        {!loading && !loadError && folders.length === 0 && searchFolders.length === 0 && files.length === 0 && (
           <p className="col-span-full text-center text-xs text-slate-400 py-16">
             {searchMode ? 'No folders or images match your search.' : 'This folder is empty. Upload an image or create a subfolder.'}
           </p>

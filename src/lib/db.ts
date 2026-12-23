@@ -235,6 +235,22 @@ export async function query<T = any>(sql: string, params: any[] = []): Promise<T
   }
 }
 
+/**
+ * Like query(), but SELECT errors throw instead of returning [].
+ * Use where a silent empty result would lie to the user (e.g. admin
+ * Image Manager: permission denied on media_folders looked like
+ * "0 folders, 0 images"). Callers must handle the throw (API -> 500).
+ */
+export async function queryOrThrow<T = any>(sql: string, params: any[] = []): Promise<T> {
+  try {
+    const result = await runTranslated(pool, sql, params);
+    return result as T;
+  } catch (error: any) {
+    console.error('Database query error:', error?.message || error);
+    throw error;
+  }
+}
+
 export async function queryOne<T = any>(sql: string, params: any[] = []): Promise<T | null> {
   try {
     const rows = await query<any[]>(sql, params);

@@ -1,4 +1,4 @@
-import { query } from '@/lib/db';
+import { query, queryOrThrow } from '@/lib/db';
 
 // Image Manager storage. Uploaded images live in the database (media_files)
 // organized into folders (media_folders) that mirror the category tree —
@@ -59,7 +59,7 @@ export async function getMediaFile(id: number) {
 }
 
 export async function listMedia(folderId: number | null, search: string, page: number, perPage = 24) {
-  const folders = await query<any[]>(
+  const folders = await queryOrThrow<any[]>(
     `SELECT f.*,
             (SELECT COUNT(*) FROM media_files mf WHERE mf.folder_id = f.id) AS file_count,
             (SELECT COUNT(*) FROM media_folders cf WHERE cf.parent_id = f.id) AS child_count
@@ -76,11 +76,11 @@ export async function listMedia(folderId: number | null, search: string, page: n
     searchClause = ' AND filename ILIKE ?';
     params.push(`%${search}%`);
   }
-  const countRows = await query<any[]>(`SELECT COUNT(*) AS c FROM media_files WHERE ${where}${searchClause}`, params);
+  const countRows = await queryOrThrow<any[]>(`SELECT COUNT(*) AS c FROM media_files WHERE ${where}${searchClause}`, params);
   const total = Number(countRows?.[0]?.c || 0);
   const pages = Math.max(1, Math.ceil(total / perPage));
   const safePage = Math.min(Math.max(1, page), pages);
-  const files = await query<any[]>(
+  const files = await queryOrThrow<any[]>(
     `SELECT id, folder_id, filename, mime_type, size_bytes, width, height, created_at
      FROM media_files
      WHERE ${where}${searchClause}
@@ -99,10 +99,16 @@ export async function listMedia(folderId: number | null, search: string, page: n
 
 export async function folderBreadcrumb(folderId: number | null): Promise<MediaFolder[]> {
   const chain: MediaFolder[] = [];
-  let current = folderId ? await getFolderById(folderId) : null;
+  // Throwing lookup: a permission error must surface as an API 500,
+  // not as an empty breadcrumb / empty Image Manager.
+  const lookup = async (id: number): Promise<MediaFolder | null> => {
+    const rows = await queryOrThrow<any[]>(`SELECT * FROM media_folders WHERE id = ?`, [id]);
+    return rows && rows.length ? rows[0] : null;
+  };
+  let current = folderId ? await lookup(folderId) : null;
   while (current) {
     chain.unshift(current);
-    current = current.parent_id ? await getFolderById(current.parent_id) : null;
+    current = current.parent_id ? await lookup(current.parent_id) : null;
   }
   return chain;
 }
@@ -144,11 +150,11 @@ export async function deleteMediaFolder(id: number): Promise<'deleted' | 'not_em
 // of the folder currently open.
 export async function searchMedia(search: string, page: number, perPage = 24) {
   const like = `%${search}%`;
-  const folderRows = await query<any[]>(
+  const folderRows = await queryOrThrow<any[]>(
     `SELECT * FROM media_folders WHERE name ILIKE ? ORDER BY name ASC LIMIT 60`,
     [like]
   );
-  const allFolders = await query<any[]>(`SELECT id, name, parent_id FROM media_folders`);
+  const allFolders = await queryOrThrow<any[]>(`SELECT id, name, parent_id FROM media_folders`);
   const byId = new Map<number, any>((allFolders || []).map((f) => [f.id, f]));
   const pathOf = (f: any): string => {
     const parts = [f.name];
@@ -161,11 +167,11 @@ export async function searchMedia(search: string, page: number, perPage = 24) {
   };
   const folders = (folderRows || []).map((f) => ({ ...f, path: pathOf(f) }));
 
-  const countRows = await query<any[]>(`SELECT COUNT(*) AS c FROM media_files WHERE filename ILIKE ?`, [like]);
+  const countRows = await queryOrThrow<any[]>(`SELECT COUNT(*) AS c FROM media_files WHERE filename ILIKE ?`, [like]);
   const total = Number(countRows?.[0]?.c || 0);
   const pages = Math.max(1, Math.ceil(total / perPage));
   const safePage = Math.min(Math.max(1, page), pages);
-  const fileRows = await query<any[]>(
+  const fileRows = await queryOrThrow<any[]>(
     `SELECT id, folder_id, filename, mime_type, size_bytes, width, height, created_at
      FROM media_files WHERE filename ILIKE ?
      ORDER BY id DESC LIMIT ${perPage} OFFSET ${(safePage - 1) * perPage}`,
