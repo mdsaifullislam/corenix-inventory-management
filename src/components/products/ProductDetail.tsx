@@ -277,10 +277,10 @@ export default async function ProductDetailPage({ params }: Props) {
               </h1>
 
               {/* Quick-action buttons row above price: Brand Store, EMI, Status, SKU, Model */}
-              <div className="flex items-center gap-2 lg:gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 flex-wrap [@media(min-width:1280px)_and_(max-height:920px)]:flex-nowrap">
+              <div className="flex items-center gap-2 lg:gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 flex-wrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA] dark:hover:text-[#4F6BEA] transition-colors"
+                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap shrink-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA] dark:hover:text-[#4F6BEA] transition-colors"
                 >
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
@@ -288,7 +288,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 {!priceBlurred && showEmiOptions && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
-                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
+                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap shrink-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>View EMI Options</span>
@@ -304,7 +304,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     start repeating it then. */}
                 {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
                 <span
-                  className={`flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold ${
+                  className={`flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap shrink-0 rounded-lg border text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold ${
                     totalAvailableStock > 0
                       ? 'border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30'
                       : 'border-rose-300 dark:border-rose-700 text-rose-500 bg-rose-50 dark:bg-rose-950/30'
@@ -314,12 +314,12 @@ export default async function ProductDetailPage({ params }: Props) {
                   Status: {derivedStatus}
                 </span>
                 )}
-                <span className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
-                  SKU: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
+                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap min-w-0 max-w-full rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
+                  <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
                 {product.model ? (
-                  <span className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
-                    Model: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
+                  <span title={`Model: ${product.model}`} className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap min-w-0 max-w-full rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
+                    <span className="shrink-0">Model:</span> <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
                   </span>
                 ) : null}
               </div>

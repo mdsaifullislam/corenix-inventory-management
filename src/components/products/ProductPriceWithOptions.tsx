@@ -55,24 +55,24 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
   return (
     <div className="flex flex-col gap-4 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
       {/* Price row + WhatsApp button aligned on the right, vertically
-          centred with the price; only wraps below on narrow mobile. */}
-      <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap sm:flex-nowrap">
+          centred with the price; wraps cleanly when the column is narrow. */}
+      <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
       <div
         aria-hidden={priceBlurred || undefined}
-        className={`flex min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
+        className={`flex flex-1 min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
       >
         {isCallForPrice ? (
-          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-none font-extrabold tracking-tight font-price text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
+          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
         ) : isOutOfStock ? (
-          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-none font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
+          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
           <>
-            <span className="text-4xl md:text-[42px] lg:text-[38px] xl:text-[40px] 2xl:text-[42px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[32px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
+            <span className="text-4xl md:text-[42px] lg:text-[38px] xl:text-[40px] 2xl:text-[42px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[32px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
               {fmt(currentPrice)}
             </span>
             <span className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-medium text-slate-500 dark:text-slate-400">(Cash Price)</span>
             {hasDiscount && (
-              <span className="text-lg md:text-xl lg:text-lg xl:text-xl [@media(min-width:1024px)_and_(max-height:920px)]:text-base leading-none font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
+              <span className="text-lg md:text-xl lg:text-lg xl:text-xl [@media(min-width:1024px)_and_(max-height:920px)]:text-base leading-[1.15] py-0.5 whitespace-nowrap font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
                 {fmt(regularPrice + adjustment)}
               </span>
             )}
