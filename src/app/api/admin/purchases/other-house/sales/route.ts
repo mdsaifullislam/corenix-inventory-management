@@ -6,6 +6,9 @@ import {
   normName, deriveStatus, getInvoiceByNo, nextSaleInvoiceNo, applyInvoicePayment,
 } from '@/lib/partner-invoices';
 
+// Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
+export const dynamic = 'force-dynamic';
+
 // Partner-house SALES on the invoice-header model:
 // partner_invoices (type='sale') is the money record; other_house_sales rows
 // are its line items (invoice_id). Collections go through applyInvoicePayment.

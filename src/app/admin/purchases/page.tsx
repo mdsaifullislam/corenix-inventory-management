@@ -125,16 +125,24 @@ export default function PurchasesPage() {
   const loadAll = useCallback(async () => {
     try {
       const [hRes, pRes, sRes, poRes] = await Promise.all([
-        fetch('/api/admin/partner-houses'),
-        fetch('/api/admin/purchases/other-house'),
-        fetch('/api/admin/purchases/other-house/sales'),
-        fetch('/api/admin/purchases'),
+        fetch('/api/admin/partner-houses', { cache: 'no-store' }),
+        fetch('/api/admin/purchases/other-house', { cache: 'no-store' }),
+        fetch('/api/admin/purchases/other-house/sales', { cache: 'no-store' }),
+        fetch('/api/admin/purchases', { cache: 'no-store' }),
       ]);
       const [h, p, s, po] = await Promise.all([hRes.json(), pRes.json(), sRes.json(), poRes.json()]);
       if (h.success) setHouses(h.houses || []);
       if (p.success) { setPurchaseInvoices(p.invoices || []); if (p.branches?.length) setBranches(p.branches); }
       if (s.success) { setSaleInvoices(s.invoices || []); setStock(s.stock || []); if (s.branches?.length) setBranches(s.branches); }
       if (po.success) { setPos(po.purchaseOrders || []); setSuppliers(po.suppliers || []); if (po.branches?.length) setBranches(po.branches); }
+      // Surface failures instead of silently showing an empty page.
+      const failed = [
+        !h.success && `partner houses: ${h.error || hRes.status}`,
+        !p.success && `purchases: ${p.error || pRes.status}`,
+        !s.success && `sales: ${s.error || sRes.status}`,
+        !po.success && `purchase orders: ${po.error || poRes.status}`,
+      ].filter(Boolean);
+      if (failed.length) showToast(`Failed to load ${failed.join('; ')}`, 'error');
     } catch {
       showToast('Failed to load purchases data', 'error');
     } finally {

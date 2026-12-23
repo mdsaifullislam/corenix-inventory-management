@@ -3,6 +3,9 @@ import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 
+// Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const user = await getCurrentUser();

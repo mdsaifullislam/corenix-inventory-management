@@ -3,6 +3,9 @@ import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import { normName } from '@/lib/partner-invoices';
 
+// Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
+export const dynamic = 'force-dynamic';
+
 // Partner Houses directory. Stats come from partner_invoices (the invoice
 // headers), grouped by whitespace-normalized house name so a spacing variant
 // can never split a house's totals.

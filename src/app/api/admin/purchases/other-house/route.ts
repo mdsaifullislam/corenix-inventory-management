@@ -7,6 +7,9 @@ import {
   expandSerialField, registerPurchaseSerials, unregisterPurchaseSerials,
 } from '@/lib/partner-invoices';
 
+// Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
+export const dynamic = 'force-dynamic';
+
 // Partner-house PURCHASES on the invoice-header model:
 // partner_invoices (type='purchase') is the money record; other_house_purchases
 // rows are its line items (invoice_id). Payments go through applyInvoicePayment.
