@@ -273,7 +273,15 @@ export default async function ProductDetailPage({ params }: Props) {
                   <span>View EMI Options</span>
                 </Link>
                 )}
-                {/* Status + SKU pills beside the quick actions */}
+                {/* Status + SKU pills beside the quick actions. The Status
+                    pill is hidden when the price area already shows the big
+                    "Out of Stock" text (derived status below), so it is not
+                    repeated; In Stock / Call for Price / Pre-Order keep it. */}
+                {!(
+                  totalAvailableStock <= 0 &&
+                  product.stock_status !== 'Call for Price' &&
+                  product.stock_status !== 'Pre-Order'
+                ) && (
                 <span
                   className={`flex items-center gap-1.5 px-3 h-8 rounded-lg border text-xs font-semibold ${
                     totalAvailableStock > 0
@@ -284,6 +292,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
                   Status: {totalAvailableStock > 0 ? 'In Stock' : 'Out of Stock'}
                 </span>
+                )}
                 <span className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
                   SKU: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
