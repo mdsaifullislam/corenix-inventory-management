@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { ShieldCheck, Search, CheckCircle2, Clock, Wrench, Truck, AlertCircle } from 'lucide-react';
+import { RMA_STEPS, RMA_STATUS_STEP, rmaStatusLabel } from '@/lib/rma-status';
 
 export default function RmaTrackingPage() {
   const [rmaQuery, setRmaQuery] = useState('');
@@ -30,7 +31,7 @@ export default function RmaTrackingPage() {
     setTrackError(null);
     setSearchedCase(null);
     try {
-      const res = await fetch(`/api/rma?q=${encodeURIComponent(rmaQuery.trim())}`);
+      const res = await fetch(`/api/rma?q=${encodeURIComponent(rmaQuery.trim())}`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success && data.case) {
         setSearchedCase(data.case);
@@ -69,14 +70,7 @@ export default function RmaTrackingPage() {
     }
   };
 
-  const steps = [
-    { key: 'received', label: 'Received at Hub' },
-    { key: 'inspection', label: 'Visual Inspection' },
-    { key: 'diagnosis', label: 'Hardware Diagnosis' },
-    { key: 'repair', label: 'Component Repair / Vendor' },
-    { key: 'ready_for_customer', label: 'QC Passed & Ready' },
-    { key: 'delivered', label: 'Returned to Customer' },
-  ];
+  const steps = RMA_STEPS;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
@@ -125,7 +119,7 @@ export default function RmaTrackingPage() {
               <div className="text-right">
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Status</span>
                 <span className="px-3 py-1 rounded-full bg-sky-50 dark:bg-cyan-950 text-sky-700 dark:text-cyan-300 border border-sky-200 dark:border-brand-500/40 text-xs font-bold uppercase tracking-wider">
-                  {searchedCase.status}
+                  {rmaStatusLabel(searchedCase.status)}
                 </span>
               </div>
             </div>
@@ -133,12 +127,7 @@ export default function RmaTrackingPage() {
             {/* Stepper Timeline */}
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2">
               {steps.map((st, idx) => {
-                const statusStep: Record<string, number> = {
-                  received: 0, inspection: 1, diagnosis: 2, repair: 3,
-                  vendor: 3, waiting_vendor: 3, replacement: 3, refund: 3,
-                  ready_for_customer: 4, delivered: 5, closed: 5,
-                };
-                const currentIdx = statusStep[searchedCase.status] ?? 0;
+                const currentIdx = RMA_STATUS_STEP[searchedCase.status] ?? 0;
                 const isPassed = idx <= currentIdx;
                 const isCurrent = idx === currentIdx;
                 return (

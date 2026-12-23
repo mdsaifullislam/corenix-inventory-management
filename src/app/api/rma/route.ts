@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
         closed_at: c.closed_at,
         history: history.rows,
       },
-    });
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error: any) {
     console.error('RMA tracking error:', error?.message || error);
     return unavailable();
