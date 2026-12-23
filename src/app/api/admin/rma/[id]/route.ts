@@ -3,7 +3,7 @@ import pool from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 import { isRmaInHub, isRmaStatus, isRmaTerminal, RMA_STATUSES, rmaStatusLabel } from '@/lib/rma-status';
-import { ensureRmaStatusConstraint } from '@/lib/rma-db';
+import { ensureRmaStatusConstraint, ensureRmaReceiptColumns } from '@/lib/rma-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +59,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   await ensureRmaStatusConstraint();
+  const hasReceiptColumns = await ensureRmaReceiptColumns();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -116,6 +117,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
            WHEN NOT $7 THEN NULL
            ELSE closed_at
          END,
+         ${hasReceiptColumns ? `received_by = CASE
+           WHEN $8 AND received_by IS NULL THEN $9
+           WHEN $2 = 'requested' THEN NULL
+           ELSE received_by
+         END,` : ''}
          updated_at = CURRENT_TIMESTAMP
        WHERE id = $1
        RETURNING id, rma_number, status, technician_id, resolution_notes, received_at, closed_at, updated_at`,
@@ -128,6 +134,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         effectiveResolution ?? null,
         isRmaTerminal(nextStatus),
         isRmaInHub(nextStatus),
+        ...(hasReceiptColumns ? [user.id] : []),
       ]
     );
 
@@ -166,7 +173,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             (nextStatus === 'rejected'
               ? `Warranty request rejected by ${user.name}: ${rejectionReason || effectiveResolution || ''}`.trim()
               : before.status === 'requested' && isRmaInHub(nextStatus)
-                ? `Warranty request approved and product received at hub by ${user.name}.`
+                ? `Warranty request approved and product received (Received Product) by ${user.name}.`
                 : `Status changed from ${rmaStatusLabel(before.status)} to ${rmaStatusLabel(nextStatus)} by ${user.name}.`),
           user.id,
         ]

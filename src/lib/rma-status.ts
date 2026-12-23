@@ -31,7 +31,7 @@ export type RmaStatus = (typeof RMA_STATUSES)[number];
 
 export const RMA_STATUS_LABELS: Record<RmaStatus, string> = {
   requested: 'Requested for Warranty',
-  received: 'Received',
+  received: 'Received Product',
   inspection: 'Visual Inspection',
   diagnosis: 'Hardware Diagnosis',
   repair: 'Component Repair',
@@ -47,7 +47,7 @@ export const RMA_STATUS_LABELS: Record<RmaStatus, string> = {
 
 export const RMA_STEPS = [
   { key: 'requested', label: 'Requested for Warranty' },
-  { key: 'received', label: 'Received at Hub' },
+  { key: 'received', label: 'Received Product' },
   { key: 'inspection', label: 'Visual Inspection' },
   { key: 'diagnosis', label: 'Hardware Diagnosis' },
   { key: 'repair', label: 'Component Repair / Vendor' },

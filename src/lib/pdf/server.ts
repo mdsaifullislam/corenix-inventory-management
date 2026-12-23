@@ -5,6 +5,7 @@ import { quoteConfig } from '@/lib/quote-config';
 import { getSiteName } from '@/lib/site-settings';
 import { ReportDocument, InvoiceDocument, PdfConfig } from '@/components/pdf/PdfShell';
 import { StockReportDocument, type StockReportPdfData } from '@/components/pdf/StockReportDocument';
+import { RmaReceiptDocument, type RmaReceiptData } from '@/components/pdf/RmaReceiptDocument';
 import type { PdfReportData, PdfInvoiceData, PdfSection } from './report-types';
 
 /** Branded config with the live shop name, same as the quote PDF. */
@@ -65,6 +66,19 @@ export async function renderStockReportPdf(
     React.createElement(StockReportDocument, { data, config }) as React.ReactElement<any>
   );
   return { buffer, filename };
+}
+
+/** RMA Product Received Receipt (staff POST/blob flow, opens in viewer). */
+export async function rmaReceiptPdfResponse(
+  data: RmaReceiptData,
+  disposition: PdfDisposition = 'attachment'
+) {
+  const config = await pdfConfig();
+  return pdfResponse(
+    React.createElement(RmaReceiptDocument, { data, config }),
+    `RMA-Received-Receipt-${data.rmaNumber}`,
+    disposition
+  );
 }
 
 /** Render a report to a buffer (for callers that cache the result). */

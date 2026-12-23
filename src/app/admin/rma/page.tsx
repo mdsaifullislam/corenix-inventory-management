@@ -2,12 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Wrench, Search, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
+import { Wrench, Search, ChevronDown, ChevronUp, CheckCircle2, Printer, X } from 'lucide-react';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { showToast } from '@/components/Toast';
 import {
   RMA_STATUSES,
   RMA_STEPS,
   RMA_STATUS_STEP,
+  isRmaInHub,
   isRmaTerminal,
   rmaStatusLabel,
 } from '@/lib/rma-status';
@@ -30,6 +32,12 @@ type RmaCase = {
   labor_cost: string | number | null;
   total_rma_cost: string | number | null;
   resolution_notes: string | null;
+  received_condition: string | null;
+  accessories_received: string | null;
+  customer_note: string | null;
+  estimated_delivery_date: string | null;
+  received_branch_id: number | null;
+  received_by: number | null;
   received_at: string | null;
   closed_at: string | null;
   created_at: string;
@@ -38,6 +46,14 @@ type RmaCase = {
 };
 
 type Technician = { id: number; name: string; specialization: string | null };
+type Branch = { id: number; name: string; code: string; type: string };
+type ReceiptDraft = {
+  condition: string;
+  accessories: string;
+  customerNote: string;
+  estimatedDelivery: string; // YYYY-MM-DD
+  branchId: string;
+};
 
 const fmtDate = (v: string | null) => (v ? new Date(v).toLocaleDateString() : '—');
 const fmtDateTime = (v: string | null) => (v ? new Date(v).toLocaleString() : '—');
@@ -53,6 +69,13 @@ export default function AdminRmaPage() {
   const [drafts, setDrafts] = useState<Record<number, { resolution: string; note: string }>>({});
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [currentUserBranchId, setCurrentUserBranchId] = useState<number | null>(null);
+  const [receiptCase, setReceiptCase] = useState<RmaCase | null>(null);
+  const [receiptDraft, setReceiptDraft] = useState<ReceiptDraft>({
+    condition: '', accessories: '', customerNote: '', estimatedDelivery: '', branchId: '',
+  });
+  const [printingReceipt, setPrintingReceipt] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +87,8 @@ export default function AdminRmaPage() {
       }
       setCases(data.cases || []);
       setTechnicians(data.technicians || []);
+      setBranches(data.branches || []);
+      setCurrentUserBranchId(data.currentUserBranchId ?? null);
     } catch {
       showToast('Failed to load RMA cases', 'error');
     } finally {
@@ -96,6 +121,52 @@ export default function AdminRmaPage() {
       return false;
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const canPrintReceipt = (c: RmaCase) =>
+    isRmaInHub(c.status) || c.status === 'delivered' || c.status === 'closed';
+
+  const openReceiptModal = (c: RmaCase) => {
+    const defaultBranch =
+      c.received_branch_id ??
+      currentUserBranchId ??
+      branches.find((b) => b.type === 'rma_center')?.id ??
+      branches[0]?.id ??
+      null;
+    setReceiptDraft({
+      condition: c.received_condition || '',
+      accessories: c.accessories_received || '',
+      customerNote: c.customer_note || '',
+      estimatedDelivery: c.estimated_delivery_date
+        ? String(c.estimated_delivery_date).slice(0, 10)
+        : '',
+      branchId: defaultBranch ? String(defaultBranch) : '',
+    });
+    setReceiptCase(c);
+  };
+
+  const printReceipt = async () => {
+    if (!receiptCase) return;
+    setPrintingReceipt(true);
+    try {
+      // Opens the PDF in the browser viewer first (blob); the written
+      // fields are saved on the case by the endpoint before printing.
+      await postPdfInBrowser('/api/pdf/rma-receipt', {
+        caseId: receiptCase.id,
+        receivedCondition: receiptDraft.condition,
+        accessoriesReceived: receiptDraft.accessories,
+        customerNote: receiptDraft.customerNote,
+        estimatedDeliveryDate: receiptDraft.estimatedDelivery || null,
+        branchId: receiptDraft.branchId ? Number(receiptDraft.branchId) : null,
+      });
+      showToast(`${receiptCase.rma_number}: received receipt opened`, 'success');
+      setReceiptCase(null);
+      await load();
+    } catch (err: any) {
+      showToast(err?.message || 'Could not generate the received receipt', 'error');
+    } finally {
+      setPrintingReceipt(false);
     }
   };
 
@@ -301,13 +372,29 @@ export default function AdminRmaPage() {
                         <span className="block text-[10px] text-slate-500 mt-1">
                           Stage {currentStep + 1}/7 · {RMA_STEPS[currentStep].label}
                         </span>
+                        {canPrintReceipt(r) && (
+                          <span className="flex justify-center mt-2">
+                            <button
+                              disabled={savingId === r.id}
+                              onClick={() => openReceiptModal(r)}
+                              className="px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-[11px] flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <Printer className="w-3.5 h-3.5" /> Print Received Receipt
+                            </button>
+                          </span>
+                        )}
                         {r.status === 'requested' && (
                           <span className="flex gap-1.5 justify-center mt-2">
                             <button
                               disabled={savingId === r.id}
-                              onClick={() =>
-                                patchCase(r, { status: 'received' }, `${r.rma_number} approved & received`)
-                              }
+                              onClick={async () => {
+                                const ok = await patchCase(
+                                  r,
+                                  { status: 'received' },
+                                  `${r.rma_number} approved — Received Product`
+                                );
+                                if (ok) openReceiptModal({ ...r, status: 'received' });
+                              }}
                               className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-[11px] disabled:opacity-50"
                             >
                               Approve / Receive
@@ -503,6 +590,117 @@ export default function AdminRmaPage() {
           </table>
         </div>
       </div>
+
+      {/* Received Receipt — write before printing */}
+      {receiptCase && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  Product Received Receipt
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {receiptCase.rma_number} · {receiptCase.product_name} · SN {receiptCase.serial_number}
+                </p>
+                <p className="text-xs text-slate-400">
+                  Write the receiving details below — they print on the receipt and are saved on
+                  the case. Leave a field blank to write on the printed receipt by hand.
+                </p>
+              </div>
+              <button
+                onClick={() => setReceiptCase(null)}
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                aria-label="Close receipt form"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-500 block mb-1">
+                Product condition (as received)
+              </label>
+              <textarea
+                rows={2}
+                className={inputCls}
+                value={receiptDraft.condition}
+                onChange={(e) => setReceiptDraft((d) => ({ ...d, condition: e.target.value }))}
+                placeholder="e.g. No physical damage, display ok, body scratch on back"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 block mb-1">
+                Accessories received (charger / cable / box / others)
+              </label>
+              <textarea
+                rows={2}
+                className={inputCls}
+                value={receiptDraft.accessories}
+                onChange={(e) => setReceiptDraft((d) => ({ ...d, accessories: e.target.value }))}
+                placeholder="e.g. Adapter + power cable, no box"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 block mb-1">Customer note</label>
+              <textarea
+                rows={2}
+                className={inputCls}
+                value={receiptDraft.customerNote}
+                onChange={(e) => setReceiptDraft((d) => ({ ...d, customerNote: e.target.value }))}
+                placeholder="Anything the customer asked to note"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-500 block mb-1">
+                  Estimated delivery date
+                </label>
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={receiptDraft.estimatedDelivery}
+                  onChange={(e) =>
+                    setReceiptDraft((d) => ({ ...d, estimatedDelivery: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 block mb-1">Receiving branch</label>
+                <select
+                  className={`${selectCls} w-full`}
+                  value={receiptDraft.branchId}
+                  onChange={(e) => setReceiptDraft((d) => ({ ...d, branchId: e.target.value }))}
+                >
+                  <option value="">Select branch</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setReceiptCase(null)}
+                className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={printingReceipt}
+                onClick={printReceipt}
+                className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Printer className="w-4 h-4" />
+                {printingReceipt ? 'Generating…' : 'Save & Print Receipt'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

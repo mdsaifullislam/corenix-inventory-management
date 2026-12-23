@@ -79,6 +79,8 @@ check('in-hub only after approve/receive', () => {
 check('labels + validation', () => {
   assert.equal(rmaStatusLabel('requested'), 'Requested for Warranty');
   assert.equal(rmaStatusLabel('rejected'), 'Rejected');
+  assert.equal(rmaStatusLabel('received'), 'Received Product');
+  assert.equal(RMA_STEPS[1].label, 'Received Product');
   assert.equal(isRmaStatus('requested'), true);
   assert.equal(isRmaStatus('pending'), false);
   assert.equal(isRmaStatus(null), false);
