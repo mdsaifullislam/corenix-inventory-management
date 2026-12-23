@@ -113,8 +113,24 @@ export async function GET(req: NextRequest) {
       }
     }
     if (q) {
-      conditions.push('(p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ?)');
-      params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+      // ILIKE, not LIKE: Postgres LIKE is case-sensitive, so an admin
+      // typing "ss" would never match "SSD …" product names. Escape
+      // wildcards so %/_ in the term match literally.
+      const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+      conditions.push(
+        "(p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR b.name ILIKE ?)"
+      );
+      params.push(like, like, like, like);
+    }
+    const idsParam = searchParams.get('ids');
+    if (idsParam) {
+      // Exact lookup for admin pickers: names for already-selected
+      // products that fall outside the current search page.
+      const ids = [...new Set(idsParam.split(',').map((v) => parseInt(v, 10)).filter((v) => v > 0))].slice(0, 500);
+      if (ids.length) {
+        conditions.push(`p.id IN (${ids.map(() => '?').join(', ')})`);
+        params.push(...ids);
+      }
     }
 
     const limitParam = parseInt(searchParams.get('limit') || '50', 10);

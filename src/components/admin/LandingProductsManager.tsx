@@ -1,19 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { Check, GripVertical, LayoutTemplate, Save, Search } from 'lucide-react';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
-
-interface Product {
-  id: number;
-  name: string;
-  sku: string;
-  primary_image?: string;
-  brand_name?: string;
-  stock_status?: string;
-  total_stock?: number | null;
-}
+import { useProductSearch } from '@/components/admin/useProductSearch';
 
 interface Placement {
   position: string;
@@ -22,30 +13,35 @@ interface Placement {
 }
 
 export default function LandingProductsManager() {
-  const [products, setProducts] = useState<Product[]>([]);
   const [placements, setPlacements] = useState<Placement[]>([]);
   const [position, setPosition] = useState('featured');
   const [selected, setSelected] = useState<number[]>([]);
-  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [draggedProductId, setDraggedProductId] = useState<number | null>(null);
+  const {
+    products: filteredProducts,
+    knownById,
+    search,
+    setSearch,
+    searching,
+    searchError,
+    fetchKnownByIds,
+    pageSize,
+  } = useProductSearch();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [productsRes, placementsRes] = await Promise.all([
-        fetch('/api/products?limit=5000', { cache: 'no-store' }),
-        fetch('/api/admin/landing-products', { cache: 'no-store' }),
-      ]);
-      const productsData = await productsRes.json();
+      const placementsRes = await fetch('/api/admin/landing-products', { cache: 'no-store' });
       const placementsData = await placementsRes.json();
-      if (!productsRes.ok) throw new Error(productsData.error || 'Unable to load products.');
       if (!placementsRes.ok || !placementsData.success) {
         throw new Error(placementsData.error || 'Unable to load saved product placements.');
       }
-      setProducts(productsData.products || []);
+      // Names for already-placed products, which may sit outside the
+      // picker's current search page.
+      fetchKnownByIds((placementsData.placements || []).map((pl: Placement) => Number(pl.product_id)));
       setPlacements(
         (placementsData.placements || []).map((placement: Placement) => ({
           ...placement,
@@ -56,7 +52,7 @@ export default function LandingProductsManager() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchKnownByIds]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -68,14 +64,6 @@ export default function LandingProductsManager() {
         .map((placement) => Number(placement.product_id))
     );
   }, [placements, position]);
-
-  const filteredProducts = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return products;
-    return products.filter((product) =>
-      `${product.name} ${product.sku} ${product.brand_name || ''}`.toLowerCase().includes(term)
-    );
-  }, [products, search]);
 
   const toggleProduct = (id: number) => {
     setSelected((current) =>
@@ -198,7 +186,7 @@ export default function LandingProductsManager() {
         ) : (
           <div className="flex flex-wrap gap-2">
             {selected.map((productId, index) => {
-              const product = products.find((item) => item.id === productId);
+              const product = knownById.get(productId);
               return (
                 <div
                   key={productId}
@@ -242,9 +230,19 @@ export default function LandingProductsManager() {
         />
       </label>
 
-      {loading ? (
-        <p className="py-12 text-center text-sm text-slate-500">Loading products…</p>
+      {searchError ? (
+        <p className="border-l-2 border-red-500 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+          Could not load products: {searchError}
+        </p>
+      ) : (searching || loading) && filteredProducts.length === 0 ? (
+        <p className="py-12 text-center text-sm text-slate-500">Searching products…</p>
+      ) : !searching && filteredProducts.length === 0 ? (
+        <p className="py-12 text-center text-sm text-slate-500">
+          {search.trim() ? `No products match “${search.trim()}”.` : 'No products found.'}
+        </p>
       ) : (
+        <>
+        {searching && <p className="text-[11px] text-slate-400">Searching…</p>}
         <div className="grid gap-x-6 border-t border-slate-200 dark:border-slate-800 md:grid-cols-2">
           {filteredProducts.map((product) => {
             const selectedIndex = selected.indexOf(product.id);
@@ -289,6 +287,10 @@ export default function LandingProductsManager() {
             );
           })}
         </div>
+        {filteredProducts.length === pageSize && (
+          <p className="text-[11px] text-slate-400">Showing first {pageSize} matches — refine your search.</p>
+        )}
+        </>
       )}
     </div>
   );

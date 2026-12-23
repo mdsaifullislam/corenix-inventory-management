@@ -1,20 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
 import { ArrowLeft, BadgePercent, CalendarDays, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, MapPin, Package, Pencil, Plus, Save, Search, Trash2 } from 'lucide-react';
 import MediaPicker from '@/components/admin/MediaPicker';
-
-interface Product {
-  id: number;
-  name: string;
-  sku: string;
-  primary_image?: string;
-  brand_name?: string;
-  selling_price?: number;
-  discount_price?: number | null;
-}
+import { useProductSearch } from '@/components/admin/useProductSearch';
 
 interface SectionProduct {
   product_id: number;
@@ -80,7 +71,6 @@ function sectionSlug(section: OfferSection): string {
 }
 
 export default function OfferSectionsManager() {
-  const [products, setProducts] = useState<Product[]>([]);
   const [sections, setSections] = useState<OfferSection[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [view, setView] = useState<'list' | 'setup'>('list');
@@ -96,12 +86,21 @@ export default function OfferSectionsManager() {
   const [outlet, setOutlet] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
-  const [search, setSearch] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [draggedProductId, setDraggedProductId] = useState<number | null>(null);
+  const {
+    products: filteredProducts,
+    knownById: productById,
+    search,
+    setSearch,
+    searching,
+    searchError,
+    seedKnown,
+    pageSize,
+  } = useProductSearch();
 
   const applySections = useCallback((next: OfferSection[], keepId?: number | null) => {
     setSections(next);
@@ -119,6 +118,7 @@ export default function OfferSectionsManager() {
       setCoverImageUrl(target.cover_image_url || '');
       setOutlet(target.outlet || '');
       setSelected(target.products.map((p) => Number(p.product_id)));
+      seedKnown(target.products);
     } else {
       setActiveId(null);
       setTitle('');
@@ -132,22 +132,16 @@ export default function OfferSectionsManager() {
       setOutlet('');
       setSelected([]);
     }
-  }, [activeId]);
+  }, [activeId, seedKnown]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [productsRes, sectionsRes] = await Promise.all([
-        fetch('/api/products?limit=5000', { cache: 'no-store' }),
-        fetch('/api/admin/offer-sections', { cache: 'no-store' }),
-      ]);
-      const productsData = await productsRes.json();
+      const sectionsRes = await fetch('/api/admin/offer-sections', { cache: 'no-store' });
       const sectionsData = await sectionsRes.json();
-      if (!productsRes.ok) throw new Error(productsData.error || 'Unable to load products.');
       if (!sectionsRes.ok || !sectionsData.success) {
         throw new Error(sectionsData.error || 'Unable to load offer sections.');
       }
-      setProducts(productsData.products || []);
       applySections(sectionsData.sections || [], null);
     } catch (error: any) {
       setMessage(error.message || 'Unable to load offer sections.');
@@ -171,6 +165,7 @@ export default function OfferSectionsManager() {
     setCoverImageUrl(section.cover_image_url || '');
     setOutlet(section.outlet || '');
     setSelected(section.products.map((p) => Number(p.product_id)));
+    seedKnown(section.products);
     setMessage('');
     setView('setup');
   };
@@ -294,18 +289,6 @@ export default function OfferSectionsManager() {
       setSaving(false);
     }
   };
-
-  const filteredProducts = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const list = !term
-      ? products
-      : products.filter((product) =>
-          `${product.name} ${product.sku} ${product.brand_name || ''}`.toLowerCase().includes(term)
-        );
-    return list.slice(0, 200);
-  }, [products, search]);
-
-  const productById = useMemo(() => new Map(products.map((p) => [Number(p.id), p])), [products]);
 
   const toggleProduct = (id: number) => {
     setSelected((current) =>
@@ -763,6 +746,20 @@ export default function OfferSectionsManager() {
                 className="w-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 py-2 pl-9 pr-3 text-sm text-slate-900 dark:text-white outline-none focus:border-sky-500"
               />
             </div>
+            {searchError ? (
+              <p className="border-l-2 border-red-500 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+                Could not load products: {searchError}
+              </p>
+            ) : searching && filteredProducts.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">Searching products…</p>
+            ) : !searching && filteredProducts.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                {search.trim() ? `No products match “${search.trim()}”.` : 'No products found.'}
+              </p>
+            ) : null}
+            {searching && filteredProducts.length > 0 && (
+              <p className="mb-2 text-[11px] text-slate-400">Searching…</p>
+            )}
             <div className="grid max-h-[480px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
               {filteredProducts.map((product) => {
                 const isSelected = selected.includes(Number(product.id));
@@ -797,8 +794,8 @@ export default function OfferSectionsManager() {
                 );
               })}
             </div>
-            {filteredProducts.length === 200 && (
-              <p className="mt-2 text-[11px] text-slate-400">Showing first 200 matches — refine your search.</p>
+            {filteredProducts.length === pageSize && (
+              <p className="mt-2 text-[11px] text-slate-400">Showing first {pageSize} matches — refine your search.</p>
             )}
           </section>
         </>
