@@ -255,6 +255,45 @@ export default async function ProductDetailPage({ params }: Props) {
                 {product.name}
               </h1>
 
+              {/* Quick-action buttons row above price: Brand Store, EMI, Status, SKU, Model */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <Link
+                  href={`/brand/${product.brand_slug}`}
+                  className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA] dark:hover:text-[#4F6BEA] transition-colors"
+                >
+                  <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                  <span>{product.brand_name} Store</span>
+                </Link>
+                {!priceBlurred && (
+                <Link
+                  href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
+                  className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>View EMI Options</span>
+                </Link>
+                )}
+                {/* Status + SKU pills beside the quick actions */}
+                <span
+                  className={`flex items-center gap-1.5 px-3 h-8 rounded-lg border text-xs font-semibold ${
+                    totalAvailableStock > 0
+                      ? 'border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30'
+                      : 'border-rose-300 dark:border-rose-700 text-rose-500 bg-rose-50 dark:bg-rose-950/30'
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                  Status: {totalAvailableStock > 0 ? 'In Stock' : 'Out of Stock'}
+                </span>
+                <span className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
+                  SKU: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
+                </span>
+                {product.model ? (
+                  <span className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
+                    Model: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
+                  </span>
+                ) : null}
+              </div>
+
               {/* Price + Option selectors (client, option-aware) */}
               <ProductPriceWithOptions
                 sellingPrice={regularPrice}
@@ -294,45 +333,6 @@ export default async function ProductDetailPage({ params }: Props) {
                   variant="banner"
                 />
               ) : null}
-
-              {/* Quick-action buttons row: Compare, Brand Store, EMI */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <Link
-                  href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA] dark:hover:text-[#4F6BEA] transition-colors"
-                >
-                  <ArrowRight className="w-3.5 h-3.5 rotate-180" />
-                  <span>{product.brand_name} Store</span>
-                </Link>
-                {!priceBlurred && (
-                <Link
-                  href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
-                  className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  <span>View EMI Options</span>
-                </Link>
-                )}
-                {/* Status + SKU pills beside the quick actions */}
-                <span
-                  className={`flex items-center gap-1.5 px-3 h-8 rounded-lg border text-xs font-semibold ${
-                    totalAvailableStock > 0
-                      ? 'border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30'
-                      : 'border-rose-300 dark:border-rose-700 text-rose-500 bg-rose-50 dark:bg-rose-950/30'
-                  }`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                  Status: {totalAvailableStock > 0 ? 'In Stock' : 'Out of Stock'}
-                </span>
-                <span className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
-                  SKU: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
-                </span>
-                {product.model ? (
-                  <span className="flex items-center gap-1.5 px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
-                    Model: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
-                  </span>
-                ) : null}
-              </div>
 
               {/* Key Features List */}
               {keyFeatures.length > 0 && (
