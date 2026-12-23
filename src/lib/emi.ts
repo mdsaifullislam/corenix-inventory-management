@@ -16,6 +16,44 @@
 
 export type EmiScheme = 'zero_percent' | 'reducing_balance' | 'flat_rate';
 
+/** One row of the charge table: Month | Charges | Installment | Overall Cost. */
+export interface EmiChargeRow {
+  months: number;
+  chargePercent: number;
+  /** Charge amount in taka = round(amount * chargePercent / 100). */
+  charge: number;
+  /** Monthly installment in taka = round(overallCost / months). */
+  installment: number;
+  /** amount + charge, exact. */
+  overallCost: number;
+}
+
+/**
+ * Charge-table calculation (the storefront calculator view): each tenure
+ * has its own charge percent for the selected bank. Overall cost is
+ * exact (amount + charge); the installment is rounded to the nearest
+ * taka, so installment * months may differ from overall by a few taka.
+ */
+export function calculateEmiCharges(
+  amount: number,
+  tenures: number[],
+  charges: Record<string, number>
+): EmiChargeRow[] {
+  const principal = Math.max(0, Math.round(amount) || 0);
+  return tenures.map((months) => {
+    const chargePercent = Math.max(0, charges[String(months)] ?? 0);
+    const charge = Math.round((principal * chargePercent) / 100);
+    const overallCost = principal + charge;
+    return {
+      months,
+      chargePercent,
+      charge,
+      installment: months > 0 ? Math.round(overallCost / months) : overallCost,
+      overallCost,
+    };
+  });
+}
+
 export interface EmiInput {
   /** Product price in taka. */
   price: number;

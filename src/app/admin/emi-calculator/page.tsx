@@ -4,16 +4,17 @@ import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, CreditCard, Plus, Save, Trash2 } from 'lucide-react';
 import { adminAlert } from '@/lib/admin-events';
 import {
+  DEFAULT_EMI_CHARGES,
   validateEmiConfig,
   type EmiBankConfig,
   type EmiConfig,
 } from '@/lib/emi-config-shared';
-import type { EmiScheme } from '@/lib/emi';
 
 /**
  * Admin → EMI Calculator. Edits the config the storefront calculator
- * reads (banks, tenures, fees, rates, minimum price, disclaimer).
- * Saved as one JSON document via /api/admin/emi-config.
+ * reads: banks with a charge % per tenure (the Month | Charges |
+ * Installment | Overall Cost table), allowed tenures, minimum price
+ * and disclaimer. Saved as one JSON document via /api/admin/emi-config.
  */
 
 type BankRow = EmiBankConfig & { _key: string };
@@ -24,12 +25,6 @@ const withKey = (bank: EmiBankConfig): BankRow => ({ ...bank, _key: `bank-${keyC
 const inputCls =
   'w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400 dark:border-slate-700 dark:text-white dark:focus:border-slate-500';
 const labelCls = 'block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1';
-
-const SCHEME_OPTIONS: [EmiScheme, string][] = [
-  ['zero_percent', '0% EMI'],
-  ['reducing_balance', 'Reducing balance'],
-  ['flat_rate', 'Flat rate'],
-];
 
 export default function AdminEmiCalculatorPage() {
   const [config, setConfig] = useState<EmiConfig | null>(null);
@@ -84,6 +79,7 @@ export default function AdminEmiCalculatorPage() {
         feePercent: 0,
         interestRatePercent: 0,
         scheme: 'zero_percent',
+        charges: { ...DEFAULT_EMI_CHARGES },
         enabled: true,
         sortOrder: rows.length,
       }),
@@ -102,7 +98,13 @@ export default function AdminEmiCalculatorPage() {
     let payload: EmiConfig;
     try {
       payload = validateEmiConfig({
-        settings: { ...config.settings, allowedTenures },
+        settings: {
+          ...config.settings,
+          allowedTenures,
+          defaultTenure: allowedTenures.includes(config.settings.defaultTenure)
+            ? config.settings.defaultTenure
+            : allowedTenures[0],
+        },
         banks: banks.map(({ _key, ...bank }, i) => ({ ...bank, sortOrder: i })),
       });
     } catch (err: any) {
@@ -152,14 +154,27 @@ export default function AdminEmiCalculatorPage() {
 
   const { settings } = config;
 
+  // Tenures shown in each bank's charge grid follow the Allowed tenures
+  // field as it is typed; fall back to the saved list while it is empty.
+  const typedTenures = [
+    ...new Set(
+      tenuresText
+        .split(/[,\s]+/)
+        .filter(Boolean)
+        .map((v) => Number(v))
+        .filter((v) => Number.isInteger(v) && v >= 1 && v <= 60)
+    ),
+  ].sort((a, b) => a - b);
+  const gridTenures = typedTenures.length ? typedTenures : settings.allowedTenures;
+
   return (
     <form onSubmit={save} className="mx-auto max-w-3xl p-6">
       <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white">
         <CreditCard className="h-6 w-6" /> EMI Calculator
       </h1>
       <p className="mt-1 mb-6 text-sm text-slate-500">
-        Banks, tenures, fees and rates shown on the storefront EMI calculator. Changes apply
-        as soon as you save.
+        Banks and their charge % for each tenure, shown as the Month | Charges | Installment |
+        Overall Cost table on the storefront EMI calculator. Changes apply as soon as you save.
       </p>
 
       {/* Global settings */}
@@ -179,7 +194,7 @@ export default function AdminEmiCalculatorPage() {
           />
         </label>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={labelCls} htmlFor="emi-min-price">Minimum price (৳)</label>
             <input
@@ -190,21 +205,12 @@ export default function AdminEmiCalculatorPage() {
             />
           </div>
           <div>
-            <label className={labelCls} htmlFor="emi-default-tenure">Default tenure (months)</label>
-            <input
-              id="emi-default-tenure"
-              type="number" min={1} max={60} step={1} value={settings.defaultTenure}
-              onChange={(e) => setSettings({ defaultTenure: Number(e.target.value) || 0 })}
-              className={inputCls}
-            />
-          </div>
-          <div>
             <label className={labelCls} htmlFor="emi-tenures">Allowed tenures</label>
             <input
               id="emi-tenures"
               value={tenuresText}
               onChange={(e) => setTenuresText(e.target.value)}
-              placeholder="3, 6, 9, 12, 18, 24, 36"
+              placeholder="3, 6, 9, 12, 18, 24, 30, 36"
               className={inputCls}
             />
           </div>
@@ -293,25 +299,39 @@ export default function AdminEmiCalculatorPage() {
                 <input type="number" min={1} max={60} step={1} value={bank.maxTenure}
                   onChange={(e) => setBank(bank._key, { maxTenure: Number(e.target.value) || 0 })} className={inputCls} />
               </div>
-              <div>
-                <label className={labelCls}>Scheme</label>
-                <select value={bank.scheme}
-                  onChange={(e) => setBank(bank._key, { scheme: e.target.value as EmiScheme })}
-                  className={inputCls}>
-                  {SCHEME_OPTIONS.map(([value, text]) => (
-                    <option key={value} value={value}>{text}</option>
+              <div className="sm:col-span-2">
+                <label className={labelCls}>EMI charge (%) per tenure</label>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {gridTenures.map((months) => (
+                    <label key={months} className="block">
+                      <span className="mb-1 block text-[11px] font-semibold text-slate-400">
+                        {months} months
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.01}
+                          value={bank.charges?.[String(months)] ?? DEFAULT_EMI_CHARGES[String(months)] ?? 0}
+                          onChange={(e) =>
+                            setBank(bank._key, {
+                              charges: {
+                                ...bank.charges,
+                                [String(months)]: Number(e.target.value) || 0,
+                              },
+                            })
+                          }
+                          className={inputCls}
+                        />
+                        <span className="text-xs text-slate-400">%</span>
+                      </span>
+                    </label>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Processing fee (%)</label>
-                <input type="number" min={0} max={100} step={0.1} value={bank.feePercent}
-                  onChange={(e) => setBank(bank._key, { feePercent: Number(e.target.value) || 0 })} className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>Interest rate (% / year)</label>
-                <input type="number" min={0} max={100} step={0.1} value={bank.interestRatePercent}
-                  onChange={(e) => setBank(bank._key, { interestRatePercent: Number(e.target.value) || 0 })} className={inputCls} />
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-400">
+                  Charge = amount × %. Rows above the bank&apos;s max tenure are not shown.
+                </p>
               </div>
             </div>
           </section>

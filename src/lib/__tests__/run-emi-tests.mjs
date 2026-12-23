@@ -19,8 +19,11 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { calculateEmi } = require(join(outDir, 'emi.js'));
-const { validateEmiConfig, publicEmiConfig, cloneDefaultEmiConfig, DEFAULT_EMI_CONFIG } =
+const { calculateEmi, calculateEmiCharges } = require(join(outDir, 'emi.js'));
+const {
+  validateEmiConfig, publicEmiConfig, cloneDefaultEmiConfig,
+  DEFAULT_EMI_CONFIG, DEFAULT_EMI_CHARGES,
+} =
   require(join(outDir, 'emi-config-shared.js'));
 
 let passed = 0;
@@ -101,7 +104,8 @@ check('default EMI config validates and seeds the 8 hardcoded banks', () => {
     DEFAULT_EMI_CONFIG.banks.map((b) => [b.id, b.maxTenure, b.feePercent])
   );
   assert.equal(config.settings.minPrice, 5000);
-  assert.deepEqual(config.settings.allowedTenures, [3, 6, 9, 12, 18, 24, 36]);
+  assert.deepEqual(config.settings.allowedTenures, [3, 6, 9, 12, 18, 24, 30, 36]);
+  assert.deepEqual(config.banks[0].charges, DEFAULT_EMI_CHARGES);
 });
 
 check('config validation rejects bad rates and tenures', () => {
@@ -120,6 +124,9 @@ check('config validation rejects bad rates and tenures', () => {
   bad((c) => { c.settings.minPrice = -5; });
   bad((c) => { c.banks.forEach((b) => { b.enabled = false; }); }); // enabled, no bank
   bad((c) => { c.banks = []; });
+  bad((c) => { c.banks[0].charges['12'] = 101; });
+  bad((c) => { c.banks[0].charges['12'] = -0.5; });
+  bad((c) => { c.banks[0].charges = 'flat'; });
 });
 
 check('config normalization: sort, slug ids, public filter', () => {
@@ -129,7 +136,7 @@ check('config normalization: sort, slug ids, public filter', () => {
   config.banks.push({
     id: '', name: 'Test Bank!', shortName: 'Test', cards: '', maxTenure: 6,
     feePercent: 1.5, interestRatePercent: 0, scheme: 'zero_percent',
-    enabled: true, sortOrder: 99,
+    charges: { '3': 1, '6': 2 }, enabled: true, sortOrder: 99,
   });
   const normalized = validateEmiConfig(config);
   assert.equal(normalized.banks.at(-1).id, 'test-bank');
@@ -137,6 +144,53 @@ check('config normalization: sort, slug ids, public filter', () => {
   const pub = publicEmiConfig(normalized);
   assert.ok(pub.banks.every((b) => b.enabled));
   assert.equal(pub.banks.length, normalized.banks.length - 1);
+});
+
+check('charge table matches the 32,000 example exactly', () => {
+  const rows = calculateEmiCharges(32000, [3, 6, 9, 12, 18, 24, 30, 36], DEFAULT_EMI_CHARGES);
+  assert.deepEqual(
+    rows.map((r) => [r.months, r.charge, r.installment, r.overallCost]),
+    [
+      [3, 1664, 11221, 33664],
+      [6, 2192, 5699, 34192],
+      [9, 2925, 3881, 34925],
+      [12, 3686, 2974, 35686],
+      [18, 4899, 2050, 36899],
+      [24, 6643, 1610, 38643],
+      [30, 7107, 1304, 39107],
+      [36, 8563, 1127, 40563],
+    ]
+  );
+  assert.deepEqual(rows.map((r) => r.chargePercent), [5.2, 6.85, 9.14, 11.52, 15.31, 20.76, 22.21, 26.76]);
+  for (const r of rows) assert.equal(r.overallCost, 32000 + r.charge);
+});
+
+check('legacy config without charges gets defaults + 30-month row', () => {
+  const legacy = cloneDefaultEmiConfig();
+  legacy.settings.allowedTenures = [3, 6, 9, 12, 18, 24, 36]; // old default
+  legacy.banks.forEach((b) => delete b.charges);
+  const config = validateEmiConfig(legacy);
+  assert.deepEqual(config.settings.allowedTenures, [3, 6, 9, 12, 18, 24, 30, 36]);
+  assert.deepEqual(config.banks[0].charges, DEFAULT_EMI_CHARGES);
+  // A customized tenure list is not migrated.
+  const custom = cloneDefaultEmiConfig();
+  custom.settings.allowedTenures = [6, 12];
+  custom.banks.forEach((b) => delete b.charges);
+  assert.deepEqual(validateEmiConfig(custom).settings.allowedTenures, [6, 12]);
+});
+
+check('custom charges preserved, missing tenures filled, public copy is deep', () => {
+  const config = cloneDefaultEmiConfig();
+  config.banks[0].charges = { '12': 0, '15': 13.5 };
+  config.settings.allowedTenures = [3, 12, 15];
+  config.settings.defaultTenure = 12;
+  const normalized = validateEmiConfig(config);
+  assert.equal(normalized.banks[0].charges['12'], 0);
+  assert.equal(normalized.banks[0].charges['15'], 13.5);
+  assert.equal(normalized.banks[0].charges['3'], DEFAULT_EMI_CHARGES['3']);
+  const pub = publicEmiConfig(normalized);
+  pub.banks[0].charges['12'] = 99;
+  assert.equal(normalized.banks[0].charges['12'], 0);
 });
 
 console.log(`\nAll ${passed} EMI tests passed.`);

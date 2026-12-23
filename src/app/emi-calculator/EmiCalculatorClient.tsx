@@ -6,11 +6,18 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { showToast } from '@/components/Toast';
-import { calculateEmi, type EmiScheme } from '@/lib/emi';
+import { calculateEmiCharges } from '@/lib/emi';
 import type { EmiConfig } from '@/lib/emi-config-shared';
 
-const DOWN_PERCENTS = [0, 10, 20, 30, 50];
+/**
+ * EMI calculator, exactly as specified: amount input + bank select,
+ * press Calculate, then a table of Month | Charges | Installment |
+ * Overall Cost for every allowed tenure up to the bank's maximum.
+ * Charge % per tenure per bank is edited in Admin → EMI Calculator.
+ */
+
 const tk = (n: number) => '৳' + Math.round(n).toLocaleString('en-IN');
+const pct = (n: number) => `${n.toFixed(2)}%`;
 
 const labelCls = 'text-sm text-slate-500 dark:text-slate-400';
 const fieldCls =
@@ -18,307 +25,221 @@ const fieldCls =
 
 function EmiCalculatorContent({ config }: { config: EmiConfig }) {
   const searchParams = useSearchParams();
-  const [productPrice, setProductPrice] = useState(75000);
-  const [downPercent, setDownPercent] = useState(0);
   const banks = config.banks;
-  const firstBank = banks[0];
-  const [tenureMonths, setTenureMonths] = useState(
-    Math.min(config.settings.defaultTenure, firstBank?.maxTenure ?? config.settings.defaultTenure)
-  );
-  const [selectedBank, setSelectedBank] = useState(firstBank?.id ?? '');
-  const [scheme, setScheme] = useState<EmiScheme>(firstBank?.scheme ?? 'zero_percent');
-  const [interestRate, setInterestRate] = useState(firstBank?.interestRatePercent ?? 0);
-  const [feePercent, setFeePercent] = useState(firstBank?.feePercent ?? 0);
+  const [amount, setAmount] = useState('');
+  const [selectedBank, setSelectedBank] = useState(banks[0]?.id ?? '');
   const [productTitle, setProductTitle] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
-
-  const bank = banks.find((b) => b.id === selectedBank) || firstBank;
-  const bankMaxTenure = bank?.maxTenure ?? tenureMonths;
-  const downPayment = Math.round((productPrice * downPercent) / 100);
-  const belowMinimum = productPrice < config.settings.minPrice;
+  const [error, setError] = useState('');
+  // Snapshot of what was calculated; table shows only after Calculate.
+  const [calculated, setCalculated] = useState<{ amount: number; bankId: string } | null>(null);
 
   useEffect(() => {
     const amt = searchParams.get('amount') || searchParams.get('price');
     const title = searchParams.get('title') || searchParams.get('name');
     if (amt) {
       const parsed = parseFloat(amt);
-      if (!isNaN(parsed) && parsed > 0) setProductPrice(Math.round(parsed));
+      if (!isNaN(parsed) && parsed > 0) setAmount(String(Math.round(parsed)));
     }
     if (title) setProductTitle(decodeURIComponent(title));
   }, [searchParams]);
 
-  useEffect(() => {
-    if (bank && tenureMonths > bank.maxTenure) setTenureMonths(bank.maxTenure);
-  }, [bank, tenureMonths]);
+  const bank = banks.find((b) => b.id === selectedBank) || banks[0];
+  const calculatedBank = calculated
+    ? banks.find((b) => b.id === calculated.bankId) || bank
+    : null;
 
-  const result = useMemo(
-    () =>
-      calculateEmi({
-        price: productPrice,
-        downPayment,
-        months: Math.min(tenureMonths, bankMaxTenure),
-        scheme,
-        annualRatePercent: interestRate,
-        feePercent,
-      }),
-    [productPrice, downPayment, tenureMonths, bankMaxTenure, scheme, interestRate, feePercent]
-  );
+  const rows = useMemo(() => {
+    if (!calculated || !calculatedBank) return [];
+    const tenures = config.settings.allowedTenures.filter(
+      (months) => months <= calculatedBank.maxTenure
+    );
+    return calculateEmiCharges(calculated.amount, tenures, calculatedBank.charges);
+  }, [calculated, calculatedBank, config.settings.allowedTenures]);
 
-  const handleBankChange = (id: string) => {
-    const next = banks.find((b) => b.id === id) || firstBank;
-    if (!next) return;
-    setSelectedBank(next.id);
-    setScheme(next.scheme);
-    setInterestRate(next.interestRatePercent);
-    setFeePercent(next.feePercent);
-    if (tenureMonths > next.maxTenure) setTenureMonths(next.maxTenure);
-  };
-
-  const handleSchemeChange = (next: EmiScheme) => {
-    setScheme(next);
-    if (next === 'zero_percent') setInterestRate(0);
-    else if (interestRate === 0 && bank) setInterestRate(bank.interestRatePercent);
+  const handleCalculate = () => {
+    const value = Math.round(parseFloat(amount) || 0);
+    if (!bank) return;
+    if (value <= 0) {
+      setError('Enter an amount first.');
+      setCalculated(null);
+      return;
+    }
+    if (value < config.settings.minPrice) {
+      setError(`EMI is available for products from ${tk(config.settings.minPrice)}.`);
+      setCalculated(null);
+      return;
+    }
+    setError('');
+    setCalculated({ amount: value, bankId: bank.id });
   };
 
   const handlePrint = () => {
-    if (!bank) return;
-    if (belowMinimum) {
-      showToast(`EMI is available for products from ${tk(config.settings.minPrice)}.`, 'warning');
-      return;
-    }
-    if (result.principal <= 0 || result.schedule.length === 0) {
-      showToast('Enter a product price first to print an EMI plan.', 'warning');
-      return;
-    }
-    const schemeLabel =
-      scheme === 'zero_percent'
-        ? '0% Interest EMI'
-        : scheme === 'flat_rate'
-          ? `Flat Rate (${interestRate}% p.a.)`
-          : `Reducing Balance (${interestRate}% p.a.)`;
+    if (!calculated || !calculatedBank || rows.length === 0) return;
     postPdfInBrowser('/api/pdf/report', {
       scope: 'public',
       report: {
-        title: 'EMI Payment Plan',
+        title: 'EMI Calculator',
         subtitle: productTitle || undefined,
         meta: [
-          { label: 'Bank / Card', value: bank.cards ? `${bank.name} (${bank.cards})` : bank.name },
-          { label: 'Scheme', value: schemeLabel },
-          { label: 'Tenure', value: `${tenureMonths} months` },
+          { label: 'Amount', value: tk(calculated.amount) },
+          {
+            label: 'Bank / Card',
+            value: calculatedBank.cards
+              ? `${calculatedBank.name} (${calculatedBank.cards})`
+              : calculatedBank.name,
+          },
           { label: 'Date', value: new Date().toLocaleDateString('en-GB') },
         ],
         sections: [
           {
-            heading: 'Plan Summary',
+            heading: 'EMI Charges',
             columns: [
-              { label: 'Item', width: 2 },
-              { label: 'Amount', align: 'right', width: 1.2 },
+              { label: 'Month', align: 'center', width: 0.8 },
+              { label: 'Charges', align: 'right', width: 1.4 },
+              { label: 'Installment', align: 'right', width: 1.4 },
+              { label: 'Overall Cost', align: 'right', width: 1.4 },
             ],
-            rows: [
-              ['Product Price', tk(productPrice)],
-              ['Down Payment', tk(downPayment)],
-              ['Principal (Financed)', tk(result.principal)],
-              ['Monthly EMI', tk(result.monthlyEmi)],
-              ['Total Interest', tk(result.totalInterest)],
-              ...(result.fee > 0 ? [['Bank Processing Fee', tk(result.fee)]] : []),
-              ['Total Payable', tk(result.totalPayable)],
-            ],
-          },
-          {
-            heading: 'Monthly Schedule',
-            columns: [
-              { label: 'Month', align: 'center', width: 0.7 },
-              { label: 'Beginning Balance', align: 'right', width: 1.4 },
-              { label: 'EMI', align: 'right', width: 1.1 },
-              { label: 'Principal', align: 'right', width: 1.1 },
-              { label: 'Interest', align: 'right', width: 1.1 },
-              { label: 'Ending Balance', align: 'right', width: 1.4 },
-            ],
-            rows: result.schedule.map((row) => [
-              String(row.month),
-              tk(row.beginningBalance),
-              tk(row.emi),
-              tk(row.principal),
-              tk(row.interest),
-              tk(row.endingBalance),
+            rows: rows.map((row) => [
+              String(row.months),
+              `${tk(row.charge)} [${pct(row.chargePercent)}]`,
+              tk(row.installment),
+              tk(row.overallCost),
             ]),
           },
         ],
         notes: [
           config.settings.disclaimer,
-          'EMI availability, tenure and processing fees are subject to bank approval and card eligibility.',
-          'This plan is an estimate generated from the EMI calculator; final terms are confirmed at checkout.',
+          'Installment is rounded to the nearest taka; overall cost (amount + charge) is exact.',
         ].filter(Boolean),
-        filename: 'EMI-Plan',
+        filename: 'EMI-Calculator',
       },
-    }).catch((e) => showToast(e.message || 'Could not generate the EMI plan PDF.', 'error'));
+    }).catch((e) => showToast(e.message || 'Could not generate the EMI PDF.', 'error'));
   };
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-800 dark:bg-navy-950 dark:text-slate-100">
       <Navbar />
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-12 sm:py-16">
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12 sm:py-16">
         <h1 className="text-xl font-semibold text-slate-900 dark:text-white">EMI Calculator</h1>
-        {productTitle && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{productTitle}</p>}
+        {productTitle && (
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{productTitle}</p>
+        )}
 
         {!config.settings.enabled || !bank ? (
           <div className="mt-8 rounded-2xl border border-slate-200 p-6 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400 sm:p-8">
             EMI is not available right now. Please contact the store for payment options.
           </div>
         ) : (
-        <>
-
-        <div className="mt-8 space-y-6 rounded-2xl border border-slate-200 p-6 dark:border-slate-800 sm:p-8">
-          <div className="space-y-2">
-            <label className={labelCls} htmlFor="emi-price">Product price</label>
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
-              <span className="text-slate-400">৳</span>
-              <input
-                id="emi-price"
-                type="number" min={0} step={500} value={productPrice}
-                onChange={(e) => setProductPrice(Math.max(0, parseInt(e.target.value) || 0))}
-                className="w-full bg-transparent py-2.5 text-lg font-semibold text-slate-900 outline-none dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className={labelCls} htmlFor="emi-bank">Bank / card</label>
-            <select id="emi-bank" value={selectedBank} onChange={(e) => handleBankChange(e.target.value)} className={fieldCls}>
-              {banks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.shortName} — up to {b.maxTenure} months
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-2">
-            <p className={labelCls}>Tenure</p>
-            <div className="flex flex-wrap gap-2">
-              {config.settings.allowedTenures.map((months) => {
-                const disabled = months > bank.maxTenure;
-                return (
-                  <button
-                    key={months}
-                    disabled={disabled}
-                    title={disabled ? `${bank.shortName} allows up to ${bank.maxTenure} months` : undefined}
-                    onClick={() => setTenureMonths(months)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm ${
-                      tenureMonths === months
-                        ? 'bg-slate-900 font-semibold text-force-white dark:bg-white dark:text-slate-900'
-                        : disabled
-                          ? 'cursor-not-allowed text-slate-300 dark:text-slate-600'
-                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {months}M
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className={labelCls}>
-              Down payment{downPayment > 0 ? ` — ${tk(downPayment)}` : ''}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {DOWN_PERCENTS.map((pct) => (
-                <button
-                  key={pct}
-                  onClick={() => setDownPercent(pct)}
-                  className={`rounded-full px-3.5 py-1.5 text-sm ${
-                    downPercent === pct
-                      ? 'bg-slate-900 font-semibold text-force-white dark:bg-white dark:text-slate-900'
-                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {pct === 0 ? 'None' : `${pct}%`}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-6 dark:border-slate-800">
-            {belowMinimum ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                EMI is available for products from {tk(config.settings.minPrice)}.
-              </p>
-            ) : (
-            <>
-            <p className={labelCls}>Monthly EMI · {tenureMonths} months</p>
-            <p className="mt-1 text-5xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {tk(result.monthlyEmi)}
-              <span className="ml-1 text-base font-normal text-slate-400">/mo</span>
-            </p>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              Total payable {tk(result.totalPayable)} · Interest + fee {tk(result.totalInterest + result.fee)}
-            </p>
-            </>
-            )}
-          </div>
-
-          {showAdvanced && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {([
-                  ['zero_percent', '0% EMI'],
-                  ['reducing_balance', 'Reducing'],
-                  ['flat_rate', 'Flat rate'],
-                ] as [EmiScheme, string][]).map(([value, text]) => (
-                  <button
-                    key={value}
-                    onClick={() => handleSchemeChange(value)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm ${
-                      scheme === value
-                        ? 'bg-slate-900 font-semibold text-force-white dark:bg-white dark:text-slate-900'
-                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {text}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                {scheme !== 'zero_percent' && (
-                  <div className="space-y-2">
-                    <label className={labelCls} htmlFor="emi-rate">Interest (% / year)</label>
-                    <input
-                      id="emi-rate"
-                      type="number" min={0} max={100} step={0.5} value={interestRate}
-                      onChange={(e) => setInterestRate(Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)))}
-                      className={fieldCls}
-                    />
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <label className={labelCls} htmlFor="emi-fee">Bank fee (%)</label>
+          <div className="mt-8 rounded-2xl border border-slate-200 p-6 dark:border-slate-800 sm:p-8">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className={labelCls} htmlFor="emi-amount">Amount</label>
+                <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
+                  <span className="text-slate-400">৳</span>
                   <input
-                    id="emi-fee"
-                    type="number" min={0} max={100} step={0.5} value={feePercent}
-                    onChange={(e) => setFeePercent(Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)))}
-                    className={fieldCls}
+                    id="emi-amount"
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={amount}
+                    placeholder="32,000"
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      setCalculated(null);
+                      setError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCalculate();
+                    }}
+                    className="w-full bg-transparent py-2.5 text-lg font-semibold text-slate-900 outline-none dark:text-white"
                   />
                 </div>
               </div>
+
+              <div className="space-y-2">
+                <label className={labelCls} htmlFor="emi-bank">Bank</label>
+                <select
+                  id="emi-bank"
+                  value={selectedBank}
+                  onChange={(e) => {
+                    setSelectedBank(e.target.value);
+                    setCalculated(null);
+                    setError('');
+                  }}
+                  className={fieldCls}
+                >
+                  {banks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.shortName}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          )}
 
-          <div className="flex items-center justify-between text-sm">
             <button
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              type="button"
+              onClick={handleCalculate}
+              className="mt-5 w-full rounded-lg bg-slate-900 py-3 text-base font-semibold text-force-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 sm:w-auto sm:px-10"
             >
-              {showAdvanced ? 'Hide advanced' : 'Advanced'}
+              Calculate
             </button>
-            <button onClick={handlePrint} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-              Print plan (PDF)
-            </button>
-          </div>
-        </div>
 
-        </>
+            {error && <p className="mt-4 text-sm text-rose-600">{error}</p>}
+
+            {calculated && calculatedBank && (
+              <div className="mt-8">
+                {rows.length === 0 ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    No EMI tenure is available for {calculatedBank.shortName}.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[520px] border-collapse text-center text-[15px]">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                          <th className="px-3 py-3 font-semibold">Month</th>
+                          <th className="px-3 py-3 font-semibold">Charges</th>
+                          <th className="px-3 py-3 font-semibold">Installment</th>
+                          <th className="px-3 py-3 font-semibold">Overall Cost</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr
+                            key={row.months}
+                            className="border-b border-slate-100 text-slate-800 last:border-0 dark:border-slate-800 dark:text-slate-100"
+                          >
+                            <td className="px-3 py-3">{row.months}</td>
+                            <td className="px-3 py-3">
+                              {tk(row.charge)}{' '}
+                              <span className="text-xs text-sky-600 dark:text-sky-400">
+                                [{pct(row.chargePercent)}]
+                              </span>
+                            </td>
+                            <td className="px-3 py-3">{tk(row.installment)}</td>
+                            <td className="px-3 py-3">{tk(row.overallCost)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {rows.length > 0 && (
+                  <div className="mt-4 text-right">
+                    <button
+                      type="button"
+                      onClick={handlePrint}
+                      className="text-sm text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      Print (PDF)
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {config.settings.disclaimer && (
@@ -332,7 +253,13 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
 
 export default function EmiCalculatorClient({ config }: { config: EmiConfig }) {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-slate-500">Loading…</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center text-slate-500">
+          Loading…
+        </div>
+      }
+    >
       <EmiCalculatorContent config={config} />
     </Suspense>
   );

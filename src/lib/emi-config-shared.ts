@@ -19,6 +19,14 @@ export interface EmiBankConfig {
   /** Default annual interest rate percent (ignored for 0% scheme). */
   interestRatePercent: number;
   scheme: EmiScheme;
+  /**
+   * EMI charge percent per tenure in months (key = months, e.g. "12").
+   * This is what the calculator table uses: charge = amount * %,
+   * overall = amount + charge. feePercent / interestRatePercent /
+   * scheme are legacy fields kept for stored-config compatibility and
+   * are NOT added on top (no double counting).
+   */
+  charges: Record<string, number>;
   enabled: boolean;
   sortOrder: number;
 }
@@ -37,6 +45,18 @@ export interface EmiConfig {
   banks: EmiBankConfig[];
 }
 
+/** Default charge % per tenure (months), editable per bank in admin. */
+export const DEFAULT_EMI_CHARGES: Record<string, number> = {
+  '3': 5.2,
+  '6': 6.85,
+  '9': 9.14,
+  '12': 11.52,
+  '18': 15.31,
+  '24': 20.76,
+  '30': 22.21,
+  '36': 26.76,
+};
+
 export const DEFAULT_EMI_DISCLAIMER =
   'Estimate only — subject to bank approval and card eligibility.';
 
@@ -49,10 +69,10 @@ export const DEFAULT_EMI_CONFIG: EmiConfig = {
     enabled: true,
     minPrice: 5000,
     defaultTenure: 12,
-    allowedTenures: [3, 6, 9, 12, 18, 24, 36],
+    allowedTenures: [3, 6, 9, 12, 18, 24, 30, 36],
     disclaimer: DEFAULT_EMI_DISCLAIMER,
   },
-  banks: [
+  banks: ([
     { id: 'city-amex', name: 'City Bank PLC', shortName: 'City Amex / Visa', cards: 'American Express & City Visa/Mastercard', maxTenure: 36, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 0 },
     { id: 'brac', name: 'BRAC Bank PLC', shortName: 'BRAC Bank', cards: 'Visa, Mastercard & Diners Club', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 1 },
     { id: 'ebl', name: 'Eastern Bank PLC (EBL)', shortName: 'Eastern Bank', cards: 'EBL Visa & Mastercard (0% Zip EMI)', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 2 },
@@ -61,7 +81,10 @@ export const DEFAULT_EMI_CONFIG: EmiConfig = {
     { id: 'prime', name: 'Prime Bank PLC', shortName: 'Prime Bank', cards: 'Prime Bank Credit Cards', maxTenure: 18, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 5 },
     { id: 'mtb', name: 'Mutual Trust Bank (MTB)', shortName: 'MTB Card', cards: 'MTB Credit Cards', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 6 },
     { id: 'dhaka-bank', name: 'Dhaka Bank PLC', shortName: 'Dhaka Bank', cards: 'Dhaka Bank Cards', maxTenure: 18, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 7 },
-  ],
+  ] as Omit<EmiBankConfig, 'charges'>[]).map((b) => ({
+    ...b,
+    charges: { ...DEFAULT_EMI_CHARGES },
+  })),
 };
 
 export function cloneDefaultEmiConfig(): EmiConfig {
@@ -113,6 +136,36 @@ function slugifyId(name: string): string {
 }
 
 /**
+ * Normalize a bank's per-tenure charge percents. Missing/invalid shape
+ * (legacy saved config) fills the defaults; provided values are kept
+ * (validated 0-100), and any allowed tenure without a value falls back
+ * to the default percent for that tenure, else 0.
+ */
+function cleanCharges(
+  value: unknown,
+  bankName: string,
+  allowedTenures: number[]
+): Record<string, number> {
+  const charges: Record<string, number> = { ...DEFAULT_EMI_CHARGES };
+  if (value !== undefined && value !== null) {
+    const raw = asRecord(value, `Bank "${bankName}" charges`);
+    for (const [key, v] of Object.entries(raw)) {
+      const months = cleanNumber(key, `Bank "${bankName}" charge tenure`, 1, 60, true);
+      charges[String(months)] = cleanNumber(
+        v,
+        `Bank "${bankName}" charge % for ${months} months`,
+        0,
+        100
+      );
+    }
+  }
+  for (const months of allowedTenures) {
+    if (!(String(months) in charges)) charges[String(months)] = 0;
+  }
+  return charges;
+}
+
+/**
  * Validate + normalize an EMI config from the admin API / stored JSON.
  * Throws Error with a human-readable message on the first problem.
  * Banks come back sorted by sortOrder with sortOrder renumbered 0..n-1.
@@ -125,11 +178,27 @@ export function validateEmiConfig(input: unknown): EmiConfig {
   if (!Array.isArray(allowedRaw) || allowedRaw.length === 0 || allowedRaw.length > 20) {
     fail('Allowed tenures must be a list of 1 to 20 values.');
   }
-  const allowedTenures = [
+  let allowedTenures = [
     ...new Set(
       allowedRaw.map((v, i) => cleanNumber(v, `Allowed tenure #${i + 1}`, 1, 60, true))
     ),
   ].sort((a, b) => a - b);
+
+  // Migration: configs saved before per-tenure charges existed used the
+  // old default tenure list without 30 months. If the list is exactly
+  // that old default and no bank carries charges yet, add 30 so the
+  // charge table matches the standard rows. Customized lists are
+  // left untouched.
+  const rawBanksForMigration = Array.isArray(root.banks) ? root.banks : [];
+  const isLegacyConfig = rawBanksForMigration.some(
+    (b: any) => !b || typeof b !== 'object' || !('charges' in b)
+  );
+  if (
+    isLegacyConfig &&
+    JSON.stringify(allowedTenures) === JSON.stringify([3, 6, 9, 12, 18, 24, 36])
+  ) {
+    allowedTenures = [3, 6, 9, 12, 18, 24, 30, 36];
+  }
 
   const settings: EmiSettings = {
     enabled: rawSettings.enabled !== false,
@@ -182,6 +251,7 @@ export function validateEmiConfig(input: unknown): EmiConfig {
         100
       ),
       scheme,
+      charges: cleanCharges(b.charges, name, allowedTenures),
       enabled: b.enabled !== false,
       sortOrder: Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : i,
     };
@@ -203,6 +273,8 @@ export function validateEmiConfig(input: unknown): EmiConfig {
 export function publicEmiConfig(config: EmiConfig): EmiConfig {
   return {
     settings: { ...config.settings, allowedTenures: [...config.settings.allowedTenures] },
-    banks: config.banks.filter((b) => b.enabled).map((b) => ({ ...b })),
+    banks: config.banks
+      .filter((b) => b.enabled)
+      .map((b) => ({ ...b, charges: { ...b.charges } })),
   };
 }
