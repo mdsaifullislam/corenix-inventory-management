@@ -810,7 +810,7 @@ export default function ProductsManager({ initialProducts }: Props) {
 
         <Link
           href="/admin/products/create"
-          className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-2 shadow transition-all hover:shadow-lg hover:shadow-brand-500/20"
+          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-2 shadow transition-all hover:shadow-lg hover:shadow-brand-500/20"
         >
           <Plus className="w-4 h-4" />
           <span>Create New Product (18-Step)</span>
@@ -818,7 +818,7 @@ export default function ProductsManager({ initialProducts }: Props) {
         <button
           type="button"
           onClick={openRedirectsManager}
-          className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
         >
           <ExternalLink className="w-4 h-4" />
           <span>URL Redirects</span>
@@ -826,7 +826,7 @@ export default function ProductsManager({ initialProducts }: Props) {
         <button
           type="button"
           onClick={openArchiveViewer}
-          className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
         >
           <Archive className="w-4 h-4" />
           <span>Archived &amp; Deleted</span>
@@ -838,39 +838,39 @@ export default function ProductsManager({ initialProducts }: Props) {
         <button
           type="button"
           onClick={() => setHighlightFilter('all')}
-          className={`p-3.5 rounded-2xl border text-left transition-all ${
+          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'all'
               ? 'bg-slate-900 text-white dark:bg-slate-800 dark:text-white border-slate-700 shadow-md ring-2 ring-brand-500/50'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider opacity-75">All Hardware</span>
+          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide opacity-75 2xl:text-xs 2xl:tracking-wider">All Hardware</span>
             <Package className="w-4 h-4 opacity-75" />
           </div>
-          <div className="text-xl font-black mt-1">{products.length} Products</div>
+          <div className="whitespace-nowrap text-xl font-black mt-1">{products.length} Products</div>
           <div className="text-[10px] opacity-70 mt-0.5">Complete inventory catalogue</div>
         </button>
 
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'trending' ? 'all' : 'trending')}
-          className={`p-3.5 rounded-2xl border text-left transition-all ${
+          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'trending'
               ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-md ring-2 ring-amber-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400/50'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-amber-700 dark:text-amber-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
               Trending Hardware
             </span>
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
               Homepage
             </span>
           </div>
-          <div className="text-xl font-black mt-1 text-slate-900 dark:text-white">
+          <div className="whitespace-nowrap text-xl font-black mt-1 text-slate-900 dark:text-white">
             {trendingCount} <span className="text-xs font-medium opacity-80">Featured</span>
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -881,22 +881,22 @@ export default function ProductsManager({ initialProducts }: Props) {
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'hot_deals' ? 'all' : 'hot_deals')}
-          className={`p-3.5 rounded-2xl border text-left transition-all ${
+          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'hot_deals'
               ? 'bg-rose-500 text-white border-rose-600 shadow-md ring-2 ring-rose-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-rose-400/50'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-rose-600 dark:text-rose-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
               <Flame className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
               Hot Deals
             </span>
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
               Badge &amp; Discounts
             </span>
           </div>
-          <div className="text-xl font-black mt-1 text-slate-900 dark:text-white">
+          <div className="whitespace-nowrap text-xl font-black mt-1 text-slate-900 dark:text-white">
             {hotDealsCount} <span className="text-xs font-medium opacity-80">Promoted</span>
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -907,21 +907,21 @@ export default function ProductsManager({ initialProducts }: Props) {
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'pc_builder' ? 'all' : 'pc_builder')}
-          className={`p-3.5 rounded-2xl border text-left transition-all ${
+          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'pc_builder'
               ? 'bg-cyan-600 text-white border-cyan-700 shadow-md ring-2 ring-cyan-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-cyan-400/50'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-cyan-600 dark:text-cyan-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
               PC Builder Pool
             </span>
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
               Compatibility
             </span>
           </div>
-          <div className="text-xl font-black mt-1 text-slate-900 dark:text-white">
+          <div className="whitespace-nowrap text-xl font-black mt-1 text-slate-900 dark:text-white">
             {pcBuilderCount} <span className="text-xs font-medium opacity-80">Components</span>
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -932,22 +932,22 @@ export default function ProductsManager({ initialProducts }: Props) {
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'missing_details' ? 'all' : 'missing_details')}
-          className={`p-3.5 rounded-2xl border text-left transition-all ${
+          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'missing_details'
               ? 'bg-orange-500 text-white border-orange-600 shadow-md ring-2 ring-orange-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-orange-400/50'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400 flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-orange-700 dark:text-orange-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
               <AlertCircle className="w-3.5 h-3.5" />
               Missing Details
             </span>
-            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-orange-100 dark:bg-orange-950 text-orange-800 dark:text-orange-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-orange-100 dark:bg-orange-950 text-orange-800 dark:text-orange-300">
               Needs review
             </span>
           </div>
-          <div className={`text-xl font-black mt-1 ${highlightFilter === 'missing_details' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+          <div className={`whitespace-nowrap text-xl font-black mt-1 ${highlightFilter === 'missing_details' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
             {missingDetailsCount} <span className="text-xs font-medium opacity-80">Products</span>
           </div>
           <div className={`text-[10px] mt-0.5 ${highlightFilter === 'missing_details' ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'}`}>
@@ -1718,7 +1718,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                   resetRedirectPicker();
                 }}
                 disabled={bulkWorking}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1832,7 +1832,7 @@ export default function ProductsManager({ initialProducts }: Props) {
                   resetRedirectPicker();
                 }}
                 disabled={bulkWorking}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>

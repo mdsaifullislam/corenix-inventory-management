@@ -82,9 +82,9 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
       ? 'lg:w-24'
       : sidebarSize === 'condensed' || sidebarSize === 'on-hover'
         ? hovered && sidebarSize === 'on-hover'
-          ? 'lg:w-[264px] lg:shadow-xl'
+          ? 'lg:w-[232px] lg:shadow-xl xl:w-[248px] 2xl:w-[264px]'
           : 'lg:w-[72px]'
-        : 'lg:w-[264px]';
+        : 'lg:w-[232px] xl:w-[248px] 2xl:w-[264px]';
 
   const renderItem = (item: AdminMenuItem, depth: number, keyPrefix: string): React.ReactNode => {
     const key = `${keyPrefix}/${item.label}`;

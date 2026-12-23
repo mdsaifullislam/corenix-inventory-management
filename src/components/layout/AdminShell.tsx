@@ -87,7 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <Topbar user={user} onToggleSidebar={toggleSidebar} />
           <AdminEventAlerts />
           <main
-            className="flex-1 overflow-y-auto p-4 sm:p-6"
+            className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-5 2xl:p-6"
             id="admin-main"
           >
             {children}

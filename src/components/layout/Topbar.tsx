@@ -162,18 +162,18 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
   const SchemeIcon = scheme === 'dark' ? Moon : scheme === 'system' ? Monitor : Sun;
 
   const iconBtn =
-    'paces-focus flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-black/5 dark:hover:bg-white/10';
+    'paces-focus flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-black/5 dark:hover:bg-white/10';
 
   return (
     <header
-      className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 px-3 transition-colors duration-200 print:hidden sm:px-5"
+      className="sticky top-0 z-30 flex h-16 min-w-0 items-center justify-between gap-2 px-3 transition-colors duration-200 print:hidden sm:px-5 lg:gap-2 lg:px-4 2xl:gap-3 2xl:px-5"
       style={{
         background: 'var(--pa-topbar-bg)',
         color: 'var(--pa-topbar-text)',
         borderBottom: 'var(--pa-border-width) solid var(--pa-border)',
       }}
     >
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:gap-2 2xl:gap-3">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -185,7 +185,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
         </button>
 
         {/* Search */}
-        <form onSubmit={submitSearch} role="search" className="relative hidden md:block">
+        <form onSubmit={submitSearch} role="search" className="relative hidden min-w-0 shrink md:block">
           <Search
             className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2"
             style={{ color: 'var(--pa-text-muted)' }}
@@ -196,15 +196,15 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search products..."
             aria-label="Search products"
-            className="paces-input w-44 py-2 pe-3 ps-9 text-[13px] transition-all focus:w-60 xl:w-56 xl:focus:w-72"
+            className="paces-input w-40 max-w-full min-w-0 py-2 pe-3 ps-9 text-[13px] transition-all focus:w-52 lg:w-36 lg:focus:w-44 xl:w-40 xl:focus:w-48 2xl:w-56 2xl:focus:w-72"
           />
         </form>
 
         {/* Mega menu */}
-        <div className="relative hidden lg:block" ref={openPanel === 'mega' ? panelRef : undefined}>
+        <div className="relative hidden shrink-0 lg:block" ref={openPanel === 'mega' ? panelRef : undefined}>
           <button
             type="button"
-            className="paces-focus flex items-center gap-1 rounded-lg px-2.5 py-2 text-[13px] font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+            className="paces-focus flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/10 2xl:px-2.5"
             aria-haspopup="menu"
             aria-expanded={openPanel === 'mega'}
             onClick={() => setOpenPanel(openPanel === 'mega' ? null : 'mega')}
@@ -244,7 +244,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
 
         {/* Branch selector (existing functionality) */}
         <div
-          className="hidden items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] xl:flex"
+          className="hidden min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] xl:flex 2xl:px-3"
           style={{ background: 'var(--pa-input-bg)', border: 'var(--pa-border-width) solid var(--pa-border)' }}
         >
           <Building2 className="h-4 w-4 shrink-0" style={{ color: 'var(--pa-text-muted)' }} aria-hidden="true" />
@@ -255,12 +255,17 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="paces-focus flex items-center gap-1.5 rounded font-semibold outline-none"
+                className="paces-focus flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded font-semibold outline-none"
                 style={{ color: 'var(--pa-text)' }}
                 aria-label="Select active location"
               >
-                {BRANCHES.find(([v]) => v === activeBranch)?.[1]}
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="max-w-[104px] truncate 2xl:hidden">
+                  {BRANCHES.find(([v]) => v === activeBranch)?.[1].split(' (')[0]}
+                </span>
+                <span className="hidden whitespace-nowrap 2xl:inline">
+                  {BRANCHES.find(([v]) => v === activeBranch)?.[1]}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -278,7 +283,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-1 2xl:gap-2">
         {/* Quick shortcuts */}
         <div className="me-1 hidden items-center gap-1 2xl:flex" aria-label="Quick shortcuts">
           {SHORTCUTS.map((s) => (
@@ -299,16 +304,16 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
 
         <Link
           href="/"
-          className="paces-focus hidden items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10 md:flex"
+          className="paces-focus hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10 md:flex 2xl:px-2.5"
           title="Open public storefront"
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden xl:inline">View Store</span>
+          <span className="hidden 2xl:inline">View Store</span>
         </Link>
 
         <Link
           href="/admin/pos"
-          className="paces-focus flex items-center gap-1.5 px-3 py-2 text-[13px] font-semibold text-white transition-colors"
+          className="paces-focus flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-2 text-[13px] font-semibold text-white transition-colors 2xl:px-3"
           style={{ background: 'var(--pa-primary)', borderRadius: 'var(--pa-radius-control)' }}
           title="Point of Sale (POS)"
         >
@@ -426,7 +431,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
         <div className="relative" ref={openPanel === 'user' ? panelRef : undefined}>
           <button
             type="button"
-            className="paces-focus ms-1 flex items-center gap-2 rounded-lg py-1 pe-1 ps-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+            className="paces-focus ms-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg py-1 pe-1 ps-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
             aria-haspopup="menu"
             aria-expanded={openPanel === 'user'}
             onClick={() => setOpenPanel(openPanel === 'user' ? null : 'user')}
@@ -438,11 +443,11 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
             >
               {user?.name?.charAt(0) || 'A'}
             </span>
-            <span className="hidden text-start xl:block">
-              <span className="block max-w-[120px] truncate text-[13px] font-semibold leading-tight">
+            <span className="hidden min-w-0 text-start xl:block">
+              <span className="block max-w-[76px] truncate text-[13px] font-semibold leading-tight 2xl:max-w-[120px]">
                 {user?.name || 'Admin User'}
               </span>
-              <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--pa-text-muted)' }}>
+              <span className="hidden items-center gap-1 whitespace-nowrap text-[11px] 2xl:flex" style={{ color: 'var(--pa-text-muted)' }}>
                 <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                 {user?.role_name || 'Admin'}
               </span>
