@@ -277,10 +277,10 @@ export default async function ProductDetailPage({ params }: Props) {
               </h1>
 
               {/* Quick-action buttons row above price: Brand Store, EMI, Status, SKU, Model */}
-              <div className="flex items-center gap-2 lg:gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 flex-wrap">
+              <div className="flex items-center gap-x-4 gap-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:gap-x-3 flex-wrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:bg-[#EEF1FD] hover:text-[#2340D0] dark:hover:bg-slate-700 dark:hover:text-[#4F6BEA] transition-colors"
+                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5 hover:text-[#2340D0] dark:hover:text-[#4F6BEA] hover:underline underline-offset-2 transition-colors"
                 >
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
@@ -288,7 +288,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 {!priceBlurred && showEmiOptions && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
-                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:bg-purple-50 hover:text-purple-600 dark:hover:bg-slate-700 dark:hover:text-purple-400 transition-colors"
+                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5 hover:text-purple-600 dark:hover:text-purple-400 hover:underline underline-offset-2 transition-colors"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>View EMI Options</span>
@@ -304,21 +304,21 @@ export default async function ProductDetailPage({ params }: Props) {
                     start repeating it then. */}
                 {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
                 <span
-                  className={`flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap shrink-0 rounded-lg text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 ${
                     totalAvailableStock > 0
-                      ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30'
-                      : 'text-rose-500 bg-rose-50 dark:bg-rose-950/30'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-500 dark:text-rose-400'
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
                   Status: {derivedStatus}
                 </span>
                 )}
-                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap min-w-0 max-w-full rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
+                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5">
                   <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
                 {product.model ? (
-                  <span title={`Model: ${product.model}`} className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 whitespace-nowrap min-w-0 max-w-full rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
+                  <span title={`Model: ${product.model}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5">
                     <span className="shrink-0">Model:</span> <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
                   </span>
                 ) : null}
