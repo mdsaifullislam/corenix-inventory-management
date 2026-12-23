@@ -7,6 +7,8 @@ import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { effectivePrice } from '@/lib/pricing';
+import { useEmiConfig } from '@/components/EmiConfigProvider';
+import { lowestEmiMonthly } from '@/lib/emi-config-shared';
 import {
   Cpu,
   Layers,
@@ -599,6 +601,11 @@ export default function PcBuilderPage() {
   }, [slots]);
 
   // Selected components count
+  // EMI-from figure follows Admin → EMI Calculator: lowest monthly
+  // across enabled banks/tenures with per-tenure charges; null hides it.
+  const emiConfig = useEmiConfig();
+  const emiFrom = lowestEmiMonthly(emiConfig, totalPrice);
+
   const selectedCount = useMemo(() => {
     return slots.filter(s => s.product !== null).length;
   }, [slots]);
@@ -978,12 +985,14 @@ export default function PcBuilderPage() {
               <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
                 {selectedCount} item{selectedCount === 1 ? '' : 's'} • VAT Included
               </span>
-              {totalPrice > 0 && (
+              {emiFrom && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(totalPrice)}&title=${encodeURIComponent('Custom PC Build')}`}
                   className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
                 >
-                  <span>EMI from ৳{Math.round(totalPrice / 12).toLocaleString()}/mo</span>
+                  <span>
+                    EMI from ৳{emiFrom.installment.toLocaleString()}/mo · {emiFrom.months} months · {emiFrom.bankShortName}
+                  </span>
                   <span>&rarr;</span>
                 </Link>
               )}

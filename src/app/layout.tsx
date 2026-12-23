@@ -15,6 +15,8 @@ import SiteNameProvider from '@/components/SiteNameProvider';
 import MenuProvider from '@/components/MenuProvider';
 import ToastProvider from '@/components/Toast';
 import { getMenuTree } from '@/lib/menu';
+import { getPublicEmiConfig } from '@/lib/emi-config';
+import EmiConfigProvider from '@/components/EmiConfigProvider';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -48,7 +50,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [siteName, menuTree] = await Promise.all([getSiteName(), getMenuTree()]);
+  const [siteName, menuTree, emiConfig] = await Promise.all([getSiteName(), getMenuTree(), getPublicEmiConfig()]);
   return (
     <html lang="en" className={`light font-sans ${lato.variable} ${priceFont.variable}`} data-theme="light" suppressHydrationWarning>
       <head>
@@ -69,8 +71,10 @@ export default async function RootLayout({
           <CartProvider>
             <SiteNameProvider initialName={siteName}>
               <MenuProvider initialTree={menuTree}>
-                {children}
-                <ToastProvider />
+                <EmiConfigProvider initialConfig={emiConfig}>
+                  {children}
+                  <ToastProvider />
+                </EmiConfigProvider>
               </MenuProvider>
             </SiteNameProvider>
           </CartProvider>

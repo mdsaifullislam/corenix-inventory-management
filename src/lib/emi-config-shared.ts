@@ -1,4 +1,4 @@
-import type { EmiScheme } from './emi';
+import { calculateEmiCharges, type EmiScheme } from './emi';
 
 /**
  * EMI calculator configuration shared by the storefront calculator, the
@@ -277,4 +277,68 @@ export function publicEmiConfig(config: EmiConfig): EmiConfig {
       .filter((b) => b.enabled)
       .map((b) => ({ ...b, charges: { ...b.charges } })),
   };
+}
+
+/**
+ * Storefront surface helpers — every place that mentions EMI (product
+ * cards, checkout, PC Builder, header) gates/labels through these so
+ * the admin settings are the single source of truth.
+ */
+
+/** EMI can be offered for this amount: on, a bank enabled, >= minimum. */
+export function emiAvailable(config: EmiConfig, amount: number): boolean {
+  return (
+    config.settings.enabled &&
+    amount > 0 &&
+    amount >= config.settings.minPrice &&
+    config.banks.some((b) => b.enabled)
+  );
+}
+
+/**
+ * True only when some enabled bank really charges 0% for at least one
+ * allowed tenure within its max — the only case a surface may say
+ * "0% EMI". With the seeded charge table this is false.
+ */
+export function hasZeroChargeEmi(config: EmiConfig): boolean {
+  if (!config.settings.enabled) return false;
+  return config.banks.some(
+    (bank) =>
+      bank.enabled &&
+      config.settings.allowedTenures.some(
+        (months) => months <= bank.maxTenure && (bank.charges[String(months)] ?? 0) === 0
+      )
+  );
+}
+
+export interface LowestEmi {
+  installment: number;
+  months: number;
+  bankShortName: string;
+  chargePercent: number;
+}
+
+/**
+ * Lowest monthly installment across enabled banks / allowed tenures
+ * (each capped by the bank max), using the per-tenure charges.
+ * Null when EMI is unavailable for the amount.
+ */
+export function lowestEmiMonthly(config: EmiConfig, amount: number): LowestEmi | null {
+  if (!emiAvailable(config, amount)) return null;
+  let best: LowestEmi | null = null;
+  for (const bank of config.banks) {
+    if (!bank.enabled) continue;
+    const tenures = config.settings.allowedTenures.filter((m) => m <= bank.maxTenure);
+    for (const row of calculateEmiCharges(amount, tenures, bank.charges)) {
+      if (!best || row.installment < best.installment) {
+        best = {
+          installment: row.installment,
+          months: row.months,
+          bankShortName: bank.shortName,
+          chargePercent: row.chargePercent,
+        };
+      }
+    }
+  }
+  return best;
 }

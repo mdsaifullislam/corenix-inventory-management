@@ -11,6 +11,8 @@ import {
 import { Product } from '@/lib/types';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
+import { useEmiConfig } from '@/components/EmiConfigProvider';
+import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
 interface ProductCardProps {
   product: Product;
@@ -58,8 +60,11 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   const currentPrice = hasDiscount ? rawDiscount : regularPrice;
   const savingsAmount = hasDiscount ? regularPrice - currentPrice : 0;
 
-  // 0% EMI eligibility (Standard BD retail rule: items ৳5,000+ or marked eligible)
-  const isEmiEligible = currentPrice >= 5000 || Boolean((product as any).is_emi_eligible);
+  // EMI badge follows Admin → EMI Calculator: on/off, minimum price,
+  // enabled banks; "0% EMI" only when a bank really charges 0%.
+  const emiConfig = useEmiConfig();
+  const isEmiEligible = emiAvailable(emiConfig, currentPrice);
+  const emiBadgeLabel = hasZeroChargeEmi(emiConfig) ? '0% EMI' : 'EMI Available';
 
   // Stock status checks
   const stockStatusStr = (product.stock_status || '').toLowerCase();
@@ -104,11 +109,11 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
       style={{ fontFamily: "'Lato', sans-serif" }}
       className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl sm:rounded-[20px] border border-slate-200/90 bg-white font-['Inter',_'Interfallback',_sans-serif] shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_14px_30px_rgba(37,99,235,0.13)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-[0_2px_10px_rgba(0,0,0,0.2)] dark:hover:border-brand-500/60 dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.4)]"
     >
-      {/* 0% EMI Badge */}
+      {/* EMI Badge (admin-configured) */}
       {isEmiEligible && !priceBlurred && (
         <div className="absolute top-3 left-3 z-10 pointer-events-none">
           <span className="rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-300">
-            0% EMI
+            {emiBadgeLabel}
           </span>
         </div>
       )}

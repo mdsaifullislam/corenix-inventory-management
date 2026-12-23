@@ -22,6 +22,8 @@ import {
 import { useCart } from '@/context/CartContext';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { SHIPPING_FEES, type DeliveryType } from '@/lib/checkout';
+import { useEmiConfig } from '@/components/EmiConfigProvider';
+import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
 export default function CheckoutPage() {
   const { cartItems, subtotal: cartSubtotal, clearCart, isLoaded } = useCart();
@@ -70,6 +72,15 @@ export default function CheckoutPage() {
   const subtotal = cartSubtotal;
   const shippingFee = SHIPPING_FEES[deliveryType];
   const total = subtotal + shippingFee;
+
+  // EMI payment option follows Admin → EMI Calculator (on/off, minimum
+  // vs order total, enabled banks); "0% EMI" only when truly 0% charge.
+  const emiConfig = useEmiConfig();
+  const emiOffered = emiAvailable(emiConfig, total);
+  const emiLabel = hasZeroChargeEmi(emiConfig) ? '0% EMI' : 'EMI';
+  useEffect(() => {
+    if (!emiOffered && paymentMethod === 'emi') setPaymentMethod('bkash');
+  }, [emiOffered, paymentMethod]);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -395,6 +406,7 @@ export default function CheckoutPage() {
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">Pay on Pickup</span>
                     </label>
 
+                    {emiOffered && (
                     <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
                       paymentMethod === 'emi' ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 text-purple-950 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
@@ -405,10 +417,24 @@ export default function CheckoutPage() {
                         onChange={() => setPaymentMethod('emi')}
                         className="hidden"
                       />
-                      <span className="font-black text-purple-600 dark:text-purple-400 block">0% EMI</span>
+                      <span className="font-black text-purple-600 dark:text-purple-400 block">{emiLabel}</span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">Credit Card</span>
                     </label>
+                    )}
                   </div>
+                  {emiOffered && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      EMI charges depend on bank &amp; tenure —{' '}
+                      <Link
+                        href={`/emi-calculator?amount=${Math.round(total)}`}
+                        target="_blank"
+                        className="font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+                      >
+                        check the EMI calculator
+                      </Link>
+                      .
+                    </p>
+                  )}
                 </div>
               </div>
 

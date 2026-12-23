@@ -23,10 +23,16 @@ import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
 import { effectivePrice } from '@/lib/pricing';
+import { useEmiConfig } from '@/components/EmiConfigProvider';
+import { hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
 export default function Navbar() {
   const MEGA_CATEGORIES = useMenu();
   const siteName = useSiteName();
+  // Header EMI links follow Admin → EMI Calculator on/off + banks.
+  const emiConfig = useEmiConfig();
+  const emiShown = emiConfig.settings.enabled && emiConfig.banks.some((b) => b.enabled);
+  const emiZero = hasZeroChargeEmi(emiConfig);
   const router = useRouter();
   const { cartCount } = useCart();
   const [searchQuery, setSearchQuery] = useState('');
@@ -407,6 +413,7 @@ export default function Navbar() {
                   </div>
                 </Link>
 
+                {emiShown && (
                 <Link
                   href="/emi-calculator"
                   onClick={() => setIsToolsOpen(false)}
@@ -420,10 +427,11 @@ export default function Navbar() {
                       Credit Card & Bank EMI
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                      0% installment & schedule planner
+                      {emiZero ? '0% installment & schedule planner' : 'Installment charges by bank & tenure'}
                     </div>
                   </div>
                 </Link>
+                )}
               </div>
             )}
           </div>
@@ -503,14 +511,16 @@ export default function Navbar() {
             <BatteryCharging className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
           </Link>
 
+          {emiShown && (
           <Link
             href="/emi-calculator"
             onClick={() => setIsMobileMenuOpen(false)}
             className="flex items-center justify-between p-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 font-bold text-sm"
           >
-            <span>Credit Card 0% EMI Calculator</span>
+            <span>{emiZero ? 'Credit Card 0% EMI Calculator' : 'Credit Card EMI Calculator'}</span>
             <CreditCard className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           </Link>
+          )}
 
 
           {/* Categories Accordion */}

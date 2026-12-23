@@ -22,6 +22,7 @@ const require = createRequire(import.meta.url);
 const { calculateEmi, calculateEmiCharges } = require(join(outDir, 'emi.js'));
 const {
   validateEmiConfig, publicEmiConfig, cloneDefaultEmiConfig,
+  emiAvailable, hasZeroChargeEmi, lowestEmiMonthly,
   DEFAULT_EMI_CONFIG, DEFAULT_EMI_CHARGES,
 } =
   require(join(outDir, 'emi-config-shared.js'));
@@ -191,6 +192,56 @@ check('custom charges preserved, missing tenures filled, public copy is deep', (
   const pub = publicEmiConfig(normalized);
   pub.banks[0].charges['12'] = 99;
   assert.equal(normalized.banks[0].charges['12'], 0);
+});
+
+check('surface gating: enabled, minimum, enabled bank', () => {
+  const config = cloneDefaultEmiConfig(); // enabled, min 5000, 8 banks
+  assert.equal(emiAvailable(config, 5000), true);
+  assert.equal(emiAvailable(config, 4999), false);
+  assert.equal(emiAvailable(config, 0), false);
+  config.settings.minPrice = 20000;
+  assert.equal(emiAvailable(config, 16000), false);
+  assert.equal(emiAvailable(config, 20000), true);
+  config.settings.enabled = false;
+  assert.equal(emiAvailable(config, 100000), false);
+  config.settings.enabled = true;
+  config.banks.forEach((b) => { b.enabled = false; });
+  assert.equal(emiAvailable(config, 100000), false);
+});
+
+check('0% label only when a bank really charges 0% within its max', () => {
+  const config = cloneDefaultEmiConfig(); // seeded charges all > 0
+  assert.equal(hasZeroChargeEmi(config), false);
+  config.banks[0].charges['12'] = 0; // City Bank max 36
+  assert.equal(hasZeroChargeEmi(config), true);
+  config.banks[0].charges['12'] = 5;
+  const dbbl = config.banks.find((b) => b.id === 'dbbl'); // max 12
+  dbbl.charges['36'] = 0; // beyond max tenure: does not count
+  assert.equal(hasZeroChargeEmi(config), false);
+  dbbl.charges['6'] = 0;
+  assert.equal(hasZeroChargeEmi(config), true);
+  dbbl.enabled = false;
+  assert.equal(hasZeroChargeEmi(config), false);
+  config.settings.enabled = false;
+  dbbl.enabled = true;
+  assert.equal(hasZeroChargeEmi(config), false);
+});
+
+check('lowest monthly uses charges, bank max, gating', () => {
+  const config = cloneDefaultEmiConfig();
+  // 32,000: longest tenure wins -> City Bank 36mo, 1127/mo (screenshot row).
+  assert.deepEqual(lowestEmiMonthly(config, 32000), {
+    installment: 1127, months: 36, bankShortName: 'City Amex / Visa', chargePercent: 26.76,
+  });
+  // City disabled -> best is a 24-month bank: round(38643/24) = 1610.
+  config.banks[0].enabled = false;
+  const next = lowestEmiMonthly(config, 32000);
+  assert.equal(next.installment, 1610);
+  assert.equal(next.months, 24);
+  // Below minimum / disabled -> null (surface hides the figure).
+  assert.equal(lowestEmiMonthly(config, 4999), null);
+  config.settings.enabled = false;
+  assert.equal(lowestEmiMonthly(config, 32000), null);
 });
 
 console.log(`\nAll ${passed} EMI tests passed.`);
