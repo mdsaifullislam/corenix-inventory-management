@@ -233,9 +233,9 @@ export default async function ProductDetailPage({ params }: Props) {
       />
       <Navbar />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 lg:py-4 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 lg:py-4 [@media(min-width:1024px)_and_(max-height:920px)]:py-2.5 w-full">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-5 lg:mb-3 flex-wrap">
+        <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-5 lg:mb-3 [@media(min-width:1024px)_and_(max-height:920px)]:mb-2 flex-wrap">
           <Link href="/" className="hover:text-[#2340D0] dark:hover:text-[#4F6BEA] transition-colors">Home</Link>
           <span className="text-slate-300 dark:text-slate-700">/</span>
           <Link href="/products" className="hover:text-[#2340D0] dark:hover:text-[#4F6BEA] transition-colors">Products</Link>
@@ -253,7 +253,7 @@ export default async function ProductDetailPage({ params }: Props) {
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] 2xl:grid-cols-2 gap-0">
 
             {/* Left — Interactive Gallery (client) */}
-            <div className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-5 lg:p-4 xl:p-5">
+            <div className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-5 lg:p-4 xl:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3">
               {/* Sticky on laptop so the gallery stays in view while the
                   (taller) details column scrolls; panel uses overflow-clip
                   at lg, which unlike overflow-hidden allows sticky. */}
@@ -269,18 +269,18 @@ export default async function ProductDetailPage({ params }: Props) {
             </div>
 
             {/* Right — Product Info */}
-            <div className="p-6 lg:p-5 xl:p-6 flex flex-col gap-5 lg:gap-4">
+            <div className="p-6 lg:p-5 xl:p-6 [@media(min-width:1024px)_and_(max-height:920px)]:p-4 flex flex-col gap-5 lg:gap-4 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2.5">
 
               {/* Title */}
-              <h1 className="text-2xl sm:text-3xl lg:text-[27px] xl:text-[28px] 2xl:text-3xl font-semibold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] tracking-tight">
+              <h1 className="text-2xl sm:text-3xl lg:text-[27px] xl:text-[28px] 2xl:text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-[22px] font-semibold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight">
                 {product.name}
               </h1>
 
               {/* Quick-action buttons row above price: Brand Store, EMI, Status, SKU, Model */}
-              <div className="flex items-center gap-2 lg:gap-1.5 flex-wrap">
+              <div className="flex items-center gap-2 lg:gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 flex-wrap [@media(min-width:1280px)_and_(max-height:920px)]:flex-nowrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA] dark:hover:text-[#4F6BEA] transition-colors"
+                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA] dark:hover:text-[#4F6BEA] transition-colors"
                 >
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
@@ -288,7 +288,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 {!priceBlurred && showEmiOptions && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
-                  className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
+                  className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>View EMI Options</span>
@@ -304,7 +304,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     start repeating it then. */}
                 {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
                 <span
-                  className={`flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border text-xs font-semibold ${
+                  className={`flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold ${
                     totalAvailableStock > 0
                       ? 'border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30'
                       : 'border-rose-300 dark:border-rose-700 text-rose-500 bg-rose-50 dark:bg-rose-950/30'
@@ -314,11 +314,11 @@ export default async function ProductDetailPage({ params }: Props) {
                   Status: {derivedStatus}
                 </span>
                 )}
-                <span className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
+                <span className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
                   SKU: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
                 {product.model ? (
-                  <span className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
+                  <span className="flex items-center gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1 px-3 lg:px-2.5 xl:px-3 [@media(min-width:1024px)_and_(max-height:920px)]:px-1.5 h-8 [@media(min-width:1024px)_and_(max-height:920px)]:h-7 [@media(min-width:1024px)_and_(max-height:920px)]:whitespace-nowrap [@media(min-width:1024px)_and_(max-height:920px)]:min-w-0 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium">
                     Model: <span className="font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
                   </span>
                 ) : null}
@@ -359,11 +359,11 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Key Features List */}
               {keyFeatures.length > 0 && (
-                <div className="p-4 lg:p-3.5 bg-[#F3F5F8] dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white mb-2.5 lg:mb-2">Key Features</h2>
-                  <ul className="space-y-1.5 lg:space-y-1 text-sm lg:text-[13px] text-slate-700 dark:text-slate-300">
+                <div className="p-4 lg:p-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3 bg-[#F3F5F8] dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <h2 className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-slate-900 dark:text-white mb-2.5 lg:mb-2 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1.5">Key Features</h2>
+                  <ul className="space-y-1.5 lg:space-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:space-y-0.5 text-sm lg:text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[12.5px] text-slate-700 dark:text-slate-300">
                     {keyFeatures.slice(0, 5).map((kf, i) => (
-                      <li key={i} className="flex items-start gap-2 leading-snug">
+                      <li key={i} className={`flex items-start gap-2 leading-snug ${i >= 4 ? '[@media(min-width:1024px)_and_(max-height:920px)]:hidden' : ''}`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 mt-1.5 flex-shrink-0" />
                         <span>{kf}</span>
                       </li>

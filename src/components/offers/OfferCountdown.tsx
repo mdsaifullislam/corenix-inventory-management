@@ -94,9 +94,9 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
   ];
 
   return (
-    <div className="mt-4" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
+    <div className="mt-4 [@media(min-width:1024px)_and_(max-height:920px)]:mt-0" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
       <div
-        className={`mb-2 lg:mb-1.5 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
+        className={`mb-2 lg:mb-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1 flex items-center gap-1.5 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-black uppercase tracking-wider ${
           tone === 'special'
             ? 'text-emerald-700 dark:text-emerald-300'
             : upcoming
@@ -104,18 +104,18 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
               : 'text-orange-700 dark:text-orange-300'
         }`}
       >
-        <Timer className="h-4 w-4" />
+        <Timer className="h-4 w-4 [@media(min-width:1024px)_and_(max-height:920px)]:h-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:w-3.5" />
         {campaignName ? `${campaignName} · ${label}` : label}
       </div>
       {target !== null && (
-        <div className="flex items-start gap-2 sm:gap-3 lg:gap-2 2xl:gap-3" aria-hidden="true">
+        <div className="flex items-start gap-2 sm:gap-3 lg:gap-2 2xl:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2" aria-hidden="true">
           {units.map((part) => (
             <div key={part.unit} className="flex flex-col items-center">
               <div className="flex gap-1">
                 {part.value.split('').map((digit, i) => (
                   <span
                     key={i}
-                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl ${
+                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl [@media(min-width:1024px)_and_(max-height:920px)]:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:w-8 [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl [@media(min-width:1024px)_and_(max-height:920px)]:rounded-md ${
                       upcoming
                         ? tone === 'special'
                           ? 'bg-gradient-to-b from-emerald-400 to-green-600'
@@ -132,7 +132,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
                   </span>
                 ))}
               </div>
-              <span className="mt-1.5 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
+              <span className="mt-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mt-1 text-[10px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[9px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
                 {part.unit}
               </span>
             </div>

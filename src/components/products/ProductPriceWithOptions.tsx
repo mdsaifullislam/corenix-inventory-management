@@ -53,7 +53,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
   const whatsappHref = `https://wa.me/8809600267364?text=${encodeURIComponent(whatsappMessage)}`;
 
   return (
-    <div className="flex flex-col gap-4 lg:gap-3">
+    <div className="flex flex-col gap-4 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
       {/* Price row + WhatsApp button aligned on the right, vertically
           centred with the price; only wraps below on narrow mobile. */}
       <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap sm:flex-nowrap">
@@ -62,17 +62,17 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
         className={`flex min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
       >
         {isCallForPrice ? (
-          <span className="text-3xl leading-none font-extrabold tracking-tight font-price text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
+          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-none font-extrabold tracking-tight font-price text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
         ) : isOutOfStock ? (
-          <span className="text-3xl leading-none font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
+          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-none font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
           <>
-            <span className="text-4xl md:text-[42px] lg:text-[38px] xl:text-[40px] 2xl:text-[42px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
+            <span className="text-4xl md:text-[42px] lg:text-[38px] xl:text-[40px] 2xl:text-[42px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[32px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
               {fmt(currentPrice)}
             </span>
-            <span className="text-sm font-medium text-slate-500 dark:text-slate-400">(Cash Price)</span>
+            <span className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-medium text-slate-500 dark:text-slate-400">(Cash Price)</span>
             {hasDiscount && (
-              <span className="text-lg md:text-xl lg:text-lg xl:text-xl leading-none font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
+              <span className="text-lg md:text-xl lg:text-lg xl:text-xl [@media(min-width:1024px)_and_(max-height:920px)]:text-base leading-none font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
                 {fmt(regularPrice + adjustment)}
               </span>
             )}
@@ -89,14 +89,14 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Ask about this product on WhatsApp"
-          className="group relative ml-auto inline-flex h-11 lg:h-10 xl:h-11 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 text-sm font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
+          className="group relative ml-auto inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
         >
           {/* Glossy shine across the top half */}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-1 top-px h-1/2 rounded-full bg-gradient-to-b from-white/40 via-white/15 to-transparent"
           />
-          <svg className="relative h-5 w-5 fill-current drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <svg className="relative h-5 w-5 [@media(min-width:1024px)_and_(max-height:920px)]:h-4 [@media(min-width:1024px)_and_(max-height:920px)]:w-4 fill-current drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
           </svg>
           <span className="relative drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">WhatsApp</span>
@@ -115,7 +115,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
 
       {/* Option selectors — shown directly under the price */}
       {variant && variant.options.length > 0 && (
-        <div className="flex flex-col gap-4 lg:gap-3">
+        <div className="flex flex-col gap-4 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
           {variant.options.map((group) => {
             const selectedId = variant.selected[group.id];
             return (
