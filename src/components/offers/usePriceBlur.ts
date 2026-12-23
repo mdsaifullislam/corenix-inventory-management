@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useNow } from './useNow';
 
 /**
  * Price teaser blur for upcoming offer campaigns: prices stay blurred
@@ -13,14 +13,7 @@ export function usePriceBlur(
   blurPrice?: boolean,
   revealAt?: string | null
 ): boolean {
-  const [now, setNow] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!blurPrice || !revealAt) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [blurPrice, revealAt]);
+  const now = useNow(Boolean(blurPrice && revealAt));
 
   if (!blurPrice) return false;
   if (!revealAt) return true;

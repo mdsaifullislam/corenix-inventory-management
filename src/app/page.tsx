@@ -4,6 +4,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
 import HeroSlider from '@/components/layout/HeroSlider';
+import OptimizedImage from '@/components/OptimizedImage';
 import dynamic from 'next/dynamic';
 
 // Interaction-only popup: keep it out of the home page's first-load JS.
@@ -163,14 +164,13 @@ export default async function HomePage() {
                 <div className="mb-3 flex h-20 w-full items-center justify-center">
                   {cat.image ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
+                    <OptimizedImage
                       src={cat.image}
                       alt=""
                       width={96}
                       height={96}
+                      sizes="96px"
                       className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
-                      loading="lazy"
-                      decoding="async"
                     />
                   ) : (
                     <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-700 transition-colors group-hover:bg-sky-50 group-hover:text-sky-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-brand-500/10 dark:group-hover:text-brand-400">
@@ -223,14 +223,13 @@ export default async function HomePage() {
               href={beforeLaptopBanners[0]?.link_url || '/graphics-card'}
               className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
-              <img
+              <OptimizedImage
                 src={beforeLaptopBanners[0]?.image_url || '/uploads/banners/banner_1790852883193_714.png'}
                 alt={beforeLaptopBanners[0]?.title || 'Hardware Banner'}
                 width={1200}
                 height={400}
+                sizes="(max-width: 768px) 100vw, 640px"
                 className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
-                loading="lazy"
-                decoding="async"
               />
             </Link>
 
@@ -238,14 +237,13 @@ export default async function HomePage() {
               href={beforeLaptopBanners[1]?.link_url || '/processor'}
               className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
-              <img
+              <OptimizedImage
                 src={beforeLaptopBanners[1]?.image_url || '/uploads/banners/banner_1790852945607_5718.png'}
                 alt={beforeLaptopBanners[1]?.title || 'Components Banner'}
                 width={1200}
                 height={400}
+                sizes="(max-width: 768px) 100vw, 640px"
                 className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
-                loading="lazy"
-                decoding="async"
               />
             </Link>
           </div>
@@ -285,14 +283,13 @@ export default async function HomePage() {
               href={afterLaptopBanners[0]?.link_url || '/monitors'}
               className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
-              <img
+              <OptimizedImage
                 src={afterLaptopBanners[0]?.image_url || '/uploads/banners/banner_1790852302848_6718.png'}
                 alt={afterLaptopBanners[0]?.title || 'Display Gear Banner'}
                 width={1200}
                 height={400}
+                sizes="(max-width: 768px) 100vw, 640px"
                 className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
-                loading="lazy"
-                decoding="async"
               />
             </Link>
 
@@ -300,14 +297,13 @@ export default async function HomePage() {
               href={afterLaptopBanners[1]?.link_url || '/products'}
               className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
-              <img
+              <OptimizedImage
                 src={afterLaptopBanners[1]?.image_url || '/uploads/banners/banner_1790862505555_6522.png'}
                 alt={afterLaptopBanners[1]?.title || 'Thermal Gear & Chassis Banner'}
                 width={1200}
                 height={400}
+                sizes="(max-width: 768px) 100vw, 640px"
                 className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
-                loading="lazy"
-                decoding="async"
               />
             </Link>
           </div>
@@ -347,14 +343,13 @@ export default async function HomePage() {
               href={afterAccessoriesBanners[0].link_url || '/rma'}
               className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.005] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
-              <img
+              <OptimizedImage
                 src={afterAccessoriesBanners[0].image_url}
                 alt={afterAccessoriesBanners[0].title || 'Promotional banner'}
                 width={1600}
                 height={500}
+                sizes="(max-width: 1280px) 100vw, 1280px"
                 className="w-full h-auto max-h-[300px] object-cover rounded-2xl sm:rounded-3xl"
-                loading="lazy"
-                decoding="async"
               />
             </Link>
           </section>
@@ -418,14 +413,13 @@ export default async function HomePage() {
                 >
                   <div className="w-full h-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
                     {b.logo ? (
-                      <img
+                      <OptimizedImage
                         src={b.logo}
                         alt={`${b.name} logo`}
                         width={140}
                         height={48}
+                        sizes="140px"
                         className="max-h-10 max-w-[130px] object-contain"
-                        loading="lazy"
-                        decoding="async"
                       />
                     ) : (
                       <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-brand-400 transition-colors">

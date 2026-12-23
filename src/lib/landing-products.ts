@@ -2,7 +2,7 @@ import { query } from '@/lib/db';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
-import { stripProductCosts } from '@/lib/public-product';
+import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 
 export { LANDING_PRODUCT_POSITIONS };
 
@@ -40,7 +40,7 @@ export async function getLandingProducts(position: string, limit?: number) {
     // No cap by default: every saved placement for the position is returned.
     const limitClause = typeof limit === 'number' && limit > 0 ? `LIMIT ${Math.floor(limit)}` : '';
     const products = await query<any[]>(
-      `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
+      `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,

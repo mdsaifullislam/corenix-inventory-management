@@ -21,6 +21,7 @@ export default function SiteNameProvider({
   const [name, setName] = useState(initialName || 'CORENIX');
 
   useEffect(() => {
+    if (initialName) return; // seeded by server layout; skip duplicate fetch
     let cancelled = false;
     fetch('/api/site-settings')
       .then((r) => r.json())
@@ -31,7 +32,7 @@ export default function SiteNameProvider({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialName]);
 
   return <SiteNameContext.Provider value={name}>{children}</SiteNameContext.Provider>;
 }

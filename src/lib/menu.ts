@@ -20,11 +20,6 @@ export async function getMenuTree(): Promise<TopCategory[]> {
       `SELECT id, name, slug, parent_id, is_featured FROM categories
        WHERE is_active = 1 ORDER BY order_index ASC, name ASC`
     );
-    const brandRows = await query<any[]>(`SELECT name, slug FROM brands WHERE is_active = 1`);
-    const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    const brandByName = new Map<string, string>();
-    for (const b of brandRows || []) brandByName.set(norm(b.name), b.slug);
-
     const tops = (rows || []).filter((c) => !c.parent_id && Number(c.is_featured ?? 1) === 1);
     const tree: TopCategory[] = tops.map((top) => {
       const subs = (rows || [])
@@ -33,7 +28,6 @@ export async function getMenuTree(): Promise<TopCategory[]> {
           const children = (rows || [])
             .filter((c) => c.parent_id === s.id)
             .map((ch) => {
-              const brandSlug = brandByName.get(norm(ch.name));
               return {
                 name: ch.name,
                 slug: ch.slug,

@@ -1,6 +1,7 @@
+import { cache } from 'react';
 import { query } from '@/lib/db';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
-import { stripProductCosts } from './public-product';
+import { stripProductCosts, CARD_COLUMNS } from './public-product';
 
 export interface OfferSection {
   id: number;
@@ -15,6 +16,7 @@ export interface OfferSection {
   cover_image_url: string | null;
   outlet: string | null;
   products: any[];
+  product_count?: number;
   /** Set when reached via an old slug: canonical slug to redirect to. */
   redirectTo?: string;
 }
@@ -86,46 +88,79 @@ export function ensureOfferTables(force = false) {
   return tablesReady;
 }
 
-/** Active offer sections with their published products, in display order. */
-export async function getOfferSections(): Promise<OfferSection[]> {
-  try {
-    await ensureOfferTables();
-    await ensureSpecialPriceTable();
-    const sections = await query<any[]>(
-      `SELECT id, title, slug, subtitle, order_index, is_active, image_url, cover_image_url, outlet,
+const SECTION_COLUMNS = `id, title, slug, subtitle, order_index, is_active, image_url, cover_image_url, outlet,
               to_char(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS starts_at,
-              to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at
-       FROM offer_sections
-       WHERE is_active = 1 AND (ends_at IS NULL OR ends_at > CURRENT_TIMESTAMP)
-       ORDER BY order_index ASC, id ASC`
-    );
+              to_char(ends_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS ends_at,
+              (SELECT COUNT(*) FROM offer_section_products osp
+               JOIN products p ON p.id = osp.product_id
+               WHERE osp.section_id = offer_sections.id AND p.status = 'published') AS product_count`;
+const SECTION_WHERE = `is_active = 1 AND (ends_at IS NULL OR ends_at > CURRENT_TIMESTAMP)`;
+
+/** Section rows only (no products) — cheap; used for slug resolution/list. */
+async function getSectionRows(): Promise<any[]> {
+  await ensureOfferTables();
+  return query<any[]>(
+    `SELECT ${SECTION_COLUMNS} FROM offer_sections
+     WHERE ${SECTION_WHERE}
+     ORDER BY order_index ASC, id ASC`
+  );
+}
+
+/** Published products for the given sections only (never the whole catalogue). */
+async function getSectionProducts(sectionIds: number[]): Promise<any[]> {
+  if (!sectionIds.length) return [];
+  await ensureSpecialPriceTable();
+  return query<any[]>(
+    `SELECT osp.section_id, osp.order_index AS placement_order, ${LIVE_SPECIAL_COLUMNS}, ${CARD_COLUMNS},
+            b.name as brand_name, b.slug as brand_slug,
+            c.name as category_name, c.slug as category_slug,
+            (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+            (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+     FROM offer_section_products osp
+     JOIN products p ON p.id = osp.product_id
+     ${LIVE_SPECIAL_JOIN}
+     LEFT JOIN brands b ON p.brand_id = b.id
+     LEFT JOIN categories c ON p.category_id = c.id
+     WHERE p.status = 'published' AND osp.section_id IN (${sectionIds.map(() => '?').join(', ')})
+     ORDER BY osp.section_id ASC, osp.order_index ASC, osp.id ASC`,
+    sectionIds
+  );
+}
+
+function attachProducts(sections: any[], products: any[]): OfferSection[] {
+  return sections.map((section) => ({
+    ...section,
+    id: Number(section.id),
+    product_count: Number(section.product_count || 0),
+    // Public offer pages: never ship cost fields to the client.
+    products: stripProductCosts(products.filter((p) => Number(p.section_id) === Number(section.id))),
+  }));
+}
+
+/**
+ * Active offer sections in display order. Pass includeProducts:false for
+ * list pages that only need product_count — previously the list loaded
+ * every campaign's every product just to test length > 0.
+ */
+export async function getOfferSections(
+  options: { includeProducts?: boolean } = {}
+): Promise<OfferSection[]> {
+  try {
+    const sections = await getSectionRows();
     if (!sections.length) return [];
-
-    const products = await query<any[]>(
-      `SELECT osp.section_id, osp.order_index AS placement_order, ${LIVE_SPECIAL_COLUMNS}, p.*,
-              b.name as brand_name, b.slug as brand_slug,
-              c.name as category_name, c.slug as category_slug,
-              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
-       FROM offer_section_products osp
-       JOIN products p ON p.id = osp.product_id
-       ${LIVE_SPECIAL_JOIN}
-       LEFT JOIN brands b ON p.brand_id = b.id
-       LEFT JOIN categories c ON p.category_id = c.id
-       WHERE p.status = 'published'
-       ORDER BY osp.section_id ASC, osp.order_index ASC, osp.id ASC`
-    );
-
-    return sections.map((section) => ({
-      ...section,
-      id: Number(section.id),
-      // Public offer pages: never ship cost fields to the client.
-      products: stripProductCosts(products.filter((p) => Number(p.section_id) === Number(section.id))),
-    }));
+    if (options.includeProducts === false) return attachProducts(sections, []);
+    const products = await getSectionProducts(sections.map((s) => Number(s.id)));
+    return attachProducts(sections, products);
   } catch (error) {
     console.error('Fetch offer sections error:', error);
     return [];
   }
+}
+
+/** One section with its products, loading only that section's products. */
+async function getOfferSectionWithProducts(row: any): Promise<OfferSection> {
+  const products = await getSectionProducts([Number(row.id)]);
+  return attachProducts([row], products)[0];
 }
 
 export interface ProductOfferCampaign {
@@ -174,8 +209,9 @@ export async function getProductOfferCampaign(
 
 /** One visible campaign with its products, for the campaign detail page. */
 export async function getOfferSectionById(id: number): Promise<OfferSection | null> {
-  const sections = await getOfferSections();
-  return sections.find((section) => section.id === id) || null;
+  const sections = await getSectionRows();
+  const row = sections.find((section) => Number(section.id) === id);
+  return row ? getOfferSectionWithProducts(row) : null;
 }
 
 
@@ -219,45 +255,48 @@ export async function uniqueOfferSlug(base: string, excludeId?: number): Promise
  * result carries `redirectTo` with the canonical slug so the page can
  * permanently redirect to the current URL.
  */
-export async function getOfferSectionBySlug(slug: string): Promise<OfferSection | null> {
-  const sections = await getOfferSections();
-  const wanted = slugifyOffer(slug);
-  const canonical = (section: OfferSection) =>
-    slugifyOffer(section.slug || '') || slugifyOffer(section.title);
-  const withRedirect = (section: OfferSection): OfferSection => {
-    const target = canonical(section);
-    return target && target !== wanted ? { ...section, redirectTo: target } : section;
-  };
+export const getOfferSectionBySlug = cache(
+  async (slug: string): Promise<OfferSection | null> => {
+    const sections = await getSectionRows();
+    const wanted = slugifyOffer(slug);
+    const canonical = (section: any) =>
+      slugifyOffer(section.slug || '') || slugifyOffer(section.title);
+    const finish = async (row: any): Promise<OfferSection> => {
+      const section = await getOfferSectionWithProducts(row);
+      const target = canonical(row);
+      return target && target !== wanted ? { ...section, redirectTo: target } : section;
+    };
 
-  const bySlug = sections.find(
-    (section) =>
-      (section.slug && section.slug.toLowerCase() === wanted) ||
-      slugifyOffer(section.title) === wanted
-  );
-  if (bySlug) return withRedirect(bySlug);
-
-  // Old slug from before a rename: resolve through the redirects table.
-  try {
-    await ensureOfferTables();
-    const rows = await query<any[]>(
-      `SELECT section_id FROM offer_slug_redirects WHERE old_slug = ? LIMIT 1`,
-      [wanted]
+    const bySlug = sections.find(
+      (section) =>
+        (section.slug && section.slug.toLowerCase() === wanted) ||
+        slugifyOffer(section.title) === wanted
     );
-    if (rows?.length) {
-      const section = sections.find((s) => s.id === Number(rows[0].section_id));
-      if (section) return withRedirect(section);
-    }
-  } catch (error) {
-    console.error('Offer slug redirect lookup error:', error);
-  }
+    if (bySlug) return finish(bySlug);
 
-  const id = Number(slug);
-  if (Number.isInteger(id) && id > 0) {
-    const byId = sections.find((section) => section.id === id);
-    return byId ? withRedirect(byId) : null;
+    // Old slug from before a rename: resolve through the redirects table.
+    try {
+      await ensureOfferTables();
+      const rows = await query<any[]>(
+        `SELECT section_id FROM offer_slug_redirects WHERE old_slug = ? LIMIT 1`,
+        [wanted]
+      );
+      if (rows?.length) {
+        const row = sections.find((s) => Number(s.id) === Number(rows[0].section_id));
+        if (row) return finish(row);
+      }
+    } catch (error) {
+      console.error('Offer slug redirect lookup error:', error);
+    }
+
+    const id = Number(slug);
+    if (Number.isInteger(id) && id > 0) {
+      const byId = sections.find((section) => Number(section.id) === id);
+      return byId ? finish(byId) : null;
+    }
+    return null;
   }
-  return null;
-}
+);
 
 /** True while a campaign has a start time still in the future (price teaser). */
 export function isOfferUpcoming(startsAt: string | null | undefined): boolean {

@@ -5,6 +5,7 @@ import { CalendarDays, Lock, Store } from 'lucide-react';
 import ProductCard from '@/components/products/ProductCard';
 import { getOfferSectionBySlug, isOfferUpcoming } from '@/lib/offer-sections';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
+import OptimizedImage from '@/components/OptimizedImage';
 
 export const revalidate = 30;
 
@@ -69,10 +70,13 @@ export default async function OfferCampaignPage({
 
         {/* Campaign cover image on top */}
         {section.cover_image_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <OptimizedImage
             src={section.cover_image_url}
             alt={section.title}
+            width={1680}
+            height={720}
+            sizes="(max-width: 1280px) 100vw, 1280px"
+            priority
             className="mt-4 aspect-[21/9] w-full rounded-2xl border border-slate-200 object-cover shadow-sm dark:border-slate-800"
           />
         )}

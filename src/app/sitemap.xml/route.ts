@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { SITE_URL } from '@/lib/site';
 
-export const dynamic = 'force-dynamic';
+// Regenerate at most hourly instead of 4 DB queries per crawler hit.
+export const revalidate = 3600;
 
 export async function GET() {
   const baseUrl = SITE_URL;

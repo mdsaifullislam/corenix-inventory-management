@@ -11,7 +11,12 @@ const nextConfig: NextConfig = {
   },
   images: {
     minimumCacheTTL: 86400,
-    formats: ["image/avif", "image/webp"],
+    // WebP only: AVIF encoding takes seconds per variant on a laptop CPU
+    // (first hit in dev / after cache clear) for a small size saving.
+    formats: ["image/webp"],
+    // Fewer width variants = fewer optimizer cache misses.
+    deviceSizes: [640, 828, 1080, 1200, 1920],
+    imageSizes: [64, 96, 128, 256, 384],
     remotePatterns: [
       {
         protocol: "https",

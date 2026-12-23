@@ -12,7 +12,7 @@ import {
   type Vocabulary,
 } from './correct';
 import { FIELD_WEIGHTS, BUSINESS_BOOSTS, MATCH_BONUSES } from './rank';
-import { stripProductCosts } from '../public-product';
+import { stripProductCosts, CARD_COLUMNS } from '../public-product';
 
 /**
  * Typo-tolerant product search on PostgreSQL: pg_trgm (fuzzy/typo +
@@ -497,8 +497,11 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
     /* special-price tables unavailable: search still works */
   }
 
-  const products = await query<Product[]>(
-    `SELECT p.*, ${specialColumns},
+  // Products/count/facets are independent — run them in one parallel round
+  // instead of four sequential heavy queries re-scanning the catalogue.
+  const [products, countRes, categoryFacets, brandFacets] = await Promise.all([
+    query<Product[]>(
+    `SELECT ${CARD_COLUMNS}, ${specialColumns},
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -511,19 +514,16 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
      ORDER BY ${orderBy}
      LIMIT ? OFFSET ?`,
     [...params, ...orderParams, safeLimit, safeOffset]
-  );
-
-  const countRes = await query<{ total: number }[]>(
+    ),
+    query<{ total: number }[]>(
     `SELECT COUNT(*) as total
      FROM products p
      JOIN brands b ON p.brand_id = b.id
      JOIN categories c ON p.category_id = c.id
      WHERE ${whereClause}`,
     params
-  );
-  const total = Number(countRes?.[0]?.total || 0);
-
-  const categoryFacets = await query<any[]>(
+    ),
+    query<any[]>(
     `SELECT c.id, c.name, c.slug, COUNT(p.id) as count
      FROM products p
      JOIN categories c ON p.category_id = c.id
@@ -532,8 +532,8 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
      GROUP BY c.id, c.name, c.slug
      ORDER BY count DESC LIMIT 10`,
     facetParams
-  );
-  const brandFacets = await query<any[]>(
+    ),
+    query<any[]>(
     `SELECT b.id, b.name, b.slug, COUNT(p.id) as count
      FROM products p
      JOIN brands b ON p.brand_id = b.id
@@ -542,7 +542,9 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
      GROUP BY b.id, b.name, b.slug
      ORDER BY count DESC LIMIT 10`,
     facetParams
-  );
+    ),
+  ]);
+  const total = Number(countRes?.[0]?.total || 0);
 
   let didYouMean: string | null = null;
   if (tokens.length > 0 && total < 3) {

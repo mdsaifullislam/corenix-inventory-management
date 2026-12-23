@@ -22,6 +22,10 @@ export default function MenuProvider({
   const [tree, setTree] = useState<TopCategory[]>(initialTree || []);
 
   useEffect(() => {
+    // Server layout already seeded the tree; refetching on every full load
+    // shipped the whole menu twice (RSC + JSON) and re-rendered the nav.
+    // Only fetch when the seed is empty (DB was down during SSR).
+    if (initialTree && initialTree.length > 0) return;
     let cancelled = false;
     fetch('/api/menu?v=2')
       .then((r) => r.json())
@@ -32,7 +36,7 @@ export default function MenuProvider({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialTree]);
 
   return <MenuContext.Provider value={tree}>{children}</MenuContext.Provider>;
 }

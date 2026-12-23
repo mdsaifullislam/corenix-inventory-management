@@ -12,7 +12,7 @@ declare global {
 function createPool(): Pool {
   const url = process.env.DATABASE_URL;
   if (url) {
-    return new Pool({ connectionString: url, max: 10, keepAlive: true });
+    return new Pool({ connectionString: url, max: 15, keepAlive: true, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000 });
   }
   return new Pool({
     host: process.env.PGHOST || '127.0.0.1',
@@ -20,8 +20,10 @@ function createPool(): Pool {
     user: process.env.PGUSER || 'postgres',
     password: process.env.PGPASSWORD,
     database: process.env.PGDATABASE || 'corenix_db',
-    max: 10,
+    max: 15,
     keepAlive: true,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000,
     ...(process.env.PGSSL === 'true'
       ? { ssl: { rejectUnauthorized: false } }
       : {}),
@@ -29,6 +31,11 @@ function createPool(): Pool {
 }
 
 const pool: Pool = global._pgPool || createPool();
+// An idle-client error (DB restart) must not crash the whole server.
+if (!(global as any)._pgPoolErrorHandler) {
+  (global as any)._pgPoolErrorHandler = true;
+  pool.on('error', (err) => console.error('pg pool idle client error:', err.message));
+}
 
 // Always memoize the pool on the global so warm serverless instances and
 // module reloads share one pool instead of leaking new pools per load.
@@ -53,6 +60,20 @@ export function ensurePerfIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_offer_products_product ON offer_section_products (product_id)',
     'CREATE INDEX IF NOT EXISTS idx_inventory_product_branch ON inventory (product_id, branch_id)',
     'CREATE INDEX IF NOT EXISTS idx_serials_product_status ON product_serials (product_id, status, branch_id)',
+    // Correlated EXISTS probes (notifications/dashboard low-stock) and
+    // serial scan/lookup paths — previously seq scans per product/lookup.
+    'CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items (product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_inv_tx_product ON inventory_transactions (product_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_serials_serial ON product_serials (serial_number)',
+    'CREATE INDEX IF NOT EXISTS idx_serials_barcode ON product_serials (barcode)',
+    'CREATE INDEX IF NOT EXISTS idx_serials_branch_status ON product_serials (branch_id, status, product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_branch_created ON orders (branch_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders (customer_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders (order_status, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_banners_active_pos ON banners (is_active, position, order_index)',
+    'CREATE INDEX IF NOT EXISTS idx_media_files_folder ON media_files (folder_id, id DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_inventory_branch_product ON inventory (branch_id, product_id)',
   ];
   (async () => {
     for (const sql of stmts) {

@@ -14,8 +14,7 @@ import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
-import { getProductOfferCampaign, isOfferUpcoming } from '@/lib/offer-sections';
-import { getLiveSpecialPrice } from '@/lib/special-prices';
+import { isOfferUpcoming } from '@/lib/offer-sections';
 import { effectivePrice } from '@/lib/pricing';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
@@ -94,10 +93,14 @@ export default async function ProductDetailPage({ params }: Props) {
   }
 
   const { product, allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated } = data;
-  const [offerCampaign, liveSpecial] = await Promise.all([
-    getProductOfferCampaign(product.id),
-    getLiveSpecialPrice(product.id).catch(() => null),
-  ]);
+  // Campaign + live special already come from the cached product row's
+  // lateral joins (same filters/ordering) — no extra per-render queries.
+  const offerCampaign = product.offer_title
+    ? { title: product.offer_title, starts_at: product.offer_starts_at, ends_at: product.offer_ends_at }
+    : null;
+  const liveSpecial = product.special_price
+    ? { special_price: product.special_price, special_ends_at: product.special_ends_at }
+    : null;
   const liveSpecialPrice =
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
   // Upcoming campaign teaser: blur this product's price until launch.

@@ -17,11 +17,20 @@ const INLINE_IMAGE_TYPES = new Set([
 ]);
 
 // Public image serving for the Image Manager library.
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const numericId = Number(id);
   if (!Number.isFinite(numericId) || numericId <= 0) {
     return NextResponse.json({ success: false, error: 'Invalid image id' }, { status: 400 });
+  }
+  // ETag is deterministic per id and content is immutable: answer
+  // revalidations with 304 without touching the DB or decoding base64.
+  const etag = `"media-${numericId}"`;
+  if (req.headers.get('if-none-match') === etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' },
+    });
   }
   const file = await getMediaFile(numericId);
   if (!file) {

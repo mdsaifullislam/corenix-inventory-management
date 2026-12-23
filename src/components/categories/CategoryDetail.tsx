@@ -13,7 +13,7 @@ import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import PriceFilterForm from '@/components/categories/PriceFilterForm';
-import { stripProductCosts } from '@/lib/public-product';
+import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 
@@ -436,22 +436,26 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (sortBy === 'price_desc') orderBy = 'p.selling_price DESC';
   if (sortBy === 'newest') orderBy = 'p.created_at DESC';
 
-  // 3. Fetch the product page + sidebar data in one parallel round
-  const countRows = await query<any[]>(
-    `SELECT COUNT(*) as total
-     FROM products p
-     JOIN brands b ON p.brand_id = b.id
-     JOIN categories c ON p.category_id = c.id
-     WHERE ${conditions.join(' AND ')}`,
-    queryParams
-  );
+  // 3. Count + sidebar in one parallel round (products needs the clamped
+  // page number from count, so it follows).
+  const [countRows, sidebar] = await Promise.all([
+    query<any[]>(
+      `SELECT COUNT(*) as total
+       FROM products p
+       JOIN brands b ON p.brand_id = b.id
+       JOIN categories c ON p.category_id = c.id
+       WHERE ${conditions.join(' AND ')}`,
+      queryParams
+    ),
+    getCategorySidebar(treeRootId, category.id),
+  ]);
   const totalProducts = Number(countRows[0]?.total || 0);
   const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
   const currentPage = Math.min(pageParam, totalPages);
-  const { availableBrands, priceBounds, subcategories } = await getCategorySidebar(treeRootId, category.id);
-  // Public ProductCards: strip cost fields p.* carries.
+  const { availableBrands, priceBounds, subcategories } = sidebar;
+  // Public ProductCards: card columns only.
   const products = stripProductCosts(await query<Product[]>(
-      `SELECT p.*,
+      `SELECT ${CARD_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -460,8 +464,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id
        WHERE ${conditions.join(' AND ')}
-       GROUP BY p.id, b.id, c.id
-       ORDER BY ${orderBy}
+         ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
       [...queryParams, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE]
   ));

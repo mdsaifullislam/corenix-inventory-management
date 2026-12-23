@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BadgePercent, CalendarDays, Store } from 'lucide-react';
 import { getOfferSections } from '@/lib/offer-sections';
 import OfferCountdown from '@/components/offers/OfferCountdown';
+import OptimizedImage from '@/components/OptimizedImage';
 
 export const revalidate = 30;
 
@@ -20,9 +21,9 @@ function formatDate(value: string | null): string | null {
 
 export default async function OfferPage() {
   const now = Date.now();
-  const sections = (await getOfferSections()).filter(
+  const sections = (await getOfferSections({ includeProducts: false })).filter(
     (section) =>
-      section.products.length > 0 ||
+      (section.product_count || 0) > 0 ||
       (section.starts_at !== null && new Date(section.starts_at).getTime() > now)
   );
 
@@ -78,10 +79,12 @@ export default async function OfferPage() {
                 >
                   {section.image_url ? (
                     <Link href={`/offer/${section.slug || section.id}`} className="block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <OptimizedImage
                         src={section.image_url}
                         alt={section.title}
+                        width={800}
+                        height={600}
+                        sizes="(max-width: 768px) 100vw, 400px"
                         className="aspect-[4/3] w-full object-cover"
                       />
                     </Link>

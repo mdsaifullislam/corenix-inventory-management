@@ -122,8 +122,14 @@ export async function GET(req: NextRequest) {
 
     await ensureOfferTables();
     await ensureSpecialPriceTable();
+    // Slim column list (was p.* ~35 cols): every caller of this mode
+    // (PC Builder, offer/landing pickers, redirect options) needs only
+    // these. No cost fields are selected at all now.
     const products = await query<any[]>(
-      `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
+      `SELECT p.id, p.name, p.slug, p.sku, p.model, p.brand_id, p.category_id,
+              p.selling_price, p.discount_price, p.stock_status, p.status,
+              p.is_pc_builder, p.pc_builder_component, p.warranty_period,
+              p.is_emi_eligible, p.created_at, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -137,13 +143,15 @@ export async function GET(req: NextRequest) {
       params
     );
 
-    // p.* includes purchase_cost/avg_cost/min_selling_price. Staff callers
-    // (admin managers fetching this same endpoint) keep them; everyone
-    // else gets the public shape with cost fields removed.
-    const staffUser = await getCurrentUser();
-    return NextResponse.json({
-      products: staffUser ? products : stripProductCosts(products || []),
-    });
+    return NextResponse.json(
+      { products: stripProductCosts(products || []) },
+      // PC Builder catalogue is public and identical for everyone: let the
+      // browser reuse it for a minute instead of re-downloading ~1.4k rows
+      // on every visit. Admin picker modes stay uncached (no-store fetch).
+      isPcBuilder === '1'
+        ? { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } }
+        : undefined
+    );
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error' }, { status: 500 });
   }

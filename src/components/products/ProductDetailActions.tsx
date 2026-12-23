@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Maximize2 } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { useProductVariant } from './ProductVariantContext';
+import OptimizedImage from '@/components/OptimizedImage';
 
 interface Props {
   product: Product;
@@ -55,14 +56,14 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
           </div>
         </div>
 
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <OptimizedImage
           src={displayImage || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80'}
           alt={product.name}
           width={800}
           height={800}
+          sizes="(max-width: 1024px) 80vw, 560px"
+          priority
           className="w-4/5 h-4/5 object-contain group-hover:scale-105 transition-transform duration-300"
-          decoding="async"
         />
 
         {/* Zoom button */}
@@ -89,15 +90,13 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
               }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <OptimizedImage
                 src={img.image_url}
                 alt={img.alt_text || product.name}
                 width={72}
                 height={72}
+                sizes="72px"
                 className="w-full h-full object-contain p-1"
-                loading="lazy"
-                decoding="async"
               />
             </button>
           ))}

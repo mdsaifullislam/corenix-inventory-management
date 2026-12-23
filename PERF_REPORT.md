@@ -72,3 +72,37 @@ earlier skeleton/staleTimes/index work.
 3. /offer/<slug>: opens, countdown ticks, edits appear within ~30 s.
 4. Home: promotion popup still appears; hero slides rotate.
 5. Production build console: no stray logs, errors still visible.
+
+## Round 2 — 2026-12-23 (still slow on laptop)
+
+- Images: home promo banners/category tiles/brand logos, offer poster+cover,
+  product gallery main+thumbs now next/image via components/OptimizedImage
+  (data:/SVG stay plain img; lightbox stays full-size). Home fallback banners
+  alone were ~7.3 MB of raw PNG. WebP-only (AVIF encode = seconds/variant on
+  laptop CPU), trimmed deviceSizes/imageSizes. Media route answers
+  If-None-Match with 304 before DB/base64 decode.
+- Duplicate work removed: menu/site-name client refetch on every load
+  (server-seeded), dead brands query in menu, layout Promise.all,
+  ProductDetail's 2 uncached queries duplicating cached lateral joins,
+  offer detail loading ALL campaigns' products twice (now slug-resolved,
+  one campaign, React cache() shared by metadata+page; /offer list uses
+  product_count, no product rows).
+- Parallel rounds: search 4 queries, brand products+categories,
+  /products count+sidebar+products, category count+sidebar.
+- Payloads: CARD_COLUMNS instead of p.* on all listings/search/related/
+  landing/offer; pointless GROUP BY dropped; /api/products slim columns +
+  60s browser cache for pc_builder mode.
+- DB: pool max 15, timeouts, idle-error handler; 12 more startup indexes
+  (order_items, inventory_transactions, serial lookups, orders, banners,
+  media, inventory branch). Dead MySQL add-performance-indexes.js removed.
+- Client: one shared 1s ticker for all countdowns/price-blurs (was per
+  card), ProductCard memoized, suggestions Cache-Control max-age,
+  sitemap ISR 3600 (was force-dynamic), predev slug-manifest removed
+  (dev start no longer waits on Postgres; stale manifest falls through
+  to dynamic [slug]).
+
+Not done: brand page pagination (unbounded products — UX change, ask first),
+special-price join missing on category/brand/products listings (price
+mismatch, correctness wave), converting 78 MB legacy uploads to WebP.
+Reminder: dev mode compiles each route on first click — browse with
+`npm run build` + `npm run start` for real speed.

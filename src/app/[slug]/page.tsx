@@ -12,7 +12,7 @@ import { getSiteName } from '@/lib/site-settings';
 import { permanentRedirect } from 'next/navigation';
 import { getRedirectTarget } from '@/lib/redirects';
 import ProductDetailPage, { productMetadata } from '@/components/products/ProductDetail';
-import { stripProductCosts } from '@/lib/public-product';
+import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import CategoryDetailPage, { categoryMetadata } from '@/components/categories/CategoryDetail';
 
 // This route renders per-request by design: category pages read
@@ -124,7 +124,7 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
     const cleanWord = `%${seoPage.focus_keyword || slug}%`;
     // Public ProductCards: strip cost fields p.* carries.
     const products = stripProductCosts(await query<Product[]>(
-      `SELECT p.*,
+      `SELECT ${CARD_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               pi.image_url as primary_image,

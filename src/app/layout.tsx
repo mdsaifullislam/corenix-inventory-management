@@ -44,8 +44,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const siteName = await getSiteName();
-  const menuTree = await getMenuTree();
+  const [siteName, menuTree] = await Promise.all([getSiteName(), getMenuTree()]);
   return (
     <html lang="en" className={`light font-sans ${lato.variable}`} data-theme="light" suppressHydrationWarning>
       <head>

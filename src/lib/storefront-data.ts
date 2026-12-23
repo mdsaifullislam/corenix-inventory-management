@@ -4,7 +4,7 @@ import { getProductOptions } from './product-options';
 import { getApprovedReviews, getReviewSummary } from './reviews';
 import { ensureOfferTables } from './offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
-import { stripProductCost, stripProductCosts } from './public-product';
+import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-product';
 
 // Server-side data cache for the storefront's heaviest read queries.
 // Repeat visits within the TTL are served from the cache instead of
@@ -62,7 +62,7 @@ export const getProductPageData = unstable_cache(
         getReviewSummary(product.id).catch(() => ({ count: 0, average: 0 })),
         getApprovedReviews(product.id).catch(() => []),
         query<any[]>(
-          `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
+          `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
                   b.name as brand_name, b.slug as brand_slug,
                   c.name as category_name, c.slug as category_slug,
                   (SELECT image_url FROM product_images WHERE product_id = p.id AND is_primary = 1 LIMIT 1) as primary_image,
@@ -81,7 +81,7 @@ export const getProductPageData = unstable_cache(
     // into the public product page (ProductDetail + related ProductCards).
     return { product: stripProductCost(product), allImages, specs, inventory, productOptions, reviewSummary, approvedReviews, rawRelated: stripProductCosts(rawRelated || []) };
   },
-  ['product-page-data-v2'],
+  ['product-page-data-v3'],
   { revalidate: 120, tags: ['storefront-products'] }
 );
 

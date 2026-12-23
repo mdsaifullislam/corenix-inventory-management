@@ -4,14 +4,12 @@
   "private": true,
   "scripts": {
     "prebuild": "node scripts/gen-slug-manifest.mjs",
-    "predev": "node scripts/gen-slug-manifest.mjs",
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "next lint",
     "db:init": "node scripts/init-db.js",
-    "db:seed": "node scripts/seed-db.js",
-    "db:indexes": "node scripts/add-performance-indexes.js"
+    "db:seed": "node scripts/seed-db.js"
   },
   "dependencies": {
     "@radix-ui/react-dropdown-menu": "^2.2.1",

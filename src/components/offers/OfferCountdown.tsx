@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useNow } from './useNow';
 import { useRouter } from 'next/navigation';
 import { Timer } from 'lucide-react';
 
@@ -23,13 +24,7 @@ function pad(value: number) {
  * while live it counts down to the end ("Ends in").
  */
 export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', campaignName, tone = 'offer' }: OfferCountdownProps) {
-  const [now, setNow] = useState<number | null>(null);
-
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
 
   if (!startsAt && !endsAt) return null;
 

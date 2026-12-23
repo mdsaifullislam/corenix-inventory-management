@@ -20,7 +20,7 @@ interface ProductCardProps {
   blurPrice?: boolean;
 }
 
-export default function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false }: ProductCardProps) {
+function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false }: ProductCardProps) {
   const revealAt = offerStartsAt ?? product.offer_starts_at ?? null;
   // A product in an upcoming campaign blurs on every card (home, category,
   // related products), not only on the offer page, so the teaser
@@ -261,3 +261,7 @@ export default function ProductCard({ product, offerStartsAt = null, offerEndsAt
     </article>
   );
 }
+
+// Memoized: listing re-renders (filters, countdown ticks in siblings)
+// should not re-render every card.
+export default React.memo(ProductCard);

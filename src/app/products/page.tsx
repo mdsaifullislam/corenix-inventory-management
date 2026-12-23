@@ -9,7 +9,7 @@ import { Layers, ArrowUpDown, Filter } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
-import { stripProductCosts } from '@/lib/public-product';
+import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -77,7 +77,25 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
   const whereClause = conditions.join(' AND ');
 
-  const [countRows, categories, brands] = await Promise.all([
+  const fetchProducts = (page: number) =>
+    query<Product[]>(
+      `SELECT ${CARD_COLUMNS},
+              b.name as brand_name, b.slug as brand_slug,
+              c.name as category_name, c.slug as category_slug,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+       FROM products p
+       JOIN brands b ON p.brand_id = b.id
+       JOIN categories c ON p.category_id = c.id
+       WHERE ${whereClause}
+       ORDER BY ${orderBy}
+       LIMIT ? OFFSET ?`,
+      [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE]
+    );
+
+  // One parallel round: count + sidebar + requested product page.
+  // (Previously products waited for count/sidebar to finish.)
+  const [countRows, categories, brands, requestedProducts] = await Promise.all([
     query<any[]>(
       `SELECT COUNT(*) as total
        FROM products p
@@ -100,26 +118,15 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
     query<Brand[]>(
       `SELECT id, name, slug FROM brands WHERE is_active = 1 AND id IN (SELECT DISTINCT brand_id FROM products WHERE status = 'published') ORDER BY name ASC`
     ),
+    fetchProducts(pageParam),
   ]);
   const totalProducts = Number(countRows[0]?.total || 0);
   const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
   const currentPage = Math.min(pageParam, totalPages);
-  // Public ProductCards: strip cost fields p.* carries.
-  const products = stripProductCosts(await query<Product[]>(
-    `SELECT p.*,
-            b.name as brand_name, b.slug as brand_slug,
-            c.name as category_name, c.slug as category_slug,
-            (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-            (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
-     FROM products p
-     JOIN brands b ON p.brand_id = b.id
-     JOIN categories c ON p.category_id = c.id
-     WHERE ${whereClause}
-     GROUP BY p.id, b.id, c.id
-     ORDER BY ${orderBy}
-     LIMIT ? OFFSET ?`,
-    [...params, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE]
-  ));
+  // Only an out-of-range page number needs a second (clamped) fetch.
+  const products = stripProductCosts(
+    currentPage === pageParam ? requestedProducts : await fetchProducts(currentPage)
+  );
 
   const buildHref = (overrides: Record<string, string | null>) => {
     const merged: Record<string, string | undefined> = {

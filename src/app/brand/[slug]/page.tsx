@@ -10,7 +10,7 @@ import { Globe, ArrowRight, ShieldCheck, ArrowUpDown } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
-import { stripProductCosts } from '@/lib/public-product';
+import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 
 // Brand pages render per-request (sort/pagination read searchParams).
@@ -81,10 +81,11 @@ export default async function BrandPage({ params, searchParams }: Props) {
   if (sortBy === 'price_desc') orderBy = 'p.selling_price DESC';
   if (sortBy === 'newest') orderBy = 'p.created_at DESC';
 
-  // 3. Fetch Brand Products (Deduplicated with subquery image)
-  // Public ProductCards: strip cost fields p.* carries.
-  const products = stripProductCosts(await query<Product[]>(
-    `SELECT p.*,
+  // 3+4. Brand products and their categories in one parallel round.
+  // Public ProductCards: card columns only, no cost fields.
+  const [products, categories] = await Promise.all([
+    query<Product[]>(
+    `SELECT ${CARD_COLUMNS},
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -93,20 +94,18 @@ export default async function BrandPage({ params, searchParams }: Props) {
      JOIN brands b ON p.brand_id = b.id
      JOIN categories c ON p.category_id = c.id
      WHERE b.id = ? AND p.status = 'published'
-     GROUP BY p.id, b.id, c.id
      ORDER BY ${orderBy}`,
     [brand.id]
-  ));
-
-  // 4. Fetch categories containing this brand's products
-  const categories = await query<any[]>(
+    ).then((rows) => stripProductCosts(rows)),
+    query<any[]>(
     `SELECT DISTINCT c.id, c.name, c.slug,
             (SELECT bc.slug FROM categories bc WHERE bc.parent_id = c.id AND LOWER(bc.name) = LOWER(?) AND bc.is_active = 1 LIMIT 1) as brand_page_slug
      FROM products p
      JOIN categories c ON p.category_id = c.id
      WHERE p.brand_id = ? AND p.status = 'published'`,
     [brand.name, brand.id]
-  );
+    ),
+  ]);
 
   const brandJsonLd = {
     '@context': 'https://schema.org/',
