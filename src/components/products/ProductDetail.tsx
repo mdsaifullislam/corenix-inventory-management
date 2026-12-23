@@ -12,6 +12,7 @@ import ProductPriceWithOptions from '@/components/products/ProductPriceWithOptio
 import ProductReviews from '@/components/products/ProductReviews';
 import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
+import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { isOfferUpcoming } from '@/lib/offer-sections';
@@ -80,7 +81,7 @@ export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
   // All product data comes from a 120-second server cache
   // (lib/storefront-data) — repeat visits skip the database entirely.
-  const [siteName, data] = await Promise.all([getSiteName(), getProductPageData(slug)]);
+  const [siteName, data, emiConfig] = await Promise.all([getSiteName(), getProductPageData(slug), getEmiConfig()]);
 
   if (!data) {
     // Deleted / archived products can leave a redirect behind so their old
@@ -126,6 +127,12 @@ export default async function ProductDetailPage({ params }: Props) {
   const discountPercent = hasDiscount && regularPrice > 0
     ? Math.round((discountAmount / regularPrice) * 100)
     : 0;
+  // EMI entry point follows Admin → EMI Calculator settings.
+  const showEmiOptions =
+    emiConfig.settings.enabled &&
+    emiConfig.banks.some((b) => b.enabled) &&
+    currentPrice > 0 &&
+    currentPrice >= emiConfig.settings.minPrice;
   const keyFeatures: string[] = typeof (product as any).key_features_json === 'string'
     ? JSON.parse((product as any).key_features_json || '[]')
     : (product as any).key_features_json || [];
@@ -269,7 +276,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
                 </Link>
-                {!priceBlurred && (
+                {!priceBlurred && showEmiOptions && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
                   className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium hover:border-purple-400 hover:text-purple-600 dark:hover:border-purple-500 dark:hover:text-purple-400 transition-colors"

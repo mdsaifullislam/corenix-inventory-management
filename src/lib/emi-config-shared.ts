@@ -1,0 +1,208 @@
+import type { EmiScheme } from './emi';
+
+/**
+ * EMI calculator configuration shared by the storefront calculator, the
+ * public/admin APIs and the admin settings page. Pure module (no DB
+ * imports) so the client bundle and the unit tests can use it directly.
+ * The server-side storage lives in emi-config.ts.
+ */
+
+export interface EmiBankConfig {
+  id: string;
+  name: string;
+  shortName: string;
+  /** Card types accepted, shown in the PDF plan (may be empty). */
+  cards: string;
+  maxTenure: number;
+  /** One-time processing fee, percent of financed principal. */
+  feePercent: number;
+  /** Default annual interest rate percent (ignored for 0% scheme). */
+  interestRatePercent: number;
+  scheme: EmiScheme;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface EmiSettings {
+  enabled: boolean;
+  /** Minimum product price (taka) for EMI to be offered. */
+  minPrice: number;
+  defaultTenure: number;
+  allowedTenures: number[];
+  disclaimer: string;
+}
+
+export interface EmiConfig {
+  settings: EmiSettings;
+  banks: EmiBankConfig[];
+}
+
+export const DEFAULT_EMI_DISCLAIMER =
+  'Estimate only — subject to bank approval and card eligibility.';
+
+/**
+ * Seed config: exactly the banks/tenures/fees that were hardcoded in the
+ * calculator before it became admin-customizable (all 0% EMI, no fee).
+ */
+export const DEFAULT_EMI_CONFIG: EmiConfig = {
+  settings: {
+    enabled: true,
+    minPrice: 5000,
+    defaultTenure: 12,
+    allowedTenures: [3, 6, 9, 12, 18, 24, 36],
+    disclaimer: DEFAULT_EMI_DISCLAIMER,
+  },
+  banks: [
+    { id: 'city-amex', name: 'City Bank PLC', shortName: 'City Amex / Visa', cards: 'American Express & City Visa/Mastercard', maxTenure: 36, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 0 },
+    { id: 'brac', name: 'BRAC Bank PLC', shortName: 'BRAC Bank', cards: 'Visa, Mastercard & Diners Club', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 1 },
+    { id: 'ebl', name: 'Eastern Bank PLC (EBL)', shortName: 'Eastern Bank', cards: 'EBL Visa & Mastercard (0% Zip EMI)', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 2 },
+    { id: 'scb', name: 'Standard Chartered Bank', shortName: 'SCB (Kuch Bhi EMI)', cards: 'Standard Chartered Credit Cards', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 3 },
+    { id: 'dbbl', name: 'Dutch-Bangla Bank (DBBL)', shortName: 'DBBL Nexus / Visa', cards: 'DBBL Credit Cards', maxTenure: 12, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 4 },
+    { id: 'prime', name: 'Prime Bank PLC', shortName: 'Prime Bank', cards: 'Prime Bank Credit Cards', maxTenure: 18, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 5 },
+    { id: 'mtb', name: 'Mutual Trust Bank (MTB)', shortName: 'MTB Card', cards: 'MTB Credit Cards', maxTenure: 24, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 6 },
+    { id: 'dhaka-bank', name: 'Dhaka Bank PLC', shortName: 'Dhaka Bank', cards: 'Dhaka Bank Cards', maxTenure: 18, feePercent: 0, interestRatePercent: 0, scheme: 'zero_percent', enabled: true, sortOrder: 7 },
+  ],
+};
+
+export function cloneDefaultEmiConfig(): EmiConfig {
+  return JSON.parse(JSON.stringify(DEFAULT_EMI_CONFIG)) as EmiConfig;
+}
+
+const SCHEMES: EmiScheme[] = ['zero_percent', 'reducing_balance', 'flat_rate'];
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function asRecord(value: unknown, label: string): Record<string, any> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    fail(`${label} must be an object.`);
+  }
+  return value as Record<string, any>;
+}
+
+function cleanText(value: unknown, label: string, max: number, required = false): string {
+  const text = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (required && !text) fail(`${label} is required.`);
+  if (text.length > max) fail(`${label} must be ${max} characters or less.`);
+  return text;
+}
+
+function cleanNumber(
+  value: unknown,
+  label: string,
+  min: number,
+  max: number,
+  integer = false
+): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) fail(`${label} must be a number.`);
+  if (integer && !Number.isInteger(num)) fail(`${label} must be a whole number.`);
+  if (num < min || num > max) fail(`${label} must be between ${min} and ${max}.`);
+  return num;
+}
+
+function slugifyId(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return slug || 'bank';
+}
+
+/**
+ * Validate + normalize an EMI config from the admin API / stored JSON.
+ * Throws Error with a human-readable message on the first problem.
+ * Banks come back sorted by sortOrder with sortOrder renumbered 0..n-1.
+ */
+export function validateEmiConfig(input: unknown): EmiConfig {
+  const root = asRecord(input, 'EMI config');
+  const rawSettings = asRecord(root.settings ?? {}, 'EMI settings');
+
+  const allowedRaw = rawSettings.allowedTenures;
+  if (!Array.isArray(allowedRaw) || allowedRaw.length === 0 || allowedRaw.length > 20) {
+    fail('Allowed tenures must be a list of 1 to 20 values.');
+  }
+  const allowedTenures = [
+    ...new Set(
+      allowedRaw.map((v, i) => cleanNumber(v, `Allowed tenure #${i + 1}`, 1, 60, true))
+    ),
+  ].sort((a, b) => a - b);
+
+  const settings: EmiSettings = {
+    enabled: rawSettings.enabled !== false,
+    minPrice: cleanNumber(rawSettings.minPrice ?? 0, 'Minimum EMI price', 0, 100_000_000),
+    defaultTenure: cleanNumber(rawSettings.defaultTenure ?? 12, 'Default tenure', 1, 60, true),
+    allowedTenures,
+    disclaimer: cleanText(rawSettings.disclaimer ?? '', 'Disclaimer', 500),
+  };
+  if (!allowedTenures.includes(settings.defaultTenure)) {
+    fail('Default tenure must be one of the allowed tenures.');
+  }
+
+  if (!Array.isArray(root.banks) || root.banks.length === 0 || root.banks.length > 50) {
+    fail('Banks must be a list of 1 to 50 entries.');
+  }
+
+  const usedIds = new Set<string>();
+  const banks: EmiBankConfig[] = root.banks.map((raw: unknown, i: number) => {
+    const b = asRecord(raw, `Bank #${i + 1}`);
+    const name = cleanText(b.name, `Bank #${i + 1} name`, 120, true);
+    let id = cleanText(b.id ?? '', `Bank "${name}" id`, 60);
+    if (!id) id = slugifyId(name);
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
+      fail(`Bank "${name}" id may only contain lowercase letters, numbers and hyphens.`);
+    }
+    if (usedIds.has(id)) {
+      // Auto-created rows can collide on name; suffix instead of failing.
+      let n = 2;
+      while (usedIds.has(`${id}-${n}`)) n++;
+      id = `${id}-${n}`;
+    }
+    usedIds.add(id);
+
+    const scheme = String(b.scheme ?? 'zero_percent') as EmiScheme;
+    if (!SCHEMES.includes(scheme)) {
+      fail(`Bank "${name}" scheme must be 0% EMI, reducing balance or flat rate.`);
+    }
+
+    return {
+      id,
+      name,
+      shortName: cleanText(b.shortName ?? name, `Bank "${name}" short name`, 120, true),
+      cards: cleanText(b.cards ?? '', `Bank "${name}" cards`, 200),
+      maxTenure: cleanNumber(b.maxTenure, `Bank "${name}" max tenure`, 1, 60, true),
+      feePercent: cleanNumber(b.feePercent ?? 0, `Bank "${name}" processing fee %`, 0, 100),
+      interestRatePercent: cleanNumber(
+        b.interestRatePercent ?? 0,
+        `Bank "${name}" interest rate %`,
+        0,
+        100
+      ),
+      scheme,
+      enabled: b.enabled !== false,
+      sortOrder: Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : i,
+    };
+  });
+
+  banks.sort((a, b) => a.sortOrder - b.sortOrder);
+  banks.forEach((b, i) => {
+    b.sortOrder = i;
+  });
+
+  if (settings.enabled && !banks.some((b) => b.enabled)) {
+    fail('Enable at least one bank, or turn the EMI calculator off.');
+  }
+
+  return { settings, banks };
+}
+
+/** Public shape: enabled banks only, in display order. */
+export function publicEmiConfig(config: EmiConfig): EmiConfig {
+  return {
+    settings: { ...config.settings, allowedTenures: [...config.settings.allowedTenures] },
+    banks: config.banks.filter((b) => b.enabled).map((b) => ({ ...b })),
+  };
+}

@@ -15,10 +15,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const libDir = join(here, '..');
 const outDir = mkdtempSync(join(tmpdir(), 'bytex-emi-tests-'));
 execSync(
-  `npx tsc ${join(libDir, 'emi.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
+  `npx tsc ${join(libDir, 'emi.ts')} ${join(libDir, 'emi-config-shared.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
-const { calculateEmi } = createRequire(import.meta.url)(join(outDir, 'emi.js'));
+const require = createRequire(import.meta.url);
+const { calculateEmi } = require(join(outDir, 'emi.js'));
+const { validateEmiConfig, publicEmiConfig, cloneDefaultEmiConfig, DEFAULT_EMI_CONFIG } =
+  require(join(outDir, 'emi-config-shared.js'));
 
 let passed = 0;
 function check(name, fn) {
@@ -88,6 +91,52 @@ check('all schemes/tenures invariant sweep', () => {
         const r = calculateEmi({ price: 137999, downPayment: 12345, months, scheme, annualRatePercent: 11, feePercent });
         invariants(r, 12345);
       }
+});
+
+check('default EMI config validates and seeds the 8 hardcoded banks', () => {
+  const config = validateEmiConfig(cloneDefaultEmiConfig());
+  assert.equal(config.banks.length, 8);
+  assert.deepEqual(
+    config.banks.map((b) => [b.id, b.maxTenure, b.feePercent]),
+    DEFAULT_EMI_CONFIG.banks.map((b) => [b.id, b.maxTenure, b.feePercent])
+  );
+  assert.equal(config.settings.minPrice, 5000);
+  assert.deepEqual(config.settings.allowedTenures, [3, 6, 9, 12, 18, 24, 36]);
+});
+
+check('config validation rejects bad rates and tenures', () => {
+  const bad = (mutate) => {
+    const config = cloneDefaultEmiConfig();
+    mutate(config);
+    assert.throws(() => validateEmiConfig(config));
+  };
+  bad((c) => { c.banks[0].feePercent = 101; });
+  bad((c) => { c.banks[0].interestRatePercent = -1; });
+  bad((c) => { c.banks[0].maxTenure = 61; });
+  bad((c) => { c.banks[0].maxTenure = 0; });
+  bad((c) => { c.banks[0].scheme = 'weekly'; });
+  bad((c) => { c.settings.allowedTenures = [3, 61]; });
+  bad((c) => { c.settings.defaultTenure = 10; }); // not in allowed list
+  bad((c) => { c.settings.minPrice = -5; });
+  bad((c) => { c.banks.forEach((b) => { b.enabled = false; }); }); // enabled, no bank
+  bad((c) => { c.banks = []; });
+});
+
+check('config normalization: sort, slug ids, public filter', () => {
+  const config = cloneDefaultEmiConfig();
+  config.banks.reverse();
+  config.banks[0].enabled = false;
+  config.banks.push({
+    id: '', name: 'Test Bank!', shortName: 'Test', cards: '', maxTenure: 6,
+    feePercent: 1.5, interestRatePercent: 0, scheme: 'zero_percent',
+    enabled: true, sortOrder: 99,
+  });
+  const normalized = validateEmiConfig(config);
+  assert.equal(normalized.banks.at(-1).id, 'test-bank');
+  assert.deepEqual(normalized.banks.map((b) => b.sortOrder), normalized.banks.map((_, i) => i));
+  const pub = publicEmiConfig(normalized);
+  assert.ok(pub.banks.every((b) => b.enabled));
+  assert.equal(pub.banks.length, normalized.banks.length - 1);
 });
 
 console.log(`\nAll ${passed} EMI tests passed.`);
