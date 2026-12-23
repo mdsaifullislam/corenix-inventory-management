@@ -21,20 +21,35 @@ function safeFilename(name: string): string {
   return clean.toLowerCase().endsWith('.pdf') ? clean : `${clean || 'document'}.pdf`;
 }
 
-async function pdfResponse(element: React.ReactElement, filename: string) {
+/**
+ * 'attachment' (default) for POST/blob flows — the client opens the blob in
+ * the browser viewer itself and only uses the filename for the popup-blocked
+ * download fallback. 'inline' for plain GET links (e.g. Voucher No links
+ * inside the ledger PDF) so the browser PDF viewer opens it instead of a
+ * download manager intercepting it. Standing rule: PDFs open in the
+ * browser viewer first.
+ */
+export type PdfDisposition = 'inline' | 'attachment';
+
+async function pdfResponse(
+  element: React.ReactElement,
+  filename: string,
+  disposition: PdfDisposition = 'attachment'
+) {
   const buffer = await renderToBuffer(element as React.ReactElement<any>);
-  return pdfBufferResponse(buffer, filename);
+  return pdfBufferResponse(buffer, filename, {}, disposition);
 }
 
 export function pdfBufferResponse(
   buffer: Buffer,
   filename: string,
-  extraHeaders: Record<string, string> = {}
+  extraHeaders: Record<string, string> = {},
+  disposition: PdfDisposition = 'attachment'
 ) {
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${safeFilename(filename)}"`,
+      'Content-Disposition': `${disposition}; filename="${safeFilename(filename)}"`,
       ...extraHeaders,
     },
   });
@@ -63,19 +78,27 @@ export async function renderReportPdf(
   return { buffer, filename: data.filename || data.title };
 }
 
-export async function reportPdfResponse(data: PdfReportData) {
+export async function reportPdfResponse(
+  data: PdfReportData,
+  disposition: PdfDisposition = 'attachment'
+) {
   const config = await pdfConfig();
   return pdfResponse(
     React.createElement(ReportDocument, { data, config }),
-    data.filename || data.title
+    data.filename || data.title,
+    disposition
   );
 }
 
-export async function invoicePdfResponse(data: PdfInvoiceData) {
+export async function invoicePdfResponse(
+  data: PdfInvoiceData,
+  disposition: PdfDisposition = 'attachment'
+) {
   const config = await pdfConfig();
   return pdfResponse(
     React.createElement(InvoiceDocument, { data, config }),
-    data.filename || `${data.title}-${data.docNumber}`
+    data.filename || `${data.title}-${data.docNumber}`,
+    disposition
   );
 }
 

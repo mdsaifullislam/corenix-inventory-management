@@ -4,7 +4,12 @@ import { getCurrentUser, canPurchaseProducts } from '@/lib/auth';
 import { getInvoiceByNo, expandSerialField } from '@/lib/partner-invoices';
 import { getPartnerLedger } from '@/lib/partner-ledger';
 import { amountInWords, formatTaka } from '@/lib/quote-config';
-import { invoicePdfResponse, reportPdfResponse, fmtPdfDate } from '@/lib/pdf/server';
+import {
+  invoicePdfResponse,
+  reportPdfResponse,
+  fmtPdfDate,
+  type PdfDisposition,
+} from '@/lib/pdf/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -138,7 +143,12 @@ export async function GET(req: NextRequest) {
   try {
     const authError = await purchasePdfAuthError();
     if (authError) return authError;
-    return await partnerInvoicePdf(new URL(req.url).searchParams.get('invoiceNo') || '');
+    // Inline: a plain link click must open the browser PDF viewer, not
+    // download (attachment gets intercepted by download managers).
+    return await partnerInvoicePdf(
+      new URL(req.url).searchParams.get('invoiceNo') || '',
+      'inline'
+    );
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || 'Could not generate the PDF.' },
@@ -147,7 +157,10 @@ export async function GET(req: NextRequest) {
   }
 }
 
-async function partnerInvoicePdf(invoiceNo: string) {
+async function partnerInvoicePdf(
+  invoiceNo: string,
+  disposition: PdfDisposition = 'attachment'
+) {
     if (!invoiceNo) {
       return NextResponse.json({ error: 'Invoice number is required.' }, { status: 400 });
     }
@@ -214,5 +227,7 @@ async function partnerInvoicePdf(invoiceNo: string) {
         : undefined,
       signatures: ['Received By', 'Authorized Signature'],
       filename: `${isPurchase ? 'Purchase' : 'Sale'}-Invoice-${invoice.invoice_no}`,
-    });
+    },
+    disposition
+  );
 }
