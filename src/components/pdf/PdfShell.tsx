@@ -1,5 +1,5 @@
 import React from 'react';
-import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
+import { Document, Page, View, Text, Image, Link, StyleSheet } from '@react-pdf/renderer';
 import { QuoteConfig, formatTaka } from '../../lib/quote-config';
 import { registerQuoteFonts } from '../quote/QuoteDocument';
 import type {
@@ -58,6 +58,7 @@ function makeStyles(config: PdfConfig, landscape = false) {
     },
     td: { paddingVertical: 3.2, paddingHorizontal: 6, fontSize: 8.4, lineHeight: 1.25, fontFamily: 'Helvetica' },
     tdUnicode: { fontFamily: ['Inter', 'NotoSansBengali'] },
+    tdLink: { color: '#2563eb', textDecoration: 'underline' },
     zebra: { backgroundColor: '#fafafa' },
     totalsRow: { backgroundColor: '#f0fdf4', fontWeight: 'bold' },
     right: { textAlign: 'right' },
@@ -186,14 +187,20 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
                     : rowEven
               }
             >
-              {section.columns.map((_, i) => (
-                <Text
-                  key={i}
-                  style={UNICODE_CELL.test(row[i] ?? '') ? cellUnicodeStyles[i] : cellStyles[i]}
-                >
-                  {row[i] ?? ''}
-                </Text>
-              ))}
+              {section.columns.map((_, i) => {
+                const cell = row[i] ?? '';
+                const text = typeof cell === 'string' ? cell : cell.text;
+                const style = UNICODE_CELL.test(text) ? cellUnicodeStyles[i] : cellStyles[i];
+                return typeof cell === 'string' || !/^https?:\/\//.test(cell.href) ? (
+                  <Text key={i} style={style}>
+                    {text}
+                  </Text>
+                ) : (
+                  <Link key={i} src={cell.href} style={[...style, s.tdLink]}>
+                    {text}
+                  </Link>
+                );
+              })}
             </View>
           ))
         )}

@@ -17,10 +17,14 @@ export interface PdfColumn {
   width?: number;
 }
 
+/** A report cell: plain text, or a clickable link (server-generated only —
+ *  sanitizeReport strips client-supplied cells back to plain strings). */
+export type PdfCell = string | { text: string; href: string };
+
 export interface PdfSection {
   heading?: string;
   columns: PdfColumn[];
-  rows: string[][];
+  rows: PdfCell[][];
   /** Optional footer row (same length as columns), rendered bold. */
   totalsRow?: string[];
   emptyText?: string;

@@ -155,14 +155,17 @@ export default function PurchasesPage() {
     loadAll();
   }, [loadAll]);
 
-  const openInvoice = async (inv: Invoice) => {
+  const openInvoiceByNo = async (invoiceNo: string) => {
+    if (!invoiceNo) return;
     try {
-      const r = await fetch(`/api/admin/purchases/other-house/invoice?no=${encodeURIComponent(inv.invoice_no)}`);
+      const r = await fetch(`/api/admin/purchases/other-house/invoice?no=${encodeURIComponent(invoiceNo)}`, { cache: 'no-store' });
       const d = await r.json();
       if (!d.success) { showToast(d.error || 'Failed to load invoice', 'error'); return; }
       setViewInvoice({ invoice: d.invoice, lines: d.lines || [], payments: d.payments || [] });
     } catch { showToast('Failed to load invoice', 'error'); }
   };
+
+  const openInvoice = async (inv: Invoice) => openInvoiceByNo(inv.invoice_no);
 
   const deleteInvoice = async (inv: Invoice) => {
     const ok = await confirmDialog(`Delete invoice ${inv.invoice_no} (${inv.house_name})? Its products and payments will be removed and stock restored. This cannot be undone.`);
@@ -439,11 +442,13 @@ export default function PurchasesPage() {
                         <td className="px-4 py-2 font-medium">{a.type_display}</td>
                         <td className="px-4 py-2 text-slate-500 whitespace-nowrap">{fmtStmtDate(a.date)}</td>
                         <td className="px-4 py-2">
-                          {(a.type === 'sale_invoice' || a.type === 'purchase_invoice') ? (
-                            <button className="text-blue-600 hover:underline font-medium" onClick={() => {
-                              const inv = [...purchaseInvoices, ...saleInvoices].find((x) => x.invoice_no === a.doc_no);
-                              if (inv) openInvoice(inv);
-                            }}>{a.doc_no}</button>
+                          {(a.invoice_no || a.type === 'sale_invoice' || a.type === 'purchase_invoice') ? (
+                            <button
+                              type="button"
+                              title="View invoice"
+                              className="text-blue-600 hover:underline font-medium cursor-pointer"
+                              onClick={() => openInvoiceByNo(a.invoice_no || a.doc_no)}
+                            >{a.doc_no}</button>
                           ) : <span className="text-slate-600">{a.doc_no}</span>}
                         </td>
                         {(!ledgerHouse) && <td className="px-4 py-2 text-slate-500">{a.house_name}</td>}

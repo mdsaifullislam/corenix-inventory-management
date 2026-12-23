@@ -34,8 +34,8 @@ export async function getPartnerLedger(opts: {
 
   const payWhere: string[] = [];
   const payParams: any[] = [];
-  if (!allHouses) { payWhere.push(HOUSE_MATCH); payParams.push(houseKey); }
-  if (branchId && branchId !== 'all') { payWhere.push(`branch_id = ?`); payParams.push(Number(branchId)); }
+  if (!allHouses) { payWhere.push(`regexp_replace(pay.house_name, '\\s+', ' ', 'g') = ?`); payParams.push(houseKey); }
+  if (branchId && branchId !== 'all') { payWhere.push(`pay.branch_id = ?`); payParams.push(Number(branchId)); }
   const payClause = payWhere.length ? `WHERE ${payWhere.join(' AND ')}` : '';
 
   const invoices = await query<any[]>(
@@ -43,11 +43,15 @@ export async function getPartnerLedger(opts: {
     invParams
   );
   const payments = await query<any[]>(
-    `SELECT reference_no, type, house_name, amount, created_at FROM partner_house_payments ${payClause} ORDER BY created_at ASC, id ASC`,
+    `SELECT pay.reference_no, pay.type, pay.house_name, pay.amount, pay.created_at,
+            inv.invoice_no AS invoice_no
+     FROM partner_house_payments pay
+     LEFT JOIN partner_invoices inv ON inv.id = pay.invoice_id
+     ${payClause} ORDER BY pay.created_at ASC, pay.id ASC`,
     payParams
   );
 
-  type Act = { ts: number; date: string; type: string; type_display: string; doc_no: string; house_name: string; debit: number; credit: number; order: number };
+  type Act = { ts: number; date: string; type: string; type_display: string; doc_no: string; invoice_no: string; house_name: string; debit: number; credit: number; order: number };
   const all: Act[] = [];
   for (const inv of invoices || []) {
     const isSale = inv.type === 'sale';
@@ -57,6 +61,7 @@ export async function getPartnerLedger(opts: {
       type: isSale ? 'sale_invoice' : 'purchase_invoice',
       type_display: isSale ? 'SALE' : 'PURCHASE',
       doc_no: inv.invoice_no,
+      invoice_no: inv.invoice_no,
       house_name: inv.house_name,
       debit: isSale ? Number(inv.total_amount) : 0,
       credit: isSale ? 0 : Number(inv.total_amount),
@@ -70,7 +75,8 @@ export async function getPartnerLedger(opts: {
       date: pay.created_at,
       type: pay.type,
       type_display: isCollection ? 'COLLECTION' : 'PAYMENT',
-      doc_no: pay.reference_no || '',
+      doc_no: pay.reference_no || pay.invoice_no || '',
+      invoice_no: pay.invoice_no || '',
       house_name: pay.house_name,
       debit: isCollection ? 0 : Number(pay.amount),
       credit: isCollection ? Number(pay.amount) : 0,

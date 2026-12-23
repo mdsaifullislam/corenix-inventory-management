@@ -18,15 +18,33 @@ const tk2 = (n: any) =>
  *  { kind: 'ledger', houseName, from, to }        -> partner house ledger statement
  * Staff + purchase permission required, same as the underlying APIs.
  */
+async function purchasePdfAuthError(): Promise<NextResponse | null> {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Please log in as staff to print this document.' }, { status: 401 });
+  }
+  if (!canPurchaseProducts(user)) {
+    return NextResponse.json({ error: 'You do not have permission to print purchase documents.' }, { status: 403 });
+  }
+  return null;
+}
+
+/** Absolute origin for clickable links inside PDFs (relative links don't
+ *  work in a PDF). Derived from the request so localhost:3000 works locally
+ *  and the real domain works when hosted. */
+function requestOrigin(req: NextRequest): string {
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
+  if (host) {
+    const proto = req.headers.get('x-forwarded-proto') || new URL(req.url).protocol.replace(':', '');
+    return `${proto}://${host}`;
+  }
+  return new URL(req.url).origin;
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: 'Please log in as staff to print this document.' }, { status: 401 });
-    }
-    if (!canPurchaseProducts(user)) {
-      return NextResponse.json({ error: 'You do not have permission to print purchase documents.' }, { status: 403 });
-    }
+    const authError = await purchasePdfAuthError();
+    if (authError) return authError;
 
     const body = await req.json().catch(() => null);
 
@@ -73,7 +91,12 @@ export async function POST(req: NextRequest) {
             rows: (data.activities || []).map((a: any) => [
               String(a.type_display || ''),
               fmtPdfDate(a.date),
-              String(a.doc_no || ''),
+              a.invoice_no
+                ? {
+                    text: String(a.doc_no || a.invoice_no),
+                    href: `${requestOrigin(req)}/api/pdf/purchase?invoiceNo=${encodeURIComponent(a.invoice_no)}`,
+                  }
+                : String(a.doc_no || ''),
               ...(showHouseCol ? [String(a.house_name || '')] : []),
               a.debit ? tk2(a.debit) : '',
               a.credit ? tk2(a.credit) : '',
@@ -96,7 +119,35 @@ export async function POST(req: NextRequest) {
     }
 
     // Partner invoice
-    const invoiceNo = String(body?.invoiceNo || '');
+    return await partnerInvoicePdf(String(body?.invoiceNo || ''));
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error?.message || 'Could not generate the PDF.' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * GET /api/pdf/purchase?invoiceNo=DEMO-PUR-201
+ * Same invoice PDF as POST { kind:'invoice' }, as a plain link so Voucher No
+ * links inside the ledger PDF can open it in the browser (staff cookie
+ * carries over). Purchase vs sale is resolved from the invoice itself.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const authError = await purchasePdfAuthError();
+    if (authError) return authError;
+    return await partnerInvoicePdf(new URL(req.url).searchParams.get('invoiceNo') || '');
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error?.message || 'Could not generate the PDF.' },
+      { status: 500 }
+    );
+  }
+}
+
+async function partnerInvoicePdf(invoiceNo: string) {
     if (!invoiceNo) {
       return NextResponse.json({ error: 'Invoice number is required.' }, { status: 400 });
     }
@@ -164,10 +215,4 @@ export async function POST(req: NextRequest) {
       signatures: ['Received By', 'Authorized Signature'],
       filename: `${isPurchase ? 'Purchase' : 'Sale'}-Invoice-${invoice.invoice_no}`,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || 'Could not generate the PDF.' },
-      { status: 500 }
-    );
-  }
 }
