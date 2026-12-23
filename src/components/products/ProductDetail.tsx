@@ -135,6 +135,18 @@ export default async function ProductDetailPage({ params }: Props) {
 
   const totalAvailableStock = inventory.reduce((acc, curr) => acc + Math.max(0, curr.quantity - curr.reserved_qty), 0);
 
+  // One derived status for the Status pill and the price area, so the two
+  // can never disagree: no usable price is Call for Price whatever the
+  // stock status says (same rule as the buy buttons).
+  const derivedStatus =
+    product.stock_status === 'Call for Price' || currentPrice <= 0
+      ? 'Call for Price'
+      : product.stock_status === 'Pre-Order'
+        ? 'Pre-Order'
+        : totalAvailableStock > 0
+          ? 'In Stock'
+          : 'Out of Stock';
+
   // FAQs stored for this product (used for both the visible FAQ section and
   // FAQPage schema, so the two always match).
   const productFaqs: Array<{ question: string; answer: string }> = (() => {
@@ -282,14 +294,14 @@ export default async function ProductDetailPage({ params }: Props) {
                 </Link>
                 )}
                 {/* Status + SKU pills beside the quick actions. The Status
-                    pill is hidden when the price area already shows the big
-                    "Out of Stock" text (derived status below), so it is not
-                    repeated; In Stock / Call for Price / Pre-Order keep it. */}
-                {!(
-                  totalAvailableStock <= 0 &&
-                  product.stock_status !== 'Call for Price' &&
-                  product.stock_status !== 'Pre-Order'
-                ) && (
+                    pill is hidden when the price area already shows the same
+                    words big — "Call for Price" or "Out of Stock" — so it is
+                    not repeated; only In Stock / Pre-Order keep the pill
+                    (their price area shows a number). Hidden even while an
+                    upcoming-offer blur covers the price: the price un-blurs
+                    itself at launch without a refresh, and the pill would
+                    start repeating it then. */}
+                {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
                 <span
                   className={`flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border text-xs font-semibold ${
                     totalAvailableStock > 0
@@ -298,7 +310,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                  Status: {product.stock_status === 'Call for Price' || currentPrice <= 0 ? 'Call for Price' : product.stock_status === 'Pre-Order' ? 'Pre-Order' : totalAvailableStock > 0 ? 'In Stock' : 'Out of Stock'}
+                  Status: {derivedStatus}
                 </span>
                 )}
                 <span className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
@@ -315,15 +327,7 @@ export default async function ProductDetailPage({ params }: Props) {
               <ProductPriceWithOptions
                 sellingPrice={regularPrice}
                 discountPrice={hasDiscount ? currentPrice : null}
-                stockStatus={
-                  product.stock_status === 'Call for Price'
-                    ? 'Call for Price'
-                    : product.stock_status === 'Pre-Order'
-                      ? 'Pre-Order'
-                      : totalAvailableStock > 0
-                        ? 'In Stock'
-                        : 'Out of Stock'
-                }
+                stockStatus={derivedStatus}
                 model={product.model}
                 sku={product.sku}
                 productName={product.name}
