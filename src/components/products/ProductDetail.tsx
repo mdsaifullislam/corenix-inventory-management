@@ -272,7 +272,7 @@ export default async function ProductDetailPage({ params }: Props) {
             <div className="p-6 lg:p-5 xl:p-6 [@media(min-width:1024px)_and_(max-height:920px)]:p-4 flex flex-col gap-5 lg:gap-4 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2.5">
 
               {/* Title */}
-              <h1 className="text-2xl sm:text-3xl lg:text-[27px] xl:text-[28px] 2xl:text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-[22px] font-semibold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight">
+              <h1 className="text-[27px] sm:text-[33px] lg:text-[30px] xl:text-[31px] 2xl:text-[33px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[25px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight">
                 {product.name}
               </h1>
 
