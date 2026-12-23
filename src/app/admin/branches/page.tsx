@@ -18,6 +18,7 @@ import {
   Receipt,
   X
 } from 'lucide-react';
+import { isSellableBranch } from '@/lib/branch-stock';
 
 export default function AdminBranchesPage() {
   const [branches, setBranches] = useState<any[]>([]);
@@ -96,7 +97,7 @@ export default function AdminBranchesPage() {
     }
   };
 
-  const totalStock = branches.reduce((sum, b) => sum + Number(b.total_units || 0), 0);
+  const totalStock = branches.filter((b) => isSellableBranch(b.id, b.type)).reduce((sum, b) => sum + Number(b.total_units || 0), 0);
   const totalStaff = branches.reduce((sum, b) => sum + Number(b.staff_count || 0), 0);
 
   return (

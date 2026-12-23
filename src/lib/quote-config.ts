@@ -81,9 +81,8 @@ export function quoteTotals(items: QuoteItem[], discount = 0, delivery = 0) {
   return { subtotal, grandTotal };
 }
 
-export function formatTaka(n: number): string {
-  return `৳ ${Math.round(n).toLocaleString('en-IN')}`;
-}
+// Single implementation lives in lib/pricing; re-exported for quote/PDF callers.
+export { formatTaka } from './pricing';
 
 /** South Asian (lakh/crore) amount in words, e.g. "Five Thousand Five Hundred Taka Only". */
 export function amountInWords(num: number): string {

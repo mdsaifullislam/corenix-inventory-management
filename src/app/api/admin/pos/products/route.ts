@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
+
+const likePattern = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,7 +25,11 @@ export async function GET(req: NextRequest) {
       branchId = 2; // Default to Shop 1 if not specified
     }
 
-    // 1. Fetch products with inventory for the active branch
+    await ensureSpecialPriceTable();
+
+    // 1. Fetch products with inventory for the active branch (with the
+    // winning live special price, priority 0 first, so the till shows
+    // and charges the same price as the storefront)
     let productSql = `
       SELECT
         p.id,
@@ -39,12 +46,14 @@ export async function GET(req: NextRequest) {
         p.pc_builder_component,
         p.selling_price,
         p.discount_price,
+        sp.special_price,
         p.purchase_cost,
         COALESCE(inv.quantity, 0) as stock_quantity,
         COALESCE(inv.reserved_qty, 0) as reserved_quantity,
         (SELECT image_url FROM product_images WHERE product_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) as primary_image
       FROM products p
       LEFT JOIN inventory inv ON p.id = inv.product_id AND inv.branch_id = ?
+      ${LIVE_SPECIAL_PRICE_JOIN}
       WHERE p.status = 'published'
     `;
 
@@ -52,16 +61,16 @@ export async function GET(req: NextRequest) {
 
     if (search) {
       productSql += ` AND (
-        p.name LIKE ? OR
-        p.sku LIKE ? OR
-        p.model LIKE ? OR
-        p.barcode LIKE ? OR
+        p.name ILIKE ? OR
+        p.sku ILIKE ? OR
+        p.model ILIKE ? OR
+        p.barcode ILIKE ? OR
         p.id IN (
           SELECT product_id FROM product_serials
-          WHERE branch_id = ? AND serial_number LIKE ?
+          WHERE branch_id = ? AND serial_number ILIKE ?
         )
       )`;
-      const wild = `%${search}%`;
+      const wild = likePattern(search);
       productParams.push(wild, wild, wild, wild, branchId, wild);
     }
 
@@ -93,11 +102,14 @@ export async function GET(req: NextRequest) {
 
     const enhancedProducts = regularProducts.map((p) => {
       const availableSerials = serialsByProduct[p.id] || [];
-      const isSerialized = availableSerials.length > 0 || (p.stock_quantity > 0 && p.product_type === 'physical');
+      // Serialized means serial rows actually exist at this branch;
+      // plain stock must stay sellable by quantity.
+      const isSerialized = availableSerials.length > 0;
       return {
         ...p,
         selling_price: Number(p.selling_price),
         discount_price: p.discount_price ? Number(p.discount_price) : null,
+        special_price: p.special_price ? Number(p.special_price) : null,
         purchase_cost: Number(p.purchase_cost),
         stock_quantity: Math.max(0, Number(p.stock_quantity) - Number(p.reserved_quantity)),
         available_serials: availableSerials,
@@ -131,12 +143,12 @@ export async function GET(req: NextRequest) {
 
     if (search) {
       ohSql += ` AND (
-        oh.product_name LIKE ? OR
-        oh.tracking_number LIKE ? OR
-        oh.serial_number LIKE ? OR
-        oh.house_name LIKE ?
+        oh.product_name ILIKE ? OR
+        oh.tracking_number ILIKE ? OR
+        oh.serial_number ILIKE ? OR
+        oh.house_name ILIKE ?
       )`;
-      const wild = `%${search}%`;
+      const wild = likePattern(search);
       ohParams.push(wild, wild, wild, wild);
     }
 
@@ -155,6 +167,7 @@ export async function GET(req: NextRequest) {
       barcode: oh.serial_number,
       selling_price: Number(oh.selling_price) || Math.round(Number(oh.unit_cost) * 1.08),
       discount_price: null,
+      special_price: null,
       purchase_cost: Number(oh.unit_cost),
       stock_quantity: 1,
       reserved_quantity: 0,

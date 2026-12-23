@@ -16,7 +16,7 @@ import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { isOfferUpcoming } from '@/lib/offer-sections';
-import { effectivePrice } from '@/lib/pricing';
+import { effectivePrice, formatTaka } from '@/lib/pricing';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
@@ -116,13 +116,9 @@ export default async function ProductDetailPage({ params }: Props) {
   const related = Array.from(relatedMap.values());
 
   const regularPrice = Number(product.selling_price || 0);
-  const rawDiscount = liveSpecialPrice !== null
-    ? liveSpecialPrice
-    : (product.discount_price !== null && product.discount_price !== undefined)
-      ? Number(product.discount_price)
-      : 0;
-  const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
-  const currentPrice = hasDiscount ? rawDiscount : regularPrice;
+  // One price rule (lib/pricing) — same figure the buy buttons charge.
+  const currentPrice = effectivePrice(regularPrice, product.discount_price, liveSpecialPrice);
+  const hasDiscount = currentPrice > 0 && currentPrice < regularPrice;
   const discountAmount = hasDiscount ? regularPrice - currentPrice : 0;
   const discountPercent = hasDiscount && regularPrice > 0
     ? Math.round((discountAmount / regularPrice) * 100)
@@ -302,7 +298,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                  Status: {totalAvailableStock > 0 ? 'In Stock' : 'Out of Stock'}
+                  Status: {product.stock_status === 'Call for Price' || currentPrice <= 0 ? 'Call for Price' : product.stock_status === 'Pre-Order' ? 'Pre-Order' : totalAvailableStock > 0 ? 'In Stock' : 'Out of Stock'}
                 </span>
                 )}
                 <span className="flex items-center gap-1.5 px-3 lg:px-2.5 xl:px-3 h-8 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-xs font-medium">
@@ -318,7 +314,7 @@ export default async function ProductDetailPage({ params }: Props) {
               {/* Price + Option selectors (client, option-aware) */}
               <ProductPriceWithOptions
                 sellingPrice={regularPrice}
-                discountPrice={liveSpecialPrice ?? product.discount_price ?? null}
+                discountPrice={hasDiscount ? currentPrice : null}
                 stockStatus={
                   product.stock_status === 'Call for Price'
                     ? 'Call for Price'
@@ -537,9 +533,9 @@ export default async function ProductDetailPage({ params }: Props) {
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-[#2340D0] dark:group-hover:text-[#4F6BEA] line-clamp-2 leading-snug">{rp.name}</h4>
                       <div className="flex items-center gap-1.5 mt-1">
-                        <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">৳{effectivePrice(rp.selling_price, rp.discount_price).toLocaleString()}</span>
-                        {rp.discount_price && Number(rp.discount_price) < Number(rp.selling_price) && (
-                          <span className="text-[11px] text-slate-400 line-through font-mono">৳{rp.selling_price.toLocaleString()}</span>
+                        <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">{effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) > 0 ? formatTaka(effectivePrice(rp.selling_price, rp.discount_price, rp.special_price)) : 'Call for Price'}</span>
+                        {effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) > 0 && effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) < Number(rp.selling_price) && (
+                          <span className="text-[11px] text-slate-400 line-through font-mono">{formatTaka(rp.selling_price)}</span>
                         )}
                       </div>
                     </div>

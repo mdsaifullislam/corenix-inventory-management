@@ -18,9 +18,11 @@ import {
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { SHIPPING_FEES } from '@/lib/checkout';
+import { formatTaka } from '@/lib/pricing';
 
 export default function CartPage() {
-  const { cartItems, removeFromCart, updateQuantity, clearCart, subtotal, cartCount, isLoaded } = useCart();
+  const { cartItems, removeFromCart, updateQuantity, clearCart, subtotal, cartCount, isLoaded, priceUpdates, clearPriceUpdates } = useCart();
+  const hasUnavailable = cartItems.some((i) => i.unavailable);
   const [shippingMethod, setShippingMethod] = useState<'pickup' | 'dhaka' | 'outside'>('pickup');
   const [deletedNotice, setDeletedNotice] = useState<string | null>(null);
 
@@ -70,6 +72,33 @@ export default function CartPage() {
           </div>
         )}
 
+        {/* Repriced against the live catalogue (e.g. a special price expired) */}
+        {priceUpdates.length > 0 && (
+          <div className="mb-4 p-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 text-xs font-semibold animate-fadeIn">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="font-bold">Prices updated to the current store price:</p>
+                {priceUpdates.map((u) => (
+                  <p key={String(u.id)} className="font-medium">
+                    {u.name}:{' '}
+                    {u.unavailable ? (
+                      <span className="font-bold">{u.unavailable} — remove it to check out</span>
+                    ) : (
+                      <>
+                        <span className="line-through opacity-70">{formatTaka(u.oldPrice)}</span>{' '}
+                        <span className="font-bold">{formatTaka(u.newPrice)}</span>
+                      </>
+                    )}
+                  </p>
+                ))}
+              </div>
+              <button onClick={clearPriceUpdates} className="text-[10px] uppercase font-mono shrink-0 hover:underline">
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {isLoaded && cartItems.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Cart Items List */}
@@ -104,6 +133,11 @@ export default function CartPage() {
                           <span className="text-sky-600 dark:text-brand-400 flex items-center gap-1 font-medium">
                             <ShieldCheck className="w-3.5 h-3.5" /> {item.warranty || 'Official Warranty'}
                           </span>
+                          {item.unavailable && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 font-bold">
+                              {item.unavailable}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -133,10 +167,10 @@ export default function CartPage() {
                       {/* Line Item Total */}
                       <div className="text-right min-w-[90px]">
                         <span className="text-sm sm:text-base font-black text-sky-600 dark:text-brand-400 block">
-                          ৳{(item.price * item.quantity).toLocaleString()}
+                          {item.unavailable ? item.unavailable : formatTaka(item.price * item.quantity)}
                         </span>
                         <span className="text-[10px] text-slate-400">
-                          ৳{item.price.toLocaleString()} each
+                          {item.unavailable ? 'Not included in total' : `${formatTaka(item.price)} each`}
                         </span>
                       </div>
 
@@ -212,7 +246,7 @@ export default function CartPage() {
                         />
                         <span>Inside Dhaka Delivery</span>
                       </div>
-                      <span className="font-mono font-bold">৳{SHIPPING_FEES.inside_dhaka}</span>
+                      <span className="font-mono font-bold">{formatTaka(SHIPPING_FEES.inside_dhaka)}</span>
                     </label>
 
                     <label className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-colors ${
@@ -230,7 +264,7 @@ export default function CartPage() {
                         />
                         <span>Outside Dhaka (Courier Delivery)</span>
                       </div>
-                      <span className="font-mono font-bold">৳{SHIPPING_FEES.outside_dhaka}</span>
+                      <span className="font-mono font-bold">{formatTaka(SHIPPING_FEES.outside_dhaka)}</span>
                     </label>
                   </div>
                 </div>
@@ -239,13 +273,13 @@ export default function CartPage() {
                 <div className="space-y-2 text-xs pt-3 border-t border-slate-100 dark:border-slate-800">
                   <div className="flex justify-between text-slate-600 dark:text-slate-300">
                     <span>Subtotal:</span>
-                    <span className="font-bold text-slate-900 dark:text-white">৳{subtotal.toLocaleString()}</span>
+                    <span className="font-bold text-slate-900 dark:text-white">{formatTaka(subtotal)}</span>
                   </div>
 
                   <div className="flex justify-between text-slate-600 dark:text-slate-300">
                     <span>Shipping / Fulfillment:</span>
                     <span className="font-bold text-slate-900 dark:text-white">
-                      {shippingCost === 0 ? <span className="text-emerald-600">FREE</span> : `৳${shippingCost}`}
+                      {shippingCost === 0 ? <span className="text-emerald-600">FREE</span> : formatTaka(shippingCost)}
                     </span>
                   </div>
 
@@ -257,11 +291,22 @@ export default function CartPage() {
                   <div className="flex justify-between items-baseline pt-3 border-t border-slate-200 dark:border-slate-800">
                     <span className="text-sm font-black text-slate-900 dark:text-white">Total:</span>
                     <span className="text-xl font-black text-sky-600 dark:text-brand-400">
-                      ৳{total.toLocaleString()}
+                      {formatTaka(total)}
                     </span>
                   </div>
                 </div>
 
+                {hasUnavailable ? (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    title="Remove unavailable items to check out"
+                    className="w-full py-3.5 px-6 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed text-center"
+                  >
+                    <span>Remove unavailable items to check out</span>
+                  </button>
+                ) : (
                 <Link
                   href="/checkout"
                   className="w-full py-3.5 px-6 rounded-2xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-sky-600/20 hover:shadow-lg transition-all text-center"
@@ -269,6 +314,7 @@ export default function CartPage() {
                   <span>Proceed to Checkout</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
+                )}
 
                 <div className="text-[11px] text-center text-slate-400">
                   <span>🔒 100% Safe & Secure Checkout</span>

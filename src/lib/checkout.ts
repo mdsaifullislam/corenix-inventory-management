@@ -314,3 +314,114 @@ export function stockTransition(fromStatus: string, toStatus: string): StockTran
   const requiresAvailable = from === 'none' && to !== 'none';
   return { reservedDelta, quantityDelta, requiresAvailable };
 }
+
+// ---------------------------------------------------------------------------
+// Status transition rules + money coupling for online orders.
+//
+// Order flow is forward-only with one-step corrections and explicit
+// reversal paths — never any-to-any. Every allowed move has a defined
+// stock effect (stockTransition above) and money effect (planPayment
+// below), so staff can undo a mistake without desyncing inventory,
+// serials or paid/due amounts. Same-status is always a no-op success
+// so a retried PATCH is idempotent.
+// ---------------------------------------------------------------------------
+
+export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['processing', 'pending', 'cancelled'],
+  processing: ['shipped', 'confirmed', 'cancelled'],
+  shipped: ['delivered', 'processing', 'returned'],
+  // delivered -> cancelled/returned restocks + frees serials and
+  // auto-refunds; delivered -> shipped undoes a mistaken delivery.
+  delivered: ['shipped', 'cancelled', 'returned'],
+  // Undo a mistaken cancellation: re-reserves stock (availability
+  // checked under lock). No direct cancelled -> delivered shortcut.
+  cancelled: ['pending'],
+  // Undo a mistaken return: re-deducts stock and re-assigns serials.
+  returned: ['delivered'],
+};
+
+export function isOrderTransitionAllowed(from: string, to: string): boolean {
+  if (from === to) return true;
+  const allowed = ORDER_TRANSITIONS[from as OrderStatus];
+  return !!allowed && allowed.includes(to as OrderStatus);
+}
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export interface PaymentPlan {
+  ok: true;
+  paymentStatus: PaymentStatus;
+  /** Amount the shop currently holds after the move. */
+  paidAmount: number;
+  /** Ledger row to write to `payments`, if money actually moved. */
+  ledger: { amount: number; status: 'completed' | 'refunded' } | null;
+}
+export type PaymentPlanResult = PaymentPlan | { ok: false; error: string };
+
+/**
+ * Decide the money side of a payment-status change from the recorded
+ * paid_amount (never the label alone — legacy rows were label-flipped
+ * without money). `requestedPaidAmount` is the new cumulative amount
+ * held; required for partially_paid, implied (full total) for paid,
+ * implied 0 for unpaid/refunded. Moving to the current label still
+ * enforces its amount, which heals legacy label-only rows and makes
+ * retries no-ops once consistent.
+ */
+export function planPayment(input: {
+  fromStatus: string;
+  paidAmount: number;
+  totalAmount: number;
+  toStatus: PaymentStatus;
+  requestedPaidAmount?: number | null;
+}): PaymentPlanResult {
+  const total = round2(Math.max(0, Number(input.totalAmount) || 0));
+  const held = round2(Math.min(total, Math.max(0, Number(input.paidAmount) || 0)));
+  const { toStatus } = input;
+
+  let target: number;
+  if (toStatus === 'paid') {
+    target = total;
+  } else if (toStatus === 'partially_paid') {
+    const req = input.requestedPaidAmount;
+    if (req === undefined || req === null || !Number.isFinite(Number(req))) {
+      return { ok: false, error: 'Enter the amount received so far for a partial payment.' };
+    }
+    target = round2(Number(req));
+    if (target <= 0 || target >= total) {
+      return {
+        ok: false,
+        error: `Partial payment must be between ৳1 and ৳${Math.max(0, total - 1).toLocaleString()} (order total ৳${total.toLocaleString()}). Use Paid for the full amount.`,
+      };
+    }
+  } else if (toStatus === 'refunded') {
+    // Nothing held and never paid: a refund would invent money.
+    // (Legacy label-paid rows with paid_amount 0 may still be marked
+    // refunded to clear the label; no ledger row is written.)
+    if (held <= 0 && input.fromStatus !== 'paid' && input.fromStatus !== 'partially_paid') {
+      return { ok: false, error: 'Nothing to refund: no payment has been recorded for this order.' };
+    }
+    target = 0;
+  } else {
+    target = 0; // unpaid: reverse whatever is held
+  }
+
+  const delta = round2(target - held);
+  return {
+    ok: true,
+    paymentStatus: toStatus,
+    paidAmount: target,
+    ledger:
+      delta > 0
+        ? { amount: delta, status: 'completed' }
+        : delta < 0
+          ? { amount: -delta, status: 'refunded' }
+          : null,
+  };
+}
+
+/** Due after a move: cancelled/returned orders owe nothing. */
+export function dueAmountFor(orderStatus: string, totalAmount: number, paidAmount: number): number {
+  if (orderStatus === 'cancelled' || orderStatus === 'returned') return 0;
+  return round2(Math.max(0, (Number(totalAmount) || 0) - (Number(paidAmount) || 0)));
+}

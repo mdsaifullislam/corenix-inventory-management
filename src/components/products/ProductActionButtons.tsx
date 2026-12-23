@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
+import { effectivePrice } from '@/lib/pricing';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
@@ -78,33 +79,28 @@ export default function ProductActionButtons({
   };
 
   const regularPrice = Number(product.selling_price || 0);
-  // A live scheduled special price wins over the plain discount price, the
-  // same order the product page and cards display — so the cart charges
-  // exactly the price shown.
-  const specialPrice = liveSpecialPrice !== undefined
-    ? liveSpecialPrice
-    : (product.special_price !== null && product.special_price !== undefined)
-      ? Number(product.special_price)
-      : null;
-  const rawDiscount = specialPrice !== null && specialPrice > 0
-    ? specialPrice
-    : (product.discount_price !== null && product.discount_price !== undefined)
-      ? Number(product.discount_price)
-      : 0;
-  const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
-  const basePrice = hasDiscount ? rawDiscount : regularPrice;
+  // One price rule (lib/pricing): a live scheduled special price wins over
+  // the plain discount, and either counts only below the regular price —
+  // so the cart charges exactly the price shown. (The old inline copy
+  // ignored a valid discount whenever an invalid special existed.)
+  const specialPrice = liveSpecialPrice !== undefined ? liveSpecialPrice : product.special_price;
+  const basePrice = effectivePrice(regularPrice, product.discount_price, specialPrice);
+  const hasDiscount = basePrice > 0 && basePrice < regularPrice;
   const variantAdjustment = variant?.totalAdjustment ?? 0;
   const currentPrice = Math.max(0, basePrice + variantAdjustment);
   const effectiveRegularPrice = hasDiscount ? regularPrice + variantAdjustment : regularPrice;
 
   const stockStatusStr = (product.stock_status || '').toLowerCase();
-  const isCallForPrice = stockStatusStr.includes('call');
   const isPreOrder = stockStatusStr.includes('pre') || stockStatusStr.includes('book');
-  const isOutOfStock = !isPreOrder && (
-    stockStatusStr.includes('out') ||
-    (product.total_stock !== undefined && Number(product.total_stock) === 0)
-  );
   const isUpcoming = stockStatusStr.includes('upcoming') || stockStatusStr.includes('coming');
+  // No usable price = Call for Price, whatever the stock status says:
+  // never offer Add/Buy at ৳0.
+  const isCallForPrice = stockStatusStr.includes('call') || currentPrice <= 0;
+  const isOutOfStock = !isPreOrder && !isUpcoming && (
+    stockStatusStr.includes('out') ||
+    (product.total_stock !== undefined && Number(product.total_stock) <= 0)
+  );
+  const purchasable = !priceBlurred && !isCallForPrice && !isOutOfStock && !isUpcoming;
 
   useEffect(() => {
     try {
@@ -119,6 +115,8 @@ export default function ProductActionButtons({
     const hasVariant = variant && variant.selectedVariants.length > 0;
     return {
       id: hasVariant ? `${product.id}-${variant.variantKey}` : product.id,
+      productId: Number(product.id) || undefined,
+      variantAdjustment: hasVariant ? variantAdjustment : undefined,
       name: hasVariant ? `${product.name} (${variant.optionsText})` : product.name,
       slug: product.slug,
       sku: hasVariant && variant.skuSuffix ? `${product.sku}-${variant.skuSuffix}` : product.sku,
@@ -131,14 +129,14 @@ export default function ProductActionButtons({
   };
 
   const handleAddToCart = () => {
-    if (priceBlurred) return;
+    if (!purchasable) return;
     addToCart(buildCartItem());
     setAdded(true);
     setTimeout(() => setAdded(false), 2500);
   };
 
   const handleBuyNow = () => {
-    if (priceBlurred) return;
+    if (!purchasable) return;
     addToCart(buildCartItem());
     window.location.href = '/checkout';
   };
@@ -190,6 +188,14 @@ export default function ProductActionButtons({
             <PhoneCall className="w-4 h-4" />
             <span>Call for Price</span>
           </a>
+        ) : isUpcoming ? (
+          <button
+            type="button"
+            onClick={() => (notified ? undefined : setNotifyKind('launch'))}
+            className="flex-1 h-11 lg:h-10 xl:h-11 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+          >
+            <span>Notify on Release</span>
+          </button>
         ) : isOutOfStock ? (
           <button
             type="button"
@@ -202,14 +208,6 @@ export default function ProductActionButtons({
           >
             {notified ? <Check className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
             <span>{notified ? "You're on the List" : 'Notify Me'}</span>
-          </button>
-        ) : isUpcoming ? (
-          <button
-            type="button"
-            onClick={() => (notified ? undefined : setNotifyKind('launch'))}
-            className="flex-1 h-11 lg:h-10 xl:h-11 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            <span>Notify on Release</span>
           </button>
         ) : priceBlurred ? (
           <button
@@ -265,7 +263,7 @@ export default function ProductActionButtons({
       </button>
 
       {/* PC Builder link */}
-      {!!product.is_pc_builder && !isOutOfStock && (
+      {!!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (
         <Link
           href={`/pc-builder?select=${product.pc_builder_component}&pid=${product.id}`}
           className="w-full py-2.5 px-4 rounded-lg border border-[#2340D0]/30 dark:border-[#4F6BEA]/30 bg-[#2340D0]/5 dark:bg-[#4F6BEA]/5 text-[#2340D0] dark:text-[#4F6BEA] font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#2340D0]/10 transition-colors"

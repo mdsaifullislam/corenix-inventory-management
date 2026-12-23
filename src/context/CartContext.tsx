@@ -1,10 +1,15 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { MAX_QTY_PER_ITEM } from '@/lib/checkout';
+import { effectivePrice } from '@/lib/pricing';
 
 export interface CartItem {
   id: number | string;
+  /** Catalogue product id when `id` is a variant key like "123-color-red". */
+  productId?: number;
+  /** Variant price adjustment already included in `price` (reprice base + this). */
+  variantAdjustment?: number;
   name: string;
   slug?: string;
   sku?: string;
@@ -14,6 +19,18 @@ export interface CartItem {
   image?: string;
   warranty?: string;
   specs?: string;
+  /** Set by repricing when the item can no longer be bought (out of stock,
+   *  call-for-price, unpublished). Excluded from the subtotal; checkout is
+   *  blocked on the cart page until it is removed. */
+  unavailable?: string;
+}
+
+export interface CartPriceUpdate {
+  id: number | string;
+  name: string;
+  oldPrice: number;
+  newPrice: number;
+  unavailable?: string;
 }
 
 interface CartContextType {
@@ -26,6 +43,9 @@ interface CartContextType {
   cartCount: number;
   subtotal: number;
   isLoaded: boolean;
+  /** Price changes found by the latest repricing, for the cart page banner. */
+  priceUpdates: CartPriceUpdate[];
+  clearPriceUpdates: () => void;
 }
 
 const CartContext = createContext<CartContextType>({
@@ -38,6 +58,8 @@ const CartContext = createContext<CartContextType>({
   cartCount: 0,
   subtotal: 0,
   isLoaded: false,
+  priceUpdates: [],
+  clearPriceUpdates: () => {},
 });
 
 /**
@@ -65,50 +87,178 @@ function isLegacySeededCart(items: unknown): boolean {
   );
 }
 
+function productIdOf(item: CartItem): number | null {
+  if (item.productId) return Number(item.productId) || null;
+  const n = parseInt(String(item.id), 10);
+  return Number.isNaN(n) || n <= 0 ? null : n;
+}
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [priceUpdates, setPriceUpdates] = useState<CartPriceUpdate[]>([]);
+  // Ref mirror so sequential addToCart calls (PC Builder "Add All") and the
+  // async repricer always work on the latest cart, not a stale closure.
+  const itemsRef = useRef<CartItem[]>([]);
+  const repricingRef = useRef(false);
 
-  // Initialize from localStorage on mount
+  const commit = useCallback((items: CartItem[]) => {
+    itemsRef.current = items;
+    setCartItems(items);
+    try {
+      localStorage.setItem('corenix_shopping_cart', JSON.stringify(items));
+    } catch (e) {}
+  }, []);
+
+  /**
+   * Reprice the cart against the live catalogue (selling / discount /
+   * live scheduled special price via /api/products?ids=). A special price
+   * that expired or changed since the item was added must not keep
+   * charging the stale price in the cart — the server already reprices at
+   * checkout, this keeps what the customer sees equal to what they pay.
+   * Changes are surfaced via priceUpdates for the cart page banner.
+   */
+  const repriceCart = useCallback(async () => {
+    const items = itemsRef.current;
+    if (!items.length || repricingRef.current) return;
+    const ids = [...new Set(items.map(productIdOf).filter((n): n is number => n !== null))];
+    if (!ids.length) return;
+    repricingRef.current = true;
+    try {
+      const res = await fetch(`/api/products?ids=${ids.join(',')}&limit=${ids.length}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      const products: any[] = Array.isArray(data?.products) ? data.products : [];
+      const byId = new Map(products.map((p) => [Number(p.id), p]));
+
+      const updates: CartPriceUpdate[] = [];
+      let changed = false;
+      const next = itemsRef.current.map((item) => {
+        const pid = productIdOf(item);
+        if (pid === null) return item;
+        // Legacy variant rows stored before variantAdjustment existed:
+        // their price mixes base + option adjustment we cannot split, so
+        // leave them (checkout still reprices server-side).
+        const isVariantRow = String(item.id) !== String(pid);
+        if (isVariantRow && item.variantAdjustment === undefined) return item;
+
+        const product = byId.get(pid);
+        let unavailable: string | undefined;
+        let newPrice = item.price;
+        let newOriginal: number | undefined = item.originalPrice;
+        if (!product) {
+          unavailable = 'No longer available';
+        } else {
+          const regular = Number(product.selling_price) || 0;
+          const eff = effectivePrice(regular, product.discount_price, product.special_price);
+          const adjustment = Number(item.variantAdjustment) || 0;
+          const status = String(product.stock_status || '').toLowerCase();
+          const isPreOrder = status.includes('pre') || status.includes('book');
+          if (status.includes('call') || eff <= 0) unavailable = 'Call for Price';
+          else if (status.includes('upcoming') || status.includes('coming')) unavailable = 'Upcoming';
+          else if (!isPreOrder && (status.includes('out') || Number(product.total_stock ?? 0) <= 0))
+            unavailable = 'Out of Stock';
+          newPrice = Math.max(0, eff + adjustment);
+          newOriginal = eff > 0 && eff < regular ? regular + adjustment : undefined;
+        }
+
+        if (newPrice === item.price && unavailable === item.unavailable && newOriginal === item.originalPrice) {
+          return item;
+        }
+        changed = true;
+        if (newPrice !== item.price || unavailable !== item.unavailable) {
+          updates.push({ id: item.id, name: item.name, oldPrice: item.price, newPrice, unavailable });
+        }
+        return { ...item, price: newPrice, originalPrice: newOriginal, unavailable };
+      });
+
+      if (changed) commit(next);
+      if (updates.length) {
+        setPriceUpdates((prev) => {
+          const merged = new Map(prev.map((u) => [String(u.id), u]));
+          updates.forEach((u) => merged.set(String(u.id), u));
+          return [...merged.values()];
+        });
+      }
+    } catch (e) {
+      // Offline / API hiccup: keep showing the stored prices; checkout
+      // repricing on the server remains the backstop.
+    } finally {
+      repricingRef.current = false;
+    }
+  }, [commit]);
+
+  // Initialize from localStorage on mount, then reprice against the live
+  // catalogue so an expired special price is corrected before checkout.
   useEffect(() => {
     try {
       const saved = localStorage.getItem('corenix_shopping_cart');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && !isLegacySeededCart(parsed)) {
+          itemsRef.current = parsed;
           setCartItems(parsed);
         } else {
           // Corrupt value or the old demo seed: start empty.
-          setCartItems([]);
-          localStorage.setItem('corenix_shopping_cart', JSON.stringify([]));
+          commit([]);
         }
       }
       // No saved cart: a new visitor starts with an empty cart.
     } catch (e) {
+      itemsRef.current = [];
       setCartItems([]);
     }
     setIsLoaded(true);
-  }, []);
+    void repriceCart();
+  }, [commit, repriceCart]);
 
-  // Save changes to localStorage
-  const saveCart = (items: CartItem[]) => {
-    setCartItems(items);
-    try {
-      localStorage.setItem('corenix_shopping_cart', JSON.stringify(items));
-    } catch (e) {}
-  };
+  // A special price can expire while the tab sits open: reprice on focus
+  // and once a minute while visible (no-op for an empty cart).
+  useEffect(() => {
+    const onFocus = () => void repriceCart();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void repriceCart();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void repriceCart();
+    }, 60_000);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [repriceCart]);
 
   const addToCart = (item: Partial<CartItem> & { id: number | string; name: string; price: number }, qty = 1) => {
-    const existingIndex = cartItems.findIndex((i) => String(i.id) === String(item.id));
+    const current = itemsRef.current;
+    const existingIndex = current.findIndex((i) => String(i.id) === String(item.id));
     let updated: CartItem[];
 
     if (existingIndex > -1) {
-      updated = cartItems.map((i, index) =>
-        index === existingIndex ? { ...i, quantity: Math.min(MAX_QTY_PER_ITEM, i.quantity + qty) } : i
+      // Re-adding refreshes the stored price too — never keep a stale one.
+      updated = current.map((i, index) =>
+        index === existingIndex
+          ? {
+              ...i,
+              name: item.name,
+              price: Number(item.price),
+              originalPrice: item.originalPrice ? Number(item.originalPrice) : undefined,
+              productId: item.productId ?? i.productId,
+              variantAdjustment: item.variantAdjustment ?? i.variantAdjustment,
+              unavailable: undefined,
+              quantity: Math.min(MAX_QTY_PER_ITEM, i.quantity + qty),
+            }
+          : i
       );
     } else {
       const newItem: CartItem = {
         id: item.id,
+        productId: item.productId,
+        variantAdjustment: item.variantAdjustment,
         name: item.name,
         slug: item.slug || '',
         sku: item.sku || 'N/A',
@@ -119,19 +269,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         warranty: item.warranty || '1 Year Official Warranty',
         specs: item.specs,
       };
-      updated = [...cartItems, newItem];
+      updated = [...current, newItem];
     }
 
-    saveCart(updated);
+    commit(updated);
   };
 
   const removeFromCart = (id: number | string) => {
-    const updated = cartItems.filter((i) => String(i.id) !== String(id));
-    saveCart(updated);
+    commit(itemsRef.current.filter((i) => String(i.id) !== String(id)));
   };
 
   const updateQuantity = (id: number | string, delta: number) => {
-    const updated = cartItems
+    const updated = itemsRef.current
       .map((i) => {
         if (String(i.id) === String(id)) {
           const newQty = i.quantity + delta;
@@ -141,7 +290,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       })
       .filter(Boolean) as CartItem[];
 
-    saveCart(updated);
+    commit(updated);
   };
 
   const setQuantity = (id: number | string, qty: number) => {
@@ -149,18 +298,25 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removeFromCart(id);
       return;
     }
-    const updated = cartItems.map((i) =>
-      String(i.id) === String(id) ? { ...i, quantity: Math.min(MAX_QTY_PER_ITEM, qty) } : i
+    commit(
+      itemsRef.current.map((i) =>
+        String(i.id) === String(id) ? { ...i, quantity: Math.min(MAX_QTY_PER_ITEM, qty) } : i
+      )
     );
-    saveCart(updated);
   };
 
   const clearCart = () => {
-    saveCart([]);
+    commit([]);
+    setPriceUpdates([]);
   };
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  // Unavailable items (out of stock / call-for-price / gone) are not
+  // charged: they stay visible for removal but leave the subtotal.
+  const subtotal = cartItems.reduce(
+    (sum, item) => (item.unavailable ? sum : sum + item.price * item.quantity),
+    0
+  );
 
   return (
     <CartContext.Provider
@@ -174,6 +330,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         cartCount,
         subtotal,
         isLoaded,
+        priceUpdates,
+        clearPriceUpdates: () => setPriceUpdates([]),
       }}
     >
       {children}

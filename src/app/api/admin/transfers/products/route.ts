@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
+import { availableQtySql, isRmaBranch } from '@/lib/branch-stock';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -27,26 +28,52 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'branch_id parameter is required' }, { status: 400 });
     }
 
+    const branchIdNum = Number(branchId);
+    if (!Number.isInteger(branchIdNum) || branchIdNum <= 0) {
+      return NextResponse.json({ success: false, error: 'Invalid branch_id' }, { status: 400 });
+    }
+    // Serials that may leave this branch: 'available' everywhere, plus
+    // 'rma' units when the source is the RMA hub (repaired units going
+    // back to a shop). Sellable totals elsewhere never count RMA stock.
+    const branch = await queryOne<any>('SELECT id, type FROM branches WHERE id = ?', [branchIdNum]);
+    if (!branch) {
+      return NextResponse.json({ success: false, error: 'Branch not found' }, { status: 404 });
+    }
+    const serialStatuses = isRmaBranch(branchIdNum, branch.type) ? ['available', 'rma'] : ['available'];
+    const serialStatusSql = serialStatuses.map(() => '?').join(',');
+
+    // Aggregate inventory per product first: no UNIQUE(product_id,
+    // branch_id) exists, so a plain join could duplicate products and
+    // split their available stock across rows. Available = quantity -
+    // reserved_qty (shared definition in src/lib/branch-stock.ts).
     let sql = `
       SELECT p.id, p.name, p.sku, p.barcode, p.model, p.selling_price, p.purchase_cost,
              c.name as category_name, b.name as brand_name,
-             COALESCE(inv.quantity, 0) as branch_stock,
-             COALESCE(inv.reserved_qty, 0) as reserved_qty,
-             (COALESCE(inv.quantity, 0) - COALESCE(inv.reserved_qty, 0)) as available_stock,
+             inv.branch_stock,
+             inv.reserved_qty,
+             inv.available_stock,
              (SELECT image_url FROM product_images WHERE product_id = p.id LIMIT 1) as image,
-             (SELECT COUNT(*) FROM product_serials ps WHERE ps.product_id = p.id AND ps.branch_id = ? AND ps.status = 'available') as available_serials_count
+             (SELECT COUNT(*) FROM product_serials ps WHERE ps.product_id = p.id AND ps.branch_id = ? AND ps.status IN (${serialStatusSql})) as available_serials_count
       FROM products p
-      LEFT JOIN inventory inv ON p.id = inv.product_id AND inv.branch_id = ?
+      JOIN (
+        SELECT product_id,
+               COALESCE(SUM(quantity), 0) as branch_stock,
+               COALESCE(SUM(reserved_qty), 0) as reserved_qty,
+               COALESCE(SUM(${availableQtySql('inventory')}), 0) as available_stock
+        FROM inventory
+        WHERE branch_id = ?
+        GROUP BY product_id
+      ) inv ON p.id = inv.product_id
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN brands b ON p.brand_id = b.id
-      WHERE (COALESCE(inv.quantity, 0) - COALESCE(inv.reserved_qty, 0)) > 0
+      WHERE inv.available_stock > 0
     `;
-    const params: any[] = [Number(branchId), Number(branchId)];
+    const params: any[] = [branchIdNum, ...serialStatuses, branchIdNum];
 
     if (search.trim()) {
-      sql += ` AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.model LIKE ? OR p.id IN (SELECT product_id FROM product_serials WHERE (serial_number LIKE ? OR barcode LIKE ?) AND branch_id = ? AND status = 'available'))`;
+      sql += ` AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.model LIKE ? OR p.id IN (SELECT product_id FROM product_serials WHERE (serial_number LIKE ? OR barcode LIKE ?) AND branch_id = ? AND status IN (${serialStatusSql})))`;
       const term = `%${search.trim()}%`;
-      params.push(term, term, term, term, term, term, Number(branchId));
+      params.push(term, term, term, term, term, term, branchIdNum, ...serialStatuses);
     }
 
     sql += ` ORDER BY p.name ASC LIMIT 50`;
@@ -63,9 +90,9 @@ export async function GET(req: NextRequest) {
          FROM product_serials
          WHERE product_id IN (${productIds.map(() => '?').join(',')})
            AND branch_id = ?
-           AND status = 'available'
+           AND status IN (${serialStatusSql})
          ORDER BY serial_number ASC`,
-        [...productIds, Number(branchId)]
+        [...productIds, branchIdNum, ...serialStatuses]
       );
 
       for (const row of serialRows) {

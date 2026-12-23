@@ -353,6 +353,102 @@ function fixDigitConfusion(token: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// Price intent
+// ---------------------------------------------------------------------------
+
+export interface PriceIntent {
+  /** Query with the price phrase removed. */
+  text: string;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+const AMOUNT = String.raw`(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakh|lac)?`;
+const CURRENCY = String.raw`(?:tk|taka|bdt|৳)`;
+const NOT_UNIT = String.raw`(?!\s*(?:gb|tb|mb|inch|hz|mhz|ghz|mah|mp|mm|cm|kg)\b)`;
+
+function toAmount(num: string, mult?: string): number {
+  let amount = Number(num.replace(/,/g, ''));
+  if (mult === 'k' || mult === 'thousand') amount *= 1000;
+  if (mult === 'lakh' || mult === 'lac') amount *= 100000;
+  return Math.round(amount);
+}
+
+/**
+ * Parse price intent from the RAW query (before preclean, which strips
+ * ৳/commas and splits "50000-80000"). A bare number is never a price:
+ * model/storage numbers ("iphone 16 pro max 256", "rtx 4070") must stay
+ * in the query. Price requires an explicit cue:
+ *  - direction words: under/below/up to/within/less than/budget (max),
+ *    over/above/more than/at least (min) — any amount;
+ *  - bare "max"/"min" only with a large amount (>= 1000 after k/lakh)
+ *    and never as a model suffix ("pro max 256" / "pro max 1024");
+ *  - a range "50000-80000" / "50k to 80k" / "between 50k and 80k"
+ *    (both ends >= 1000, or a currency marker present);
+ *  - a currency-marked amount alone ("80000tk", "৳80000", "50k taka")
+ *    read as a budget ceiling.
+ */
+export function parsePriceIntent(raw: string): PriceIntent {
+  const text = String(raw || '').toLowerCase();
+  const strip = (m: RegExpMatchArray) =>
+    text.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
+
+  // Range first, so "50k to 80k" is not eaten as a single amount.
+  const range = text.match(
+    new RegExp(
+      String.raw`(?:\bbetween\s+)?${CURRENCY}?\s*${AMOUNT}${NOT_UNIT}\s*(?:-|–|—|\bto\b|\band\b)\s*${CURRENCY}?\s*${AMOUNT}${NOT_UNIT}(?:\s*${CURRENCY})?\b`
+    )
+  );
+  if (range) {
+    const lo = toAmount(range[1], range[2]);
+    const hi = toAmount(range[3], range[4]);
+    const hasCurrency = /tk|taka|bdt|৳/.test(range[0]);
+    const explicitBetween = range[0].trimStart().startsWith('between');
+    if (lo > 0 && hi > lo && (lo >= 1000 || hasCurrency || explicitBetween)) {
+      return { text: strip(range), minPrice: lo, maxPrice: hi };
+    }
+  }
+
+  // Direction cue (+ optional currency either side of the amount).
+  const cue = text.match(
+    new RegExp(
+      String.raw`\b(under|below|upto|up to|within|less than|at most|maximum|budget|over|above|more than|at least|minimum|max|min)\b\s*${CURRENCY}?\s*${AMOUNT}${NOT_UNIT}(?:\s*${CURRENCY})?\b`
+    )
+  );
+  if (cue) {
+    const amount = toAmount(cue[2], cue[3]);
+    const word = cue[1];
+    const bareMaxMin = word === 'max' || word === 'min';
+    // "pro max" is a model suffix, never a price cue.
+    const before = text.slice(0, cue.index).trimEnd();
+    const modelSuffix = bareMaxMin && /\b(pro|ultra|plus)$/.test(before);
+    if (amount > 0 && !modelSuffix && (!bareMaxMin || amount >= 1000)) {
+      const isMin = ['over', 'above', 'more than', 'at least', 'minimum', 'min'].includes(word);
+      return isMin
+        ? { text: strip(cue), minPrice: amount }
+        : { text: strip(cue), maxPrice: amount };
+    }
+    // Rejected cue (e.g. "pro max 256"): leave the whole query intact.
+    return { text };
+  }
+
+  // Currency-marked amount alone = budget ceiling.
+  const currencyOnly = text.match(
+    new RegExp(
+      String.raw`(?:${CURRENCY}\s*${AMOUNT}${NOT_UNIT}\b|\b${AMOUNT}${NOT_UNIT}\s*${CURRENCY}\b)`
+    )
+  );
+  if (currencyOnly) {
+    const amount = currencyOnly[1]
+      ? toAmount(currencyOnly[1], currencyOnly[2])
+      : toAmount(currencyOnly[3], currencyOnly[4]);
+    if (amount >= 100) return { text: strip(currencyOnly), maxPrice: amount };
+  }
+
+  return { text };
+}
+
+// ---------------------------------------------------------------------------
 // Main pipeline
 // ---------------------------------------------------------------------------
 
@@ -361,22 +457,10 @@ export function correctQuery(
   vocab: Vocabulary = FALLBACK_VOCABULARY
 ): CorrectedQuery {
   const original = String(raw || '');
-  let text = preclean(original);
-
-  // Price intent: "under 80000", "below 50k", "max 30000 taka".
-  let maxPrice: number | undefined;
-  let minPrice: number | undefined;
-  const priceMatch = text.match(
-    /\b(under|below|max|upto|up to|within|less than|over|above|min|more than)\s*(?:tk|taka|bdt)?\s*(\d[\d,]*)\s*(k|thousand|lakh)?\b/
-  );
-  if (priceMatch) {
-    let amount = Number(priceMatch[2].replace(/,/g, ''));
-    if (priceMatch[3] === 'k' || priceMatch[3] === 'thousand') amount *= 1000;
-    if (priceMatch[3] === 'lakh') amount *= 100000;
-    if (['over', 'above', 'min', 'more than'].includes(priceMatch[1])) minPrice = amount;
-    else maxPrice = amount;
-    text = text.replace(priceMatch[0], ' ').replace(/\s+/g, ' ').trim();
-  }
+  const price = parsePriceIntent(original);
+  const maxPrice = price.maxPrice;
+  const minPrice = price.minPrice;
+  let text = preclean(price.text);
 
   // Phrase aliases (longest first): hewlet packard -> hp, core sair -> corsair.
   const phraseKeys = Object.keys(PHRASE_ALIASES).sort((a, b) => b.length - a.length);

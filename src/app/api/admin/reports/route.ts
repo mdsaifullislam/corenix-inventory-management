@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import {
+  realSaleSql,
+  ITEM_REVENUE_SQL,
+  ITEM_COGS_SQL,
+  ITEM_UNIT_COST_SQL,
+  resolveDateRange,
+  dateRangeSql,
+} from '@/lib/sales-definitions';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,24 +27,10 @@ export async function GET(req: NextRequest) {
     const channel = searchParams.get('channel') || 'all';
     const search = (searchParams.get('search') || '').trim();
 
-    // 1. Build date filter SQL
-    let dateFilterSql = '';
-    const dateParams: any[] = [];
-
-    if (dateRange === 'today') {
-      dateFilterSql = ' AND DATE(o.created_at) = CURRENT_DATE';
-    } else if (dateRange === 'yesterday') {
-      dateFilterSql = ' AND DATE(o.created_at) = CURRENT_DATE - INTERVAL \'1 day\'';
-    } else if (dateRange === 'last_7_days') {
-      dateFilterSql = ' AND o.created_at >= NOW() - INTERVAL \'7 days\'';
-    } else if (dateRange === 'this_month') {
-      dateFilterSql = ' AND EXTRACT(YEAR FROM o.created_at) = EXTRACT(YEAR FROM CURRENT_DATE) AND EXTRACT(MONTH FROM o.created_at) = EXTRACT(MONTH FROM CURRENT_DATE)';
-    } else if (dateRange === 'last_month') {
-      dateFilterSql = ' AND o.created_at >= CURRENT_DATE - INTERVAL \'1 month\'';
-    } else if (dateRange === 'custom' && startDate && endDate) {
-      dateFilterSql = ' AND DATE(o.created_at) >= ? AND DATE(o.created_at) <= ?';
-      dateParams.push(startDate, endDate);
-    }
+    // 1. Date filter: Asia/Dhaka calendar boundaries (shared definition,
+    // src/lib/sales-definitions.ts), not the DB server's timezone.
+    const range = resolveDateRange(dateRange, startDate, endDate);
+    const { sql: dateFilterSql, params: dateParams } = dateRangeSql('o.created_at', range);
 
     // 2. Build Branch filter SQL
     let branchFilterSql = '';
@@ -73,8 +67,9 @@ export async function GET(req: NextRequest) {
       searchParamsList.push(wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard);
     }
 
-    // Combine parameters for items query
-    const whereClause = `WHERE 1=1 ${dateFilterSql} ${branchFilterSql} ${channelFilterSql} ${searchFilterSql}`;
+    // Combine parameters for items query. Only real sales count:
+    // delivered + paid (pending/cancelled/unpaid/etc. excluded everywhere).
+    const whereClause = `WHERE ${realSaleSql('o')} ${dateFilterSql} ${branchFilterSql} ${channelFilterSql} ${searchFilterSql}`;
     const allParams = [...dateParams, ...branchParams, ...channelParams, ...searchParamsList];
 
     // Detailed Line Items Query (Who, Where, When, What, Buying Price, Selling Price, Profits)
@@ -104,17 +99,18 @@ export async function GET(req: NextRequest) {
         oi.barcode,
         oi.warranty_details,
         oi.quantity,
-        CAST(oi.unit_cost AS DECIMAL(12,2)) as buying_price,
+        CAST(${ITEM_UNIT_COST_SQL} AS DECIMAL(12,2)) as buying_price,
         CAST(oi.unit_price AS DECIMAL(12,2)) as selling_price,
-        CAST(oi.total_cost AS DECIMAL(12,2)) as total_buying_price,
-        CAST(oi.total_price AS DECIMAL(12,2)) as total_selling_price,
-        CAST((oi.total_price - oi.total_cost) AS DECIMAL(12,2)) as gross_profit,
-        CASE 
-          WHEN oi.total_price > 0 THEN ROUND(((oi.total_price - oi.total_cost) / oi.total_price) * 100, 1)
+        CAST(${ITEM_COGS_SQL} AS DECIMAL(12,2)) as total_buying_price,
+        CAST(${ITEM_REVENUE_SQL} AS DECIMAL(12,2)) as total_selling_price,
+        CAST((${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}) AS DECIMAL(12,2)) as gross_profit,
+        CASE
+          WHEN ${ITEM_REVENUE_SQL} > 0 THEN ROUND(((${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}) / ${ITEM_REVENUE_SQL}) * 100, 1)
           ELSE 0.0
         END as profit_margin_pct
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
+      LEFT JOIN products p ON p.id = oi.product_id
       LEFT JOIN branches b ON o.branch_id = b.id
       LEFT JOIN users u ON o.created_by = u.id
       LEFT JOIN customers c ON o.customer_id = c.id
@@ -154,9 +150,12 @@ export async function GET(req: NextRequest) {
 
     const grossMarginPct = totalRevenue > 0 ? Number(((totalGrossProfit / totalRevenue) * 100).toFixed(1)) : 0;
 
-    // Expenses & RMA Costs
-    let expensesSql = `SELECT COALESCE(SUM(amount), 0) as total_expenses FROM expenses WHERE 1=1`;
-    const expParams: any[] = [];
+    // Expenses & RMA costs scoped to the SAME date range as the sales
+    // (previously all-time, so "Today" net subtracted every expense ever).
+    // Expenses also follow the branch filter; rma_cases has no branch.
+    const expDate = dateRangeSql('expense_date', range);
+    let expensesSql = `SELECT COALESCE(SUM(amount), 0) as total_expenses FROM expenses WHERE 1=1${expDate.sql}`;
+    const expParams: any[] = [...expDate.params];
     if (branchId !== 'all' && !isNaN(Number(branchId))) {
       expensesSql += ` AND branch_id = ?`;
       expParams.push(Number(branchId));
@@ -164,7 +163,11 @@ export async function GET(req: NextRequest) {
     const expensesRes = await query<any[]>(expensesSql, expParams);
     const operatingExpenses = Number(expensesRes[0]?.total_expenses || 0);
 
-    const rmaRes = await query<any[]>(`SELECT COALESCE(SUM(total_rma_cost), 0) as total_rma FROM rma_cases`);
+    const rmaDate = dateRangeSql('created_at', range);
+    const rmaRes = await query<any[]>(
+      `SELECT COALESCE(SUM(total_rma_cost), 0) as total_rma FROM rma_cases WHERE 1=1${rmaDate.sql}`,
+      rmaDate.params
+    );
     const rmaCosts = Number(rmaRes[0]?.total_rma || 0);
 
     const netProfit = totalGrossProfit - operatingExpenses - rmaCosts;
@@ -179,17 +182,18 @@ export async function GET(req: NextRequest) {
         b.type,
         COUNT(DISTINCT o.id) as order_count,
         COALESCE(SUM(oi.quantity), 0) as units_sold,
-        COALESCE(SUM(oi.total_price), 0) as revenue,
-        COALESCE(SUM(oi.total_cost), 0) as cogs,
-        COALESCE(SUM(oi.total_price - oi.total_cost), 0) as gross_profit
+        COALESCE(SUM(${ITEM_REVENUE_SQL}), 0) as revenue,
+        COALESCE(SUM(${ITEM_COGS_SQL}), 0) as cogs,
+        COALESCE(SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}), 0) as gross_profit
       FROM branches b
-      LEFT JOIN orders o ON o.branch_id = b.id ${dateFilterSql}
+      LEFT JOIN orders o ON o.branch_id = b.id AND ${realSaleSql('o')} ${dateFilterSql} ${channelFilterSql}
       LEFT JOIN order_items oi ON oi.order_id = o.id
+      LEFT JOIN products p ON p.id = oi.product_id
       WHERE b.type = 'shop'
       GROUP BY b.id, b.name, b.code, b.type
       ORDER BY revenue DESC
     `;
-    const branchReport = await query<any[]>(branchesSql, dateParams);
+    const branchReport = await query<any[]>(branchesSql, [...dateParams, ...channelParams]);
 
     // Staff Performance Leaderboard (Who is Selling)
     const staffSql = `
@@ -200,18 +204,19 @@ export async function GET(req: NextRequest) {
         COALESCE(b.name, 'All Branches') as branch_name,
         COUNT(DISTINCT o.id) as total_orders,
         COALESCE(SUM(oi.quantity), 0) as total_units_sold,
-        COALESCE(SUM(oi.total_price), 0) as total_revenue,
-        COALESCE(SUM(oi.total_cost), 0) as total_cogs,
-        COALESCE(SUM(oi.total_price - oi.total_cost), 0) as gross_profit,
-        CASE 
-          WHEN SUM(oi.total_price) > 0 THEN ROUND((SUM(oi.total_price - oi.total_cost) / SUM(oi.total_price)) * 100, 1)
+        COALESCE(SUM(${ITEM_REVENUE_SQL}), 0) as total_revenue,
+        COALESCE(SUM(${ITEM_COGS_SQL}), 0) as total_cogs,
+        COALESCE(SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}), 0) as gross_profit,
+        CASE
+          WHEN SUM(${ITEM_REVENUE_SQL}) > 0 THEN ROUND((SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}) / SUM(${ITEM_REVENUE_SQL})) * 100, 1)
           ELSE 0.0
         END as margin_pct
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
+      LEFT JOIN products p ON p.id = oi.product_id
       LEFT JOIN branches b ON o.branch_id = b.id
       LEFT JOIN users u ON o.created_by = u.id
-      WHERE 1=1 ${dateFilterSql} ${branchFilterSql} ${channelFilterSql}
+      WHERE ${realSaleSql('o')} ${dateFilterSql} ${branchFilterSql} ${channelFilterSql}
       GROUP BY u.id, u.name, u.email, b.name, o.order_type
       ORDER BY total_revenue DESC
     `;
@@ -224,25 +229,35 @@ export async function GET(req: NextRequest) {
         oi.product_name,
         oi.sku,
         SUM(oi.quantity) as units_sold,
-        AVG(oi.unit_cost) as avg_buying_price,
+        AVG(${ITEM_UNIT_COST_SQL}) as avg_buying_price,
         AVG(oi.unit_price) as avg_selling_price,
-        SUM(oi.total_price) as total_revenue,
-        SUM(oi.total_cost) as total_cogs,
-        SUM(oi.total_price - oi.total_cost) as gross_profit,
-        CASE 
-          WHEN SUM(oi.total_price) > 0 THEN ROUND((SUM(oi.total_price - oi.total_cost) / SUM(oi.total_price)) * 100, 1)
+        SUM(${ITEM_REVENUE_SQL}) as total_revenue,
+        SUM(${ITEM_COGS_SQL}) as total_cogs,
+        SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}) as gross_profit,
+        CASE
+          WHEN SUM(${ITEM_REVENUE_SQL}) > 0 THEN ROUND((SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}) / SUM(${ITEM_REVENUE_SQL})) * 100, 1)
           ELSE 0.0
         END as margin_pct
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
-      WHERE 1=1 ${dateFilterSql} ${branchFilterSql} ${channelFilterSql}
+      LEFT JOIN products p ON p.id = oi.product_id
+      WHERE ${realSaleSql('o')} ${dateFilterSql} ${branchFilterSql} ${channelFilterSql}
       GROUP BY oi.product_id, oi.product_name, oi.sku
       ORDER BY gross_profit DESC
       LIMIT 10
     `;
     const topProducts = await query<any[]>(topProductsSql, [...dateParams, ...branchParams, ...channelParams]);
 
-    // Other House / Lend Sales
+    // Other House sales: same completed + paid definition, same
+    // date/branch scope (lend/unpaid/cancelled/returned excluded).
+    // Not part of the summary totals above.
+    const ohDate = dateRangeSql('ohs.created_at', range);
+    const ohParams: any[] = [...ohDate.params];
+    let ohBranchSql = '';
+    if (branchId !== 'all' && !isNaN(Number(branchId))) {
+      ohBranchSql = ' AND ohs.branch_id = ?';
+      ohParams.push(Number(branchId));
+    }
     const otherHouseSql = `
       SELECT 
         ohs.id,
@@ -269,9 +284,11 @@ export async function GET(req: NextRequest) {
         b.code as branch_code
       FROM other_house_sales ohs
       LEFT JOIN branches b ON ohs.branch_id = b.id
+      WHERE ohs.status IN ('completed', 'delivered')
+        AND ohs.payment_status = 'paid'${ohDate.sql}${ohBranchSql}
       ORDER BY ohs.created_at DESC
     `;
-    const otherHouseSales = await query<any[]>(otherHouseSql);
+    const otherHouseSales = await query<any[]>(otherHouseSql, ohParams);
 
     // Fetch all active branches for filter dropdown
     const allBranches = await query<any[]>(`SELECT id, name, code, type FROM branches WHERE is_active = 1 ORDER BY id ASC`);

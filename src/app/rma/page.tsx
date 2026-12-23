@@ -17,37 +17,56 @@ export default function RmaTrackingPage() {
   const [problem, setProblem] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newRmaNumber, setNewRmaNumber] = useState<string | null>(null);
+  const [trackError, setTrackError] = useState<string | null>(null);
+  const [isTracking, setIsTracking] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitNote, setSubmitNote] = useState<string | null>(null);
 
-  const handleTrack = (e: React.FormEvent) => {
+  const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
-    setHasSearched(true);
     if (!rmaQuery.trim()) return;
-
-    // Demo lookup
-    if (rmaQuery.toUpperCase().includes('RMA') || rmaQuery.length > 3) {
-      setSearchedCase({
-        rma_number: rmaQuery.toUpperCase(),
-        product_name: 'MSI GeForce RTX 5060 Gaming X 8GB GDDR6',
-        serial_number: 'SN-MSI-5060-881923',
-        status: 'diagnosis',
-        technician_name: 'Engr. Tariqul Hasan',
-        received_at: '2026-03-24',
-        problem_description: 'Display output intermittent under heavy 3D benchmark load.',
-        notes: 'Component under bench test. GPU core voltage steady; testing VRAM thermal pads.',
-      });
-    } else {
-      setSearchedCase(null);
+    setHasSearched(true);
+    setIsTracking(true);
+    setTrackError(null);
+    setSearchedCase(null);
+    try {
+      const res = await fetch(`/api/rma?q=${encodeURIComponent(rmaQuery.trim())}`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.case) {
+        setSearchedCase(data.case);
+      } else {
+        setTrackError(data.error || 'RMA tracking is temporarily unavailable. Please contact the shop.');
+      }
+    } catch {
+      setTrackError('RMA tracking is temporarily unavailable. Please contact the shop for your service status.');
+    } finally {
+      setIsTracking(false);
     }
   };
 
-  const handleCreateRma = (e: React.FormEvent) => {
+  const handleCreateRma = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setTimeout(() => {
-      const generatedRma = `RMA-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      setNewRmaNumber(generatedRma);
+    setSubmitError(null);
+    setSubmitNote(null);
+    try {
+      const res = await fetch('/api/rma', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customerName, phone, serialNumber, problem }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.rmaNumber) {
+        setNewRmaNumber(data.rmaNumber);
+        if (data.message) setSubmitNote(data.message);
+      } else {
+        setSubmitError(data.error || 'Could not create the ticket. Please contact the shop.');
+      }
+    } catch {
+      setSubmitError('Could not create the ticket. Please contact the shop to open a service case.');
+    } finally {
       setIsSubmitting(false);
-    }, 600);
+    }
   };
 
   const steps = [
@@ -73,7 +92,7 @@ export default function RmaTrackingPage() {
             CORENIX RMA & Service Center Hub
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-            Track official warranty repairs, component diagnostics, and replacement status live from our Agargaon Central Service Hub.
+            Track a warranty/service case by its RMA number or product serial. Status shown here comes from our service records; if tracking is unavailable, please contact the shop.
           </p>
 
           {/* Tracking Input Form */}
@@ -82,7 +101,7 @@ export default function RmaTrackingPage() {
               type="text"
               value={rmaQuery}
               onChange={(e) => setRmaQuery(e.target.value)}
-              placeholder="Enter RMA Number (e.g. RMA-2026-1042) or Phone"
+              placeholder="Enter RMA Number (e.g. RMA-2026-1042) or product serial"
               className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500 font-mono"
             />
             <button
@@ -90,7 +109,7 @@ export default function RmaTrackingPage() {
               className="px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
             >
               <Search className="w-4 h-4" />
-              <span>Track</span>
+              <span>{isTracking ? 'Tracking...' : 'Track'}</span>
             </button>
           </form>
         </div>
@@ -114,8 +133,14 @@ export default function RmaTrackingPage() {
             {/* Stepper Timeline */}
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2">
               {steps.map((st, idx) => {
-                const isPassed = idx <= 2;
-                const isCurrent = idx === 2;
+                const statusStep: Record<string, number> = {
+                  received: 0, inspection: 1, diagnosis: 2, repair: 3,
+                  vendor: 3, waiting_vendor: 3, replacement: 3, refund: 3,
+                  ready_for_customer: 4, delivered: 5, closed: 5,
+                };
+                const currentIdx = statusStep[searchedCase.status] ?? 0;
+                const isPassed = idx <= currentIdx;
+                const isCurrent = idx === currentIdx;
                 return (
                   <div key={st.key} className="text-center space-y-2">
                     <div className={`w-8 h-8 rounded-full mx-auto flex items-center justify-center text-xs font-bold ${
@@ -148,25 +173,27 @@ export default function RmaTrackingPage() {
                 <span className="text-slate-900 dark:text-white font-mono">{searchedCase.serial_number}</span>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400 block">Assigned Technician:</span>
-                <span className="text-slate-800 dark:text-white font-medium">{searchedCase.technician_name}</span>
+                <span className="text-slate-500 dark:text-slate-400 block">Received:</span>
+                <span className="text-slate-800 dark:text-white font-medium">{searchedCase.received_at ? new Date(searchedCase.received_at).toLocaleDateString() : '—'}</span>
               </div>
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">Reported Problem:</span>
                 <span className="text-slate-700 dark:text-slate-300">{searchedCase.problem_description}</span>
               </div>
-              <div className="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400 block">Current Diagnostic Notes:</span>
-                <p className="text-sky-700 dark:text-brand-300 font-medium mt-0.5">{searchedCase.notes}</p>
-              </div>
+              {searchedCase.notes && (
+                <div className="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400 block">Service Notes:</span>
+                  <p className="text-sky-700 dark:text-brand-300 font-medium mt-0.5">{searchedCase.notes}</p>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {hasSearched && !searchedCase && (
+        {hasSearched && !searchedCase && !isTracking && (
           <div className="p-8 text-center text-slate-500 dark:text-slate-400 max-w-md mx-auto bg-white dark:bg-navy-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
             <AlertCircle className="w-8 h-8 text-amber-500 mx-auto mb-2" />
-            <p className="text-xs">No RMA record found matching &quot;{rmaQuery}&quot;. Please verify the RMA ID from your service receipt.</p>
+            <p className="text-xs">{trackError || `No RMA record found matching "${rmaQuery}". Please verify the RMA number or serial from your service receipt, or contact the shop.`}</p>
           </div>
         )}
 
@@ -176,19 +203,20 @@ export default function RmaTrackingPage() {
             <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">Need Service?</span>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">Submit New RMA Ticket</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              You can drop off your product at Shop 1 (Uttara), Shop 2 (Dhanmondi), or courier it directly to our Agargaon RMA Hub.
+              Submit the serial number from your product/box. If it matches our records a real ticket is created; our team will then confirm drop-off or courier instructions and verify warranty at inspection.
             </p>
           </div>
 
           {newRmaNumber ? (
             <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/40 text-center space-y-3">
               <CheckCircle2 className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">RMA Ticket Created Successfully!</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{submitNote ? 'Service Case Already Open' : 'RMA Ticket Created'}</h3>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                Your tracking number is: <strong className="font-mono text-sky-600 dark:text-brand-400 text-sm">{newRmaNumber}</strong>
+                {submitNote ? `${submitNote} ` : ''}Your tracking number is: <strong className="font-mono text-sky-600 dark:text-brand-400 text-sm">{newRmaNumber}</strong>
               </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Keep this number for tracking. Our team will confirm drop-off/courier instructions; warranty is verified at inspection.</p>
               <button
-                onClick={() => setNewRmaNumber(null)}
+                onClick={() => { setNewRmaNumber(null); setSubmitNote(null); }}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs rounded-xl transition-colors"
               >
                 Submit Another Request
@@ -226,7 +254,7 @@ export default function RmaTrackingPage() {
                   required
                   value={serialNumber}
                   onChange={(e) => setSerialNumber(e.target.value)}
-                  placeholder="e.g. SN-MSI-5060-881923"
+                  placeholder="Serial exactly as printed on the box / product"
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white font-mono focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
                 />
               </div>
@@ -243,12 +271,15 @@ export default function RmaTrackingPage() {
                 />
               </div>
 
+              {submitError && (
+                <p className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200">{submitError}</p>
+              )}
               <button
                 type="submit"
                 disabled={isSubmitting}
                 className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs shadow-lg shadow-sky-600/20 dark:shadow-cyan-500/20 transition-all hover:scale-102 disabled:opacity-50"
               >
-                {isSubmitting ? 'Generating Ticket...' : 'Submit RMA Ticket & Reserve Hub Inspection'}
+                {isSubmitting ? 'Submitting...' : 'Submit RMA Ticket'}
               </button>
             </form>
           )}

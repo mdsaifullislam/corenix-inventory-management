@@ -20,6 +20,22 @@ import {
   Phone
 } from 'lucide-react';
 
+// Mirror of ORDER_TRANSITIONS in src/lib/checkout.ts (server enforces;
+// this only keeps the dropdowns honest). POS orders are read-only here.
+const ORDER_NEXT: Record<string, string[]> = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['processing', 'pending', 'cancelled'],
+  processing: ['shipped', 'confirmed', 'cancelled'],
+  shipped: ['delivered', 'processing', 'returned'],
+  delivered: ['shipped', 'cancelled', 'returned'],
+  cancelled: ['pending'],
+  returned: ['delivered'],
+};
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pending', confirmed: 'Confirmed', processing: 'Processing',
+  shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned',
+};
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +65,11 @@ export default function AdminOrdersPage() {
   };
 
   const handleStatusChange = async (orderId: number, newStatus: string) => {
+    const ord = orders.find((o) => o.id === orderId);
+    if (ord && (newStatus === 'cancelled' || newStatus === 'returned') && Number(ord.paid_amount) > 0 &&
+        !window.confirm(`This will restock the items and refund ৳${Number(ord.paid_amount).toLocaleString()} held for ${ord.order_number}. Continue?`)) {
+      return;
+    }
     setUpdatingId(orderId);
     try {
       const res = await fetch('/api/admin/orders', {
@@ -57,12 +78,7 @@ export default function AdminOrdersPage() {
         body: JSON.stringify({ id: orderId, orderStatus: newStatus }),
       });
       if (res.ok) {
-        setOrders((prev) =>
-          prev.map((o) => (o.id === orderId ? { ...o, order_status: newStatus } : o))
-        );
-        if (selectedOrder && selectedOrder.id === orderId) {
-          setSelectedOrder({ ...selectedOrder, order_status: newStatus });
-        }
+        fetchOrders(); // stock/serial/payment coupling happened server-side
       } else {
         const data = await res.json().catch(() => null);
         showToast(data?.error || 'Could not update the order status.', 'error');
@@ -75,21 +91,33 @@ export default function AdminOrdersPage() {
     }
   };
 
-  const handlePaymentChange = async (orderId: number, newPayment: string) => {
-    setUpdatingId(orderId);
+  const handlePaymentChange = async (order: any, newPayment: string) => {
+    let paidAmount: number | undefined;
+    if (newPayment === 'partially_paid') {
+      const entered = window.prompt(
+        `Amount received so far for ${order.order_number} (order total ৳${Number(order.total_amount).toLocaleString()}):`,
+        String(Number(order.paid_amount) || '')
+      );
+      if (entered === null) return;
+      paidAmount = Number(entered);
+      if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+        showToast('Enter a valid amount received.', 'error');
+        return;
+      }
+    }
+    if (newPayment === 'refunded' && Number(order.paid_amount) > 0 &&
+        !window.confirm(`Refund ৳${Number(order.paid_amount).toLocaleString()} held for ${order.order_number}?`)) {
+      return;
+    }
+    setUpdatingId(order.id);
     try {
       const res = await fetch('/api/admin/orders', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: orderId, paymentStatus: newPayment }),
+        body: JSON.stringify({ id: order.id, paymentStatus: newPayment, paidAmount }),
       });
       if (res.ok) {
-        setOrders((prev) =>
-          prev.map((o) => (o.id === orderId ? { ...o, payment_status: newPayment } : o))
-        );
-        if (selectedOrder && selectedOrder.id === orderId) {
-          setSelectedOrder({ ...selectedOrder, payment_status: newPayment });
-        }
+        fetchOrders(); // paid/due amounts changed server-side
       } else {
         const data = await res.json().catch(() => null);
         showToast(data?.error || 'Could not update the payment status.', 'error');
@@ -177,7 +205,7 @@ export default function AdminOrdersPage() {
       {/* Filter Tabs and Search */}
       <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-          {['all', 'pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'].map((st) => (
+          {['all', 'pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
@@ -263,8 +291,9 @@ export default function AdminOrdersPage() {
                       </span>
                       <select
                         value={ord.payment_status}
-                        disabled={updatingId === ord.id}
-                        onChange={(e) => handlePaymentChange(ord.id, e.target.value)}
+                        disabled={updatingId === ord.id || ord.order_type !== 'online'}
+                        title={ord.order_type !== 'online' ? 'POS sale — settled at the counter' : undefined}
+                        onChange={(e) => handlePaymentChange(ord, e.target.value)}
                         className={`mt-1 text-[10px] font-bold rounded-lg px-2 py-0.5 border outline-none cursor-pointer ${
                           ord.payment_status === 'paid'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
@@ -272,8 +301,8 @@ export default function AdminOrdersPage() {
                         }`}
                       >
                         <option value="unpaid">Unpaid</option>
-                        <option value="paid">Paid</option>
-                        <option value="partially_paid">Partial</option>
+                        <option value="paid" disabled={ord.order_status === 'cancelled' || ord.order_status === 'returned'}>Paid</option>
+                        <option value="partially_paid" disabled={ord.order_status === 'cancelled' || ord.order_status === 'returned'}>Partial</option>
                         <option value="refunded">Refunded</option>
                       </select>
                     </td>
@@ -285,12 +314,16 @@ export default function AdminOrdersPage() {
                       <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
                         Margin: ৳{Number(ord.gross_profit || 0).toLocaleString()}
                       </span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                        Paid ৳{Number(ord.paid_amount || 0).toLocaleString()} · Due ৳{Number(ord.due_amount || 0).toLocaleString()}
+                      </span>
                     </td>
 
                     <td className="py-3.5 px-4">
                       <select
                         value={ord.order_status}
-                        disabled={updatingId === ord.id}
+                        disabled={updatingId === ord.id || ord.order_type !== 'online'}
+                        title={ord.order_type !== 'online' ? 'POS sale — settled at the counter' : undefined}
                         onChange={(e) => handleStatusChange(ord.id, e.target.value)}
                         className={`text-xs font-bold rounded-xl px-2.5 py-1 border outline-none cursor-pointer ${
                           ord.order_status === 'delivered'
@@ -302,12 +335,9 @@ export default function AdminOrdersPage() {
                             : 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800'
                         }`}
                       >
-                        <option value="pending">Pending</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="processing">Processing</option>
-                        <option value="shipped">Shipped</option>
-                        <option value="delivered">Delivered</option>
-                        <option value="cancelled">Cancelled</option>
+                        {[ord.order_status, ...(ORDER_NEXT[ord.order_status] || [])].map((st: string) => (
+                          <option key={st} value={st}>{STATUS_LABEL[st] || st}</option>
+                        ))}
                       </select>
                     </td>
 
@@ -381,7 +411,7 @@ export default function AdminOrdersPage() {
                       <div key={idx} className="p-3 flex items-center justify-between">
                         <div>
                           <p className="font-bold text-slate-900 dark:text-white">{item.product_name}</p>
-                          <p className="text-[10px] text-slate-400 font-mono">SKU: {item.sku} • Qty: {item.quantity}</p>
+                          <p className="text-[10px] text-slate-400 font-mono">SKU: {item.sku} • Qty: {item.quantity}{item.serial_number ? ` • S/N: ${item.serial_number}` : ''}</p>
                         </div>
                         <div className="text-right">
                           <p className="font-black text-slate-900 dark:text-white">৳{Number(item.total_price).toLocaleString()}</p>

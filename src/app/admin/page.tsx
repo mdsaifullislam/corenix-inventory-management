@@ -12,6 +12,13 @@ import {
 } from '@/components/dashboard';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import {
+  realSaleSql,
+  ITEM_REVENUE_SQL,
+  ITEM_COGS_SQL,
+  dhakaToday,
+  shiftDate,
+} from '@/lib/sales-definitions';
+import {
   TrendingUp,
   Warehouse,
   Building2,
@@ -37,30 +44,33 @@ export default async function AdminDashboardPage() {
 
   // All dashboard aggregates are independent — run them in parallel
   // instead of one after another (this was 9 sequential DB round trips).
-  const salesSql = managerBranchId
-    ? `SELECT
-         COUNT(*) as total_orders,
-         COALESCE(SUM(total_amount), 0) as total_revenue,
-         COALESCE(SUM(gross_profit), 0) as total_profit
-       FROM orders WHERE branch_id = ?`
-    : `SELECT
-         COUNT(*) as total_orders,
-         COALESCE(SUM(total_amount), 0) as total_revenue,
-         COALESCE(SUM(gross_profit), 0) as total_profit
-       FROM orders`;
+  // Revenue/profit/order counts use the shared sales definition
+  // (src/lib/sales-definitions.ts): only delivered + paid orders,
+  // net merchandise revenue, profit from real purchase cost — exactly
+  // as in Reports, so both screens agree.
+  const branchClause = managerBranchId ? ' AND o.branch_id = ?' : '';
   const salesParams = managerBranchId ? [managerBranchId] : [];
+  const salesSql = `SELECT
+       COUNT(DISTINCT o.id) as total_orders,
+       COALESCE(SUM(${ITEM_REVENUE_SQL}), 0) as total_revenue,
+       COALESCE(SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}), 0) as total_profit
+     FROM orders o
+     JOIN order_items oi ON oi.order_id = o.id
+     LEFT JOIN products p ON p.id = oi.product_id
+     WHERE ${realSaleSql('o')}${branchClause}`;
 
-  const todaySalesSql = managerBranchId
-    ? `SELECT
-         COUNT(*) as today_orders,
-         COALESCE(SUM(total_amount), 0) as today_revenue,
-         COALESCE(SUM(gross_profit), 0) as today_profit
-       FROM orders WHERE DATE(created_at) = CURRENT_DATE AND branch_id = ?`
-    : `SELECT
-         COUNT(*) as today_orders,
-         COALESCE(SUM(total_amount), 0) as today_revenue,
-         COALESCE(SUM(gross_profit), 0) as today_profit
-       FROM orders WHERE DATE(created_at) = CURRENT_DATE`;
+  // "Today" is the Asia/Dhaka calendar day, not the DB server's date.
+  const dhakaDay = dhakaToday();
+  const todaySalesSql = `SELECT
+       COUNT(DISTINCT o.id) as today_orders,
+       COALESCE(SUM(${ITEM_REVENUE_SQL}), 0) as today_revenue,
+       COALESCE(SUM(${ITEM_REVENUE_SQL} - ${ITEM_COGS_SQL}), 0) as today_profit
+     FROM orders o
+     JOIN order_items oi ON oi.order_id = o.id
+     LEFT JOIN products p ON p.id = oi.product_id
+     WHERE ${realSaleSql('o')}
+       AND o.created_at >= ?::date AND o.created_at < ?::date${branchClause}`;
+  const todayParams = [dhakaDay, shiftDate(dhakaDay, 1), ...salesParams];
 
   const inventorySql = managerBranchId
     ? `SELECT
@@ -118,7 +128,7 @@ export default async function AdminDashboardPage() {
   const [salesStats, todayStats, inventoryStats, lowStockRows, rmaStats, branchBreakdown, recentOrders, promoStats, recentAuditLogs] =
     await Promise.all([
       query<any[]>(salesSql, salesParams),
-      query<any[]>(todaySalesSql, salesParams),
+      query<any[]>(todaySalesSql, todayParams),
       query<any[]>(inventorySql, salesParams),
       query<any[]>(lowStockSql),
       query<any[]>(
@@ -132,7 +142,9 @@ export default async function AdminDashboardPage() {
         `SELECT
            b.name, b.code, b.type,
            COALESCE(SUM(inv.quantity), 0) as stock_units,
-           COALESCE((SELECT SUM(o.total_amount) FROM orders o WHERE o.branch_id = b.id), 0) as total_sales
+           COALESCE((SELECT SUM(${ITEM_REVENUE_SQL}) FROM orders o
+                     JOIN order_items oi ON oi.order_id = o.id
+                     WHERE o.branch_id = b.id AND ${realSaleSql('o')}), 0) as total_sales
          FROM branches b
          LEFT JOIN inventory inv ON b.id = inv.branch_id
          GROUP BY b.id, b.name, b.code, b.type`
@@ -232,6 +244,10 @@ export default async function AdminDashboardPage() {
 
       {/* KPI stat cards (real numbers, sample sparklines) */}
       <StatCards stats={stats} />
+      <p className="text-[11px] text-slate-400 dark:text-slate-500 -mt-3">
+        Revenue &amp; profit count delivered + paid sales only (pending/cancelled/unpaid excluded),
+        profit from real purchase cost, “today” in Asia/Dhaka time — same definition as Reports.
+      </p>
 
       {/* Revenue + sales-by-location donut */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

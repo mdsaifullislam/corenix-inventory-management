@@ -4,6 +4,7 @@ import { logAudit } from '@/lib/audit';
 import { getCurrentCustomer } from '@/lib/auth';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { validateCheckoutInput, priceOrder } from '@/lib/checkout';
+import { createHash } from 'crypto';
 
 /**
  * Online checkout.
@@ -14,6 +15,15 @@ import { validateCheckoutInput, priceOrder } from '@/lib/checkout';
  * numbers the client sends are ignored. Stock is validated and
  * reserved inside one transaction with the inventory rows locked, so
  * two checkouts racing for the last unit cannot both succeed.
+ *
+ * Double-submit idempotency without a schema migration: a fingerprint
+ * of the checkout (or the client's Idempotency-Key header / body
+ * idempotencyKey when sent) is tagged into orders.notes, an advisory
+ * transaction lock serializes identical submissions, and a matching
+ * order inside the window is returned instead of creating a second
+ * one (no second reservation). Explicit keys dedupe for 24h; the
+ * fingerprint fallback only merges identical checkouts within
+ * 5 minutes (double-click / retry-after-timeout).
  *
  * Guest orders are stored with customer_id NULL and the typed
  * name/phone/email/address in shipping_address_json. A guest order is
@@ -57,13 +67,55 @@ export async function POST(req: NextRequest) {
 
     await ensureSpecialPriceTable();
 
+    const explicitKey =
+      req.headers.get('idempotency-key') ||
+      (typeof body.idempotencyKey === 'string' ? body.idempotencyKey : '');
+    const fingerprint = createHash('sha256')
+      .update(
+        explicitKey
+          ? `key:${explicitKey.slice(0, 200)}`
+          : JSON.stringify({
+              phone: input.customerPhone.replace(/\D/g, ''),
+              email: input.customerEmail.toLowerCase(),
+              name: input.customerName.toLowerCase(),
+              deliveryType: input.deliveryType,
+              address: input.shippingAddress.toLowerCase(),
+              paymentMethod: input.paymentMethod,
+              lines: input.lines,
+            })
+      )
+      .digest('hex')
+      .slice(0, 32);
+    const idemTag = `[idem:${fingerprint}]`;
+    const dedupeWindow = explicitKey ? '24 hours' : '5 minutes';
+
     // order_number is UNIQUE; on the rare random collision, retry the
     // whole transaction with a fresh number.
-    let result: { orderId: number; orderNumber: string; totalAmount: number } | null = null;
+    let result: { orderId: number; orderNumber: string; totalAmount: number; duplicate?: boolean } | null = null;
     for (let attempt = 0; attempt < 3 && !result; attempt++) {
       const orderNumber = `CRX-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
       try {
         result = await withTransaction(async (conn) => {
+          // Serialize identical submissions; the second one then sees
+          // the first one's committed order below and returns it.
+          await conn.query(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, [idemTag]);
+          const [dupes] = await conn.query<any[]>(
+            `SELECT id, order_number, total_amount FROM orders
+             WHERE order_type = 'online' AND notes LIKE ?
+               AND created_at > NOW() - ?::interval
+               AND order_status NOT IN ('cancelled', 'returned')
+             ORDER BY id DESC LIMIT 1`,
+            [`%${idemTag}%`, dedupeWindow]
+          );
+          if (dupes.length) {
+            return {
+              orderId: dupes[0].id,
+              orderNumber: dupes[0].order_number,
+              totalAmount: Number(dupes[0].total_amount),
+              duplicate: true,
+            };
+          }
+
           const [branches] = await conn.query<any[]>(
             `SELECT id, name FROM branches WHERE id = ? AND is_active = 1`,
             [input.branchId]
@@ -157,7 +209,7 @@ export async function POST(req: NextRequest) {
                 name: input.customerName,
                 email: input.customerEmail,
               }),
-              `Online order placed via CORENIX portal. Delivery: ${input.deliveryType} [checkout-v2]`,
+              `Online order placed via CORENIX portal. Delivery: ${input.deliveryType} [checkout-v2] ${idemTag}`,
             ]
           );
           const orderId = orderRes.insertId;
@@ -214,7 +266,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await logAudit({
+    if (!result!.duplicate) await logAudit({
       module: 'Orders',
       action: 'Create Online Order',
       recordId: result!.orderId,
@@ -232,7 +284,10 @@ export async function POST(req: NextRequest) {
       orderNumber: result!.orderNumber,
       orderId: result!.orderId,
       totalAmount: result!.totalAmount,
-      message: 'Order created successfully!',
+      duplicate: !!result!.duplicate,
+      message: result!.duplicate
+        ? 'This order was already placed — showing your existing order.'
+        : 'Order created successfully!',
     });
   } catch (error: any) {
     if (error instanceof CheckoutError) {

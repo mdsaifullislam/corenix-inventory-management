@@ -1,5 +1,6 @@
 import { query } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
+import { availableQtySql, minStockLevelSql, RMA_BRANCH_ID } from '@/lib/branch-stock';
 
 /**
  * Stock Report data layer — shared by the on-screen preview
@@ -9,7 +10,9 @@ import { effectivePrice } from '@/lib/pricing';
  * Logic decisions:
  * - Published products only (drafts/archived are not sellable stock).
  * - Quantity = available stock: inventory.quantity - reserved_qty,
- *   summed over the selected branch (or all branches).
+ *   summed over the selected branch (or all SELLABLE branches — the
+ *   RMA hub is excluded from all-branch totals, since its units are
+ *   not sellable; selecting it explicitly still reports it).
  * - Category selection includes all subcategories (recursive tree).
  * - Low stock = qty > 0 and qty <= min_stock_level (default 5),
  *   same rule as the dashboard low-stock count.
@@ -92,8 +95,8 @@ export function parseStockReportParams(input: {
   };
 }
 
-const QTY_EXPR = 'COALESCE(SUM(inv.quantity - COALESCE(inv.reserved_qty, 0)), 0)';
-const MIN_EXPR = 'COALESCE(MAX(inv.min_stock_level), 5)';
+const QTY_EXPR = `COALESCE(SUM(${availableQtySql('inv')}), 0)`;
+const MIN_EXPR = minStockLevelSql('inv');
 
 export async function fetchStockReport(
   params: StockReportParams,
@@ -116,7 +119,7 @@ export async function fetchStockReport(
     where.push('p.category_id IN (SELECT id FROM cat_tree)');
   }
 
-  const branchJoin = params.branchId ? 'AND inv.branch_id = ?' : '';
+  const branchJoin = params.branchId ? 'AND inv.branch_id = ?' : `AND inv.branch_id <> ${RMA_BRANCH_ID}`;
   if (params.branchId) sqlParams.push(params.branchId);
 
   let having = '';
@@ -213,7 +216,7 @@ export async function fetchStockReport(
     // IN (...) round-trips. Uses idx_serials_product_status.
     const byId = new Map(rows.map((r) => [r.id, r]));
     const serialParams: any[] = [rows.map((r) => r.id)];
-    let branchClause = '';
+    let branchClause = `AND branch_id <> ${RMA_BRANCH_ID}`;
     if (params.branchId) {
       branchClause = 'AND branch_id = ?';
       serialParams.push(params.branchId);

@@ -12,7 +12,11 @@ declare global {
 function createPool(): Pool {
   const url = process.env.DATABASE_URL;
   if (url) {
-    return new Pool({ connectionString: url, max: 15, keepAlive: true, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000 });
+    // Pin session timezone: campaign/special-price timestamps are naive
+    // Dhaka wall-clock; a UTC session would shift CURRENT_TIMESTAMP/NOW()
+    // comparisons by 6h. Startup `options` = SET TIME ZONE on connect,
+    // applied before any query on the session can run.
+    return new Pool({ connectionString: url, max: 15, keepAlive: true, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, options: '-c timezone=Asia/Dhaka' });
   }
   return new Pool({
     host: process.env.PGHOST || '127.0.0.1',
@@ -24,6 +28,7 @@ function createPool(): Pool {
     keepAlive: true,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30000,
+    options: '-c timezone=Asia/Dhaka', // see timezone note above
     ...(process.env.PGSSL === 'true'
       ? { ssl: { rejectUnauthorized: false } }
       : {}),

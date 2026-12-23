@@ -505,6 +505,10 @@ export default function ReportsView() {
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
             Complete transaction ledger showing <strong className="text-slate-900 dark:text-slate-200">who sold</strong>, <strong className="text-slate-900 dark:text-slate-200">where</strong>, <strong className="text-slate-900 dark:text-slate-200">when</strong>, <strong className="text-slate-900 dark:text-slate-200">what product</strong>, alongside real-time <strong className="text-emerald-600 dark:text-emerald-400">buying vs selling prices</strong> and net profit margins.
           </p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            Delivered + paid sales only (pending/cancelled/unpaid excluded) · profit from real purchase cost ·
+            expenses &amp; RMA scoped to the selected range · dates in Asia/Dhaka — same definition as Dashboard.
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">

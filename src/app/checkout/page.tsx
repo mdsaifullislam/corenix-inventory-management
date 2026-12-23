@@ -375,7 +375,7 @@ export default function CheckoutPage() {
                         className="hidden"
                       />
                       <span className="font-black text-pink-600 dark:text-pink-400 block">bKash</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Instant Gateway</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Pay after confirmation</span>
                     </label>
 
                     <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
@@ -389,7 +389,7 @@ export default function CheckoutPage() {
                         className="hidden"
                       />
                       <span className="font-black text-orange-600 dark:text-orange-400 block">Nagad</span>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Digital Wallet</span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">Pay after confirmation</span>
                     </label>
 
                     <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
@@ -422,6 +422,11 @@ export default function CheckoutPage() {
                     </label>
                     )}
                   </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    No online payment is taken on this page. For bKash, Nagad or card/EMI,
+                    our team will confirm your order first and share payment instructions;
+                    otherwise pay on delivery or pickup.
+                  </p>
                   {emiOffered && (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       EMI charges depend on bank &amp; tenure —{' '}

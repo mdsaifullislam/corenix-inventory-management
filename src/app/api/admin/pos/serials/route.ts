@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 
 export async function GET(req: NextRequest) {
   try {
@@ -23,12 +24,22 @@ export async function GET(req: NextRequest) {
     }
 
     if (scanCode) {
-      // Direct scanner query by serial number or barcode
+      await ensureSpecialPriceTable();
+      // Direct scanner query by serial number or barcode. Returns the
+      // full product (incl. live special price + branch stock) so the
+      // till can add it even when it is not in the current search list.
       const serialMatch = await query<any[]>(
-        `SELECT ps.*, p.name as product_name, p.sku as product_sku, p.selling_price, p.discount_price, p.warranty_period
+        `SELECT ps.id, ps.product_id, ps.branch_id, ps.serial_number, ps.barcode, ps.status,
+                p.name as product_name, p.sku as product_sku, p.model, p.barcode as product_barcode,
+                p.selling_price, p.discount_price, sp.special_price, p.purchase_cost,
+                p.warranty_period, p.is_pc_builder, p.pc_builder_component,
+                GREATEST(0, COALESCE(inv.quantity, 0) - COALESCE(inv.reserved_qty, 0)) as stock_quantity
          FROM product_serials ps
          JOIN products p ON ps.product_id = p.id
-         WHERE ps.branch_id = ? AND (ps.serial_number = ? OR ps.barcode = ?) AND ps.status = 'available'
+         LEFT JOIN inventory inv ON inv.product_id = p.id AND inv.branch_id = ps.branch_id
+         ${LIVE_SPECIAL_PRICE_JOIN}
+         WHERE ps.branch_id = ? AND (UPPER(ps.serial_number) = UPPER(?) OR UPPER(ps.barcode) = UPPER(?))
+           AND ps.status = 'available' AND p.status = 'published'
          LIMIT 1`,
         [branchId, scanCode, scanCode]
       );
@@ -46,7 +57,7 @@ export async function GET(req: NextRequest) {
       const ohMatch = await query<any[]>(
         `SELECT oh.*, oh.product_name, oh.tracking_number as product_sku, oh.selling_price, oh.warranty_period
          FROM other_house_purchases oh
-         WHERE oh.branch_id = ? AND (oh.serial_number = ? OR oh.tracking_number = ?) AND oh.status = 'in_stock'
+         WHERE oh.branch_id = ? AND (UPPER(oh.serial_number) = UPPER(?) OR UPPER(oh.tracking_number) = UPPER(?)) AND oh.status = 'in_stock'
          LIMIT 1`,
         [branchId, scanCode, scanCode]
       );

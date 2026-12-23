@@ -29,6 +29,9 @@ const {
   validateCheckoutInput,
   priceOrder,
   stockTransition,
+  isOrderTransitionAllowed,
+  planPayment,
+  dueAmountFor,
   SHIPPING_FEES,
   MAX_QTY_PER_ITEM,
 } = require(join(outDir, 'checkout.js'));
@@ -235,6 +238,59 @@ check('reversals restore stock exactly; re-claiming needs availability', () => {
     quantityDelta: -1,
     requiresAvailable: true,
   });
+});
+
+
+// --- Order/payment transition rules + money coupling --------------------------
+
+check('order transitions: forward + reversals only, no any-to-any', () => {
+  for (const [from, to] of [
+    ['pending','confirmed'],['pending','cancelled'],['confirmed','processing'],
+    ['processing','shipped'],['shipped','delivered'],['shipped','returned'],
+    ['delivered','cancelled'],['delivered','returned'],['delivered','shipped'],
+    ['cancelled','pending'],['returned','delivered'],['pending','pending'],
+  ]) assert.strictEqual(isOrderTransitionAllowed(from, to), true, `${from}->${to}`);
+  for (const [from, to] of [
+    ['pending','delivered'],['pending','shipped'],['cancelled','delivered'],
+    ['cancelled','confirmed'],['returned','pending'],['returned','cancelled'],
+    ['delivered','pending'],['delivered','confirmed'],['shipped','cancelled'],
+    ['confirmed','delivered'],
+  ]) assert.strictEqual(isOrderTransitionAllowed(from, to), false, `${from}->${to}`);
+});
+
+check('planPayment moves money with ledger deltas; retries are no-ops', () => {
+  // unpaid -> paid: full amount in
+  assert.deepStrictEqual(
+    planPayment({ fromStatus: 'unpaid', paidAmount: 0, totalAmount: 1000, toStatus: 'paid' }),
+    { ok: true, paymentStatus: 'paid', paidAmount: 1000, ledger: { amount: 1000, status: 'completed' } });
+  // paid -> paid again: nothing moves
+  assert.strictEqual(
+    planPayment({ fromStatus: 'paid', paidAmount: 1000, totalAmount: 1000, toStatus: 'paid' }).ledger, null);
+  // partial top-up, then refund of what is held
+  assert.deepStrictEqual(
+    planPayment({ fromStatus: 'partially_paid', paidAmount: 400, totalAmount: 1000, toStatus: 'paid' }).ledger,
+    { amount: 600, status: 'completed' });
+  assert.deepStrictEqual(
+    planPayment({ fromStatus: 'paid', paidAmount: 1000, totalAmount: 1000, toStatus: 'refunded' }),
+    { ok: true, paymentStatus: 'refunded', paidAmount: 0, ledger: { amount: 1000, status: 'refunded' } });
+  // paid -> partially_paid is a partial refund
+  assert.deepStrictEqual(
+    planPayment({ fromStatus: 'paid', paidAmount: 1000, totalAmount: 1000, toStatus: 'partially_paid', requestedPaidAmount: 300 }).ledger,
+    { amount: 700, status: 'refunded' });
+});
+
+check('planPayment rejects invented money', () => {
+  assert.strictEqual(planPayment({ fromStatus: 'unpaid', paidAmount: 0, totalAmount: 1000, toStatus: 'refunded' }).ok, false);
+  assert.strictEqual(planPayment({ fromStatus: 'unpaid', paidAmount: 0, totalAmount: 1000, toStatus: 'partially_paid' }).ok, false);
+  assert.strictEqual(planPayment({ fromStatus: 'unpaid', paidAmount: 0, totalAmount: 1000, toStatus: 'partially_paid', requestedPaidAmount: 1000 }).ok, false);
+  assert.strictEqual(planPayment({ fromStatus: 'unpaid', paidAmount: 0, totalAmount: 1000, toStatus: 'partially_paid', requestedPaidAmount: -5 }).ok, false);
+});
+
+check('due is zero for cancelled/returned, total-held otherwise', () => {
+  assert.strictEqual(dueAmountFor('cancelled', 1000, 0), 0);
+  assert.strictEqual(dueAmountFor('returned', 1000, 0), 0);
+  assert.strictEqual(dueAmountFor('delivered', 1000, 400), 600);
+  assert.strictEqual(dueAmountFor('pending', 1000, 1000), 0);
 });
 
 console.log(`\nAll ${passed} checkout tests passed.`);

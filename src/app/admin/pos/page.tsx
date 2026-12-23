@@ -58,6 +58,7 @@ interface ProductItem {
   barcode?: string;
   selling_price: number;
   discount_price?: number | null;
+  special_price?: number | null;
   purchase_cost: number;
   stock_quantity: number;
   available_serials: SerialItem[];
@@ -161,6 +162,7 @@ export default function PosPage() {
   const [historyDateFilter, setHistoryDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const saleKeyRef = useRef<string>('');
 
   // 1. Fetch Staff Session & Set Branch Default
   useEffect(() => {
@@ -244,19 +246,55 @@ export default function PosPage() {
           // Direct match! Add immediately
           const match = data.item;
           if (data.type === 'regular') {
-            const product = products.find((p) => p.id === match.product_id);
-            if (product) {
-              addSerializedItemToCart(product, match.serial_number, match.barcode);
-              setSearch('');
-              return;
-            }
+            const product =
+              products.find((p) => p.id === match.product_id) ||
+              ({
+                id: match.product_id,
+                name: match.product_name,
+                sku: match.product_sku,
+                model: match.model,
+                barcode: match.product_barcode,
+                selling_price: Number(match.selling_price),
+                discount_price: match.discount_price ? Number(match.discount_price) : null,
+                special_price: match.special_price ? Number(match.special_price) : null,
+                purchase_cost: Number(match.purchase_cost || 0),
+                stock_quantity: Number(match.stock_quantity || 0),
+                available_serials: [],
+                is_serialized: true,
+                is_other_house: false,
+                primary_image: '',
+                warranty_period: match.warranty_period,
+                is_pc_builder: Boolean(match.is_pc_builder),
+                pc_builder_component: match.pc_builder_component,
+              } as ProductItem);
+            addSerializedItemToCart(product, match.serial_number, match.barcode);
+            setSearch('');
+            return;
           } else if (data.type === 'other_house') {
-            const ohProd = products.find((p) => p.id === `oh-${match.id}`);
-            if (ohProd) {
-              addSerializedItemToCart(ohProd, match.serial_number, match.serial_number);
-              setSearch('');
-              return;
-            }
+            const ohProd =
+              products.find((p) => p.id === `oh-${match.id}`) ||
+              ({
+                id: `oh-${match.id}`,
+                original_oh_id: match.id,
+                name: match.product_name,
+                sku: match.tracking_number,
+                model: match.product_model,
+                barcode: match.serial_number,
+                selling_price: Number(match.selling_price) || Math.round(Number(match.unit_cost) * 1.08),
+                discount_price: null,
+                special_price: null,
+                purchase_cost: Number(match.unit_cost || 0),
+                stock_quantity: 1,
+                available_serials: [],
+                is_serialized: true,
+                is_other_house: true,
+                house_name: match.house_name,
+                primary_image: '',
+                warranty_period: match.warranty_period,
+              } as ProductItem);
+            addSerializedItemToCart(ohProd, match.serial_number, match.serial_number);
+            setSearch('');
+            return;
           }
         }
       } catch (err) {
@@ -348,7 +386,7 @@ export default function PosPage() {
           sku: product.sku,
           model: product.model,
           barcode: product.barcode,
-          unitPrice: effectivePrice(product.selling_price, product.discount_price),
+          unitPrice: effectivePrice(product.selling_price, product.discount_price, product.special_price),
           unitCost: product.purchase_cost,
           qty: 1,
           maxStock: product.stock_quantity,
@@ -385,7 +423,7 @@ export default function PosPage() {
         model: product.model,
         barcode: barcode || product.barcode || serialNumber,
         serialNumber: serialNumber,
-        unitPrice: effectivePrice(product.selling_price, product.discount_price),
+        unitPrice: effectivePrice(product.selling_price, product.discount_price, product.special_price),
         unitCost: product.purchase_cost,
         qty: 1,
         maxStock: 1,
@@ -435,9 +473,10 @@ export default function PosPage() {
     return cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
   }, [cart]);
 
+  const appliedDiscount = Math.min(Math.max(0, Number(discountAmount) || 0), subtotal);
   const grandTotal = useMemo(() => {
-    return Math.max(0, subtotal - (Number(discountAmount) || 0));
-  }, [subtotal, discountAmount]);
+    return Math.max(0, subtotal - appliedDiscount);
+  }, [subtotal, appliedDiscount]);
 
   // 5. Checkout Confirmation & Submission
   const handleInitiateCheckout = () => {
@@ -446,10 +485,18 @@ export default function PosPage() {
       return;
     }
     setErrorMessage('');
+    // One key per confirmed ticket: if the response is lost and the
+    // cashier retries, the server returns the original receipt
+    // instead of selling (and deducting stock) twice.
+    saleKeyRef.current =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setIsConfirmModalOpen(true);
   };
 
   const handleFinalSubmitSale = async () => {
+    if (isSubmittingSale) return;
     setErrorMessage('');
     setIsSubmittingSale(true);
 
@@ -461,7 +508,8 @@ export default function PosPage() {
         customerEmail: customerEmail.trim(),
         customerAddress: customerAddress.trim(),
         paymentMethod,
-        discountAmount: Number(discountAmount) || 0,
+        discountAmount: appliedDiscount,
+        idempotencyKey: saleKeyRef.current,
         notes: notes.trim(),
         items: cart.map((item) => ({
           productId: item.productId,
@@ -575,7 +623,17 @@ export default function PosPage() {
               {isSuperAdminUser ? (
                 <select
                   value={selectedBranchId}
-                  onChange={(e) => setSelectedBranchId(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextBranchId = Number(e.target.value);
+                    if (nextBranchId !== selectedBranchId && cart.length > 0) {
+                      // Cart lines carry the old branch's stock/serials;
+                      // selling them against the new branch is wrong.
+                      setCart([]);
+                      setDiscountAmount(0);
+                      showToast('Branch changed — sale ticket cleared. Please re-add items for this branch.', 'warning');
+                    }
+                    setSelectedBranchId(nextBranchId);
+                  }}
                   className="bg-transparent text-slate-900 dark:text-white font-bold outline-none cursor-pointer text-xs"
                 >
                   {branches.map((b) => (
@@ -1062,6 +1120,12 @@ export default function PosPage() {
                       <span className="font-mono font-semibold text-money">-৳{completedOrder.discount.toLocaleString()}</span>
                     </div>
                   )}
+                  {completedOrder.tax > 0 && (
+                    <div className="flex justify-between text-slate-600 dark:text-slate-400 text-xs">
+                      <span>Tax / VAT:</span>
+                      <span className="font-mono font-semibold text-money">+৳{completedOrder.tax.toLocaleString()}</span>
+                    </div>
+                  )}
                   <div className="total-paid-row flex justify-between text-sm sm:text-base font-black text-slate-900 dark:text-white pt-1.5 border-t border-slate-200 dark:border-slate-800 print:text-black">
                     <span>Total Amount Paid:</span>
                     <span className="text-sky-600 dark:text-brand-400 font-mono print:text-black text-money">
@@ -1353,7 +1417,7 @@ export default function PosPage() {
                           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                             <div>
                               <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
-                                ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()}
+                                ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()}
                               </span>
                             </div>
                             <button
@@ -2227,7 +2291,7 @@ export default function PosPage() {
                         <option value="">-- Choose {slot.label} (Optional) --</option>
                         {availableForSlot.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} - ৳{effectivePrice(p.selling_price, p.discount_price).toLocaleString()} ({p.stock_quantity} in stock)
+                            {p.name} - ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()} ({p.stock_quantity} in stock)
                           </option>
                         ))}
                       </select>
@@ -2235,7 +2299,7 @@ export default function PosPage() {
 
                     {selectedProd && (
                       <div className="text-right flex-shrink-0 font-mono font-bold text-purple-600 dark:text-purple-400 text-xs">
-                        ৳{effectivePrice(selectedProd.selling_price, selectedProd.discount_price).toLocaleString()}
+                        ৳{effectivePrice(selectedProd.selling_price, selectedProd.discount_price, selectedProd.special_price).toLocaleString()}
                       </div>
                     )}
                   </div>
@@ -2253,7 +2317,7 @@ export default function PosPage() {
                   ৳
                   {Object.values(pcBuilderSelections)
                     .filter(Boolean)
-                    .reduce((sum, p) => sum + effectivePrice(p!.selling_price, p!.discount_price), 0)
+                    .reduce((sum, p) => sum + effectivePrice(p!.selling_price, p!.discount_price, p!.special_price), 0)
                     .toLocaleString()}
                 </span>
               </div>

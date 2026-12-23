@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Barcode
 } from 'lucide-react';
+import { isLowStock } from '@/lib/branch-stock';
 
 interface ProductData {
   id: number;
@@ -33,6 +34,8 @@ interface ProductData {
   shop1_qty: number;
   shop2_qty: number;
   rma_qty: number;
+  min_stock_level?: number;
+  total_qty?: number;
   total_avail_serials: number;
   wh_avail_serials: number;
   shop1_avail_serials: number;
@@ -224,7 +227,7 @@ export default function InventoryClientView({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {filteredProducts.map((p) => {
-                  const total = (p.wh_qty || 0) + (p.shop1_qty || 0) + (p.shop2_qty || 0) + (p.rma_qty || 0);
+                  const total = p.total_qty ?? ((p.wh_qty || 0) + (p.shop1_qty || 0) + (p.shop2_qty || 0)); // sellable available; RMA excluded
 
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -254,7 +257,7 @@ export default function InventoryClientView({
                         <span className={`px-2.5 py-1 rounded-full font-black text-xs font-mono ${
                           total <= 0
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-400'
-                            : total <= 10
+                            : isLowStock(total, p.min_stock_level)
                             ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
                             : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-white'
                         }`}>

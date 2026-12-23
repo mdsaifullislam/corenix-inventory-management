@@ -17,3 +17,19 @@ export function effectivePrice(
   if (discount > 0 && regular > 0 && discount < regular) return discount;
   return regular;
 }
+
+/**
+ * The one taka formatter for the whole store: ৳ symbol, lakh/crore
+ * grouping (en-IN: 1,00,000 not 100,000), whole taka. Pass
+ * { symbol: false } for table columns whose header already says (৳).
+ * quote-config re-exports this so PDF/quote code shares the same helper.
+ */
+export function formatTaka(
+  n: number | string | null | undefined,
+  opts?: { symbol?: boolean }
+): string {
+  const value = Math.round(Number(n) || 0);
+  const grouped = Math.abs(value).toLocaleString('en-IN');
+  const sign = value < 0 ? '-' : '';
+  return opts?.symbol === false ? `${sign}${grouped}` : `${sign}৳ ${grouped}`;
+}

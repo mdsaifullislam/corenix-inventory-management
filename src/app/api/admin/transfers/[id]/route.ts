@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
-import { getCurrentUser, requireStaff } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
+import { settleStockTransfer, TransferError } from '@/lib/stock-transfer';
 import { logAudit } from '@/lib/audit';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -86,140 +87,43 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const { id } = await params;
     const transferId = Number(id);
-    const user = await getCurrentUser();
+    const user = await requireStaff();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
     const { action } = body; // 'receive' | 'cancel'
 
-    if (!transferId) {
+    if (!Number.isInteger(transferId) || transferId <= 0) {
       return NextResponse.json({ success: false, error: 'Invalid transfer ID' }, { status: 400 });
     }
-
-    const transfer = await queryOne<any>('SELECT * FROM stock_transfers WHERE id = ?', [transferId]);
-    if (!transfer) {
-      return NextResponse.json({ success: false, error: 'Transfer not found' }, { status: 404 });
+    if (action !== 'receive' && action !== 'cancel') {
+      return NextResponse.json({ success: false, error: 'Invalid action specified' }, { status: 400 });
     }
 
-    if (transfer.status === 'received') {
-      return NextResponse.json({ success: false, error: 'This transfer has already been received and completed.' }, { status: 400 });
-    }
+    // Atomic + transfer-row lock: concurrent/double receive or cancel
+    // cannot credit a branch twice (see src/lib/stock-transfer.ts).
+    const result = await settleStockTransfer({ transferId, action, userId: user.id });
 
-    if (transfer.status === 'cancelled') {
-      return NextResponse.json({ success: false, error: 'This transfer was cancelled and cannot be modified.' }, { status: 400 });
-    }
+    await logAudit({
+      userId: user.id,
+      userName: user.name || 'Staff User',
+      roleName: (user as any)?.role_name || 'Admin',
+      module: 'Inventory',
+      action: action === 'receive'
+        ? `Received Stock Transfer ${result.transferNumber}`
+        : `Cancelled Stock Transfer ${result.transferNumber}`,
+      recordId: transferId,
+    });
 
-    const items = await query<any[]>('SELECT * FROM stock_transfer_items WHERE transfer_id = ?', [transferId]);
-
-    if (action === 'receive') {
-      // 1. Update transfer status
-      await query('UPDATE stock_transfers SET status = \'received\', received_at = NOW() WHERE id = ?', [transferId]);
-
-      // 2. Add inventory to destination branch and update serial numbers
-      for (const item of items) {
-        const qty = Number(item.quantity);
-        const productId = Number(item.product_id);
-
-        // Update items table received_qty
-        await query('UPDATE stock_transfer_items SET received_qty = ? WHERE id = ?', [qty, item.id]);
-
-        // Upsert to destination branch inventory
-        const destInv = await queryOne<any>(
-          `SELECT id FROM inventory WHERE product_id = ? AND branch_id = ?`,
-          [productId, transfer.to_branch_id]
-        );
-
-        if (destInv) {
-          await query(`UPDATE inventory SET quantity = quantity + ? WHERE id = ?`, [qty, destInv.id]);
-        } else {
-          await query(
-            `INSERT INTO inventory (product_id, branch_id, quantity, reserved_qty, min_stock_level) VALUES (?, ?, ?, 0, 5)`,
-            [productId, transfer.to_branch_id, qty]
-          );
-        }
-
-        // Update serial numbers
-        if (item.serials_json) {
-          let serials: string[] = [];
-          try {
-            serials = typeof item.serials_json === 'string' ? JSON.parse(item.serials_json) : item.serials_json;
-          } catch (e) {}
-
-          for (const sn of serials) {
-            await query(
-              `UPDATE product_serials SET branch_id = ?, status = 'available' WHERE product_id = ? AND serial_number = ?`,
-              [transfer.to_branch_id, productId, sn]
-            );
-          }
-        }
-
-        // Record inventory transaction
-        await query(
-          `INSERT INTO inventory_transactions (
-            product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes, created_by, created_at
-          ) VALUES (?, ?, 'transfer_in', ?, 'stock_transfer', ?, ?, ?, NOW())`,
-          [productId, transfer.to_branch_id, qty, transferId, `Received in branch (${transfer.transfer_number})`, user?.id || 1]
-        );
-      }
-
-      await logAudit({
-        userId: user?.id || 1,
-        userName: user?.name || 'Staff User',
-        roleName: (user as any)?.role_name || 'Admin',
-        module: 'Inventory',
-        action: `Received Stock Transfer ${transfer.transfer_number}`,
-        recordId: transferId,
-      });
-
-      return NextResponse.json({ success: true, message: `Transfer ${transfer.transfer_number} marked as received!` });
-    } else if (action === 'cancel') {
-      // Revert stock back to source branch
-      await query('UPDATE stock_transfers SET status = \'cancelled\' WHERE id = ?', [transferId]);
-
-      for (const item of items) {
-        const qty = Number(item.quantity);
-        const productId = Number(item.product_id);
-
-        await query(
-          `UPDATE inventory SET quantity = quantity + ? WHERE product_id = ? AND branch_id = ?`,
-          [qty, productId, transfer.from_branch_id]
-        );
-
-        if (item.serials_json) {
-          let serials: string[] = [];
-          try {
-            serials = typeof item.serials_json === 'string' ? JSON.parse(item.serials_json) : item.serials_json;
-          } catch (e) {}
-
-          for (const sn of serials) {
-            await query(
-              `UPDATE product_serials SET status = 'available' WHERE product_id = ? AND serial_number = ?`,
-              [productId, sn]
-            );
-          }
-        }
-
-        await query(
-          `INSERT INTO inventory_transactions (
-            product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes, created_by, created_at
-          ) VALUES (?, ?, 'adjustment', ?, 'stock_transfer_cancel', ?, ?, ?, NOW())`,
-          [productId, transfer.from_branch_id, qty, transferId, `Reverted cancelled transfer (${transfer.transfer_number})`, user?.id || 1]
-        );
-      }
-
-      await logAudit({
-        userId: user?.id || 1,
-        userName: user?.name || 'Staff User',
-        roleName: (user as any)?.role_name || 'Admin',
-        module: 'Inventory',
-        action: `Cancelled Stock Transfer ${transfer.transfer_number}`,
-        recordId: transferId,
-      });
-
-      return NextResponse.json({ success: true, message: `Transfer ${transfer.transfer_number} has been cancelled.` });
-    }
-
-    return NextResponse.json({ success: false, error: 'Invalid action specified' }, { status: 400 });
+    return NextResponse.json({
+      success: true,
+      message: action === 'receive'
+        ? `Transfer ${result.transferNumber} marked as received!`
+        : `Transfer ${result.transferNumber} has been cancelled.`,
+    });
   } catch (error: any) {
+    if (error instanceof TransferError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Update transfer error:', error);
     return NextResponse.json({ success: false, error: error.message || 'Failed to update transfer' }, { status: 500 });
   }

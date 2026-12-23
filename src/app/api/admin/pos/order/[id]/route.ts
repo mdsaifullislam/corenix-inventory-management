@@ -110,8 +110,18 @@ export async function GET(
           role: order.cashier_role || 'Staff',
         },
         customer: customerInfo,
+        // CamelCase aliases: the receipt view renders these fields, so a
+        // history reprint must carry the same shape as a fresh sale.
         items: items.map((i) => ({
           ...i,
+          productId: i.product_id,
+          productName: i.product_name,
+          name: i.product_name,
+          serialNumber: i.serial_number,
+          warrantyDetails: i.warranty_details,
+          quantity: Number(i.quantity),
+          unitPrice: Number(i.unit_price),
+          totalPrice: Number(i.total_price),
           unit_price: Number(i.unit_price),
           total_price: Number(i.total_price),
         })),

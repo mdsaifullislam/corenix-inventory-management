@@ -165,7 +165,51 @@ check('popularity is capped', () => {
 // Comparison is token-multiset based (word order does not matter) after
 // canonicalizing both sides through alias groups, stemming and unit
 // equivalence (1tb = 1000gb), mirroring how the SQL engine expands them.
-const { correctQuery, preclean } = correct;
+const { correctQuery, preclean, parsePriceIntent } = correct;
+
+// --- Price intent: model numbers are not prices ----------------------------
+check('pro max storage is not a price ceiling', () => {
+  const r = correctQuery('iphone 16 pro max 256');
+  assert.equal(r.maxPrice, undefined);
+  assert.equal(r.minPrice, undefined);
+  assert.ok(r.correctedQuery.includes('max'));
+  assert.ok(r.correctedQuery.includes('256'));
+});
+check('pro max 1024 and bare model numbers stay', () => {
+  assert.equal(parsePriceIntent('iphone 16 pro max 1024').maxPrice, undefined);
+  assert.equal(parsePriceIntent('rtx 4070').maxPrice, undefined);
+  assert.equal(parsePriceIntent('i7-12700').maxPrice, undefined);
+  assert.equal(parsePriceIntent('ssd 512gb').maxPrice, undefined);
+});
+check('explicit cues parse as price', () => {
+  assert.equal(parsePriceIntent('laptop under 80000').maxPrice, 80000);
+  assert.equal(parsePriceIntent('mouse below 500').maxPrice, 500);
+  assert.equal(parsePriceIntent('laptop below 50k').maxPrice, 50000);
+  assert.equal(parsePriceIntent('gpu over 60000').minPrice, 60000);
+  assert.equal(parsePriceIntent('laptop max 80000').maxPrice, 80000);
+  assert.equal(parsePriceIntent('laptop budget 1.5 lakh').maxPrice, 150000);
+  assert.equal(parsePriceIntent('laptop under 80,000 taka').maxPrice, 80000);
+});
+check('currency-marked amount is a budget', () => {
+  assert.equal(parsePriceIntent('laptop 80000tk').maxPrice, 80000);
+  assert.equal(parsePriceIntent('laptop ৳80000').maxPrice, 80000);
+  assert.equal(parsePriceIntent('mouse 500 taka').maxPrice, 500);
+});
+check('ranges parse both ends', () => {
+  const r = parsePriceIntent('laptop 50000-80000');
+  assert.equal(r.minPrice, 50000);
+  assert.equal(r.maxPrice, 80000);
+  const r2 = parsePriceIntent('laptop between 50k and 80k');
+  assert.equal(r2.minPrice, 50000);
+  assert.equal(r2.maxPrice, 80000);
+  assert.equal(parsePriceIntent('iphone 16-256').maxPrice, undefined);
+});
+check('price phrase removed, product terms kept', () => {
+  const r = correctQuery('gaming laptop under 80000');
+  assert.equal(r.maxPrice, 80000);
+  assert.ok(!r.correctedQuery.includes('80000'));
+  assert.ok(r.correctedQuery.includes('laptop'));
+});
 const { SYNONYM_GROUPS } = synonyms;
 const canonicalOf = new Map();
 for (const group of SYNONYM_GROUPS) {

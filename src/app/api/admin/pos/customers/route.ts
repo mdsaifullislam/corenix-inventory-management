@@ -24,14 +24,18 @@ export async function GET(request: NextRequest) {
         COALESCE(c.reward_points, 0) as reward_points,
         c.created_at
       FROM customers c
-      LEFT JOIN customer_addresses ca ON c.id = ca.customer_id AND ca.is_default = 1
+      LEFT JOIN LATERAL (
+        SELECT address_line1 FROM customer_addresses
+        WHERE customer_id = c.id AND is_default = 1
+        ORDER BY id LIMIT 1
+      ) ca ON true
     `;
 
     const params: any[] = [];
 
     if (q) {
-      sql += ` WHERE (c.name LIKE ? OR c.phone LIKE ? OR c.email LIKE ? OR c.address LIKE ?) `;
-      const pattern = `%${q}%`;
+      sql += ` WHERE (c.name ILIKE ? OR c.phone ILIKE ? OR c.email ILIKE ? OR c.address ILIKE ?) `;
+      const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
       params.push(pattern, pattern, pattern, pattern);
     }
 

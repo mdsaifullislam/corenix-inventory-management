@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 
+const likePattern = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
+
 export async function GET(req: NextRequest) {
   try {
     const user = await getCurrentUser();
@@ -14,7 +16,8 @@ export async function GET(req: NextRequest) {
     const requestedBranchId = searchParams.get('branchId') ? Number(searchParams.get('branchId')) : null;
     const paymentMethod = searchParams.get('paymentMethod');
     const dateRange = searchParams.get('dateRange'); // 'today' | '7days' | '30days' | 'all'
-    const limit = searchParams.get('limit') ? Number(searchParams.get('limit')) : 50;
+    const rawLimit = Number(searchParams.get('limit'));
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(200, Math.floor(rawLimit)) : 50;
 
     // Branch filtering
     let branchId = requestedBranchId;
@@ -75,15 +78,15 @@ export async function GET(req: NextRequest) {
 
     if (search) {
       sql += ` AND (
-        o.order_number LIKE ? OR
-        o.shipping_address_json LIKE ? OR
-        o.notes LIKE ? OR
+        o.order_number ILIKE ? OR
+        o.shipping_address_json ILIKE ? OR
+        o.notes ILIKE ? OR
         o.id IN (
           SELECT order_id FROM order_items
-          WHERE product_name LIKE ? OR sku LIKE ? OR serial_number LIKE ?
+          WHERE product_name ILIKE ? OR sku ILIKE ? OR serial_number ILIKE ?
         )
       )`;
-      const wild = `%${search}%`;
+      const wild = likePattern(search);
       params.push(wild, wild, wild, wild, wild, wild);
     }
 
@@ -143,7 +146,13 @@ export async function GET(req: NextRequest) {
             address: parsed.address || '',
           };
         } else if (o.shipping_address_json) {
-          customerInfo = o.shipping_address_json;
+          const parsed = o.shipping_address_json;
+          customerInfo = {
+            name: parsed.full_name || parsed.name || 'Walk-in Customer',
+            phone: parsed.phone || 'N/A',
+            email: parsed.email || '',
+            address: parsed.address || '',
+          };
         }
       } catch {}
 
@@ -151,7 +160,11 @@ export async function GET(req: NextRequest) {
         ...o,
         customer: customerInfo,
         items: itemsByOrder[o.id] || [],
+        subtotal: Number(o.subtotal || 0),
+        discount_amount: Number(o.discount_amount || 0),
+        tax_amount: Number(o.tax_amount || 0),
         total_amount: Number(o.total_amount),
+        paid_amount: Number(o.paid_amount || 0),
         gross_profit: Number(o.gross_profit || 0),
       };
     });

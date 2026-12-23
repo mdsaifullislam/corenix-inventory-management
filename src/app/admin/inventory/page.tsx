@@ -3,19 +3,27 @@ import Link from 'next/link';
 import { query } from '@/lib/db';
 import { ArrowRightLeft, Building2, Package, Layers, QrCode } from 'lucide-react';
 import InventoryClientView from './InventoryClientView';
+import { availableQtySql, minStockLevelSql, sellableAvailableSumSql, RMA_BRANCH_ID } from '@/lib/branch-stock';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminInventoryPage() {
-  // Fetch products with their branch-wise inventory
+  // Branch-wise AVAILABLE stock (quantity - reserved_qty, summed over
+  // rows — no UNIQUE(product_id, branch_id) exists). RMA-hub units are
+  // reported separately and never counted as sellable stock/serials.
+  // Shared definitions: src/lib/branch-stock.ts.
+  const branchAvail = (branchId: number) =>
+    `(SELECT COALESCE(SUM(${availableQtySql('inventory')}), 0) FROM inventory WHERE product_id = p.id AND branch_id = ${branchId})`;
   const products = await query<any[]>(
     `SELECT p.id, p.name, p.sku, p.selling_price, p.purchase_cost, p.barcode,
             c.name as category_name, b.name as brand_name,
-            (SELECT quantity FROM inventory WHERE product_id = p.id AND branch_id = 1) as wh_qty,
-            (SELECT quantity FROM inventory WHERE product_id = p.id AND branch_id = 2) as shop1_qty,
-            (SELECT quantity FROM inventory WHERE product_id = p.id AND branch_id = 3) as shop2_qty,
-            (SELECT rma_qty FROM inventory WHERE product_id = p.id AND branch_id = 4) as rma_qty,
-            (SELECT COUNT(*) FROM product_serials WHERE product_id = p.id AND status = 'available') as total_avail_serials,
+            ${branchAvail(1)} as wh_qty,
+            ${branchAvail(2)} as shop1_qty,
+            ${branchAvail(3)} as shop2_qty,
+            ${branchAvail(RMA_BRANCH_ID)} as rma_qty,
+            (SELECT ${sellableAvailableSumSql('inv')} FROM inventory inv WHERE inv.product_id = p.id) as total_qty,
+            (SELECT ${minStockLevelSql('inventory')} FROM inventory WHERE product_id = p.id AND branch_id <> ${RMA_BRANCH_ID}) as min_stock_level,
+            (SELECT COUNT(*) FROM product_serials WHERE product_id = p.id AND status = 'available' AND branch_id <> ${RMA_BRANCH_ID}) as total_avail_serials,
             (SELECT COUNT(*) FROM product_serials WHERE product_id = p.id AND branch_id = 1 AND status = 'available') as wh_avail_serials,
             (SELECT COUNT(*) FROM product_serials WHERE product_id = p.id AND branch_id = 2 AND status = 'available') as shop1_avail_serials,
             (SELECT COUNT(*) FROM product_serials WHERE product_id = p.id AND branch_id = 3 AND status = 'available') as shop2_avail_serials
@@ -27,11 +35,7 @@ export default async function AdminInventoryPage() {
 
   const branches = await query<any[]>('SELECT id, name, code, address FROM branches ORDER BY id ASC');
 
-  // Summary counts
-  const totalStockUnits = products.reduce((acc, p) => {
-    return acc + (p.wh_qty || 0) + (p.shop1_qty || 0) + (p.shop2_qty || 0) + (p.rma_qty || 0);
-  }, 0);
-
+  // Summary counts (sellable branches only; RMA units excluded)
   const totalSerialsCount = products.reduce((acc, p) => acc + (p.total_avail_serials || 0), 0);
 
   return (

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
+import { RMA_BRANCH_ID } from '@/lib/branch-stock';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await requireStaff();
     if (!user) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
@@ -72,11 +73,15 @@ export async function GET(req: NextRequest) {
       [...params, limit, offset]
     );
 
-    // Summary counts by status
+    // Summary counts by status. 'available' here is SELLABLE available:
+    // units resting at the RMA hub are not sellable and are excluded
+    // (they surface under 'rma' once transferred in correctly).
     const statusSummary = await query<any[]>(
-      `SELECT ps.status, COUNT(*) as count 
-       FROM product_serials ps 
-       GROUP BY ps.status`
+      `SELECT ps.status, COUNT(*) as count
+       FROM product_serials ps
+       WHERE NOT (ps.status = 'available' AND ps.branch_id = ?)
+       GROUP BY ps.status`,
+      [RMA_BRANCH_ID]
     );
 
     return NextResponse.json({

@@ -6,7 +6,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
-import { effectivePrice } from '@/lib/pricing';
+import { effectivePrice, formatTaka } from '@/lib/pricing';
+import { amountInWords } from '@/lib/quote-config';
+import { useCart } from '@/context/CartContext';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { lowestEmiMonthly } from '@/lib/emi-config-shared';
 import {
@@ -89,46 +91,13 @@ function slotMetaForCategory(name: string, slug: string): { icon: any; required:
   return { icon: Package, required: false, baseWattage: 10 };
 }
 
-// Convert numbers into South Asian English words for official quotations
-function numberToWords(num: number): string {
-  const integerPart = Math.floor(Math.abs(num));
-  if (integerPart === 0) return 'Zero Taka Only';
-
-  const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-  function convertTwoDigits(n: number): string {
-    if (n < 20) return units[n];
-    return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + units[n % 10] : '');
-  }
-
-  function convertThreeDigits(n: number): string {
-    let str = '';
-    if (n >= 100) {
-      str += units[Math.floor(n / 100)] + ' Hundred ';
-      n %= 100;
-    }
-    if (n > 0) {
-      str += convertTwoDigits(n) + ' ';
-    }
-    return str.trim();
-  }
-
-  let crore = Math.floor(integerPart / 10000000);
-  let remCrore = integerPart % 10000000;
-  let lakh = Math.floor(remCrore / 100000);
-  let remLakh = remCrore % 100000;
-  let thousand = Math.floor(remLakh / 1000);
-  let remThousand = remLakh % 1000;
-  let hundreds = remThousand;
-
-  let words = '';
-  if (crore > 0) words += convertThreeDigits(crore) + ' Crore ';
-  if (lakh > 0) words += convertTwoDigits(lakh) + ' Lakh ';
-  if (thousand > 0) words += convertTwoDigits(thousand) + ' Thousand ';
-  if (hundreds > 0) words += convertThreeDigits(hundreds) + ' ';
-
-  return words.trim() + ' Taka Only';
+// The one PC Builder price: live scheduled special price wins over the
+// plain discount, exactly as cards/detail/cart charge it. Total, slot
+// rows, modal, quotation, WhatsApp and copy-text all use this, so the
+// lines always sum to the total shown.
+function slotPrice(product: any): number {
+  if (!product) return 0;
+  return effectivePrice(product.selling_price, product.discount_price, product.special_price);
 }
 
 export default function PcBuilderPage() {
@@ -563,8 +532,8 @@ export default function PcBuilderPage() {
 
     // 5. Sort
     list = [...list].sort((a, b) => {
-      const priceA = effectivePrice(a.selling_price, a.discount_price);
-      const priceB = effectivePrice(b.selling_price, b.discount_price);
+      const priceA = slotPrice(a);
+      const priceB = slotPrice(b);
       if (modalSort === 'price_asc') return priceA - priceB;
       if (modalSort === 'price_desc') return priceB - priceA;
       return (b.id || 0) - (a.id || 0);
@@ -595,7 +564,7 @@ export default function PcBuilderPage() {
   const totalPrice = useMemo(() => {
     return slots.reduce((sum, slot) => {
       if (!slot.product) return sum;
-      const priceNum = effectivePrice(slot.product.selling_price, slot.product.discount_price);
+      const priceNum = slotPrice(slot.product);
       return sum + (isNaN(priceNum) ? 0 : priceNum);
     }, 0);
   }, [slots]);
@@ -740,7 +709,7 @@ export default function PcBuilderPage() {
   };
 
   const missingPriceItems = slots.filter(
-    s => s.product && effectivePrice(s.product.selling_price, s.product.discount_price, s.product.special_price) <= 0
+    s => s.product && slotPrice(s.product) <= 0
   );
 
   const handleDownloadPdf = async () => {
@@ -805,13 +774,13 @@ export default function PcBuilderPage() {
     const lines = slots
       .filter(s => s.product)
       .map(s => {
-        const price = effectivePrice(s.product.selling_price, s.product.discount_price, s.product.special_price);
-        return `- ${s.name}: ${s.product.name} (${price > 0 ? 'BDT ' + price.toLocaleString() : 'Price on request'})`;
+        const price = slotPrice(s.product);
+        return `- ${s.name}: ${s.product.name} (${price > 0 ? formatTaka(price) : 'Price on request'})`;
       });
     const text = [
       'My PC Build Quotation',
       ...lines,
-      `Total: BDT ${totalPrice.toLocaleString()} (${numberToWords(totalPrice)})`,
+      `Total: ${formatTaka(totalPrice)} (${amountInWords(totalPrice)})`,
       'Please share the PDF quote for full details.',
     ].join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
@@ -830,9 +799,9 @@ export default function PcBuilderPage() {
     const activeList = quotationIncludeEmpty ? slots : slots.filter(s => s.product);
     activeList.forEach((s, idx) => {
       if (s.product) {
-        const price = effectivePrice(s.product.selling_price, s.product.discount_price);
+        const price = slotPrice(s.product);
         lines.push(`${idx + 1}. [${s.name}] ${s.product.name}`);
-        lines.push(`   SKU: ${s.product.sku} | Warranty: ${s.product.warranty_period || '1 Year'} | Price: BDT ${price.toLocaleString()}`);
+        lines.push(`   SKU: ${s.product.sku} | Warranty: ${s.product.warranty_period || '1 Year'} | Price: ${price > 0 ? formatTaka(price) : 'Price on request'}`);
       } else {
         lines.push(`${idx + 1}. [${s.name}] (Not Selected)`);
       }
@@ -840,7 +809,7 @@ export default function PcBuilderPage() {
 
     lines.push('');
     lines.push('----------------------------------------');
-    lines.push(`TOTAL BUILD PRICE: BDT ${totalPrice.toLocaleString()} (${numberToWords(totalPrice)})`);
+    lines.push(`TOTAL BUILD PRICE: ${formatTaka(totalPrice)} (${amountInWords(totalPrice)})`);
     lines.push('VAT: Included • Free Professional Assembly & Stability Testing');
     lines.push('Hotline: +880 1700-000000 | Website: https://corenix.com.bd');
     lines.push('========================================');
@@ -850,13 +819,49 @@ export default function PcBuilderPage() {
     setTimeout(() => setCopiedQuote(false), 2500);
   };
 
+  const { addToCart } = useCart();
   const handleAddToCart = () => {
     const selected = slots.filter(s => s.product);
     if (selected.length === 0) {
       showToast('Please select at least one component to add your build to cart.', 'warning');
       return;
     }
-    showToast(`Success! Added all ${selected.length} custom build components to cart (Total: ৳${totalPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`, 'success');
+    // Actually add every component at the same slotPrice the total uses
+    // (special price included); unpriced items cannot be charged, skip
+    // them honestly instead of adding them at ৳0.
+    let added = 0;
+    let addedTotal = 0;
+    let skipped = 0;
+    selected.forEach(s => {
+      const price = slotPrice(s.product);
+      if (price <= 0) {
+        skipped += 1;
+        return;
+      }
+      const regular = Number(s.product.selling_price) || 0;
+      addToCart({
+        id: s.product.id,
+        productId: Number(s.product.id) || undefined,
+        name: s.product.name,
+        slug: s.product.slug,
+        sku: s.product.sku,
+        price,
+        originalPrice: price < regular ? regular : undefined,
+        image: s.product.primary_image || '',
+        warranty: s.product.warranty_period,
+      });
+      added += 1;
+      addedTotal += price;
+    });
+    if (added === 0) {
+      showToast('None of the selected components has a price yet — call us for a quote.', 'warning');
+      return;
+    }
+    showToast(
+      `Success! Added ${added} custom build component${added === 1 ? '' : 's'} to cart (Total: ${formatTaka(addedTotal)}).` +
+        (skipped ? ` ${skipped} unpriced item${skipped === 1 ? '' : 's'} skipped.` : ''),
+      'success'
+    );
   };
 
   const activeSlotObj = slots.find(s => s.key === selectingSlot);
@@ -980,7 +985,7 @@ export default function PcBuilderPage() {
                 Total Build Price
               </span>
               <div className="text-xl font-black text-sky-600 dark:text-brand-400 mt-0.5">
-                ৳{totalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatTaka(totalPrice)}
               </div>
               <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
                 {selectedCount} item{selectedCount === 1 ? '' : 's'} • VAT Included
@@ -991,7 +996,7 @@ export default function PcBuilderPage() {
                   className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
                 >
                   <span>
-                    EMI from ৳{emiFrom.installment.toLocaleString()}/mo · {emiFrom.months} months · {emiFrom.bankShortName}
+                    EMI from {formatTaka(emiFrom.installment)}/mo · {emiFrom.months} months · {emiFrom.bankShortName}
                   </span>
                   <span>&rarr;</span>
                 </Link>
@@ -1075,7 +1080,7 @@ export default function PcBuilderPage() {
         <div className="print:hidden space-y-2 mb-12">
           {visibleSlots.map((slot) => {
             const Icon = slot.icon;
-            const priceNum = slot.product ? effectivePrice(slot.product.selling_price, slot.product.discount_price) : 0;
+            const priceNum = slot.product ? slotPrice(slot.product) : 0;
 
             return (
               <div
@@ -1128,7 +1133,7 @@ export default function PcBuilderPage() {
                           </h4>
                           <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                             <span className="text-sky-600 dark:text-brand-400 font-bold">
-                              ৳{priceNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              {priceNum > 0 ? formatTaka(priceNum) : 'Call for Price'}
                             </span>
                             <span>•</span>
                             <span className="truncate">{slot.product.warranty_period || '1 Year Official'}</span>
@@ -1318,9 +1323,9 @@ export default function PcBuilderPage() {
               <div className="p-4 overflow-y-auto space-y-3 flex-1 divide-y divide-slate-100 dark:divide-slate-800/60">
                 {slotFilteredProducts.length > 0 ? (
                   slotFilteredProducts.map((p, pIdx) => {
-                    const price = effectivePrice(p.selling_price, p.discount_price);
+                    const price = slotPrice(p);
                     const originalPrice = Number(p.selling_price || 0);
-                    const hasDiscount = p.discount_price && Number(p.discount_price) < originalPrice;
+                    const hasDiscount = price > 0 && price < originalPrice;
                     const isEligible = isProductEligibleForPcBuilder(p);
                     const isOutOfStockItem = !isEligible;
 
@@ -1403,11 +1408,11 @@ export default function PcBuilderPage() {
                             ) : (
                               <>
                                 <span className="text-sm font-black text-sky-600 dark:text-brand-400 block">
-                                  ৳{price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {formatTaka(price)}
                                 </span>
                                 {hasDiscount && (
                                   <span className="text-[10px] text-slate-400 line-through block">
-                                    ৳{originalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatTaka(originalPrice)}
                                   </span>
                                 )}
                               </>
@@ -1695,7 +1700,7 @@ export default function PcBuilderPage() {
                   <tbody>
                     {quotationSlots.map((slot, index) => {
                       const p = slot.product;
-                      const price = p ? effectivePrice(p.selling_price, p.discount_price) : 0;
+                      const price = p ? slotPrice(p) : 0;
 
                       return (
                         <tr key={slot.key} className={index % 2 === 1 ? 'bg-slate-50/90' : 'bg-white'}>
@@ -1726,10 +1731,10 @@ export default function PcBuilderPage() {
                             {p ? 1 : 0}
                           </td>
                           <td className="border border-slate-300 py-1 px-2.5 text-right font-mono text-slate-900 font-medium">
-                            {p ? price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+                            {p && price > 0 ? formatTaka(price, { symbol: false }) : '—'}
                           </td>
                           <td className="border border-slate-300 py-1 px-2.5 text-right font-mono font-bold text-slate-950">
-                            {p ? price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+                            {p && price > 0 ? formatTaka(price, { symbol: false }) : '—'}
                           </td>
                         </tr>
                       );
@@ -1746,7 +1751,7 @@ export default function PcBuilderPage() {
                         Amount in Words:
                       </span>
                       <p className="text-xs font-black text-slate-950 mt-0.5 capitalize">
-                        {numberToWords(totalPrice)}
+                        {amountInWords(totalPrice)}
                       </p>
                       <p className="mt-1 text-[10px] text-slate-600 leading-snug">
                         • Verified assembly, premium thermal paste application, professional cable routing & 24h stability stress testing included.
@@ -1761,7 +1766,7 @@ export default function PcBuilderPage() {
                         <tr className="border-b border-slate-200">
                           <td className="py-0.5 text-slate-700 font-medium">Subtotal ({selectedCount} components):</td>
                           <td className="py-0.5 text-right font-mono font-bold text-slate-950">
-                            ৳{totalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatTaka(totalPrice)}
                           </td>
                         </tr>
                         <tr className="border-b border-slate-200">
@@ -1775,7 +1780,7 @@ export default function PcBuilderPage() {
                         <tr className="border-b-2 border-slate-900 bg-slate-100 font-bold">
                           <td className="py-1.5 font-black text-slate-950 text-xs pl-2">GRAND TOTAL:</td>
                           <td className="py-1.5 text-right font-mono font-black text-sky-950 text-base pr-2">
-                            ৳{totalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatTaka(totalPrice)}
                           </td>
                         </tr>
                       </tbody>

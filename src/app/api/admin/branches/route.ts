@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { availableQtySql } from '@/lib/branch-stock';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -21,7 +22,7 @@ export async function GET() {
     const branches = await query<any[]>(
       `SELECT b.*,
               (SELECT COUNT(*) FROM users WHERE branch_id = b.id) as staff_count,
-              (SELECT COALESCE(SUM(quantity), 0) FROM inventory WHERE branch_id = b.id) as total_units,
+              (SELECT COALESCE(SUM(${availableQtySql('inventory')}), 0) FROM inventory WHERE branch_id = b.id) as total_units,
               (SELECT COUNT(*) FROM orders WHERE branch_id = b.id AND order_status IN ('pending', 'confirmed', 'processing', 'shipped')) as active_orders
        FROM branches b
        ORDER BY b.id ASC`
