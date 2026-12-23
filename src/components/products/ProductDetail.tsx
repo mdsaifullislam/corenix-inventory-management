@@ -280,7 +280,7 @@ export default async function ProductDetailPage({ params }: Props) {
               <div className="flex items-center gap-x-4 gap-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:gap-x-3 flex-wrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5 hover:text-[#2340D0] dark:hover:text-[#4F6BEA] hover:underline underline-offset-2 transition-colors"
+                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 hover:text-[#2340D0] dark:hover:text-[#4F6BEA] hover:underline underline-offset-2 transition-colors"
                 >
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
@@ -288,7 +288,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 {!priceBlurred && showEmiOptions && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
-                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5 hover:text-purple-600 dark:hover:text-purple-400 hover:underline underline-offset-2 transition-colors"
+                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 hover:text-purple-600 dark:hover:text-purple-400 hover:underline underline-offset-2 transition-colors"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>View EMI Options</span>
@@ -304,7 +304,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     start repeating it then. */}
                 {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
                 <span
-                  className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-bold leading-5 ${
                     totalAvailableStock > 0
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : 'text-rose-500 dark:text-rose-400'
@@ -314,12 +314,12 @@ export default async function ProductDetailPage({ params }: Props) {
                   Status: {derivedStatus}
                 </span>
                 )}
-                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5">
-                  <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{product.sku}</span>
+                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5">
+                  <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
                 {product.model ? (
-                  <span title={`Model: ${product.model}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-medium leading-5">
-                    <span className="shrink-0">Model:</span> <span className="min-w-0 truncate font-semibold text-slate-800 dark:text-slate-100">{product.model}</span>
+                  <span title={`Model: ${product.model}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5">
+                    <span className="shrink-0">Model:</span> <span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100">{product.model}</span>
                   </span>
                 ) : null}
               </div>
