@@ -22,6 +22,9 @@ Disallow: /account
 Disallow: /account/*
 Disallow: /cart
 Disallow: /checkout
+# Product/media images are served from /api/media/<id>; allow them (longer
+# match wins over /api/*) so Google Images can fetch and index them.
+Allow: /api/media/
 Disallow: /api/*
 
 Sitemap: ${baseUrl}/sitemap.xml

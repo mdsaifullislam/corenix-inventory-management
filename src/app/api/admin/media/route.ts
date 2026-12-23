@@ -1,147 +1,372 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireStaff } from '@/lib/auth';
-import sharp from 'sharp';
 import {
-  listMedia,
-  searchMedia,
-  folderBreadcrumb,
-  createMediaFolder,
-  renameMediaFolder,
-  renameMediaFile,
-  deleteMediaFile,
-  deleteMediaFolder,
-  storeMediaFile,
-} from '@/lib/media';
-
-// Staff-session guard. requireStaff() only returns a user for a valid,
-// DB-verified staff token (anonymous and customer sessions get null), so
-// this in-route check does not rely on middleware alone.
-async function staffAuthError(): Promise<NextResponse | null> {
-  const user = await requireStaff();
-  if (!user) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  }
-  return null;
-}
-
-// DB errors must surface (500 + message), never as an empty library:
-// query() swallows SELECT errors into [], so listMedia/searchMedia use
-// queryOrThrow and land here. Permission denied (postgres-owned tables,
-// app user without grants — same root cause as partner_invoices) gets a
-// concrete fix hint for the admin UI banner.
-function mediaErrorResponse(error: any, fallback: string): NextResponse {
-  const message = error?.message || fallback;
-  const isPermission = error?.code === '42501' || /permission denied/i.test(message);
-  return NextResponse.json(
-    {
-      success: false,
-      error: message,
-      ...(isPermission
-        ? {
-            hint: 'The app database user has no permission on the media tables. Run: .\\scripts\\run-sql.ps1 scripts\\fix-all-table-permissions.sql — then refresh.',
-          }
-        : {}),
-    },
-    { status: 500 }
-  );
-}
+  authorize,
+  permissionsPayload,
+  mediaError,
+  badRequest,
+  ensureSchema,
+  probeSchema,
+  parseListParams,
+  listFiles,
+  folderNav,
+  sectionCounts,
+  uploadOne,
+  MAX_UPLOAD_FILES,
+  trashFile,
+  restoreFile,
+  permanentDeleteFile,
+  processFile,
+  fetchFileDetails,
+  patchFileMetadata,
+  referencesPayload,
+  mediaLibAny,
+} from './_shared';
+import { runBulk } from './bulk/_bulk';
 
 export const dynamic = 'force-dynamic';
 
-// Browse the Image Manager: child folders + files of a folder (staff only,
-// protected by the admin middleware like every /api/admin route).
+// ---------------------------------------------------------------------------
+// Admin media library.
+//   GET    list: ?section=all|product|category|brand|banners|sliders|logos|
+//          blog|general|recent|unused|trash &search= &folder_id= &folder_path=
+//          &format= &status= &usage=used|unused &min_size=&max_size=
+//          &min_width=&max_width=&min_height=&max_height= &date_from=&date_to=
+//          &product_id=&brand_id=&category_id= &sort= &page=&per_page=
+//          (legacy folder browse preserved: no section/search = root/folder
+//          grid with child folders + breadcrumb)
+//   POST   upload (multipart files[] or JSON dataUrl(s)) / create_folder /
+//          restore / retry / bulk actions — see handlers below.
+//   PATCH  bulk alias {ids, action, ...} (canonical: POST /bulk)
+//   PUT    legacy rename {kind: 'file'|'folder', id, name}
+//   DELETE ?file_id=&permanent=1 | ?folder_id= (legacy params preserved;
+//          file delete is now a soft trash unless permanent=1)
+// ---------------------------------------------------------------------------
+
 export async function GET(req: NextRequest) {
   try {
-    const authError = await staffAuthError();
-    if (authError) return authError;
+    const { user, error } = await authorize('view');
+    if (error) return error;
+    await ensureSchema();
+    const schema = await probeSchema();
     const sp = req.nextUrl.searchParams;
-    const folderParam = sp.get('folder_id');
-    const folderId = folderParam ? Number(folderParam) : null;
-    const search = (sp.get('search') || '').trim();
-    const page = Number(sp.get('page') || 1);
-    if (search) {
-      // Jump search: look across every folder, not just the open one.
-      const results = await searchMedia(search, page);
-      return NextResponse.json({ success: true, search_mode: true, breadcrumb: [], ...results });
-    }
-    const [listing, breadcrumb] = await Promise.all([
-      listMedia(folderId, '', page),
-      folderBreadcrumb(folderId),
+    const params = parseListParams(sp);
+    const [listing, nav, counts] = await Promise.all([
+      listFiles(schema, params),
+      folderNav(schema, params.folderId, params.search),
+      sectionCounts(schema),
     ]);
-    return NextResponse.json({ success: true, breadcrumb, ...listing });
-  } catch (error: any) {
-    return mediaErrorResponse(error, 'Failed to load media');
+    return NextResponse.json({
+      success: true,
+      section: params.section,
+      search_mode: Boolean(params.search),
+      breadcrumb: nav.breadcrumb,
+      folders: nav.folders,
+      root_file_count: nav.root_file_count,
+      files: listing.files,
+      total: listing.total,
+      total_bytes: listing.total_bytes,
+      page: listing.page,
+      pages: listing.pages,
+      per_page: listing.per_page,
+      section_counts: counts,
+      ...permissionsPayload(user),
+    });
+  } catch (err: any) {
+    return mediaError(err, 'Failed to load media');
   }
 }
 
-// Create a folder {name, parent_id} or upload an image {folder_id, filename, dataUrl}.
+function toId(value: any): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+async function handleUpload(req: NextRequest): Promise<NextResponse> {
+  const { user, error } = await authorize('upload');
+  if (error) return error;
+  await ensureSchema();
+  const schema = await probeSchema();
+  const contentType = req.headers.get('content-type') || '';
+
+  const shared: Record<string, any> = {};
+  const inputs: Array<{ buffer: Buffer; filename: string; mimeType: string; altText?: string | null }> = [];
+
+  if (contentType.includes('multipart/form-data')) {
+    const form = await req.formData();
+    for (const key of ['folder_id', 'folderId', 'folder_path', 'folder', 'product_id', 'productId',
+      'category_id', 'categoryId', 'category_slug', 'category', 'brand_id', 'brandId',
+      'brand_slug', 'brand', 'section', 'alt_text', 'alt', 'allow_duplicate']) {
+      const v = form.get(key);
+      if (v !== null && typeof v === 'string' && v !== '') shared[key] = v;
+    }
+    const files = [...form.getAll('files'), ...form.getAll('file'), ...form.getAll('files[]')];
+    for (const entry of files) {
+      if (entry && typeof entry === 'object' && 'arrayBuffer' in entry) {
+        const file = entry as File;
+        inputs.push({
+          buffer: Buffer.from(await file.arrayBuffer()),
+          filename: file.name || `upload-${Date.now()}`,
+          mimeType: file.type || 'application/octet-stream',
+        });
+      }
+    }
+    if (!inputs.length) return badRequest('No files were uploaded (expected form field "files" or "file").');
+  } else {
+    const body = await req.json().catch(() => null);
+    if (!body) return badRequest('Invalid request body');
+    Object.assign(shared, body);
+    const items = Array.isArray(body.files) ? body.files : [body];
+    for (const item of items) {
+      const dataUrl = String(item?.dataUrl || item?.data_url || '');
+      const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (!match) {
+        if (items.length === 1) return badRequest('Invalid image data (expected a base64 dataUrl)');
+        inputs.push({ buffer: Buffer.alloc(0), filename: String(item?.filename || 'upload'), mimeType: '' });
+        continue;
+      }
+      inputs.push({
+        buffer: Buffer.from(match[2], 'base64'),
+        filename: String(item?.filename || body.filename || `upload-${Date.now()}`),
+        mimeType: match[1],
+        altText: item?.alt_text || item?.alt || null,
+      });
+    }
+  }
+
+  if (inputs.length > MAX_UPLOAD_FILES) {
+    return badRequest(`Too many files: maximum ${MAX_UPLOAD_FILES} per upload.`);
+  }
+
+  // Slug context (MediaPicker/ProductForm send category_slug/brand_slug,
+  // and ProductForm's legacy `folder` field carries the category slug).
+  const { query: dbQuery } = await import('@/lib/db');
+  const slugId = async (table: string, slug: any): Promise<number | null> => {
+    if (!slug || typeof slug !== 'string') return null;
+    const rows = await dbQuery<any[]>(`SELECT id FROM ${table} WHERE slug = ? LIMIT 1`, [slug]);
+    return rows?.[0] ? Number(rows[0].id) : null;
+  };
+  let categoryId = toId(shared.category_id ?? shared.categoryId);
+  let brandId = toId(shared.brand_id ?? shared.brandId);
+  if (!categoryId) categoryId = await slugId('categories', shared.category_slug || shared.category);
+  if (!brandId) brandId = await slugId('brands', shared.brand_slug || shared.brand);
+  let folderPath: string | null = shared.folder_path || shared.folderPath || null;
+  const productId = toId(shared.product_id ?? shared.productId);
+  if (!folderPath && shared.folder && !productId) {
+    const folderCategoryId = await slugId('categories', shared.folder);
+    if (folderCategoryId) {
+      if (!categoryId) categoryId = folderCategoryId;
+    } else if (!['product', 'products', 'general'].includes(String(shared.folder))) {
+      folderPath = String(shared.folder);
+    }
+  }
+  const base = {
+    folderId: toId(shared.folder_id ?? shared.folderId),
+    folderPath,
+    productId,
+    categoryId,
+    brandId,
+    section: shared.section || null,
+    allowDuplicate: shared.allow_duplicate === true || shared.allow_duplicate === '1' || shared.allowDuplicate === true,
+    uploadedBy: user?.id ? Number(user.id) : null,
+  };
+
+  const results: any[] = [];
+  for (const input of inputs) {
+    try {
+      results.push(
+        await uploadOne(schema, {
+          ...input,
+          ...base,
+          // With product context the generated SEO alt beats the
+          // humanized-filename alt the picker/ProductForm always send.
+          altText: base.productId ? null : input.altText || shared.alt_text || shared.alt || null,
+        })
+      );
+    } catch (err: any) {
+      results.push({ success: false, filename: input.filename, error: err?.message || 'Upload failed' });
+    }
+  }
+  const succeeded = results.filter((r) => r.success);
+  const failed = results.filter((r) => !r.success);
+  if (!succeeded.length) {
+    return NextResponse.json(
+      { success: false, error: failed[0]?.error || 'Upload failed', results },
+      { status: 400 }
+    );
+  }
+  // Legacy single-upload shape stays at the top level (id/url) alongside
+  // the multi-upload results array.
+  const first = succeeded[0];
+  return NextResponse.json(
+    {
+      success: true,
+      id: first.id,
+      url: first.url,
+      filename: first.filename,
+      duplicate: Boolean(first.duplicate),
+      processing_status: first.processing_status,
+      uploaded: succeeded.filter((r) => !r.duplicate).length,
+      duplicates: succeeded.filter((r) => r.duplicate).length,
+      failed: failed.length,
+      results,
+      files: succeeded.map((r) => r.file).filter(Boolean),
+    },
+    { status: failed.length ? 207 : 200 }
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const authError = await staffAuthError();
-    if (authError) return authError;
-    const body = await req.json();
-    if (body?.action === 'create_folder') {
-      const name = String(body.name || '').trim();
-      if (!name) return NextResponse.json({ success: false, error: 'Folder name is required' }, { status: 400 });
-      const parentId = body.parent_id ? Number(body.parent_id) : null;
-      const created = await createMediaFolder(name, parentId);
+    const contentType = req.headers.get('content-type') || '';
+    if (contentType.includes('multipart/form-data')) return handleUpload(req);
+
+    // Peek at the action without consuming the body twice: clone for JSON.
+    const body = await req.clone().json().catch(() => null);
+    const action = String(body?.action || 'upload');
+
+    if (action === 'upload') return handleUpload(req);
+
+    if (action === 'create_folder') {
+      const { error } = await authorize('manageFolders');
+      if (error) return error;
+      await ensureSchema();
+      const name = String(body?.name || '').trim();
+      if (!name) return badRequest('Folder name is required');
+      const parentId = body?.parent_id ? Number(body.parent_id) : null;
+      const created = await mediaLibAny.createMediaFolder(name, parentId);
       return NextResponse.json({ success: true, ...created });
     }
-    if (body?.action === 'upload') {
-      const dataUrl = String(body.dataUrl || '');
-      const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-      if (!match) return NextResponse.json({ success: false, error: 'Invalid image data' }, { status: 400 });
-      const mime = match[1];
-      if (!mime.startsWith('image/')) {
-        return NextResponse.json({ success: false, error: 'Only image files are accepted' }, { status: 400 });
+
+    if (action === 'restore' || action === 'retry' || action === 'retry_optimization' || action === 'optimize') {
+      const id = toId(body?.id ?? body?.file_id);
+      if (!id) return badRequest('A valid media id is required');
+      const { error } = await authorize('edit');
+      if (error) return error;
+      await ensureSchema();
+      const schema = await probeSchema();
+      if (action === 'restore') {
+        const result = await restoreFile(schema, id);
+        if (!result.ok) return NextResponse.json({ success: false, error: result.error }, { status: 404 });
+        return NextResponse.json({ success: true, restored: true, file: await fetchFileDetails(schema, id) });
       }
-      let buffer = Buffer.from(match[2], 'base64');
-      if (buffer.length > 8 * 1024 * 1024) {
-        return NextResponse.json({ success: false, error: 'File too large. Maximum allowed size is 8 MB.' }, { status: 400 });
-      }
-      let outMime = mime;
-      let width: number | null = null;
-      let height: number | null = null;
-      if (mime !== 'image/svg+xml') {
-        buffer = await sharp(buffer, { animated: false })
-          .resize({ width: 1600, withoutEnlargement: true, fit: 'inside' })
-          .webp({ quality: 82 })
-          .toBuffer();
-        outMime = 'image/webp';
-        const meta = await sharp(buffer).metadata();
-        width = meta.width ?? null;
-        height = meta.height ?? null;
-      }
-      const stored = await storeMediaFile({
-        folderId: body.folder_id ? Number(body.folder_id) : null,
-        filename: String(body.filename || `upload-${Date.now()}`),
-        mimeType: outMime,
-        buffer,
-        width,
-        height,
+      const processing = await processFile(schema, id, { force: body?.force !== false });
+      return NextResponse.json({
+        success: processing.ok,
+        processing_status: processing.status,
+        ...(processing.error ? { error: processing.error } : {}),
+        file: await fetchFileDetails(schema, id),
       });
-      return NextResponse.json({ success: true, ...stored });
     }
-    return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
-  } catch (error: any) {
-    return mediaErrorResponse(error, 'Request failed');
+
+    if (action === 'bulk' || Array.isArray(body?.ids)) {
+      return runBulk(req, body);
+    }
+
+    return badRequest(`Unknown action "${action}"`);
+  } catch (err: any) {
+    return mediaError(err, 'Request failed');
   }
 }
 
-// Delete a file (?file_id=) or an empty folder (?folder_id=).
+/**
+ * PATCH {id, alt_text?, filename?, folder_id?, product_id?, …} edits one
+ * file (MEDIA_SYSTEM.md §5.2); PATCH {ids: [...], action} is the bulk alias.
+ */
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => null);
+    if (!body) return badRequest('Invalid request body');
+    if (Array.isArray(body.ids)) return runBulk(req, body);
+    const id = toId(body.id ?? body.file_id ?? req.nextUrl.searchParams.get('id'));
+    if (!id) {
+      return badRequest('PATCH expects {id, ...metadata} for one file or {ids: [...], action} for bulk.');
+    }
+    const { error } = await authorize('edit');
+    if (error) return error;
+    await ensureSchema();
+    const schema = await probeSchema();
+    return patchFileMetadata(schema, id, body);
+  } catch (err: any) {
+    return mediaError(err, 'Update failed');
+  }
+}
+
+// Legacy rename: {kind: 'folder'|'file', id, name}.
+export async function PUT(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => null);
+    const id = toId(body?.id);
+    const name = String(body?.name || '').trim();
+    if (!id || !name) return badRequest('A valid id and name are required');
+    const { error } = await authorize(body?.kind === 'folder' ? 'manageFolders' : 'edit');
+    if (error) return error;
+    await ensureSchema();
+    const ok =
+      body?.kind === 'file'
+        ? await mediaLibAny.renameMediaFile(id, name)
+        : await mediaLibAny.renameMediaFolder(id, name);
+    if (!ok) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return mediaError(err, 'Rename failed');
+  }
+}
+
+// Delete a file (?file_id=, soft trash; &permanent=1 = purge, Super Admin,
+// blocked while referenced) or an empty folder (?folder_id=).
 export async function DELETE(req: NextRequest) {
   try {
-    const authError = await staffAuthError();
-    if (authError) return authError;
     const sp = req.nextUrl.searchParams;
-    const fileId = sp.get('file_id');
-    const folderId = sp.get('folder_id');
+    const fileId = toId(sp.get('file_id') || sp.get('id'));
+    const folderId = toId(sp.get('folder_id'));
+    const permanent = sp.get('permanent') === '1' || sp.get('permanent') === 'true';
+
     if (fileId) {
-      await deleteMediaFile(Number(fileId));
-      return NextResponse.json({ success: true });
+      const { error } = await authorize(permanent ? 'permanentDelete' : 'delete');
+      if (error) return error;
+      await ensureSchema();
+      const schema = await probeSchema();
+      if (permanent) {
+        const result = await permanentDeleteFile(schema, fileId);
+        if (!result.ok) {
+          return NextResponse.json(
+            { success: false, error: result.error, ...(result.usage ? { usage: result.usage } : {}) },
+            { status: result.status }
+          );
+        }
+        return NextResponse.json({ success: true, deleted: true, permanent: true });
+      }
+      const result = await trashFile(schema, fileId);
+      if (!result.ok) {
+        const status = result.error?.includes('not found') ? 404 : 409;
+        return NextResponse.json({ success: false, error: result.error }, { status });
+      }
+      return NextResponse.json({
+        success: true,
+        trashed: true,
+        already_trashed: Boolean(result.already),
+        ...(await referencesPayload(schema, fileId)),
+        file: await fetchFileDetails(schema, fileId),
+      });
     }
+
     if (folderId) {
-      const result = await deleteMediaFolder(Number(folderId));
+      const { error } = await authorize('manageFolders');
+      if (error) return error;
+      await ensureSchema();
+      const schema = await probeSchema();
+      // System folders (Products, Banners, category tree…) are load-bearing
+      // for auto-filing and must not be deleted through the API.
+      const folder = await mediaLibAny.getFolderById(folderId);
+      if (!folder) return NextResponse.json({ success: false, error: 'Folder not found' }, { status: 404 });
+      if (Number(folder.is_system) === 1) {
+        return NextResponse.json(
+          { success: false, error: 'System folders cannot be deleted.' },
+          { status: 403 }
+        );
+      }
+      void schema;
+      const result = await mediaLibAny.deleteMediaFolder(folderId);
       if (result === 'not_empty') {
         return NextResponse.json(
           { success: false, error: 'Folder is not empty. Move or delete its images and subfolders first.' },
@@ -151,32 +376,11 @@ export async function DELETE(req: NextRequest) {
       if (result === 'not_found') {
         return NextResponse.json({ success: false, error: 'Folder not found' }, { status: 404 });
       }
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, deleted: true });
     }
-    return NextResponse.json({ success: false, error: 'Nothing to delete' }, { status: 400 });
-  } catch (error: any) {
-    return mediaErrorResponse(error, 'Delete failed');
-  }
-}
 
-
-// Rename a folder {kind: 'folder', id, name} or a file {kind: 'file', id, name}.
-export async function PUT(req: NextRequest) {
-  try {
-    const authError = await staffAuthError();
-    if (authError) return authError;
-    const body = await req.json();
-    const id = Number(body?.id);
-    const name = String(body?.name || '').trim();
-    if (!Number.isInteger(id) || id <= 0 || !name) {
-      return NextResponse.json({ success: false, error: 'A valid id and name are required' }, { status: 400 });
-    }
-    const ok = body?.kind === 'file'
-      ? await renameMediaFile(id, name)
-      : await renameMediaFolder(id, name);
-    if (!ok) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return mediaErrorResponse(error, 'Rename failed');
+    return badRequest('Nothing to delete: pass ?file_id= or ?folder_id=');
+  } catch (err: any) {
+    return mediaError(err, 'Delete failed');
   }
 }

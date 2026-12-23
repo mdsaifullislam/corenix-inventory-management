@@ -29,10 +29,13 @@ import {
   X,
   Link2,
   ChevronRight,
+  ChevronLeft,
+  GripVertical,
+  RefreshCw,
   LayoutGrid
 } from 'lucide-react';
 import { buildCategoryGroups } from '@/lib/categories-data';
-import MediaPicker from '@/components/admin/MediaPicker';
+import MediaPicker, { MediaSelection } from '@/components/admin/MediaPicker';
 import { adminAlert } from '@/lib/admin-events';
 import ProductOptionsManager, { ProductOptionsPayloadGroup } from '@/components/admin/ProductOptionsManager';
 import ProductSpecialPrices from '@/components/admin/ProductSpecialPrices';
@@ -74,13 +77,66 @@ import {
 } from '@/lib/official-spec-templates';
 
 
+/** One gallery image. Array position IS the order (sent as order_index);
+ *  the primary image lives in formData.primary_image and is starred in. */
+export interface GalleryImage {
+  key: string;
+  url: string;
+  alt_text: string;
+}
+
+/** initial.additionalImages accepts plain URLs (current edit page) or full
+ *  product_images rows ({image_url, alt_text, order_index, is_primary}) so
+ *  saved alt/order survive a round-trip once the caller passes rows. */
+export type InitialImage = string | { image_url?: string; url?: string; alt_text?: string | null; order_index?: number | null; is_primary?: number | boolean };
+
 export interface ProductFormInitial {
   formData: Record<string, any>;
   features: string[];
-  additionalImages: string[];
+  additionalImages: InitialImage[];
   specs: Record<string, string>;
   customSpecs: Array<{ id: string; label: string; value: string; attribute_id?: number }>;
   inventoryShelf: Record<number, string>;
+}
+
+let galleryKeySeq = 0;
+function galleryKey(url: string): string {
+  galleryKeySeq += 1;
+  return `g${galleryKeySeq}-${url}`;
+}
+
+function humanizeFilename(name: string): string {
+  return name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Variant URL for Image Manager files; external URLs have no variants and
+ *  are returned unchanged. The current media route ignores ?variant= and
+ *  serves the original, so these links are safe before variants land. */
+function variantUrl(url: string, variant: 'thumb' | 'listing' | 'detail'): string {
+  return /^\/api\/media\/\d+$/.test(url) ? `${url}?variant=${variant}` : url;
+}
+
+function normalizeInitialGallery(initial: ProductFormInitial | null | undefined, primaryUrl: string): GalleryImage[] {
+  const rows = (initial?.additionalImages ?? [])
+    .map((entry, idx) => {
+      if (typeof entry === 'string') return { url: entry, alt_text: '', order: idx, primary: false };
+      return {
+        url: entry.image_url || entry.url || '',
+        alt_text: entry.alt_text || '',
+        order: typeof entry.order_index === 'number' ? entry.order_index : idx,
+        primary: Boolean(entry.is_primary),
+      };
+    })
+    .filter((r) => r.url && r.url !== primaryUrl && !r.primary)
+    .sort((a, b) => a.order - b.order);
+  const seen = new Set<string>();
+  const out: GalleryImage[] = [];
+  for (const r of rows) {
+    if (seen.has(r.url)) continue;
+    seen.add(r.url);
+    out.push({ key: galleryKey(r.url), url: r.url, alt_text: r.alt_text });
+  }
+  return out;
 }
 
 interface ProductFormProps {
@@ -155,75 +211,253 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   );
   const [inventoryShelf] = useState<Record<number, string>>(() => initial?.inventoryShelf ?? {});
 
-  // Image management state
-  const [additionalImages, setAdditionalImages] = useState<string[]>(() => initial?.additionalImages ?? []);
-  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  // Image management state. Primary stays in formData.primary_image (the
+  // payload shape the products API has always taken); the gallery is an
+  // ordered list whose position becomes order_index on save.
+  const [gallery, setGallery] = useState<GalleryImage[]>(() =>
+    normalizeInitialGallery(initial, initial?.formData?.primary_image || '')
+  );
+  const [primaryAlt, setPrimaryAlt] = useState<string>(() => {
+    const fromForm = initial?.formData?.primary_image_alt;
+    if (typeof fromForm === 'string' && fromForm) return fromForm;
+    const primaryRow = (initial?.additionalImages ?? []).find(
+      (e): e is Exclude<InitialImage, string> => typeof e !== 'string' && Boolean(e.is_primary)
+    );
+    return primaryRow?.alt_text || '';
+  });
+  // What the picker is currently choosing for.
+  const [pickerPurpose, setPickerPurpose] = useState<null | 'primary' | 'gallery' | { replaceKey: string }>(null);
   const [uploadingPrimary, setUploadingPrimary] = useState(false);
-  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(0);
+  const [galleryDragOver, setGalleryDragOver] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState('');
   const primaryFileRef = useRef<HTMLInputElement>(null);
   const galleryFileRef = useRef<HTMLInputElement>(null);
+  const replaceFileRef = useRef<HTMLInputElement>(null);
+  const replaceTargetRef = useRef<string | null>(null);
   const [descVersion, setDescVersion] = useState(0);
 
-  // Upload a file and return its public URL
+  const categorySlug = (categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug as string | undefined;
+  const brandSlug = (brands || []).find((b: any) => String(b.id) === String(formData.brand_id))?.slug as string | undefined;
+
+  /**
+   * Upload one file, returning its stored URL. Preferred: multipart
+   * POST /api/admin/media with product/category/brand context (section
+   * "product" when editing, so the API can auto-file it under the product).
+   * On an explicit error response, fall back to the existing
+   * POST /api/admin/upload shape ({file, folder: categorySlug}). A network
+   * failure does not fall back — the first request may have stored the
+   * file and a retry would duplicate it in the library.
+   */
   const uploadFile = async (file: File): Promise<string | null> => {
     const fd = new FormData();
     fd.append('file', file);
-    // Store the photo in the Image Manager, inside the selected category's folder
-    const catSlug = (categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug;
-    fd.append('folder', catSlug || 'products');
+    fd.append('folder', categorySlug || 'products');
+    if (productId) {
+      fd.append('productId', String(productId));
+      fd.append('product_id', String(productId));
+      fd.append('section', 'product');
+    }
+    if (categorySlug) {
+      fd.append('category', categorySlug);
+      fd.append('category_slug', categorySlug);
+    }
+    if (formData.category_id) fd.append('category_id', String(formData.category_id));
+    if (brandSlug) {
+      fd.append('brand', brandSlug);
+      fd.append('brand_slug', brandSlug);
+    }
+    if (formData.brand_id) fd.append('brand_id', String(formData.brand_id));
+    fd.append('alt_text', humanizeFilename(file.name));
+    const urlFrom = (data: any): string | null => {
+      const node = data?.file || data?.data || (Array.isArray(data?.files) ? data.files[0] : null) || data;
+      if (typeof node?.url === 'string' && node.url) return node.url;
+      const id = Number(node?.id);
+      return id ? `/api/media/${id}` : null;
+    };
     try {
-      const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
-      const data = await res.json();
-      return data.success ? data.url : null;
+      const res = await fetch('/api/admin/media', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success !== false) {
+        const url = urlFrom(data);
+        if (url) return url;
+      }
+      // Explicit rejection (media API not accepting multipart yet) → legacy.
     } catch {
+      adminAlert({ type: 'error', title: 'Upload', message: `Could not upload "${file.name}" — network error.` });
+      return null;
+    }
+    try {
+      const legacy = new FormData();
+      legacy.append('file', file);
+      legacy.append('folder', categorySlug || 'products');
+      const res = await fetch('/api/admin/upload', { method: 'POST', body: legacy });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) return urlFrom(data);
+      adminAlert({ type: 'error', title: 'Upload', message: data.error || `Could not upload "${file.name}".` });
+      return null;
+    } catch {
+      adminAlert({ type: 'error', title: 'Upload', message: `Could not upload "${file.name}".` });
       return null;
     }
   };
 
-  // Upload primary image
+  /** Append images to the gallery, skipping the primary and duplicates. */
+  const addToGallery = (items: Array<{ url: string; alt_text?: string }>) => {
+    setGallery((prev) => {
+      const seen = new Set(prev.map((g) => g.url));
+      if (formData.primary_image) seen.add(formData.primary_image);
+      const additions: GalleryImage[] = [];
+      for (const item of items) {
+        const url = item.url?.trim();
+        if (!url || seen.has(url)) continue;
+        seen.add(url);
+        additions.push({ key: galleryKey(url), url, alt_text: item.alt_text || '' });
+      }
+      return additions.length ? [...prev, ...additions] : prev;
+    });
+  };
+
+  // Upload/replace the primary image (association and gallery untouched).
   const handlePrimaryUpload = async (file: File) => {
     setUploadingPrimary(true);
     const url = await uploadFile(file);
-    if (url) handleChange('primary_image', url);
+    if (url) {
+      handleChange('primary_image', url);
+      if (!primaryAlt) setPrimaryAlt(humanizeFilename(file.name));
+      // If the new primary was sitting in the gallery, drop that copy so
+      // the same image is never saved twice.
+      setGallery((prev) => prev.filter((g) => g.url !== url));
+    }
     setUploadingPrimary(false);
   };
 
-  // Upload one or more gallery images
-  const handleGalleryUpload = async (files: FileList) => {
-    setUploadingGallery(true);
-    const urls: string[] = [];
-    for (const file of Array.from(files)) {
-      const url = await uploadFile(file);
-      if (url) urls.push(url);
+  // Upload one or more gallery images (parallel, picked order preserved).
+  const handleGalleryUpload = async (files: FileList | File[]) => {
+    const list = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (!list.length) return;
+    setUploadingGallery((n) => n + list.length);
+    try {
+      const urls = await Promise.all(list.map((f) => uploadFile(f)));
+      addToGallery(
+        list
+          .map((f, i) => ({ url: urls[i] || '', alt_text: humanizeFilename(f.name) }))
+          .filter((i) => i.url)
+      );
+    } finally {
+      setUploadingGallery((n) => Math.max(0, n - list.length));
     }
-    setAdditionalImages(prev => [...prev, ...urls]);
-    setUploadingGallery(false);
   };
 
   // Add URL to gallery manually
   const addUrlToGallery = () => {
     const trimmed = urlInput.trim();
-    if (trimmed && !additionalImages.includes(trimmed)) {
-      setAdditionalImages(prev => [...prev, trimmed]);
+    if (trimmed) {
+      if (trimmed === formData.primary_image) {
+        adminAlert({ type: 'warning', title: 'Already primary', message: 'That image is already the primary image.' });
+      } else {
+        addToGallery([{ url: trimmed }]);
+      }
     }
     setUrlInput('');
   };
 
-  // Promote a gallery image to primary
-  const promoteToPrimary = (url: string) => {
+  // Star a gallery image as primary: it swaps places with the old primary
+  // (same slot, alt text travels with each image), so order is preserved.
+  const promoteToPrimary = (key: string) => {
+    const item = gallery.find((g) => g.key === key);
+    if (!item) return;
     const oldPrimary = formData.primary_image;
-    handleChange('primary_image', url);
-    setAdditionalImages(prev => [
-      ...(oldPrimary ? [oldPrimary] : []),
-      ...prev.filter(u => u !== url),
-    ]);
+    const oldAlt = primaryAlt;
+    handleChange('primary_image', item.url);
+    setPrimaryAlt(item.alt_text);
+    setGallery((prev) =>
+      oldPrimary
+        ? prev.map((g) => (g.key === key ? { ...g, key: galleryKey(oldPrimary), url: oldPrimary, alt_text: oldAlt } : g))
+        : prev.filter((g) => g.key !== key)
+    );
   };
 
-  // Remove gallery image
-  const removeGalleryImage = (url: string) => {
-    setAdditionalImages(prev => prev.filter(u => u !== url));
+  const removeGalleryImage = (key: string) => {
+    setGallery((prev) => prev.filter((g) => g.key !== key));
   };
+
+  const setGalleryAlt = (key: string, alt: string) => {
+    setGallery((prev) => prev.map((g) => (g.key === key ? { ...g, alt_text: alt } : g)));
+  };
+
+  /** Replace a gallery image in place: same slot/order_index and alt text,
+   *  new file — the product_images association is kept, not re-added. */
+  const replaceGalleryImage = (key: string, url: string, alt?: string) => {
+    if (!url || url === formData.primary_image) {
+      if (url) adminAlert({ type: 'warning', title: 'Already primary', message: 'That image is already the primary image.' });
+      return;
+    }
+    setGallery((prev) => {
+      if (prev.some((g) => g.key !== key && g.url === url)) {
+        adminAlert({ type: 'warning', title: 'Already in gallery', message: 'That image is already in the gallery.' });
+        return prev;
+      }
+      return prev.map((g) => (g.key === key ? { ...g, url, alt_text: g.alt_text || alt || '' } : g));
+    });
+  };
+
+  const handleReplaceUpload = async (file: File) => {
+    const key = replaceTargetRef.current;
+    replaceTargetRef.current = null;
+    if (!key) return;
+    setUploadingGallery((n) => n + 1);
+    try {
+      const url = await uploadFile(file);
+      if (url) replaceGalleryImage(key, url, humanizeFilename(file.name));
+    } finally {
+      setUploadingGallery((n) => Math.max(0, n - 1));
+    }
+  };
+
+  // HTML5 drag reorder: dragging over a card moves the dragged image into
+  // that slot live; the resulting array order is the saved order_index.
+  const dragOverGallery = (overKey: string) => {
+    if (!dragKey || dragKey === overKey) return;
+    setGallery((prev) => {
+      const from = prev.findIndex((g) => g.key === dragKey);
+      const to = prev.findIndex((g) => g.key === overKey);
+      if (from < 0 || to < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  };
+
+  const moveGallery = (key: string, dir: -1 | 1) => {
+    setGallery((prev) => {
+      const from = prev.findIndex((g) => g.key === key);
+      const to = from + dir;
+      if (from < 0 || to < 0 || to >= prev.length) return prev;
+      const next = [...prev];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  };
+
+  const variantLinks = (url: string) => (
+    <span className="flex items-center gap-2 text-[10px] font-semibold">
+      {(['thumb', 'listing', 'detail'] as const).map((v) => (
+        <a
+          key={v}
+          href={variantUrl(url, v)}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sky-400 hover:text-sky-300 hover:underline"
+          title={`Open ${v} variant`}
+        >
+          {v}
+        </a>
+      ))}
+    </span>
+  );
 
   // Dynamic spec values: key->value
   const [specs, setSpecs] = useState<Record<string, string>>(() => initial?.specs ?? {});
@@ -440,7 +674,24 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         is_pc_builder: formData.is_pc_builder,
         pc_builder_component: formData.pc_builder_component,
         primary_image: formData.primary_image,
-        images: additionalImages,
+        // Full ordered image list. primary_image stays the plain string the
+        // API has always taken; images entries are objects (the current API
+        // already maps image.image_url and dedupes against primary_image,
+        // so no duplicate product_images rows) carrying the alt text,
+        // is_primary flag and order_index a newer API can persist.
+        images: [
+          ...(formData.primary_image
+            ? [{ image_url: formData.primary_image, alt_text: primaryAlt || formData.name || '', is_primary: 1, order_index: 0 }]
+            : []),
+          ...gallery
+            .filter((g) => g.url && g.url !== formData.primary_image)
+            .map((g, i) => ({
+              image_url: g.url,
+              alt_text: g.alt_text || formData.name || '',
+              is_primary: !formData.primary_image && i === 0 ? 1 : 0,
+              order_index: (formData.primary_image ? 1 : 0) + i,
+            })),
+        ],
         overview: formData.overview,
         what_in_box: formData.what_in_box,
         warranty_info: formData.warranty_info,
@@ -1124,7 +1375,8 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   {formData.primary_image ? (
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={formData.primary_image} alt="Primary" width={400} height={400} className="w-full h-full object-contain" decoding="async" />
+                      <img src={variantUrl(formData.primary_image, 'listing')} alt={primaryAlt || 'Primary'} width={400} height={400} className="w-full h-full object-contain" decoding="async"
+                        onError={e => { const img = e.currentTarget; if (img.dataset.fallback !== '1') { img.dataset.fallback = '1'; img.src = formData.primary_image; } }} />
                       <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1">
                         {uploadingPrimary ? (
                           <Loader2 className="w-6 h-6 animate-spin text-white" />
@@ -1153,7 +1405,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   onChange={e => { const f = e.target.files?.[0]; if (f) handlePrimaryUpload(f); e.target.value = ''; }}
                 />
 
-                {/* URL input */}
+                {/* URL / alt / actions */}
                 <div className="flex-1 flex flex-col justify-between gap-3">
                   <div>
                     <label className="block text-slate-400 mb-1.5 font-semibold">Image URL</label>
@@ -1165,47 +1417,88 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                       className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors text-xs"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => primaryFileRef.current?.click()}
-                    disabled={uploadingPrimary}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-colors disabled:opacity-50 w-fit"
-                  >
-                    {uploadingPrimary ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                    Upload from Computer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMediaPickerOpen(true)}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-colors w-fit"
-                  >
-                    <Image className="w-3.5 h-3.5" />
-                    Choose from Image Manager
-                  </button>
+                  <div>
+                    <label className="block text-slate-400 mb-1.5 font-semibold">Alt text</label>
+                    <input
+                      type="text"
+                      value={primaryAlt}
+                      onChange={e => setPrimaryAlt(e.target.value)}
+                      placeholder={formData.name || 'Describe the primary image'}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-sky-500 transition-colors text-xs"
+                    />
+                  </div>
+                  {formData.primary_image && (
+                    <div className="flex items-center gap-3">
+                      <span className="text-slate-500 text-[10px] font-semibold uppercase tracking-wider">Variants</span>
+                      {variantLinks(formData.primary_image)}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => primaryFileRef.current?.click()}
+                      disabled={uploadingPrimary}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-colors disabled:opacity-50 w-fit"
+                    >
+                      {uploadingPrimary ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      {formData.primary_image ? 'Replace from Computer' : 'Upload from Computer'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPickerPurpose('primary')}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-colors w-fit"
+                    >
+                      <Image className="w-3.5 h-3.5" />
+                      {formData.primary_image ? 'Replace from Image Manager' : 'Choose from Image Manager'}
+                    </button>
+                    {formData.primary_image && (
+                      <button
+                        type="button"
+                        onClick={() => { handleChange('primary_image', ''); setPrimaryAlt(''); }}
+                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-red-600 text-white font-bold text-xs transition-colors w-fit"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* ── GALLERY IMAGES ── */}
             <div className="rounded-2xl border border-slate-700 bg-slate-800/50 overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between">
+              <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <Image className="w-3.5 h-3.5 text-slate-400" />
                   <span className="font-bold text-slate-200 text-xs uppercase tracking-wider">Gallery Images</span>
-                  <span className="text-slate-500 text-[10px]">({additionalImages.length} added)</span>
+                  <span className="text-slate-500 text-[10px]">({gallery.length} added — drag the grip to reorder)</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => galleryFileRef.current?.click()}
-                  disabled={uploadingGallery}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-[11px] transition-colors disabled:opacity-50"
-                >
-                  {uploadingGallery ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
-                  Add Images
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPickerPurpose('gallery')}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-sky-600 text-slate-200 font-bold text-[11px] transition-colors"
+                  >
+                    <Image className="w-3 h-3" />
+                    Select from Image Manager
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => galleryFileRef.current?.click()}
+                    disabled={uploadingGallery > 0}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-[11px] transition-colors disabled:opacity-50"
+                  >
+                    {uploadingGallery > 0 ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
+                    Add Images
+                  </button>
+                </div>
               </div>
               <input ref={galleryFileRef} type="file" accept="image/*" multiple className="hidden"
                 onChange={e => { if (e.target.files) handleGalleryUpload(e.target.files); e.target.value = ''; }}
+              />
+              <input ref={replaceFileRef} type="file" accept="image/*" className="hidden"
+                onChange={e => { const f = e.target.files?.[0]; if (f) handleReplaceUpload(f); e.target.value = ''; }}
               />
 
               <div className="p-4 space-y-4">
@@ -1231,17 +1524,24 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   </button>
                 </div>
 
-                {/* Drag-and-drop zone for gallery */}
+                {/* Drag-and-drop zone for gallery (multi upload) */}
                 <div
-                  className="border-2 border-dashed border-slate-700 hover:border-sky-500/60 rounded-xl p-6 text-center cursor-pointer transition-colors"
-                  onDragOver={e => e.preventDefault()}
-                  onDrop={e => { e.preventDefault(); if (e.dataTransfer.files) handleGalleryUpload(e.dataTransfer.files); }}
+                  className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
+                    galleryDragOver ? 'border-sky-500 bg-sky-500/10' : 'border-slate-700 hover:border-sky-500/60'
+                  }`}
+                  onDragOver={e => { e.preventDefault(); setGalleryDragOver(true); }}
+                  onDragLeave={() => setGalleryDragOver(false)}
+                  onDrop={e => {
+                    e.preventDefault();
+                    setGalleryDragOver(false);
+                    if (e.dataTransfer.files.length) handleGalleryUpload(e.dataTransfer.files);
+                  }}
                   onClick={() => galleryFileRef.current?.click()}
                 >
-                  {uploadingGallery ? (
+                  {uploadingGallery > 0 ? (
                     <div className="flex flex-col items-center gap-2 text-sky-400">
                       <Loader2 className="w-6 h-6 animate-spin" />
-                      <span className="text-xs font-semibold">Uploading...</span>
+                      <span className="text-xs font-semibold">Uploading {uploadingGallery} image{uploadingGallery === 1 ? '' : 's'}…</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-slate-500">
@@ -1252,46 +1552,130 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   )}
                 </div>
 
-                {/* Gallery grid */}
-                {additionalImages.length > 0 && (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3 mt-2">
-                    {additionalImages.map((url, idx) => (
-                      <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-700 bg-slate-900 aspect-square">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={url} alt={`Gallery ${idx + 1}`} width={160} height={160} className="w-full h-full object-contain" loading="lazy" decoding="async" />
-
-                        {/* Hover overlay with actions */}
-                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => promoteToPrimary(url)}
-                            title="Set as Primary"
-                            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-[10px] font-bold transition-colors"
+                {/* Gallery grid: position = order_index (primary is 0) */}
+                {gallery.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mt-2">
+                    {gallery.map((item, idx) => (
+                      <div
+                        key={item.key}
+                        onDragOver={e => { e.preventDefault(); dragOverGallery(item.key); }}
+                        onDrop={e => e.preventDefault()}
+                        className={`relative group rounded-xl border bg-slate-900 overflow-hidden transition-opacity ${
+                          dragKey === item.key ? 'border-sky-500 opacity-50' : 'border-slate-700'
+                        }`}
+                      >
+                        <div className="relative aspect-square">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={variantUrl(item.url, 'thumb')}
+                            alt={item.alt_text || `Gallery ${idx + 1}`}
+                            width={240}
+                            height={240}
+                            className="w-full h-full object-contain"
+                            loading="lazy"
+                            decoding="async"
+                            onError={e => {
+                              const img = e.currentTarget;
+                              if (img.dataset.fallback !== '1') { img.dataset.fallback = '1'; img.src = item.url; }
+                            }}
+                          />
+                          {/* Order badge */}
+                          <div className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-black/70 text-white text-[9px] font-bold flex items-center justify-center">
+                            {(formData.primary_image ? 1 : 0) + idx + 1}
+                          </div>
+                          {/* Drag grip (only the grip starts a drag, so the
+                              alt input below stays selectable) */}
+                          <div
+                            draggable
+                            onDragStart={e => {
+                              setDragKey(item.key);
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', item.key);
+                            }}
+                            onDragEnd={() => setDragKey(null)}
+                            title="Drag to reorder"
+                            className="absolute top-1 right-1 rounded-md bg-black/70 p-1 text-white cursor-grab active:cursor-grabbing"
                           >
-                            <Star className="w-2.5 h-2.5 fill-black" />
-                            Primary
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeGalleryImage(url)}
-                            title="Remove"
-                            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold transition-colors"
-                          >
-                            <Trash2 className="w-2.5 h-2.5" />
-                            Remove
-                          </button>
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </div>
+                          {/* Hover overlay with actions */}
+                          <div className="absolute inset-x-0 bottom-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 py-1.5">
+                            <button
+                              type="button"
+                              onClick={() => promoteToPrimary(item.key)}
+                              title="Set as primary (star)"
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-[10px] font-bold transition-colors"
+                            >
+                              <Star className="w-2.5 h-2.5 fill-black" />
+                              Primary
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { replaceTargetRef.current = item.key; replaceFileRef.current?.click(); }}
+                              title="Replace image (keeps position and alt text)"
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-700 hover:bg-sky-600 text-white text-[10px] font-bold transition-colors"
+                            >
+                              <RefreshCw className="w-2.5 h-2.5" />
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPickerPurpose({ replaceKey: item.key })}
+                              title="Replace from Image Manager (keeps position and alt text)"
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-700 hover:bg-sky-600 text-white text-[10px] font-bold transition-colors"
+                            >
+                              <Image className="w-2.5 h-2.5" />
+                              Library
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeGalleryImage(item.key)}
+                              title="Remove"
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold transition-colors"
+                            >
+                              <Trash2 className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
                         </div>
-
-                        {/* Index badge */}
-                        <div className="absolute top-1 left-1 w-4 h-4 rounded-full bg-black/70 text-white text-[9px] font-bold flex items-center justify-center">
-                          {idx + 1}
+                        <div className="p-2 space-y-1.5">
+                          <input
+                            type="text"
+                            value={item.alt_text}
+                            onChange={e => setGalleryAlt(item.key, e.target.value)}
+                            placeholder="Alt text"
+                            title="Alt text for this image"
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-sky-500 text-[11px]"
+                          />
+                          <div className="flex items-center justify-between">
+                            {variantLinks(item.url)}
+                            <span className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveGallery(item.key, -1)}
+                                title="Move earlier"
+                                className="p-0.5 text-slate-400 hover:text-white disabled:opacity-30"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === gallery.length - 1}
+                                onClick={() => moveGallery(item.key, 1)}
+                                title="Move later"
+                                className="p-0.5 text-slate-400 hover:text-white disabled:opacity-30"
+                              >
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </span>
+                          </div>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
 
-                {additionalImages.length === 0 && (
+                {gallery.length === 0 && (
                   <p className="text-center text-slate-600 text-[11px] py-2">No gallery images added yet.</p>
                 )}
               </div>
@@ -1301,9 +1685,9 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-800/60 border border-slate-700 text-xs text-slate-400">
               <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0" />
               <span>
-                <strong className="text-slate-200">{1 + additionalImages.length}</strong> image{1 + additionalImages.length !== 1 ? 's' : ''} total —
-                <strong className="text-amber-400 ml-1">1 primary</strong> + <strong className="text-sky-400">{additionalImages.length} gallery</strong>.
-                Hover any gallery image to set it as primary or remove it.
+                <strong className="text-slate-200">{(formData.primary_image ? 1 : 0) + gallery.length}</strong> image{(formData.primary_image ? 1 : 0) + gallery.length !== 1 ? 's' : ''} total —
+                <strong className="text-amber-400 ml-1">{formData.primary_image ? '1 primary' : 'no primary yet'}</strong> + <strong className="text-sky-400">{gallery.length} gallery</strong>.
+                Star a gallery image to make it primary; drag the grip to reorder.
               </span>
             </div>
           </div>
@@ -1862,11 +2246,40 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         )}
       </div>
     <MediaPicker
-      open={mediaPickerOpen}
-      onClose={() => setMediaPickerOpen(false)}
-      onSelect={(url) => {
-        if (!formData.primary_image) handleChange('primary_image', url);
-        setAdditionalImages(prev => (prev.includes(url) ? prev : [...prev, url]));
+      open={pickerPurpose !== null}
+      onClose={() => setPickerPurpose(null)}
+      multiSelect={pickerPurpose === 'gallery'}
+      productId={productId ?? null}
+      categorySlug={categorySlug}
+      brandSlug={brandSlug}
+      section="product"
+      title={
+        pickerPurpose === 'gallery'
+          ? 'Add gallery images'
+          : pickerPurpose === 'primary'
+            ? 'Choose primary image'
+            : 'Replace gallery image'
+      }
+      onSelect={(url: string, item: MediaSelection) => {
+        if (pickerPurpose === 'primary') {
+          handleChange('primary_image', url);
+          if (item.alt_text) setPrimaryAlt(item.alt_text);
+          // Never keep the primary duplicated in the gallery.
+          setGallery((prev) => prev.filter((g) => g.url !== url));
+        } else if (pickerPurpose && typeof pickerPurpose === 'object') {
+          replaceGalleryImage(pickerPurpose.replaceKey, url, item.alt_text);
+        }
+      }}
+      onSelectMany={(items: MediaSelection[]) => {
+        // If there is no primary yet, the first picked image becomes it
+        // and the rest go to the gallery (no duplicate of the primary).
+        if (!formData.primary_image && items.length > 0) {
+          handleChange('primary_image', items[0].url);
+          if (items[0].alt_text) setPrimaryAlt(items[0].alt_text);
+          addToGallery(items.slice(1));
+        } else {
+          addToGallery(items);
+        }
       }}
     />
     </div>

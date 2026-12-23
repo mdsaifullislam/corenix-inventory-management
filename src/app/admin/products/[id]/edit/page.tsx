@@ -93,11 +93,39 @@ export default function EditProductPage() {
           if (inv.shelf_location) inventoryShelf[Number(inv.branch_id)] = inv.shelf_location;
         });
 
-        const primaryImage =
-          p.images?.find((image: any) => image.is_primary)?.image_url || p.images?.[0]?.image_url || '';
-        const additionalImages = (p.images || [])
-          .filter((image: any) => image.image_url && image.image_url !== primaryImage)
-          .map((image: any) => image.image_url);
+        // Full product_images rows (primary included) so ProductForm can
+        // reload each image's alt_text and order_index, not just its URL;
+        // it filters the primary row into the primary slot/alt itself.
+        // Deduped by URL and normalized to a single primary (the first
+        // flagged row, else the first row) so legacy duplicate or
+        // multiple-primary rows don't drop gallery images on reload.
+        const imageRows = (p.images || []).filter(
+          (image: any) => typeof image?.image_url === 'string' && image.image_url.trim()
+        );
+        const primaryRow = imageRows.find((image: any) => image.is_primary) || imageRows[0];
+        const primaryImage = primaryRow?.image_url || '';
+        const additionalImageByUrl = new Map<string, any>();
+        imageRows.forEach((image: any, index: number) => {
+          const orderIndex = image.order_index == null ? NaN : Number(image.order_index);
+          const row = {
+            image_url: image.image_url,
+            alt_text: image.alt_text || '',
+            is_primary: image === primaryRow ? 1 : 0,
+            order_index: Number.isFinite(orderIndex) ? orderIndex : index,
+          };
+          const existing = additionalImageByUrl.get(image.image_url);
+          if (!existing) {
+            additionalImageByUrl.set(image.image_url, row);
+          } else if (image === primaryRow) {
+            additionalImageByUrl.set(image.image_url, {
+              ...row,
+              alt_text: row.alt_text || existing.alt_text,
+            });
+          } else if (!existing.alt_text && row.alt_text) {
+            existing.alt_text = row.alt_text;
+          }
+        });
+        const additionalImages = [...additionalImageByUrl.values()];
 
         let features: string[] = [];
         if (p.description?.key_features_json) {
@@ -165,6 +193,7 @@ export default function EditProductPage() {
             shop2_stock: qty(3),
             rma_stock: qty(4),
             primary_image: primaryImage,
+            primary_image_alt: primaryRow?.alt_text || '',
             spec_vram: '',
             spec_bus: '',
             spec_clock: '',

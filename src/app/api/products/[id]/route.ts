@@ -20,6 +20,134 @@ async function staffAuthError(): Promise<NextResponse | null> {
   return null;
 }
 
+// --- Product image payload normalization ---------------------------------
+// The admin form now sends images as objects
+// ({ image_url, alt_text, is_primary, order_index }, primary first at
+// order_index 0) alongside the plain primary_image string; legacy callers
+// send plain URL strings (primary_image + gallery URLs). Both shapes are
+// normalized to the product_images columns (image_url, alt_text,
+// is_primary, order_index) with these invariants:
+//   * deduped by trimmed URL — primary_image appearing again in images
+//     (the current form does this) never creates a second row;
+//   * exactly one primary when there is at least one image:
+//     primary_image wins when set, else the first entry flagged
+//     is_primary, else the first image (legacy behaviour);
+//   * primary is order_index 0 and the rest follow their supplied
+//     order_index (array position when absent), renumbered contiguously
+//     so gaps/duplicates in the payload cannot persist;
+//   * alt_text falls back to the product name when blank (capped at the
+//     column's 255 chars from the schema dump).
+interface NormalizedProductImage {
+  image_url: string;
+  alt_text: string;
+  is_primary: 0 | 1;
+  order_index: number;
+}
+
+function imageEntryUrl(entry: unknown): string {
+  if (typeof entry === 'string') return entry.trim();
+  if (entry && typeof entry === 'object') {
+    const record = entry as Record<string, unknown>;
+    const url = record.image_url ?? record.url;
+    return typeof url === 'string' ? url.trim() : '';
+  }
+  return '';
+}
+
+function imageEntryAlt(entry: unknown): string {
+  if (entry && typeof entry === 'object') {
+    const alt = (entry as Record<string, unknown>).alt_text;
+    return typeof alt === 'string' ? alt.trim() : '';
+  }
+  return '';
+}
+
+function parseImageFlag(value: unknown): boolean {
+  return (
+    value === true ||
+    value === 1 ||
+    value === '1' ||
+    (typeof value === 'string' && value.toLowerCase() === 'true')
+  );
+}
+
+function normalizeProductImages(
+  primaryImage: unknown,
+  images: unknown,
+  fallbackAlt: unknown
+): NormalizedProductImage[] {
+  const fallback = typeof fallbackAlt === 'string' ? fallbackAlt.trim() : '';
+  const primaryUrl = imageEntryUrl(primaryImage);
+
+  interface Candidate {
+    image_url: string;
+    alt_text: string;
+    flaggedPrimary: boolean;
+    sortOrder: number;
+    position: number;
+  }
+  const byUrl = new Map<string, Candidate>();
+  const list = Array.isArray(images) ? images : [];
+  list.forEach((entry, position) => {
+    const url = imageEntryUrl(entry);
+    if (!url) return;
+    const record =
+      entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : null;
+    const rawOrder = record?.order_index;
+    const parsedOrder =
+      typeof rawOrder === 'number'
+        ? rawOrder
+        : typeof rawOrder === 'string' && rawOrder.trim() !== ''
+          ? Number(rawOrder)
+          : NaN;
+    const sortOrder = Number.isFinite(parsedOrder) ? parsedOrder : position;
+    const alt = imageEntryAlt(entry);
+    const flaggedPrimary = parseImageFlag(record?.is_primary);
+    const existing = byUrl.get(url);
+    if (existing) {
+      // Duplicate URL: keep one row, but don't lose a later alt/primary flag.
+      if (!existing.alt_text && alt) existing.alt_text = alt;
+      existing.flaggedPrimary = existing.flaggedPrimary || flaggedPrimary;
+      existing.sortOrder = Math.min(existing.sortOrder, sortOrder);
+      return;
+    }
+    byUrl.set(url, { image_url: url, alt_text: alt, flaggedPrimary, sortOrder, position });
+  });
+
+  // primary_image sync: it is the primary even when images omits it
+  // (legacy primary + gallery-strings payload) or flags a different row.
+  if (primaryUrl) {
+    const existing = byUrl.get(primaryUrl);
+    if (existing) {
+      if (!existing.alt_text) existing.alt_text = imageEntryAlt(primaryImage);
+    } else {
+      byUrl.set(primaryUrl, {
+        image_url: primaryUrl,
+        alt_text: imageEntryAlt(primaryImage),
+        flaggedPrimary: true,
+        sortOrder: 0,
+        position: -1,
+      });
+    }
+  }
+
+  const candidates = [...byUrl.values()];
+  if (candidates.length === 0) return [];
+  const byOrder = (a: Candidate, b: Candidate) =>
+    a.sortOrder - b.sortOrder || a.position - b.position;
+  const primary =
+    (primaryUrl ? byUrl.get(primaryUrl) : undefined) ??
+    candidates.find((c) => c.flaggedPrimary) ??
+    [...candidates].sort(byOrder)[0];
+  const rest = candidates.filter((c) => c !== primary).sort(byOrder);
+  return [primary, ...rest].map((c, index) => ({
+    image_url: c.image_url,
+    alt_text: (c.alt_text || fallback).slice(0, 255),
+    is_primary: (index === 0 ? 1 : 0) as 0 | 1,
+    order_index: index,
+  }));
+}
+
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
@@ -58,7 +186,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     const safeProduct = staffUser ? product : stripProductCost(product);
 
     const images = await query<any[]>(
-      `SELECT id, image_url, alt_text, is_primary, order_index FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, id ASC`,
+      `SELECT id, image_url, alt_text, is_primary, order_index FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, order_index ASC, id ASC`,
       [productId]
     );
 
@@ -275,32 +403,32 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       ]
     );
 
-    // 2. Replace product images when the edit form sends the full image list.
+    // 2. Replace product images when the edit form sends the full image
+    // list (objects with alt/order incl. the primary at order 0, or legacy
+    // URL strings; deduped against primary_image — see helper above).
+    // An empty list with no primary_image clears all images.
     if (Array.isArray(images)) {
-      const imageUrls = [...new Set([primary_image, ...images]
-        .map((image: any) => typeof image === 'string' ? image : image?.image_url)
-        .filter((url: any) => typeof url === 'string' && url.trim()))];
       await query(`DELETE FROM product_images WHERE product_id = ?`, [productId]);
-      for (const [index, imageUrl] of imageUrls.entries()) {
+      for (const image of normalizeProductImages(primary_image, images, name)) {
         await query(
-          `INSERT INTO product_images (product_id, image_url, alt_text, is_primary) VALUES (?, ?, ?, ?)`,
-          [productId, imageUrl, name, index === 0 ? 1 : 0]
+          `INSERT INTO product_images (product_id, image_url, alt_text, is_primary, order_index) VALUES (?, ?, ?, ?, ?)`,
+          [productId, image.image_url, image.alt_text, image.is_primary, image.order_index]
         );
       }
-    } else if (primary_image) {
-      const existingPrimary = await query<any[]>(
-        `SELECT id FROM product_images WHERE product_id = ? AND is_primary = 1 LIMIT 1`,
+    } else if (imageEntryUrl(primary_image)) {
+      // Legacy partial update (primary_image only, no image list): sync it
+      // as the single primary at order 0 while keeping the existing
+      // gallery's alt text and relative order, deduped by URL. Rewriting
+      // the rows also repairs any legacy duplicate/multiple-primary rows.
+      const existingImages = await query<any[]>(
+        `SELECT image_url, alt_text, is_primary, order_index FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, order_index ASC, id ASC`,
         [productId]
       );
-      if (existingPrimary && existingPrimary.length > 0) {
+      await query(`DELETE FROM product_images WHERE product_id = ?`, [productId]);
+      for (const image of normalizeProductImages(primary_image, existingImages || [], name)) {
         await query(
-          `UPDATE product_images SET image_url = ?, alt_text = ? WHERE id = ?`,
-          [primary_image, name, existingPrimary[0].id]
-        );
-      } else {
-        await query(
-          `INSERT INTO product_images (product_id, image_url, alt_text, is_primary) VALUES (?, ?, ?, 1)`,
-          [productId, primary_image, name]
+          `INSERT INTO product_images (product_id, image_url, alt_text, is_primary, order_index) VALUES (?, ?, ?, ?, ?)`,
+          [productId, image.image_url, image.alt_text, image.is_primary, image.order_index]
         );
       }
     }

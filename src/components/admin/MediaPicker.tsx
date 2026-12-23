@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X, Folder, ChevronRight, Home, Upload, Search, FolderPlus, Pencil, Trash2, Check } from 'lucide-react';
+import { X, Folder, ChevronRight, Home, Upload, Search, FolderPlus, Pencil, Trash2, Check, Loader2 } from 'lucide-react';
 import { confirmDialog } from '@/components/Toast';
 import { adminAlert } from '@/lib/admin-events';
 
@@ -10,25 +10,116 @@ interface FolderItem {
   name: string;
   parent_id: number | null;
   path?: string;
+  file_count?: number;
+  child_count?: number;
 }
+
 interface FileItem {
   id: number;
   filename: string;
   folder_path?: string;
+  // Optional fields a newer media API may return; all read defensively.
+  url?: string;
+  alt_text?: string | null;
+  alt?: string | null;
+  thumb_url?: string;
+  variants?: Record<string, string> | null;
+  width?: number | null;
+  height?: number | null;
 }
 
-// Compact Image Manager picker used inside the product form: browse the
-// category folders, upload a new photo into the current folder, or click an
-// existing photo to use it.
+/** One picked image. `url` is the canonical stored URL (what product_images
+ *  keeps); alt_text is returned so callers can seed per-image alt editing. */
+export interface MediaSelection {
+  id: number | null;
+  url: string;
+  filename: string;
+  alt_text: string;
+}
+
+export interface MediaPickerProps {
+  open: boolean;
+  onClose: () => void;
+  /** Single-select callback (existing callers). Also fired once per image
+   *  is NOT done in multi mode — use onSelectMany there. */
+  onSelect: (url: string, item: MediaSelection) => void;
+  /** Multi-select mode: click toggles, footer confirms with onSelectMany
+   *  (falls back to calling onSelect for each item). */
+  multiSelect?: boolean;
+  onSelectMany?: (items: MediaSelection[]) => void;
+  /** Product context for uploads: sent to the media API and, when set,
+   *  uploads auto-file under the product section/folder. */
+  productId?: number | null;
+  categorySlug?: string | null;
+  brandSlug?: string | null;
+  section?: string;
+  title?: string;
+}
+
+function humanizeFilename(name: string): string {
+  return name
+    .replace(/\.[a-z0-9]+$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function fileUrl(file: FileItem): string {
+  return file.url || `/api/media/${file.id}`;
+}
+
+/** Thumbnail variant URL: prefer an explicit variant from the API, else ask
+ *  the media route for ?variant=thumb (older route ignores the query and
+ *  serves the original, and onError below falls back to the plain URL). */
+function thumbUrl(file: FileItem): string {
+  if (file.thumb_url) return file.thumb_url;
+  if (file.variants?.thumb) return file.variants.thumb;
+  const url = fileUrl(file);
+  return /^\/api\/media\/\d+$/.test(url) ? `${url}?variant=thumb` : url;
+}
+
+function toSelection(file: FileItem): MediaSelection {
+  return {
+    id: file.id ?? null,
+    url: fileUrl(file),
+    filename: file.filename || '',
+    alt_text: (file.alt_text || file.alt || humanizeFilename(file.filename || '')).trim(),
+  };
+}
+
+/** Pull a selection out of an upload response, whatever shape it takes:
+ *  {id,url} (current), {file:{...}}, {files:[...]} (first), {data:{...}}. */
+function selectionFromUpload(data: any, fallbackName: string): MediaSelection | null {
+  const node = data?.file || data?.data || (Array.isArray(data?.files) ? data.files[0] : null) || data;
+  if (!node) return null;
+  const id = Number(node.id) || null;
+  const url = typeof node.url === 'string' && node.url ? node.url : id ? `/api/media/${id}` : '';
+  if (!url) return null;
+  const filename = node.filename || fallbackName;
+  return {
+    id,
+    url,
+    filename,
+    alt_text: String(node.alt_text || node.alt || humanizeFilename(filename)).trim(),
+  };
+}
+
+// Compact Image Manager picker used inside admin forms: browse/search the
+// category folders, upload into the current folder (or the product folder
+// when productId is given), click an image to use it — or, in multiSelect
+// mode, tick several across folders/pages and confirm once.
 export default function MediaPicker({
   open,
   onClose,
   onSelect,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onSelect: (url: string) => void;
-}) {
+  multiSelect = false,
+  onSelectMany,
+  productId,
+  categorySlug,
+  brandSlug,
+  section,
+  title,
+}: MediaPickerProps) {
   const [folderId, setFolderId] = useState<number | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<FolderItem[]>([]);
   const [folders, setFolders] = useState<FolderItem[]>([]);
@@ -38,10 +129,17 @@ export default function MediaPicker({
   const [search, setSearch] = useState('');
   const searchMode = search.length > 0;
   const [pages, setPages] = useState(1);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<number | undefined>(undefined);
+  const [uploading, setUploading] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
   const [newFolderName, setNewFolderName] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ kind: 'folder' | 'file'; id: number; name: string } | null>(null);
+  // Multi-select tray, keyed by URL so it survives folder/search/page hops
+  // and the same image can never be picked twice.
+  const [selected, setSelected] = useState<Map<string, MediaSelection>>(new Map());
 
   const load = useCallback(async () => {
     if (!open) return;
@@ -49,9 +147,10 @@ export default function MediaPicker({
     if (search) params.set('search', search);
     else if (folderId) params.set('folder_id', String(folderId));
     params.set('page', String(page));
+    setLoading(true);
     try {
       const res = await fetch(`/api/admin/media?${params.toString()}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         setLoadError(
           [data.error || `Failed to load media (HTTP ${res.status})`, data.hint].filter(Boolean).join(' ')
@@ -65,12 +164,19 @@ export default function MediaPicker({
       }
     } catch {
       setLoadError('Could not reach the media API. Check the server is running, then reopen the picker.');
+    } finally {
+      setLoading(false);
     }
   }, [open, folderId, page, search]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Fresh tray each time the picker is opened.
+  useEffect(() => {
+    if (open) setSelected(new Map());
+  }, [open]);
 
   if (!open) return null;
 
@@ -81,23 +187,139 @@ export default function MediaPicker({
     setSearchInput('');
   };
 
-  const handleUpload = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    for (const file of Array.from(fileList)) {
+  const pickFile = (file: FileItem) => {
+    const item = toSelection(file);
+    if (!multiSelect) {
+      onSelect(item.url, item);
+      onClose();
+      return;
+    }
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(item.url)) next.delete(item.url);
+      else next.set(item.url, item);
+      return next;
+    });
+  };
+
+  const confirmMulti = () => {
+    const items = Array.from(selected.values());
+    if (!items.length) return;
+    if (onSelectMany) onSelectMany(items);
+    else items.forEach((item) => onSelect(item.url, item));
+    onClose();
+  };
+
+  /**
+   * Upload one file. Preferred route is multipart POST /api/admin/media
+   * carrying the product/category/brand context (section "product" when a
+   * productId is known, so the API can auto-file it). If that route does
+   * not accept multipart yet (explicit error response), fall back to the
+   * existing JSON dataUrl upload shape. A network failure does NOT fall
+   * back — the first request may have stored the file, and retrying would
+   * duplicate it in the library.
+   */
+  const uploadOne = async (file: File): Promise<MediaSelection | null> => {
+    const effectiveSection = section || (productId ? 'product' : undefined);
+    const fd = new FormData();
+    fd.append('file', file);
+    if (folderId) fd.append('folder_id', String(folderId));
+    if (productId) {
+      fd.append('productId', String(productId));
+      fd.append('product_id', String(productId));
+    }
+    if (effectiveSection) fd.append('section', effectiveSection);
+    if (productId && !folderId) fd.append('folder', 'product');
+    if (categorySlug) {
+      fd.append('category', categorySlug);
+      fd.append('category_slug', categorySlug);
+    }
+    if (brandSlug) {
+      fd.append('brand', brandSlug);
+      fd.append('brand_slug', brandSlug);
+    }
+    fd.append('alt_text', humanizeFilename(file.name));
+    try {
+      const res = await fetch('/api/admin/media', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success !== false) {
+        const item = selectionFromUpload(data, file.name);
+        if (item) return item;
+      }
+      // Explicit rejection (e.g. old API parsing multipart as JSON) → fall
+      // through to the legacy shape below.
+    } catch {
+      adminAlert({ type: 'error', title: 'Upload', message: `Could not upload "${file.name}" — network error.` });
+      return null;
+    }
+
+    try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
-      await fetch('/api/admin/media', {
+      const res = await fetch('/api/admin/media', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'upload', folder_id: folderId, filename: file.name, dataUrl }),
+        body: JSON.stringify({
+          action: 'upload',
+          folder_id: folderId,
+          filename: file.name,
+          dataUrl,
+          // Context for a newer API; the current one ignores extra fields.
+          ...(productId ? { productId, product_id: productId } : {}),
+          ...(effectiveSection ? { section: effectiveSection } : {}),
+          ...(categorySlug ? { category_slug: categorySlug } : {}),
+          ...(brandSlug ? { brand_slug: brandSlug } : {}),
+          alt_text: humanizeFilename(file.name),
+        }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        adminAlert({
+          type: 'error',
+          title: 'Upload',
+          message: data.error || `Could not upload "${file.name}" (HTTP ${res.status}).`,
+        });
+        return null;
+      }
+      return selectionFromUpload(data, file.name);
+    } catch {
+      adminAlert({ type: 'error', title: 'Upload', message: `Could not upload "${file.name}".` });
+      return null;
     }
-    if (uploadRef.current) uploadRef.current.value = '';
-    void load();
+  };
+
+  const handleUpload = async (fileList: FileList | File[] | null) => {
+    const list = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    if (!list.length) return;
+    setUploading((n) => n + list.length);
+    const uploaded: MediaSelection[] = [];
+    try {
+      // Parallel, but keep the picked order for the selection tray.
+      const results = await Promise.all(list.map((f) => uploadOne(f)));
+      for (const item of results) if (item) uploaded.push(item);
+    } finally {
+      setUploading((n) => Math.max(0, n - list.length));
+      if (uploadRef.current) uploadRef.current.value = '';
+    }
+    if (!uploaded.length) return;
+    if (multiSelect) {
+      setSelected((prev) => {
+        const next = new Map(prev);
+        for (const item of uploaded) if (!next.has(item.url)) next.set(item.url, item);
+        return next;
+      });
+      void load();
+    } else if (uploaded.length === 1) {
+      // Single upload in single mode = use it straight away.
+      onSelect(uploaded[0].url, uploaded[0]);
+      onClose();
+    } else {
+      void load();
+    }
   };
 
   const createFolder = async () => {
@@ -149,11 +371,16 @@ export default function MediaPicker({
       return;
     }
     adminAlert({ type: 'success', title: 'Deleted', message: `"${name}" removed.` });
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const [url, item] of next) if (item.id === id) next.delete(url);
+      return next;
+    });
     void load();
   };
 
   const tileActions = (kind: 'folder' | 'file', id: number, name: string) => (
-    <span className="absolute right-0.5 top-0.5 hidden gap-1 group-hover:flex">
+    <span className="absolute right-0.5 top-0.5 z-10 hidden gap-1 group-hover:flex">
       <span
         role="button"
         tabIndex={0}
@@ -205,14 +432,31 @@ export default function MediaPicker({
     </span>
   );
 
+  const selectedItems = Array.from(selected.values());
+
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div
-        className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5"
+        className={`w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-navy-900 border shadow-2xl p-5 ${
+          dragOver ? 'border-sky-500 ring-2 ring-sky-500/40' : 'border-slate-200 dark:border-slate-700'
+        }`}
         onClick={(e) => e.stopPropagation()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (e.dataTransfer.files.length) void handleUpload(e.dataTransfer.files);
+        }}
       >
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-black text-slate-900 dark:text-white">Image Manager</h3>
+          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+            {title || 'Image Manager'}
+            {multiSelect && <span className="ml-2 text-[11px] font-bold text-sky-600">select multiple</span>}
+          </h3>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -223,10 +467,12 @@ export default function MediaPicker({
             </button>
             <button
               type="button"
+              disabled={uploading > 0}
               onClick={() => uploadRef.current?.click()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
             >
-              <Upload className="w-3.5 h-3.5" /> Upload here
+              {uploading > 0 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+              {uploading > 0 ? `Uploading ${uploading}…` : productId && !folderId ? 'Upload to product' : 'Upload here'}
             </button>
             <input ref={uploadRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handleUpload(e.target.files)} />
             <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -243,8 +489,8 @@ export default function MediaPicker({
               onChange={(e) => {
                 const v = e.target.value;
                 setSearchInput(v);
-                window.clearTimeout((window as any).__pickerSearchTimer);
-                (window as any).__pickerSearchTimer = window.setTimeout(() => {
+                window.clearTimeout(searchTimer.current);
+                searchTimer.current = window.setTimeout(() => {
                   setSearch(v.trim());
                   setPage(1);
                 }, 400);
@@ -299,7 +545,11 @@ export default function MediaPicker({
           <button type="button" onClick={() => openFolder(null)} className="flex items-center gap-1 font-semibold hover:text-sky-600 cursor-pointer">
             <Home className="w-3 h-3" /> Image Manager
           </button>
-          {searchMode && <span className="font-semibold text-sky-600">Search results for “{search}” — click a folder to jump to it, or an image to use it</span>}
+          {searchMode && (
+            <span className="font-semibold text-sky-600">
+              Search results for “{search}” — click a folder to jump to it, or an image to {multiSelect ? 'tick it' : 'use it'}
+            </span>
+          )}
           {!searchMode && breadcrumb.map((f) => (
             <span key={f.id} className="flex items-center gap-1">
               <ChevronRight className="w-3 h-3" />
@@ -308,6 +558,7 @@ export default function MediaPicker({
               </button>
             </span>
           ))}
+          {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 ml-1" />}
         </div>
 
         {loadError && (
@@ -328,35 +579,67 @@ export default function MediaPicker({
                   <span className="block text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">{f.name}</span>
                 )}
                 {searchMode && f.path && <span className="block text-[9px] text-slate-400 truncate">{f.path}</span>}
+                {!searchMode && typeof f.file_count === 'number' && (
+                  <span className="block text-[9px] text-slate-400">{f.file_count} image{f.file_count === 1 ? '' : 's'}</span>
+                )}
               </button>
               {tileActions('folder', f.id, f.name)}
             </div>
           ))}
-          {files.map((file) => (
-            <div key={file.id} className="relative text-center group">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelect(`/api/media/${file.id}`);
-                  onClose();
-                }}
-                className="w-full cursor-pointer"
-                title={`Use ${file.filename}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/media/${file.id}`} alt={file.filename} className="w-full h-16 object-contain rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 group-hover:border-sky-500" loading="lazy" />
-                {renaming?.kind === 'file' && renaming.id === file.id ? (
-                  renameInput
-                ) : (
-                  <span className="block text-[10px] text-slate-500 truncate mt-0.5">{file.filename}</span>
-                )}
-                {searchMode && file.folder_path && <span className="block text-[9px] text-slate-400 truncate">{file.folder_path}</span>}
-              </button>
-              {tileActions('file', file.id, file.filename)}
-            </div>
-          ))}
-          {!loadError && folders.length === 0 && files.length === 0 && (
-            <p className="col-span-full text-center text-[11px] text-slate-400 py-10">{searchMode ? 'No folders or images match your search.' : 'This folder is empty — upload a photo to store it here.'}</p>
+          {files.map((file) => {
+            const item = toSelection(file);
+            const isPicked = selected.has(item.url);
+            return (
+              <div key={file.id} className="relative text-center group">
+                <button
+                  type="button"
+                  onClick={() => pickFile(file)}
+                  className="w-full cursor-pointer"
+                  title={multiSelect ? `${isPicked ? 'Untick' : 'Tick'} ${file.filename}` : `Use ${file.filename}`}
+                  aria-pressed={multiSelect ? isPicked : undefined}
+                >
+                  <span className="relative block">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={thumbUrl(file)}
+                      alt={item.alt_text || file.filename}
+                      className={`w-full h-16 object-contain rounded-lg bg-slate-50 dark:bg-slate-800 border group-hover:border-sky-500 ${
+                        isPicked ? 'border-sky-500 ring-2 ring-sky-500/50' : 'border-slate-200 dark:border-slate-700'
+                      }`}
+                      loading="lazy"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (img.dataset.fallback !== '1') {
+                          img.dataset.fallback = '1';
+                          img.src = item.url;
+                        }
+                      }}
+                    />
+                    {multiSelect && (
+                      <span
+                        className={`absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded border ${
+                          isPicked ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white/90 text-transparent'
+                        }`}
+                      >
+                        <Check className="h-3 w-3" />
+                      </span>
+                    )}
+                  </span>
+                  {renaming?.kind === 'file' && renaming.id === file.id ? (
+                    renameInput
+                  ) : (
+                    <span className="block text-[10px] text-slate-500 truncate mt-0.5">{file.filename}</span>
+                  )}
+                  {searchMode && file.folder_path && <span className="block text-[9px] text-slate-400 truncate">{file.folder_path}</span>}
+                </button>
+                {tileActions('file', file.id, file.filename)}
+              </div>
+            );
+          })}
+          {!loadError && !loading && folders.length === 0 && files.length === 0 && (
+            <p className="col-span-full text-center text-[11px] text-slate-400 py-10">
+              {searchMode ? 'No folders or images match your search.' : 'This folder is empty — upload or drop a photo to store it here.'}
+            </p>
           )}
         </div>
 
@@ -371,6 +654,87 @@ export default function MediaPicker({
             <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)} className="px-3 py-1 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-600 disabled:opacity-40 cursor-pointer">
               NEXT
             </button>
+          </div>
+        )}
+
+        {multiSelect && (
+          <div className="sticky bottom-0 mt-4 -mb-1 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-900 pt-3">
+            {selectedItems.length > 0 && (
+              <div className="mb-3 flex max-h-28 flex-col gap-1.5 overflow-y-auto">
+                {selectedItems.map((item) => (
+                  <div key={item.url} className="flex items-center gap-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={/^\/api\/media\/\d+$/.test(item.url) ? `${item.url}?variant=thumb` : item.url}
+                      alt=""
+                      className="h-8 w-8 shrink-0 rounded-md border border-slate-200 object-contain dark:border-slate-700"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (img.dataset.fallback !== '1') {
+                          img.dataset.fallback = '1';
+                          img.src = item.url;
+                        }
+                      }}
+                    />
+                    <input
+                      value={item.alt_text}
+                      onChange={(e) =>
+                        setSelected((prev) => {
+                          const next = new Map(prev);
+                          const cur = next.get(item.url);
+                          if (cur) next.set(item.url, { ...cur, alt_text: e.target.value });
+                          return next;
+                        })
+                      }
+                      placeholder="Alt text"
+                      title={`Alt text for ${item.filename}`}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-[11px] text-slate-900 outline-none focus:border-sky-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      title={`Remove ${item.filename} from selection`}
+                      onClick={() =>
+                        setSelected((prev) => {
+                          const next = new Map(prev);
+                          next.delete(item.url);
+                          return next;
+                        })
+                      }
+                      className="shrink-0 p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                {selectedItems.length} selected
+                {selectedItems.length > 0 && (
+                  <button type="button" onClick={() => setSelected(new Map())} className="ml-2 font-semibold text-slate-400 hover:text-red-600 cursor-pointer">
+                    Clear
+                  </button>
+                )}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-[11px] font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedItems.length === 0}
+                  onClick={confirmMulti}
+                  className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                >
+                  Add {selectedItems.length || ''} image{selectedItems.length === 1 ? '' : 's'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
