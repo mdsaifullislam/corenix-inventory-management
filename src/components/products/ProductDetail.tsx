@@ -309,6 +309,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 }
                 model={product.model}
                 sku={product.sku}
+                productName={product.name}
                 blurPrice={priceBlurred}
                 revealAt={offerCampaign?.starts_at ?? null}
               />
