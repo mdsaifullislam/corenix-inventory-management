@@ -122,7 +122,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(brandJsonLd) }} />
       <Navbar />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Brand Banner & Header */}
         <div className="p-8 sm:p-10 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:via-slate-900 dark:to-navy-900 border border-slate-200/80 dark:border-slate-800 mb-10 relative overflow-hidden shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="max-w-3xl space-y-4">
@@ -238,7 +238,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
         </div>
 
         {/* Products Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-5">
           {products.map((p, idx) => (
             <ProductCard key={`brand-prod-${p.id}-${idx}`} product={p} />
           ))}

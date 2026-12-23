@@ -96,7 +96,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
   return (
     <div className="mt-4" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
       <div
-        className={`mb-2 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
+        className={`mb-2 lg:mb-1.5 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
           tone === 'special'
             ? 'text-emerald-700 dark:text-emerald-300'
             : upcoming
@@ -108,14 +108,14 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
         {campaignName ? `${campaignName} · ${label}` : label}
       </div>
       {target !== null && (
-        <div className="flex items-start gap-2 sm:gap-3" aria-hidden="true">
+        <div className="flex items-start gap-2 sm:gap-3 lg:gap-2 2xl:gap-3" aria-hidden="true">
           {units.map((part) => (
             <div key={part.unit} className="flex flex-col items-center">
               <div className="flex gap-1">
                 {part.value.split('').map((digit, i) => (
                   <span
                     key={i}
-                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl ${
+                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl ${
                       upcoming
                         ? tone === 'special'
                           ? 'bg-gradient-to-b from-emerald-400 to-green-600'

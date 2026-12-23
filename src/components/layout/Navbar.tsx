@@ -189,10 +189,10 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
       {/* Main navigation row */}
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 lg:py-2.5 flex items-center justify-between gap-4 lg:gap-3 xl:gap-4">
         {/* Brand Name */}
         <Link href="/" className="flex items-center group flex-shrink-0">
-          <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-950 dark:text-white group-hover:scale-105 transition-transform">
+          <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-[28px] 2xl:text-3xl font-black tracking-tight text-slate-950 dark:text-white group-hover:scale-105 transition-transform">
             {siteName}
           </span>
         </Link>
@@ -213,7 +213,7 @@ export default function Navbar() {
               onFocus={() => { setSearchFocused(true); if (searchQuery.length >= 2) setShowSuggestions(true); }}
               onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
               placeholder="Search RTX 5060, Core i7, DDR5 RAM, Gaming Laptops, SKU..."
-              className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-sky-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
+              className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-sky-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 lg:py-2 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
             <button
@@ -363,7 +363,7 @@ export default function Navbar() {
         </Link>
 
         {/* Action Buttons: PC Builder, Account, Cart */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 lg:gap-1.5 xl:gap-2.5">
           {/* PC Builder Callout Button */}
           <Link
             href="/pc-builder"
@@ -379,7 +379,7 @@ export default function Navbar() {
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
             >
               <Calculator className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span>Calculators</span>
+              <span className="hidden xl:inline">Calculators</span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isToolsOpen ? 'rotate-180' : ''}`} />
             </button>
 

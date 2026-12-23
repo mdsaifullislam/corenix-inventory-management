@@ -504,7 +504,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(categoryJsonLd) }} />
       <Navbar />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-4 flex-wrap">
           <Link href="/" className="hover:text-sky-600 dark:hover:text-brand-400 transition-colors">Home</Link>
@@ -537,7 +537,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
 
         {/* Main Content Layout: Filters Sidebar + Products Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
           {/* Filters Sidebar */}
           <aside className="lg:col-span-3 space-y-6">
             <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5 shadow-xs">
@@ -734,7 +734,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
             {/* Products Grid */}
             {products.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-5">
                 {products.map((p, idx) => (
                   <ProductCard key={`cat-prod-${p.id}-${idx}`} product={p} />
                 ))}

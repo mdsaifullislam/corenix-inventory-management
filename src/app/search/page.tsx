@@ -69,7 +69,7 @@ export default async function SearchPage({ searchParams }: Props) {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Search Header Banner */}
         <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:to-slate-900 border border-slate-200/80 dark:border-slate-800 mb-8 flex items-center justify-between flex-wrap gap-4 shadow-xs">
           <div>
@@ -114,7 +114,7 @@ export default async function SearchPage({ searchParams }: Props) {
         )}
 
         {/* Layout: Facets + Results Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
           {/* Facets Sidebar */}
           <aside className="lg:col-span-3 space-y-6">
             <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5 shadow-xs">
@@ -254,7 +254,7 @@ export default async function SearchPage({ searchParams }: Props) {
 
             {products.length > 0 ? (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-5">
                   {products.map((p) => (
                     <ProductCard key={p.id} product={p} />
                   ))}

@@ -166,13 +166,13 @@ export default function ProductActionButtons({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:gap-2.5">
       {/* Row 1: Wishlist + Add to Cart + Buy Now */}
       <div className="flex gap-2">
         <button
           type="button"
           onClick={handleWishlistToggle}
-          className={`flex items-center gap-2 px-4 h-11 rounded-lg border font-semibold text-sm transition-all flex-shrink-0 ${
+          className={`flex items-center gap-2 px-4 lg:px-3 xl:px-4 h-11 lg:h-10 xl:h-11 rounded-lg border font-semibold text-sm transition-all flex-shrink-0 ${
             isWishlisted
               ? 'border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-400'
               : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
@@ -185,7 +185,7 @@ export default function ProductActionButtons({
         {isCallForPrice ? (
           <a
             href="tel:09600267364"
-            className="flex-1 h-11 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="flex-1 h-11 lg:h-10 xl:h-11 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
           >
             <PhoneCall className="w-4 h-4" />
             <span>Call for Price</span>
@@ -194,7 +194,7 @@ export default function ProductActionButtons({
           <button
             type="button"
             onClick={() => (notified ? undefined : setNotifyKind('restock'))}
-            className={`flex-1 h-11 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-colors ${
+            className={`flex-1 h-11 lg:h-10 xl:h-11 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-colors ${
               notified
                 ? 'bg-emerald-600 text-white cursor-default'
                 : 'border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50'
@@ -207,7 +207,7 @@ export default function ProductActionButtons({
           <button
             type="button"
             onClick={() => (notified ? undefined : setNotifyKind('launch'))}
-            className="flex-1 h-11 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="flex-1 h-11 lg:h-10 xl:h-11 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
           >
             <span>Notify on Release</span>
           </button>
@@ -217,7 +217,7 @@ export default function ProductActionButtons({
             disabled
             aria-disabled="true"
             title="Price revealed when the offer starts"
-            className="flex-1 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+            className="flex-1 h-11 lg:h-10 xl:h-11 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed"
           >
             <Lock className="w-4 h-4" aria-hidden="true" />
             <span>Price reveals at launch</span>
@@ -227,7 +227,7 @@ export default function ProductActionButtons({
             <button
               type="button"
               onClick={handleAddToCart}
-              className={`flex-1 h-11 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm ${
+              className={`flex-1 h-11 lg:h-10 xl:h-11 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm ${
                 added
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   : isPreOrder
@@ -242,7 +242,7 @@ export default function ProductActionButtons({
             <button
               type="button"
               onClick={handleBuyNow}
-              className="flex-1 h-11 rounded-lg bg-[#B8400A] hover:bg-[#93340D] active:bg-[#772D0F] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="flex-1 h-11 lg:h-10 xl:h-11 rounded-lg bg-[#B8400A] hover:bg-[#93340D] active:bg-[#772D0F] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <span>{isPreOrder ? 'Book Now' : 'Buy Now'}</span>
             </button>
@@ -307,13 +307,13 @@ export default function ProductActionButtons({
                 onChange={(e) => setNotifyContact(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') void submitNotify(); }}
                 placeholder="Email or mobile number"
-                className="mt-3 w-full h-11 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-950 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-[#2340D0]"
+                className="mt-3 w-full h-11 lg:h-10 xl:h-11 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-950 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-[#2340D0]"
               />
               <button
                 type="button"
                 disabled={notifySending || notifyContact.trim().length < 5}
                 onClick={() => void submitNotify()}
-                className="mt-3 w-full h-11 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] disabled:opacity-50 text-white font-bold text-sm cursor-pointer"
+                className="mt-3 w-full h-11 lg:h-10 xl:h-11 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] disabled:opacity-50 text-white font-bold text-sm cursor-pointer"
               >
                 {notifySending ? 'Saving…' : 'Notify Me'}
               </button>

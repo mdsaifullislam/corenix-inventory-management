@@ -184,7 +184,7 @@ export default function CategoryNav() {
         className="max-w-[1440px] mx-auto px-4"
         style={measured ? undefined : { overflowX: 'clip' }}
       >
-        <div className="flex items-center min-h-[45px] relative">
+        <div className="flex items-center min-h-[45px] lg:min-h-[40px] relative">
           {/* Sidebar-mode trigger — sits on the LEFT when the bar can't fit everything */}
           {mode === 'sidebar' && (
             <button
@@ -217,7 +217,7 @@ export default function CategoryNav() {
                   <Link
                     href={`/${cat.slug}`}
                     onClick={closeAll}
-                    className={`inline-flex items-center px-2 py-2 text-[13px] font-semibold tracking-tight transition-colors duration-150 ${
+                    className={`inline-flex items-center px-2 xl:px-2.5 py-2 lg:py-1.5 text-[13px] lg:text-[12.5px] xl:text-[13px] font-semibold tracking-tight transition-colors duration-150 ${
                       isActive
                         ? 'text-red-600 dark:text-red-400 font-bold'
                         : 'text-slate-800 dark:text-slate-200 hover:text-red-600 dark:hover:text-red-400'

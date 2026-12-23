@@ -144,7 +144,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
       </div>
 
       {/* Product Image Area - Uniform fixed height for all cards */}
-      <div className="relative flex h-52 sm:h-60 w-full shrink-0 items-center justify-center overflow-hidden bg-[#f8fafc] p-4 sm:p-5 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80">
+      <div className="relative flex h-52 sm:h-60 lg:h-52 xl:h-56 2xl:h-60 w-full shrink-0 items-center justify-center overflow-hidden bg-[#f8fafc] p-4 sm:p-5 lg:p-4 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80">
         <Link
           href={`/${product.slug}`}
           className="flex h-full w-full items-center justify-center"
@@ -174,15 +174,15 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
       </div>
 
       {/* Product Information - Evenly distributed flex layout */}
-      <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+      <div className="flex flex-1 flex-col justify-between p-4 sm:p-5 lg:p-4">
         {product.brand_name && (
           <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-blue-600 dark:text-brand-400">
             {product.brand_name}
           </div>
         )}
         {/* Title: Fixed 2-line box so titles always occupy the exact same vertical space */}
-        <div className="h-11 sm:h-12 overflow-hidden mb-2">
-          <div className="line-clamp-2 text-sm sm:text-base font-semibold leading-snug text-slate-900 dark:text-white">
+        <div className="h-11 sm:h-12 lg:h-11 overflow-hidden mb-2">
+          <div className="line-clamp-2 text-sm sm:text-base lg:text-[15px] font-semibold leading-snug text-slate-900 dark:text-white">
             <Link
               href={`/${product.slug}`}
               title={product.name}

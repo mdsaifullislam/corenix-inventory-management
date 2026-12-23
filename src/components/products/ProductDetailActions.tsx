@@ -43,10 +43,10 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
   const displayImage = selectedImage || variant?.activeImage || images[0]?.image_url || '';
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:gap-2.5">
       {/* ── Main Photo ── */}
       <div
-        className="relative w-full aspect-square rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
+        className="relative w-full aspect-square lg:aspect-auto lg:h-[420px] xl:h-[470px] 2xl:aspect-square 2xl:h-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
         onClick={() => setIsZoomed(true)}
       >
         {/* Earn Points ribbon */}
@@ -61,9 +61,9 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
           alt={product.name}
           width={800}
           height={800}
-          sizes="(max-width: 1024px) 80vw, 560px"
+          sizes="(max-width: 1024px) 80vw, (max-width: 1536px) 500px, 560px"
           priority
-          className="w-4/5 h-4/5 object-contain group-hover:scale-105 transition-transform duration-300"
+          className="w-4/5 h-4/5 lg:w-[88%] lg:h-[88%] object-contain group-hover:scale-105 transition-transform duration-300"
         />
 
         {/* Zoom button */}
@@ -84,7 +84,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
               key={i}
               type="button"
               onClick={() => setSelectedImage(img.image_url)}
-              className={`w-[72px] h-[72px] rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center transition-all ${
+              className={`w-[72px] h-[72px] lg:w-16 lg:h-16 xl:w-[68px] xl:h-[68px] rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center transition-all ${
                 displayImage === img.image_url
                   ? 'border-[#2340D0] dark:border-[#4F6BEA]'
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'

@@ -146,7 +146,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Banner */}
         <div className="p-8 sm:p-10 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:to-slate-900 border border-slate-200/80 dark:border-slate-800 mb-8 flex items-center justify-between flex-wrap gap-4 shadow-xs">
           <div>
@@ -164,7 +164,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
         </div>
 
         {/* Layout: Sidebar Filter + Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
           <aside className="lg:col-span-3 space-y-6">
             <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5 shadow-xs">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200">
@@ -286,7 +286,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
             </div>
 
             {products.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-5">
                 {products.map((p, idx) => (
                   <ProductCard key={`all-prod-${p.id}-${idx}`} product={p} />
                 ))}

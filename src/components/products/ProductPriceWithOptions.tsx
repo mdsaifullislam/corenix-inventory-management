@@ -52,7 +52,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
   const whatsappHref = `https://wa.me/8809600267364?text=${encodeURIComponent(whatsappMessage)}`;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 lg:gap-3">
       {/* Price row + WhatsApp button aligned on the right, vertically
           centred with the price; only wraps below on narrow mobile. */}
       <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap sm:flex-nowrap">
@@ -66,12 +66,12 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           <span className="text-3xl leading-none font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
           <>
-            <span className="text-4xl md:text-[42px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
+            <span className="text-4xl md:text-[42px] lg:text-[38px] xl:text-[40px] 2xl:text-[42px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
               {fmt(currentPrice)}
             </span>
             <span className="text-sm font-medium text-slate-500 dark:text-slate-400">(Cash Price)</span>
             {hasDiscount && (
-              <span className="text-lg md:text-xl leading-none font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
+              <span className="text-lg md:text-xl lg:text-lg xl:text-xl leading-none font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
                 {fmt(regularPrice + adjustment)}
               </span>
             )}
@@ -88,7 +88,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Ask about this product on WhatsApp"
-          className="group relative ml-auto inline-flex h-11 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 text-sm font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
+          className="group relative ml-auto inline-flex h-11 lg:h-10 xl:h-11 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 text-sm font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
         >
           {/* Glossy shine across the top half */}
           <span
@@ -114,7 +114,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
 
       {/* Option selectors — shown directly under the price */}
       {variant && variant.options.length > 0 && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 lg:gap-3">
           {variant.options.map((group) => {
             const selectedId = variant.selected[group.id];
             return (

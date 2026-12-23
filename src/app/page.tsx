@@ -117,7 +117,7 @@ export default async function HomePage() {
 
         {/* TRUST BADGES STRIP */}
         <div className="bg-white dark:bg-navy-900 border-b border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4 text-emerald-500 dark:text-emerald-400 flex-shrink-0" />
               <span className="font-semibold">100% Genuine Official Warranty</span>
@@ -138,13 +138,13 @@ export default async function HomePage() {
 
         {/* FEATURED CATEGORY SHOWCASE */}
         <section className="border-b border-slate-200/80 bg-white py-10 dark:border-slate-800/80 dark:bg-navy-900/40">
-          <div className="mx-auto max-w-7xl px-4">
+          <div className="mx-auto max-w-7xl px-4 lg:px-5 xl:px-6">
             <div className="mb-7 flex items-end justify-between">
             <div>
               <div className="mb-1 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400">
                 Browse by category
               </div>
-              <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+              <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl lg:text-[26px] xl:text-3xl">
                 Featured Categories
               </h2>
             </div>
@@ -191,14 +191,14 @@ export default async function HomePage() {
         </section>
 
         {/* 1. FEATURED PRODUCTS GRID: TRENDING PRODUCTS & HOT DEALS */}
-        <section className="py-16 bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-navy-900/60 dark:via-navy-900/40 dark:to-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="flex items-end justify-between mb-8">
+        <section className="py-16 lg:py-10 xl:py-12 bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-navy-900/60 dark:via-navy-900/40 dark:to-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+            <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400 mb-1">
                   High Demand Hardware
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">
                   Trending Products &amp; Hot Deals
                 </h2>
               </div>
@@ -208,7 +208,7 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-5">
               {landingFeaturedProducts.map((prod, idx) => (
                 <ProductCard key={`feat-prod-${prod.id}-${idx}`} product={prod} />
               ))}
@@ -217,7 +217,7 @@ export default async function HomePage() {
         </section>
 
         {/* 2. TWO BANNERS SIDE BY SIDE (BEFORE GAMING LAPTOP) */}
-        <section className="py-8 max-w-7xl mx-auto px-4">
+        <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Link
               href={beforeLaptopBanners[0]?.link_url || '/graphics-card'}
@@ -250,15 +250,15 @@ export default async function HomePage() {
         </section>
 
         {/* 3. GAMING LAPTOPS SECTION */}
-        <section className="py-16 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="flex items-end justify-between mb-8">
+        <section className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+            <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1 flex items-center gap-1.5">
                   <Laptop className="w-4 h-4" />
                   <span>Portable High-FPS Power</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">
                   Gaming &amp; High-Performance Laptops
                 </h2>
               </div>
@@ -268,7 +268,7 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-5">
               {landingGamingLaptops.map((prod, idx) => (
                 <ProductCard key={`laptop-prod-${prod.id}-${idx}`} product={prod} />
               ))}
@@ -277,7 +277,7 @@ export default async function HomePage() {
         </section>
 
         {/* 4. TWO BANNERS SIDE BY SIDE (AFTER GAMING LAPTOP) */}
-        <section className="py-8 max-w-7xl mx-auto px-4">
+        <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Link
               href={afterLaptopBanners[0]?.link_url || '/monitors'}
@@ -310,15 +310,15 @@ export default async function HomePage() {
         </section>
 
         {/* 5. GAMING PERIPHERALS & ACCESSORIES SECTION */}
-        <section className="py-16 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="flex items-end justify-between mb-8">
+        <section className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+            <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400 mb-1 flex items-center gap-1.5">
                   <Keyboard className="w-4 h-4" />
                   <span>Competitive Esports Gear</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">
                   Gaming Peripherals &amp; Accessories
                 </h2>
               </div>
@@ -328,7 +328,7 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-5">
               {landingAccessories.map((prod, idx) => (
                 <ProductCard key={`acc-prod-${prod.id}-${idx}`} product={prod} />
               ))}
@@ -338,7 +338,7 @@ export default async function HomePage() {
 
         {/* 6. ONE WIDE BANNER (AFTER ACCESSORIES) */}
         {afterAccessoriesBanners[0] && (
-          <section className="py-8 max-w-7xl mx-auto px-4">
+          <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <Link
               href={afterAccessoriesBanners[0].link_url || '/rma'}
               className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.005] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
@@ -356,7 +356,7 @@ export default async function HomePage() {
         )}
 
         {/* INTERACTIVE PC BUILDER CALLOUT BANNER */}
-        <section className="py-16 max-w-7xl mx-auto px-4">
+        <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="relative rounded-3xl p-8 sm:p-12 bg-gradient-to-r from-sky-900 via-slate-900 to-navy-900 border border-sky-500/30 overflow-hidden shadow-xl text-white">
             <div className="absolute right-0 top-0 bottom-0 w-1/2 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-cyan-500/10 via-transparent to-transparent pointer-events-none"></div>
 
@@ -396,7 +396,7 @@ export default async function HomePage() {
 
         {/* OFFICIAL BRANDS DIRECTORY */}
         <section className="py-12 bg-slate-50 dark:bg-navy-900/30 border-t border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4">
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="text-center max-w-xl mx-auto mb-8">
               <span className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400">Authorized Partners</span>
               <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">Official Brand Ecosystem</h2>
@@ -434,10 +434,10 @@ export default async function HomePage() {
         </section>
 
         {/* PHYSICAL BRANCHES LOCATOR HIGHLIGHTS */}
-        <section className="py-16 max-w-7xl mx-auto px-4">
+        <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="text-center max-w-xl mx-auto mb-10">
             <span className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400">Our Presence</span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">Showrooms & Service Centers</h2>
+            <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">Showrooms & Service Centers</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Pick up orders instantly, test components live, or drop off hardware for warranty diagnosis.</p>
           </div>
 
