@@ -22,6 +22,7 @@ type House = {
   total_purchase_amount?: number; total_purchase_paid?: number; total_lend_due?: number;
   total_sales_amount?: number; total_sales_paid?: number; total_sales_due?: number;
   total_purchase_invoices?: number; total_sales_invoices?: number; total_transactions?: number;
+  unregistered?: boolean;
 };
 type Line = {
   id: number; product_id?: number | null; product_name: string; product_brand?: string;
@@ -111,6 +112,7 @@ export default function PurchasesPage() {
   const [payFor, setPayFor] = useState<Invoice | null>(null);
   const [viewInvoice, setViewInvoice] = useState<{ invoice: Invoice; lines: Line[]; payments: Payment[] } | null>(null);
   const [houseForm, setHouseForm] = useState(false);
+  const [busyAction, setBusyAction] = useState(''); // in-flight delete/print, blocks double-submit
 
   // ledger
   const [ledgerHouse, setLedgerHouse] = useState('');
@@ -168,13 +170,18 @@ export default function PurchasesPage() {
   const openInvoice = async (inv: Invoice) => openInvoiceByNo(inv.invoice_no);
 
   const deleteInvoice = async (inv: Invoice) => {
+    if (busyAction) return;
     const ok = await confirmDialog(`Delete invoice ${inv.invoice_no} (${inv.house_name})? Its products and payments will be removed and stock restored. This cannot be undone.`);
     if (!ok) return;
-    const base = inv.type === 'purchase' ? '/api/admin/purchases/other-house' : '/api/admin/purchases/other-house/sales';
-    const r = await fetch(`${base}?invoice_no=${encodeURIComponent(inv.invoice_no)}`, { method: 'DELETE' });
-    const d = await r.json();
-    if (d.success) { showToast(d.message || 'Invoice deleted', 'success'); setViewInvoice(null); loadAll(); }
-    else showToast(d.error || 'Delete failed', 'error');
+    setBusyAction(`delete-invoice-${inv.invoice_no}`);
+    try {
+      const base = inv.type === 'purchase' ? '/api/admin/purchases/other-house' : '/api/admin/purchases/other-house/sales';
+      const r = await fetch(`${base}?invoice_no=${encodeURIComponent(inv.invoice_no)}`, { method: 'DELETE' });
+      const d = await r.json();
+      if (d.success) { showToast(d.message || 'Invoice deleted', 'success'); setViewInvoice(null); loadAll(); }
+      else showToast(d.error || 'Delete failed', 'error');
+    } catch { showToast('Delete failed — could not reach the server', 'error'); }
+    finally { setBusyAction(''); }
   };
 
   const loadLedger = async (house?: string) => {
@@ -187,7 +194,7 @@ export default function PurchasesPage() {
       if (ledgerTo) qs.set('to_date', ledgerTo);
       const r = await fetch(`/api/admin/purchases/other-house/ledger?${qs.toString()}`);
       const d = await r.json();
-      if (!d.success) { setLedgerData(null); showToast('Failed to load the ledger — please try again', 'error'); return; }
+      if (!d.success) { setLedgerData(null); showToast(d.error || 'Failed to load the ledger — please try again', 'error'); return; }
       setLedgerData(d);
     } catch {
       setLedgerData(null);
@@ -197,6 +204,7 @@ export default function PurchasesPage() {
 
   // Print = server-generated PDF opened instantly in the browser viewer.
   const doPrint = (doc: any) => {
+    if (busyAction === 'print') return;
     const body =
       doc?.kind === 'ledger'
         ? { kind: 'ledger', houseName: doc.houseName || '', from: doc.from || '', to: doc.to || '' }
@@ -205,18 +213,28 @@ export default function PurchasesPage() {
       showToast('No invoice selected to print.', 'warning');
       return;
     }
-    postPdfInBrowser('/api/pdf/purchase', body).catch((e) =>
-      showToast(e.message || 'Could not generate the PDF.', 'error')
-    );
+    setBusyAction('print');
+    postPdfInBrowser('/api/pdf/purchase', body)
+      .catch((e) => showToast(e.message || 'Could not generate the PDF.', 'error'))
+      .finally(() => setBusyAction(''));
   };
 
-  const totalPayable = purchaseInvoices.reduce((s, i) => s + Number(i.due_amount || 0), 0);
-  const totalReceivable = saleInvoices.reduce((s, i) => s + Number(i.due_amount || 0), 0);
+  // Open = due > 0; clamp per invoice so an overpaid (negative-due) row
+  // can never shrink what other houses are still owed.
+  const totalPayable = purchaseInvoices.reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
+  const totalReceivable = saleInvoices.reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
 
+  const q = search.trim().toLowerCase();
   const matchSearch = (inv: Invoice) =>
-    !search || inv.invoice_no.toLowerCase().includes(search.toLowerCase()) ||
-    inv.house_name.toLowerCase().includes(search.toLowerCase()) ||
-    (inv.lines || []).some((l) => l.product_name.toLowerCase().includes(search.toLowerCase()));
+    !q || inv.invoice_no.toLowerCase().includes(q) ||
+    inv.house_name.toLowerCase().includes(q) ||
+    (inv.lines || []).some((l) =>
+      l.product_name.toLowerCase().includes(q) ||
+      String(l.serial_number || '').toLowerCase().includes(q));
+  const filteredHouses = houses.filter((h) =>
+    !q || h.name.toLowerCase().includes(q) ||
+    String(h.contact_person || '').toLowerCase().includes(q) ||
+    String(h.phone || '').toLowerCase().includes(q));
 
   const branchName = (id: number) => branches.find((b) => b.id === id)?.name || `Branch ${id}`;
 
@@ -253,7 +271,11 @@ export default function PurchasesPage() {
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2">
         {([
-          ['purchases', 'Purchases'], ['sales', 'Sales'], ['houses', 'Partner Houses'], ['ledger', 'Ledger'], ['pos', 'Distributor POs'],
+          ['purchases', `Purchases (${purchaseInvoices.length})`],
+          ['sales', `Sales (${saleInvoices.length})`],
+          ['houses', `Partner Houses (${houses.length})`],
+          ...(canManage ? [['ledger', 'Ledger']] as const : []),
+          ['pos', `Distributor POs (${pos.length})`],
         ] as const).map(([key, label]) => (
           <button key={key} onClick={() => setTab(key)}
             className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === key ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
@@ -261,10 +283,10 @@ export default function PurchasesPage() {
           </button>
         ))}
         <div className="flex-1" />
-        {(tab === 'purchases' || tab === 'sales') && (
+        {tab !== 'ledger' && (
           <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search invoice, house, product…"
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tab === 'houses' ? 'Search house, contact, phone…' : tab === 'pos' ? 'Search PO, supplier, status…' : 'Search invoice, house, product, serial…'}
               className="pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm w-64 bg-white" />
           </div>
         )}
@@ -324,14 +346,14 @@ export default function PurchasesPage() {
                           </button>
                         )}
                         {canManage && (
-                          <button onClick={() => deleteInvoice(inv)} title="Delete invoice" className="p-1.5 rounded-md hover:bg-red-50 text-red-500"><Trash2 size={16} /></button>
+                          <button onClick={() => deleteInvoice(inv)} disabled={!!busyAction} title="Delete invoice" className="p-1.5 rounded-md hover:bg-red-50 text-red-500 disabled:opacity-40"><Trash2 size={16} /></button>
                         )}
                       </div>
                     </td>
                   </tr>
                 ))}
                 {(tab === 'purchases' ? purchaseInvoices : saleInvoices).filter(matchSearch).length === 0 && (
-                  <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-400">No invoices found.</td></tr>
+                  <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-400">{q ? `No invoices match “${search.trim()}”.` : `No ${tab === 'purchases' ? 'purchase' : 'sale'} invoices yet.`}</td></tr>
                 )}
               </tbody>
             </table>
@@ -342,16 +364,18 @@ export default function PurchasesPage() {
       {/* Partner Houses */}
       {tab === 'houses' && (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
-          {houses.map((h) => (
+          {filteredHouses.map((h) => (
             <div key={h.id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="font-bold text-slate-800">{h.name}</div>
+                  <div className="font-bold text-slate-800">{h.name}
+                    {h.unregistered && <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold align-middle">Not in directory</span>}
+                  </div>
                   <div className="text-xs text-slate-400">{h.contact_person || '—'} · {h.phone || '—'}</div>
                   <div className="text-xs text-slate-400">{h.address || ''}</div>
                 </div>
-                <button onClick={() => { setTab('ledger'); setLedgerHouse(h.name); setLedgerData(null); setTimeout(() => loadLedger(h.name), 30); }}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"><Scale size={13} /> Ledger</button>
+                {canManage && <button onClick={() => { setTab('ledger'); setLedgerHouse(h.name); setLedgerData(null); setTimeout(() => loadLedger(h.name), 30); }}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"><Scale size={13} /> Ledger</button>}
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="bg-slate-50 rounded-lg p-2">
@@ -365,18 +389,23 @@ export default function PurchasesPage() {
                   <div className="text-xs text-red-600">Due {tk(h.total_sales_due)}</div>
                 </div>
               </div>
-              {canManage && (
-                <button onClick={async () => {
+              {canManage && !h.unregistered && (
+                <button disabled={!!busyAction} onClick={async () => {
+                  if (busyAction) return;
                   const ok = await confirmDialog(`Delete partner house "${h.name}"? Houses with invoices cannot be deleted.`);
                   if (!ok) return;
-                  const r = await fetch(`/api/admin/partner-houses?id=${h.id}`, { method: 'DELETE' });
-                  const d = await r.json();
-                  if (d.success) { showToast('House deleted', 'success'); loadAll(); } else showToast(d.error || 'Delete failed', 'error');
-                }} className="text-xs text-red-500 hover:underline">Delete house</button>
+                  setBusyAction(`delete-house-${h.id}`);
+                  try {
+                    const r = await fetch(`/api/admin/partner-houses?id=${h.id}`, { method: 'DELETE' });
+                    const d = await r.json();
+                    if (d.success) { showToast('House deleted', 'success'); loadAll(); } else showToast(d.error || 'Delete failed', 'error');
+                  } catch { showToast('Delete failed — could not reach the server', 'error'); }
+                  finally { setBusyAction(''); }
+                }} className="text-xs text-red-500 hover:underline disabled:opacity-40">Delete house</button>
               )}
             </div>
           ))}
-          {houses.length === 0 && <div className="text-slate-400 bg-white border border-slate-200 rounded-xl p-8 text-center col-span-full">No partner houses yet.</div>}
+          {filteredHouses.length === 0 && <div className="text-slate-400 bg-white border border-slate-200 rounded-xl p-8 text-center col-span-full">{q ? `No partner houses match “${search.trim()}”.` : 'No partner houses yet.'}</div>}
         </div>
       )}
 
@@ -479,7 +508,7 @@ export default function PurchasesPage() {
 
       {/* Distributor POs */}
       {tab === 'pos' && (
-        <PoSection pos={pos} suppliers={suppliers} branches={branches} canManage={canManage} reload={loadAll} />
+        <PoSection pos={pos} suppliers={suppliers} branches={branches} canManage={canManage} canBuy={canBuy} userBranchId={user?.branch_id || null} search={q} reload={loadAll} />
       )}
 
       {/* Modals */}
@@ -629,6 +658,7 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
   const isPurchase = inv.type === 'purchase';
 
   const submit = async () => {
+    if (saving) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) { showToast('Enter a valid amount', 'error'); return; }
     if (amt > Number(inv.due_amount) + 0.001) { showToast('Amount exceeds the invoice due', 'error'); return; }
@@ -702,6 +732,7 @@ function HouseFormModal({ onClose, onSaved }: any) {
   const [f, setF] = useState({ name: '', contactPerson: '', phone: '', address: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const submit = async () => {
+    if (saving) return;
     if (!f.name.trim()) { showToast('House name is required', 'error'); return; }
     setSaving(true);
     try {
@@ -801,6 +832,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
   const usedSerials = new Set(lines.flatMap((l) => l.serials).filter(Boolean));
 
   const submit = async () => {
+    if (saving) return;
     let finalHouse = houseName;
     let hc = contact, hp = phone, ha = address;
     if (houseMode === 'new') {
@@ -811,13 +843,31 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
     if (lines.some((l) => !l.productName.trim() || l.serials.some((s) => !s.trim()))) {
       showToast('Every product needs a name and a serial number for every unit', 'error'); return;
     }
+    if (lines.some((l) => (isPurchase ? l.unitCost : l.unitPrice) <= 0)) {
+      showToast(`Every product needs a ${isPurchase ? 'unit cost' : 'sale price'} above 0`, 'error'); return;
+    }
+    if (isLend && (Number(paidAmount) || 0) > invoiceTotal + 0.001) {
+      showToast('Paid amount exceeds the invoice total', 'error'); return;
+    }
     setSaving(true);
     try {
       if (houseMode === 'new') {
-        await fetch('/api/admin/partner-houses', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newHouse),
-        }).catch(() => {});
+        // Registering the house needs canManagePurchases; a Store Manager
+        // can still record the invoice, the house just stays unregistered
+        // (it still shows, flagged, in the Partner Houses tab). A 409 means
+        // it already exists — fine either way, but say so for real failures.
+        try {
+          const hr = await fetch('/api/admin/partner-houses', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newHouse),
+          });
+          const hd = await hr.json().catch(() => ({}));
+          if (!hd.success && hr.status !== 409) {
+            showToast(`House not added to directory (${hd.error || hr.status}) — invoice will still be recorded`, 'warning');
+          }
+        } catch {
+          showToast('House not added to directory (network) — invoice will still be recorded', 'warning');
+        }
       }
       const body = {
         houseName: finalHouse, houseContact: hc, housePhone: hp, houseAddress: ha,
@@ -1031,32 +1081,107 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
 // ---------------------------------------------------------------------------
 // Distributor purchase orders (existing /api/admin/purchases route)
 // ---------------------------------------------------------------------------
-function PoSection({ pos, suppliers, branches, canManage, reload }: any) {
+function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, search, reload }: any) {
   const [form, setForm] = useState({ supplierId: '', branchId: '', totalAmount: '', paidAmount: '', transportCost: '', notes: '' });
+  const [items, setItems] = useState<{ productId: number | null; productName: string; quantity: number; unitCost: number }[]>([]);
   const [saving, setSaving] = useState(false);
+  const [statusBusy, setStatusBusy] = useState<number | null>(null);
+  const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const picker = useProductSearch({ variant: 'list', pageSize: 20, requireTerm: true });
+
+  // Store/Shop Managers may create POs (canPurchaseProducts) but only for
+  // their own branch — the API forces it, so lock the picker to match.
+  const branchLocked = !canManage && !!userBranchId;
+  const effectiveBranchId = branchLocked ? String(userBranchId) : form.branchId;
+  const itemsTotal = items.reduce((sum, it) => sum + it.quantity * it.unitCost, 0);
+
   const create = async () => {
-    if (!form.supplierId || !form.branchId || !form.totalAmount) { showToast('Supplier, branch and total amount are required', 'error'); return; }
+    if (saving) return;
+    if (!form.supplierId || !effectiveBranchId) { showToast('Supplier and branch are required', 'error'); return; }
+    if (items.length) {
+      if (items.some((it) => !it.productId)) { showToast('Pick a product for every PO item (or remove the item)', 'error'); return; }
+      if (items.some((it) => it.quantity < 1 || it.unitCost <= 0)) { showToast('Every PO item needs a quantity and a unit cost above 0', 'error'); return; }
+    } else if (!(Number(form.totalAmount) > 0)) {
+      showToast('Enter a total amount, or add items and the total is computed for you', 'error'); return;
+    }
+    const paid = Number(form.paidAmount) || 0;
+    const transport = Number(form.transportCost) || 0;
+    const total = items.length ? itemsTotal : Number(form.totalAmount);
+    if (paid < 0 || transport < 0) { showToast('Paid amount and transport cost cannot be negative', 'error'); return; }
+    if (paid > total + transport + 0.001) { showToast('Paid amount exceeds the PO total (including transport)', 'error'); return; }
     setSaving(true);
     try {
       const r = await fetch('/api/admin/purchases', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ supplierId: Number(form.supplierId), branchId: Number(form.branchId), totalAmount: Number(form.totalAmount), paidAmount: Number(form.paidAmount) || 0, transportCost: Number(form.transportCost) || 0, notes: form.notes }),
+        body: JSON.stringify({
+          supplierId: Number(form.supplierId), branchId: Number(effectiveBranchId),
+          // With items the server recomputes the total from qty × unit cost.
+          totalAmount: items.length ? undefined : total,
+          items: items.length ? items.map((it) => ({ productId: it.productId, quantity: it.quantity, unitCost: it.unitCost })) : undefined,
+          paidAmount: paid, transportCost: transport, notes: form.notes,
+        }),
       });
       const d = await r.json();
-      if (d.success) { showToast(`Purchase order ${d.poNumber} created`, 'success'); setForm({ supplierId: '', branchId: '', totalAmount: '', paidAmount: '', transportCost: '', notes: '' }); reload(); }
-      else showToast(d.error || 'Failed to create PO', 'error');
-    } catch { showToast('Failed to create PO', 'error'); }
+      if (d.success) {
+        showToast(`Purchase order ${d.poNumber} created (${tk(d.totalAmount ?? total)})`, 'success');
+        setForm({ supplierId: '', branchId: '', totalAmount: '', paidAmount: '', transportCost: '', notes: '' });
+        setItems([]);
+        reload();
+      } else showToast(d.error || 'Failed to create PO', 'error');
+    } catch { showToast('Failed to create PO — could not reach the server', 'error'); }
     setSaving(false);
   };
-  const setStatus = async (id: number, status: string) => {
-    const r = await fetch('/api/admin/purchases', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status }) });
-    const d = await r.json();
-    if (d.success) { showToast('PO status updated', 'success'); reload(); } else showToast(d.error || 'Update failed', 'error');
+
+  // Valid next statuses mirror the API/DB (partial, not partially_received).
+  const NEXT: Record<string, string[]> = {
+    draft: ['requested', 'cancelled'],
+    requested: ['approved', 'cancelled'],
+    approved: ['ordered', 'cancelled'],
+    ordered: ['partial', 'received', 'cancelled'],
+    partial: ['received'],
+    received: [],
+    cancelled: [],
   };
+  const LABEL: Record<string, string> = {
+    draft: 'Draft', requested: 'Requested', approved: 'Approved', ordered: 'Ordered',
+    partial: 'Partially Received', received: 'Received', cancelled: 'Cancelled',
+  };
+  const normStatus = (st: string) => (st === 'partially_received' ? 'partial' : st);
+
+  const setStatus = async (po: any, status: string) => {
+    if (statusBusy != null || status === normStatus(po.status)) return;
+    if (status === 'received' && Number(po.item_count || 0) > 0) {
+      const remaining = Number(po.ordered_qty || 0) - Number(po.received_qty || 0);
+      const ok = await confirmDialog(`Mark ${po.po_number} received? ${remaining} remaining unit(s) will be added to ${po.branch_name} stock. This cannot be undone.`);
+      if (!ok) return;
+    }
+    if (status === 'cancelled') {
+      const ok = await confirmDialog(`Cancel ${po.po_number}?`);
+      if (!ok) return;
+    }
+    setStatusBusy(po.id);
+    try {
+      const r = await fetch('/api/admin/purchases', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: po.id, status }) });
+      const d = await r.json();
+      if (d.success) { showToast(d.message || 'PO status updated', 'success'); reload(); }
+      else showToast(d.error || 'Update failed', 'error');
+    } catch { showToast('Update failed — could not reach the server', 'error'); }
+    finally { setStatusBusy(null); }
+  };
+
+  const visible = pos.filter((po: any) =>
+    !search ||
+    String(po.po_number || '').toLowerCase().includes(search) ||
+    String(po.supplier_name || '').toLowerCase().includes(search) ||
+    String(po.branch_name || '').toLowerCase().includes(search) ||
+    (LABEL[normStatus(po.status)] || po.status || '').toLowerCase().includes(search));
+  const poDue = (po: any) => Math.max(0,
+    Number(po.total_amount || 0) + Number(po.transport_cost || 0) + Number(po.other_cost || 0) - Number(po.paid_amount || 0));
+
   const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm';
   return (
     <div className="space-y-3">
-      {canManage && (
+      {canBuy && (
         <div className="bg-white rounded-xl border border-slate-200 p-4">
           <div className="font-bold mb-3 flex items-center gap-2"><Truck size={16} /> New Distributor Purchase Order</div>
           <div className="grid md:grid-cols-6 gap-3">
@@ -1064,16 +1189,65 @@ function PoSection({ pos, suppliers, branches, canManage, reload }: any) {
               <option value="">Supplier…</option>
               {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <select value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })} className={inputCls}>
+            <select value={effectiveBranchId} disabled={branchLocked} onChange={(e) => setForm({ ...form, branchId: e.target.value })} className={inputCls} title={branchLocked ? 'Locked to your branch' : undefined}>
               <option value="">Branch…</option>
               {branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
-            <input type="number" placeholder="Total amount" value={form.totalAmount} onChange={(e) => setForm({ ...form, totalAmount: e.target.value })} className={inputCls} />
-            <input type="number" placeholder="Paid amount" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} className={inputCls} />
-            <input type="number" placeholder="Transport cost" value={form.transportCost} onChange={(e) => setForm({ ...form, transportCost: e.target.value })} className={inputCls} />
+            <input type="number" min={0} placeholder={items.length ? `Total ${tk(itemsTotal)} (from items)` : 'Total amount'} value={items.length ? '' : form.totalAmount} disabled={items.length > 0} onChange={(e) => setForm({ ...form, totalAmount: e.target.value })} className={inputCls} />
+            <input type="number" min={0} placeholder="Paid amount" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} className={inputCls} />
+            <input type="number" min={0} placeholder="Transport cost" value={form.transportCost} onChange={(e) => setForm({ ...form, transportCost: e.target.value })} className={inputCls} />
             <button onClick={create} disabled={saving} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Create PO'}</button>
           </div>
+
+          {/* Optional line items: with items, the total is computed
+              server-side and marking Received adds them to stock. */}
+          <div className="mt-3 space-y-2">
+            {items.map((it, i) => (
+              <div key={i} className="grid md:grid-cols-12 gap-2 items-center">
+                <div className="md:col-span-6 relative">
+                  <input value={it.productName} placeholder="Search product…"
+                    onChange={(e) => {
+                      setItems(items.map((x, j) => (j === i ? { ...x, productName: e.target.value, productId: null } : x)));
+                      setPickerFor(i); picker.setSearch(e.target.value);
+                    }}
+                    onFocus={() => { setPickerFor(i); picker.setSearch(it.productName); }} className={inputCls} />
+                  {pickerFor === i && it.productName.trim() && !it.productId && (
+                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                      {picker.search !== it.productName || (picker.searching && picker.products.length === 0) ? (
+                        <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>
+                      ) : picker.searchError ? (
+                        <div className="px-3 py-2 text-xs text-red-500">{picker.searchError}</div>
+                      ) : picker.products.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-slate-400">No products match “{it.productName.trim()}”</div>
+                      ) : picker.products.slice(0, 8).map((prod: any) => (
+                        <button key={prod.id} onClick={() => {
+                          setItems(items.map((x, j) => (j === i ? { ...x, productId: prod.id, productName: prod.name, unitCost: x.unitCost || Number(prod.purchase_cost || 0) } : x)));
+                          setPickerFor(null); picker.setSearch('');
+                        }} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50">
+                          <span className="font-medium">{prod.name}</span>
+                          <span className="block text-xs text-slate-400">{prod.brand_name} · {prod.category_name} · Cost {tk(prod.purchase_cost || prod.selling_price)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <input type="number" min={1} value={it.quantity} title="Quantity"
+                  onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : x)))}
+                  className="md:col-span-2 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                <input type="number" min={0} value={it.unitCost || ''} placeholder="Unit cost"
+                  onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, unitCost: Number(e.target.value) || 0 } : x)))}
+                  className="md:col-span-2 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                <div className="md:col-span-1 text-right font-semibold text-sm">{tk(it.quantity * it.unitCost)}</div>
+                <button onClick={() => setItems(items.filter((_, j) => j !== i))} title="Remove item" className="md:col-span-1 p-1.5 rounded-md hover:bg-red-50 text-red-500 justify-self-end"><Trash2 size={15} /></button>
+              </div>
+            ))}
+            <button onClick={() => setItems([...items, { productId: null, productName: '', quantity: 1, unitCost: 0 }])}
+              className="text-sm text-blue-600 font-semibold flex items-center gap-1"><Plus size={15} /> Add Item</button>
+            {items.length > 0 && <span className="text-xs text-slate-400 ml-2">Total {tk(itemsTotal)} computed from items; stock is added when the PO is marked Received.</span>}
+          </div>
+
           <input placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={`${inputCls} mt-3`} />
+          {suppliers.length === 0 && <div className="text-xs text-amber-600 mt-2">No active suppliers — add one under Suppliers before creating a PO.</div>}
         </div>
       )}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -1086,32 +1260,49 @@ function PoSection({ pos, suppliers, branches, canManage, reload }: any) {
                 <th className="px-4 py-3 font-semibold">Branch</th>
                 <th className="px-4 py-3 font-semibold text-right">Total</th>
                 <th className="px-4 py-3 font-semibold text-right">Paid</th>
+                <th className="px-4 py-3 font-semibold text-right">Due</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Date</th>
               </tr>
             </thead>
             <tbody>
-              {pos.map((po: any) => (
+              {visible.map((po: any) => {
+                const st = normStatus(po.status);
+                const next = NEXT[st] || [];
+                return (
                 <tr key={po.id} className="border-t border-slate-100">
-                  <td className="px-4 py-3 font-semibold">{po.po_number}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold">{po.po_number}</div>
+                    {Number(po.item_count || 0) > 0 && (
+                      <div className="text-xs text-slate-400">{po.item_count} item{Number(po.item_count) === 1 ? '' : 's'} · {po.received_qty}/{po.ordered_qty} units received</div>
+                    )}
+                  </td>
                   <td className="px-4 py-3">{po.supplier_name}</td>
                   <td className="px-4 py-3 text-slate-500">{po.branch_name}</td>
                   <td className="px-4 py-3 text-right font-semibold">{tk(po.total_amount)}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{tk(po.paid_amount)}</td>
+                  <td className="px-4 py-3 text-right text-red-600 font-semibold">{tk(poDue(po))}</td>
                   <td className="px-4 py-3">
-                    {canManage ? (
-                      <select value={po.status} onChange={(e) => setStatus(po.id, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-xs">
-                        <option value="ordered">Ordered</option>
-                        <option value="partially_received">Partially Received</option>
-                        <option value="received">Received</option>
-                        <option value="cancelled">Cancelled</option>
+                    {canManage && next.length > 0 ? (
+                      <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
+                        <option value={st}>{LABEL[st] || st}</option>
+                        {next.map((n) => <option key={n} value={n}>{LABEL[n]}</option>)}
                       </select>
-                    ) : <span className="capitalize">{String(po.status).replace('_', ' ')}</span>}
+                    ) : (
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${st === 'received' ? 'bg-emerald-100 text-emerald-700' : st === 'cancelled' ? 'bg-slate-100 text-slate-500' : st === 'partial' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                        {LABEL[st] || st}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-slate-500">{fmtDate(po.created_at)}</td>
                 </tr>
-              ))}
-              {pos.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">No distributor purchase orders yet.</td></tr>}
+                );
+              })}
+              {visible.length === 0 && (
+                <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                  {search ? 'No purchase orders match your search.' : 'No distributor purchase orders yet.'}
+                </td></tr>
+              )}
             </tbody>
           </table>
         </div>

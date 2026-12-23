@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, queryOne } from '@/lib/db';
+import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import {
-  normName, deriveStatus, getInvoiceByNo, nextPurchaseInvoiceNo, applyInvoicePayment, resolveUnitSerials,
+  normName, deriveStatus, getInvoiceByNo, nextPurchaseInvoiceNo, applyInvoicePayment,
   expandSerialField, registerPurchaseSerials, unregisterPurchaseSerials,
+  validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock, PartnerStockError,
+  PartnerPaymentError,
 } from '@/lib/partner-invoices';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
@@ -13,6 +15,12 @@ export const dynamic = 'force-dynamic';
 // Partner-house PURCHASES on the invoice-header model:
 // partner_invoices (type='purchase') is the money record; other_house_purchases
 // rows are its line items (invoice_id). Payments go through applyInvoicePayment.
+//
+// Stock model (see partner-invoices.ts): an 'in_stock' purchase line IS the
+// sellable unit (POS other-house item + partner-sale picker). Purchases do
+// NOT add regular inventory quantity and serials register as 'reserved', so
+// one physical unit can only be sold once. `addToInventory: false` additionally
+// skips serial registration (unit exists only on the invoice line).
 
 export async function GET() {
   try {
@@ -20,6 +28,7 @@ export async function GET() {
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     if (!canPurchaseProducts(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
 
+    await ensurePartnerInvoiceTables();
     const invoices = await query<any[]>(
       `SELECT * FROM partner_invoices WHERE type = 'purchase' ORDER BY created_at DESC, id DESC`
     );
@@ -52,152 +61,216 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const houseName = normName(body.houseName);
-    const branchId = Number(body.branchId) || 1;
+    const branchId = Number(body.branchId);
     const rawItems = Array.isArray(body.items) && body.items.length > 0 ? body.items : [body];
     const items = rawItems.map((it: any) => ({
-      productId: it.productId ? Number(it.productId) : null,
+      productId: it.productId != null && it.productId !== '' ? Number(it.productId) : null,
       productName: String(it.productName || '').trim(),
       productBrand: it.productBrand?.trim() || null,
       productCategory: it.productCategory?.trim() || null,
       productModel: it.productModel?.trim() || null,
       serialNumber: String(it.serialNumber || '').trim(),
-      serialNumbers: Array.isArray(it.serialNumbers) ? it.serialNumbers.map((s: any) => String(s || '').trim()).filter(Boolean) : [],
-      quantity: Math.max(1, Number(it.quantity) || 1),
-      unitCost: Number(it.unitCost) || 0,
-      sellingPrice: it.sellingPrice != null ? Number(it.sellingPrice) : null,
+      serialNumbers: Array.isArray(it.serialNumbers) ? it.serialNumbers.map((s: any) => String(s ?? '')) : [],
+      quantity: Number(it.quantity ?? 1),
+      unitCost: Number(it.unitCost ?? 0),
+      sellingPrice: it.sellingPrice != null && it.sellingPrice !== '' ? Number(it.sellingPrice) : null,
       warrantyPeriod: it.warrantyPeriod?.trim() || '1 Year Official Warranty',
+      serials: [] as string[],
     }));
+
     if (!houseName) return NextResponse.json({ success: false, error: 'Partner house is required.' }, { status: 400 });
-    if (items.some((it: any) => !it.productName || (!it.serialNumber && it.serialNumbers.length === 0))) {
-      return NextResponse.json({ success: false, error: 'Every product needs a name and serial numbers (one per unit).' }, { status: 400 });
+    if (!Number.isInteger(branchId) || branchId <= 0) {
+      return NextResponse.json({ success: false, error: 'A valid branch is required.' }, { status: 400 });
+    }
+    const seenSerials = new Map<string, string>();
+    for (const it of items) {
+      if (!it.productName) return NextResponse.json({ success: false, error: 'Every product needs a name.' }, { status: 400 });
+      if (it.productId != null && (!Number.isInteger(it.productId) || it.productId <= 0)) {
+        return NextResponse.json({ success: false, error: `Invalid product for "${it.productName}".` }, { status: 400 });
+      }
+      if (!Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > 500) {
+        return NextResponse.json({ success: false, error: `Quantity for "${it.productName}" must be a whole number between 1 and 500.` }, { status: 400 });
+      }
+      if (!Number.isFinite(it.unitCost) || it.unitCost < 0) {
+        return NextResponse.json({ success: false, error: `Unit cost for "${it.productName}" cannot be negative.` }, { status: 400 });
+      }
+      if (it.sellingPrice != null && (!Number.isFinite(it.sellingPrice) || it.sellingPrice < 0)) {
+        return NextResponse.json({ success: false, error: `Selling price for "${it.productName}" cannot be negative.` }, { status: 400 });
+      }
+      const checked = validateUnitSerials(it.serialNumber, it.serialNumbers, it.quantity);
+      if ('error' in checked) {
+        return NextResponse.json({ success: false, error: `"${it.productName}": ${checked.error}` }, { status: 400 });
+      }
+      it.serials = checked.serials;
+      for (const s of it.serials) {
+        const key = s.toLowerCase();
+        if (seenSerials.has(key)) {
+          return NextResponse.json({ success: false, error: `Serial number ${s} appears more than once on this invoice.` }, { status: 400 });
+        }
+        seenSerials.set(key, s);
+      }
+    }
+    const paidInput = body.paidAmount != null && body.paidAmount !== '' ? Number(body.paidAmount) : 0;
+    if (!Number.isFinite(paidInput) || paidInput < 0) {
+      return NextResponse.json({ success: false, error: 'Paid amount cannot be negative.' }, { status: 400 });
     }
 
     const addToInventory = body.addToInventory !== false;
     const isLend = body.isLend !== false;
     const invoiceTotal = items.reduce((s: number, it: any) => s + it.unitCost * it.quantity, 0);
-    const initialPaid = isLend ? Math.min(Number(body.paidAmount) || 0, invoiceTotal) : invoiceTotal;
-    const invoiceNo = await nextPurchaseInvoiceNo();
+    const initialPaid = isLend ? Math.min(paidInput, invoiceTotal) : invoiceTotal;
 
-    const headerResult: any = await query(
-      `INSERT INTO partner_invoices (invoice_no, type, house_name, house_contact, house_phone, house_address, branch_id, total_amount, paid_amount, due_amount, is_lend, payment_status, payment_method, payment_reference, notes, created_by)
-       VALUES (?, 'purchase', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        invoiceNo, houseName,
-        body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
-        branchId, invoiceTotal, initialPaid, invoiceTotal - initialPaid,
-        isLend ? 1 : 0, deriveStatus(initialPaid, invoiceTotal - initialPaid),
-        initialPaid > 0 ? (body.paymentMethod || 'Cash') : null,
-        body.paymentReference?.trim() || null,
-        body.notes?.trim() || null, user.id,
-      ]
-    );
-    const invoiceId = headerResult?.insertId;
-    if (!invoiceId) {
-      return NextResponse.json({ success: false, error: 'Failed to create the invoice. Please try again.' }, { status: 500 });
-    }
+    await ensurePartnerInvoiceTables();
+    const result = await withTransaction(async (conn) => {
+      // Serialise stock mutations: invoice numbering, duplicate-serial checks
+      // and inserts below cannot interleave with another purchase/sale/delete.
+      // This is also the double-submit guard — a repeat submit finds its
+      // serials already in stock and is rejected as a duplicate.
+      await lockPartnerStock(conn);
 
-    // Insert lines — ONE LINE PER PRODUCT with its quantity; every unit's
-    // serial number is stored as a list on that line (Serial 1..N under the
-    // product on the invoice). The upfront payment is allocated across the
-    // product lines in order.
-    let remainingPaid = initialPaid;
-    const insertedIds: number[] = [];
-    const rollback = async () => {
-      for (let j = 0; j < insertedIds.length; j++) {
-        const prev = items[j];
-        if (addToInventory && prev.productId) {
-          await query(`UPDATE inventory SET quantity = GREATEST(0, quantity - ?) WHERE product_id = ? AND branch_id = ?`, [prev.quantity, prev.productId, branchId]);
-          await query(`DELETE FROM inventory_transactions WHERE reference_type = 'other_house_purchase' AND reference_id = ?`, [insertedIds[j]]);
+      const [branchRows] = await conn.query<any[]>(
+        `SELECT id FROM branches WHERE id = ? AND is_active = 1`, [branchId]
+      );
+      if (!branchRows.length) throw new PartnerStockError(400, 'Selected branch does not exist or is inactive.');
+
+      // House must be registered (the form registers new houses first); the
+      // registered spelling becomes canonical so ledgers don't split on case.
+      const [houseRows] = await conn.query<any[]>(
+        `SELECT name FROM partner_houses
+         WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = lower(?) ORDER BY id LIMIT 1`,
+        [houseName]
+      );
+      if (!houseRows.length) {
+        throw new PartnerStockError(400, `Partner house "${houseName}" is not registered. Add it under Partner Houses first.`);
+      }
+      const canonicalHouse = houseRows[0].name;
+
+      const productIds = [...new Set(items.map((it: any) => it.productId).filter(Boolean))];
+      if (productIds.length) {
+        const [found] = await conn.query<any[]>(
+          `SELECT id FROM products WHERE id IN (${productIds.map(() => '?').join(',')})`, productIds
+        );
+        if (found.length !== productIds.length) {
+          throw new PartnerStockError(400, 'One of the selected products no longer exists. Pick the product again.');
         }
       }
-      await query(`DELETE FROM other_house_purchases WHERE invoice_id = ?`, [invoiceId]);
-      await query(`DELETE FROM partner_invoices WHERE id = ?`, [invoiceId]);
-    };
 
-    for (const it of items) {
-      const serials = resolveUnitSerials(it.serialNumber, it.serialNumbers, it.quantity);
-      const serialField = serials.join(', ');
-      const lineTotal = it.unitCost * it.quantity;
-      const linePaid = Math.min(remainingPaid, lineTotal);
-      remainingPaid -= linePaid;
-      const lineDue = lineTotal - linePaid;
-      const insertResult: any = await query(
-        `INSERT INTO other_house_purchases (
-          tracking_number, invoice_no, invoice_id, house_name, house_contact, house_phone, house_address,
-          branch_id, product_id, product_name, product_brand, product_category, product_model,
-          serial_number, quantity, unit_cost, total_cost, selling_price, warranty_period,
-          is_lend, payment_status, paid_amount, due_amount,
-          payment_method, payment_reference, paid_at, paid_by_name, payment_notes,
-          status, notes, created_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?, ?)`,
+      // Duplicate serials against live stock: registry rows not yet sold, and
+      // units still sitting on in-stock partner lines (incl. lines with no
+      // catalogue product, which have no registry row).
+      const allSerials = items.flatMap((it: any) => it.serials);
+      const [registry] = await conn.query<any[]>(
+        `SELECT serial_number, status FROM product_serials
+         WHERE lower(serial_number) IN (${allSerials.map(() => 'lower(?)').join(',')}) FOR UPDATE`,
+        allSerials
+      );
+      const live = registry.filter((r: any) => r.status !== 'sold');
+      if (live.length) {
+        throw new PartnerStockError(409, `Serial number ${live[0].serial_number} is already in stock (${live[0].status}) and cannot be purchased again.`);
+      }
+      const [inStockLines] = await conn.query<any[]>(
+        `SELECT serial_number, quantity FROM other_house_purchases WHERE status = 'in_stock'`
+      );
+      const inStockSerials = new Set<string>();
+      for (const l of inStockLines) {
+        for (const s of expandSerialField(l.serial_number, Number(l.quantity || 1))) inStockSerials.add(s.toLowerCase());
+      }
+      const clash = allSerials.find((s: string) => inStockSerials.has(s.toLowerCase()));
+      if (clash) {
+        throw new PartnerStockError(409, `Serial number ${clash} is already in partner stock and cannot be purchased again.`);
+      }
+
+      const invoiceNo = await nextPurchaseInvoiceNo();
+      const [headerResult] = await conn.query<any>(
+        `INSERT INTO partner_invoices (invoice_no, type, house_name, house_contact, house_phone, house_address, branch_id, total_amount, paid_amount, due_amount, is_lend, payment_status, payment_method, payment_reference, notes, created_by)
+         VALUES (?, 'purchase', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          invoiceNo, invoiceNo, invoiceId, houseName,
+          invoiceNo, canonicalHouse,
           body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
-          branchId, it.productId, it.productName, it.productBrand, it.productCategory, it.productModel,
-          serialField, it.quantity, it.unitCost, lineTotal, it.sellingPrice, it.warrantyPeriod,
-          isLend ? 1 : 0, deriveStatus(linePaid, lineDue), linePaid, lineDue,
-          linePaid > 0 ? (body.paymentMethod || 'Cash') : null,
+          branchId, invoiceTotal, initialPaid, invoiceTotal - initialPaid,
+          isLend ? 1 : 0, deriveStatus(initialPaid, invoiceTotal - initialPaid),
+          initialPaid > 0 ? (body.paymentMethod || 'Cash') : null,
           body.paymentReference?.trim() || null,
-          linePaid > 0 ? new Date() : null,
-          linePaid > 0 ? (user.name || 'Manager') : null,
-          body.paymentNotes?.trim() || null,
           body.notes?.trim() || null, user.id,
         ]
       );
-      const newId = insertResult?.insertId;
-      if (!newId) {
-        await rollback();
-        return NextResponse.json({ success: false, error: 'Failed to save every product on this invoice — nothing was recorded. Please try again.' }, { status: 500 });
-      }
-      insertedIds.push(newId);
+      const invoiceId = headerResult?.insertId;
+      if (!invoiceId) throw new PartnerStockError(500, 'Failed to create the invoice. Please try again.');
 
-      if (addToInventory && it.productId) {
-        try {
-          await query(
-            `INSERT INTO inventory (product_id, branch_id, quantity) VALUES (?, ?, ?)
-             ON CONFLICT (product_id, branch_id) DO UPDATE SET quantity = inventory.quantity + EXCLUDED.quantity`,
-            [it.productId, branchId, it.quantity]
-          );
-          await query(
-            `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by)
-             VALUES (?, ?, 'purchase_receipt', ?, 'other_house_purchase', ?, ?, ?, ?)`,
-            [it.productId, branchId, it.quantity, newId, it.unitCost, `Procured from Other House (${houseName}) - SN: ${serials[0]}${serials.length > 1 ? ` +${serials.length - 1} more` : ''}`, user.id]
-          );
-        } catch (invErr) {
-          console.warn('Inventory sync error (non-fatal):', invErr);
+      // One line per product with its quantity; every unit's serial is stored
+      // as a list on that line. tracking_number is unique per line (the bare
+      // invoice number for single-line invoices, suffixed otherwise).
+      let remainingPaid = initialPaid;
+      const insertedIds: number[] = [];
+      for (let idx = 0; idx < items.length; idx++) {
+        const it = items[idx];
+        const lineTotal = it.unitCost * it.quantity;
+        const linePaid = Math.min(remainingPaid, lineTotal);
+        remainingPaid -= linePaid;
+        const lineDue = lineTotal - linePaid;
+        const trackingNumber = items.length > 1 ? `${invoiceNo}-${idx + 1}` : invoiceNo;
+        const [insertResult] = await conn.query<any>(
+          `INSERT INTO other_house_purchases (
+            tracking_number, invoice_no, invoice_id, house_name, house_contact, house_phone, house_address,
+            branch_id, product_id, product_name, product_brand, product_category, product_model,
+            serial_number, quantity, unit_cost, total_cost, selling_price, warranty_period,
+            is_lend, payment_status, paid_amount, due_amount,
+            payment_method, payment_reference, paid_at, paid_by_name, payment_notes,
+            status, notes, created_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?, ?)`,
+          [
+            trackingNumber, invoiceNo, invoiceId, canonicalHouse,
+            body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
+            branchId, it.productId, it.productName, it.productBrand, it.productCategory, it.productModel,
+            it.serials.join(', '), it.quantity, it.unitCost, lineTotal, it.sellingPrice, it.warrantyPeriod,
+            isLend ? 1 : 0, deriveStatus(linePaid, lineDue), linePaid, lineDue,
+            linePaid > 0 ? (body.paymentMethod || 'Cash') : null,
+            body.paymentReference?.trim() || null,
+            linePaid > 0 ? new Date() : null,
+            linePaid > 0 ? (user.name || 'Manager') : null,
+            body.paymentNotes?.trim() || null,
+            body.notes?.trim() || null, user.id,
+          ]
+        );
+        if (!insertResult?.insertId) {
+          throw new PartnerStockError(500, 'Failed to save every product on this invoice — nothing was recorded. Please try again.');
         }
-        // Register every unit's serial in the central serial registry so it
-        // is findable in Inventory / POS (previously serials lived only as
-        // text on the invoice line and could not be found anywhere).
-        try {
-          await registerPurchaseSerials(it.productId, branchId, serials);
-        } catch (serErr) {
-          console.warn('Serial registration error (non-fatal):', serErr);
+        insertedIds.push(insertResult.insertId);
+
+        // Register serials as 'reserved' only — never inventory quantity or
+        // 'available' serials, or the unit becomes sellable a second time as
+        // regular stock (see stock model note at the top).
+        if (addToInventory && it.productId) {
+          await registerPurchaseSerials(it.productId, branchId, it.serials, conn);
         }
       }
-    }
 
-    if (initialPaid > 0) {
-      await query(
-        `INSERT INTO partner_house_payments (house_name, branch_id, type, purchase_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
-         VALUES (?, ?, 'purchase_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-        [
-          houseName, branchId, insertedIds[0], invoiceId, invoiceNo,
-          items.length > 1 ? `${items[0].productName} +${items.length - 1} more items` : items[0].productName,
-          resolveUnitSerials(items[0].serialNumber, items[0].serialNumbers, items[0].quantity)[0], initialPaid, body.paymentMethod || 'Cash',
-          body.paymentReference?.trim() || null, body.paymentNotes?.trim() || null,
-          user.name || 'Manager', user.id,
-        ]
-      );
-    }
+      if (initialPaid > 0) {
+        await conn.query(
+          `INSERT INTO partner_house_payments (house_name, branch_id, type, purchase_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
+           VALUES (?, ?, 'purchase_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+          [
+            canonicalHouse, branchId, insertedIds[0], invoiceId, invoiceNo,
+            items.length > 1 ? `${items[0].productName} +${items.length - 1} more items` : items[0].productName,
+            items[0].serials[0], initialPaid, body.paymentMethod || 'Cash',
+            body.paymentReference?.trim() || null, body.paymentNotes?.trim() || null,
+            user.name || 'Manager', user.id,
+          ]
+        );
+      }
+      return { invoiceId, invoiceNo, canonicalHouse };
+    });
 
-    await logAudit({ module: 'purchases', action: 'other_house_purchase_created', recordId: invoiceId, newData: { invoiceNo, houseName, items: items.length, totalCost: invoiceTotal } });
+    await logAudit({ module: 'purchases', action: 'other_house_purchase_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalCost: invoiceTotal } });
     return NextResponse.json({
       success: true,
-      message: items.length > 1 ? `Purchase invoice ${invoiceNo} recorded with ${items.length} products` : 'Purchase recorded successfully',
-      id: invoiceId, invoiceNo, trackingNumber: invoiceNo,
+      message: items.length > 1 ? `Purchase invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Purchase recorded successfully',
+      id: result.invoiceId, invoiceNo: result.invoiceNo, trackingNumber: result.invoiceNo,
     });
   } catch (error: any) {
+    if (error instanceof PartnerStockError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Create other house purchase error:', error);
     return NextResponse.json({ success: false, error: error.message || 'Failed to record purchase' }, { status: 500 });
   }
@@ -220,8 +293,10 @@ export async function PATCH(req: NextRequest) {
 
     const amount = Number(body.amount) || 0;
     if (amount <= 0) return NextResponse.json({ success: false, error: 'Payment amount must be greater than zero.' }, { status: 400 });
-    if (amount > Number(invoice.due_amount) + 0.001) {
-      return NextResponse.json({ success: false, error: `Amount exceeds the invoice due of ${invoice.due_amount}.` }, { status: 400 });
+    // Derived due (total - paid); applyInvoicePayment re-checks under lock.
+    const dueNow = Math.max(0, Number(invoice.total_amount) - Number(invoice.paid_amount));
+    if (amount > dueNow + 0.005) {
+      return NextResponse.json({ success: false, error: `Amount exceeds the invoice due of ${dueNow.toFixed(2)}.` }, { status: 400 });
     }
 
     const result = await applyInvoicePayment({
@@ -234,6 +309,9 @@ export async function PATCH(req: NextRequest) {
     await logAudit({ module: 'purchases', action: 'other_house_purchase_settled', recordId: invoice.id, newData: { invoiceNo, amount } });
     return NextResponse.json({ success: true, message: 'Payment recorded', ...result });
   } catch (error: any) {
+    if (error instanceof PartnerPaymentError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Settle other house purchase error:', error);
     return NextResponse.json({ success: false, error: error.message || 'Failed to settle payment' }, { status: 500 });
   }
@@ -247,23 +325,90 @@ export async function DELETE(req: NextRequest) {
 
     const invoiceNo = new URL(req.url).searchParams.get('invoice_no') || '';
     if (!invoiceNo) return NextResponse.json({ success: false, error: 'Invoice number is required.' }, { status: 400 });
-    const invoice = await getInvoiceByNo(invoiceNo);
-    if (!invoice || invoice.type !== 'purchase') return NextResponse.json({ success: false, error: 'Purchase invoice not found.' }, { status: 404 });
 
-    const lines = await query<any[]>(`SELECT * FROM other_house_purchases WHERE invoice_id = ?`, [invoice.id]);
-    for (const line of lines || []) {
-      if (line.status === 'in_stock' && line.product_id) {
-        await query(`UPDATE inventory SET quantity = GREATEST(0, quantity - ?) WHERE product_id = ? AND branch_id = ?`, [line.quantity, line.product_id, line.branch_id]);
-        await query(`DELETE FROM inventory_transactions WHERE reference_type = 'other_house_purchase' AND reference_id = ?`, [line.id]);
-        await unregisterPurchaseSerials(expandSerialField(line.serial_number, Number(line.quantity || 1)));
+    await ensurePartnerInvoiceTables();
+    const invoiceId = await withTransaction(async (conn) => {
+      await lockPartnerStock(conn);
+      const [invRows] = await conn.query<any[]>(
+        `SELECT * FROM partner_invoices WHERE invoice_no = ? FOR UPDATE`, [invoiceNo]
+      );
+      const invoice = invRows[0];
+      if (!invoice || invoice.type !== 'purchase') throw new PartnerStockError(404, 'Purchase invoice not found.');
+
+      const [lines] = await conn.query<any[]>(
+        `SELECT * FROM other_house_purchases WHERE invoice_id = ? ORDER BY id FOR UPDATE`, [invoice.id]
+      );
+      // A sold unit cannot be un-bought by deleting its purchase: the sale
+      // (partner or POS) must be reversed first, otherwise stock/money would
+      // silently diverge.
+      if (lines.some((l: any) => l.status === 'sold')) {
+        throw new PartnerStockError(409, 'This invoice has units already sold. Delete/reverse the sale first, then delete the purchase.');
       }
-    }
-    await query(`DELETE FROM partner_house_payments WHERE invoice_id = ?`, [invoice.id]);
-    await query(`DELETE FROM other_house_purchases WHERE invoice_id = ?`, [invoice.id]);
-    await query(`DELETE FROM partner_invoices WHERE id = ?`, [invoice.id]);
-    await logAudit({ module: 'purchases', action: 'other_house_purchase_deleted', recordId: invoice.id, oldData: { invoiceNo } });
+
+      for (const line of lines) {
+        const serials = expandSerialField(line.serial_number, Number(line.quantity || 1));
+        if (serials.length) {
+          const [registry] = await conn.query<any[]>(
+            `SELECT serial_number, status, product_id, branch_id FROM product_serials
+             WHERE lower(serial_number) IN (${serials.map(() => 'lower(?)').join(',')}) FOR UPDATE`,
+            serials
+          );
+          const soldSerial = registry.find(
+            (r: any) => r.status === 'sold' && (!line.product_id || r.product_id === line.product_id)
+          );
+          if (line.status === 'in_stock' && soldSerial) {
+            throw new PartnerStockError(409, `Serial number ${soldSerial.serial_number} from this invoice is already sold. Reverse that sale first, then delete the purchase.`);
+          }
+        }
+
+        if (line.status === 'in_stock' && line.product_id) {
+          // Legacy lines added regular inventory quantity, marked by an
+          // inventory_transactions row. Reverse exactly that, atomically;
+          // refuse (rather than clamp to zero) if the quantity is no longer
+          // there because units left regular stock another way.
+          const [txRows] = await conn.query<any[]>(
+            `SELECT id, quantity FROM inventory_transactions
+             WHERE reference_type = 'other_house_purchase' AND reference_id = ? FOR UPDATE`,
+            [line.id]
+          );
+          if (txRows.length) {
+            const addedQty = txRows.reduce((s: number, t: any) => s + Number(t.quantity || 0), 0);
+            const [invRows] = await conn.query<any[]>(
+              `SELECT quantity, reserved_qty FROM inventory WHERE product_id = ? AND branch_id = ? FOR UPDATE`,
+              [line.product_id, line.branch_id]
+            );
+            const available = invRows.length ? Number(invRows[0].quantity) - Number(invRows[0].reserved_qty || 0) : 0;
+            if (available < addedQty) {
+              throw new PartnerStockError(409, `Cannot delete: ${addedQty} unit(s) of "${line.product_name}" were added to regular inventory but only ${Math.max(0, available)} remain unreserved. Resolve the stock first.`);
+            }
+            await conn.query(
+              `UPDATE inventory SET quantity = quantity - ?, updated_at = NOW() WHERE product_id = ? AND branch_id = ?`,
+              [addedQty, line.product_id, line.branch_id]
+            );
+            await conn.query(
+              `DELETE FROM inventory_transactions WHERE reference_type = 'other_house_purchase' AND reference_id = ?`,
+              [line.id]
+            );
+          }
+          await unregisterPurchaseSerials(serials, { productId: line.product_id, branchId: line.branch_id, conn });
+        } else if (line.product_id) {
+          // returned_to_house / cancelled: clean any serial still reserved.
+          await unregisterPurchaseSerials(serials, { productId: line.product_id, branchId: line.branch_id, conn });
+        }
+      }
+
+      await conn.query(`DELETE FROM partner_house_payments WHERE invoice_id = ?`, [invoice.id]);
+      await conn.query(`DELETE FROM other_house_purchases WHERE invoice_id = ?`, [invoice.id]);
+      await conn.query(`DELETE FROM partner_invoices WHERE id = ?`, [invoice.id]);
+      return invoice.id;
+    });
+
+    await logAudit({ module: 'purchases', action: 'other_house_purchase_deleted', recordId: invoiceId, oldData: { invoiceNo } });
     return NextResponse.json({ success: true, message: `Purchase invoice ${invoiceNo} deleted` });
   } catch (error: any) {
+    if (error instanceof PartnerStockError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Delete other house purchase error:', error);
     return NextResponse.json({ success: false, error: 'Failed to delete purchase invoice' }, { status: 500 });
   }

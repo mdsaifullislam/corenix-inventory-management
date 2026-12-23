@@ -1,0 +1,141 @@
+/**
+ * Unit tests for src/lib/partner-money.ts (partner invoice money + ledger).
+ * Same pattern as the other run-*-tests: compile the pure module with the
+ * project's tsc, then node:assert.
+ * Run: node src/lib/__tests__/run-partner-money-tests.mjs
+ */
+import assert from 'node:assert';
+import { execSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const libDir = join(here, '..');
+const outDir = mkdtempSync(join(tmpdir(), 'bytex-partner-money-tests-'));
+execSync(
+  `npx tsc ${join(libDir, 'partner-money.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
+  { stdio: 'inherit', cwd: join(libDir, '..', '..') }
+);
+const require = createRequire(import.meta.url);
+const { deriveStatus, invoiceMoney, validatePaymentAmount, buildLedger, roundMoney } =
+  require(join(outDir, 'partner-money.js'));
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log(`ok ${passed} - ${name}`);
+}
+
+check('deriveStatus: lend / partial / paid, paisa epsilon', () => {
+  assert.equal(deriveStatus(0, 1000), 'lend');
+  assert.equal(deriveStatus(1, 999), 'partially_paid');
+  assert.equal(deriveStatus(1000, 0), 'paid');
+  assert.equal(deriveStatus(0, 0), 'paid'); // zero-total invoice
+  assert.equal(deriveStatus(999.999, 0.001), 'paid'); // sub-paisa residue
+  assert.equal(deriveStatus(0.001, 100), 'lend');
+});
+
+check('invoiceMoney derives due/status from total+paid, rounds to paisa', () => {
+  assert.deepEqual(invoiceMoney('103309.00', '0'), {
+    total_amount: 103309, paid_amount: 0, due_amount: 103309, payment_status: 'lend',
+  });
+  assert.deepEqual(invoiceMoney(1000.1, 333.33), {
+    total_amount: 1000.1, paid_amount: 333.33, due_amount: 666.77, payment_status: 'partially_paid',
+  });
+  // Legacy overpaid header: due floors at 0, status paid, paid shown as-is.
+  assert.deepEqual(invoiceMoney(1000, 1200), {
+    total_amount: 1000, paid_amount: 1200, due_amount: 0, payment_status: 'paid',
+  });
+  assert.equal(roundMoney(0.1 + 0.2), 0.3);
+});
+
+check('validatePaymentAmount rejects overpayment / zero / NaN, caps only paisa dust', () => {
+  assert.equal(validatePaymentAmount(500, 1000), 500);
+  assert.equal(validatePaymentAmount(1000, 1000), 1000);
+  assert.equal(validatePaymentAmount(1000.004, 1000), 1000);
+  assert.throws(() => validatePaymentAmount(1000.01, 1000), /exceeds the invoice due of 1000\.00/);
+  assert.throws(() => validatePaymentAmount(0, 1000), /greater than zero/);
+  assert.throws(() => validatePaymentAmount(-5, 1000), /greater than zero/);
+  assert.throws(() => validatePaymentAmount('abc', 1000), /greater than zero/);
+  assert.throws(() => validatePaymentAmount(Infinity, 1000), /greater than zero/);
+  assert.throws(() => validatePaymentAmount(10, 0), /already fully paid/);
+});
+
+const inv = (no, type, total, date) => ({
+  invoice_no: no, type, house_name: 'Ryans', total_amount: total, created_at: date,
+});
+const pay = (type, amount, date, ref = 'REF') => ({
+  reference_no: ref, type, house_name: 'Ryans', amount, created_at: date, invoice_no: ref,
+});
+
+check('ledger signs: purchase Cr, payment Dr, sale Dr, collection Cr; Ryans-style Cr closing', () => {
+  const l = buildLedger(
+    [inv('P1', 'purchase', 150000, '2026-12-01T10:00:00'), inv('S1', 'sale', 20000, '2026-12-03T10:00:00')],
+    [pay('purchase_payment', 46691, '2026-12-02T10:00:00', 'P1'),
+     pay('sale_collection', 20000, '2026-12-04T10:00:00', 'S1')]
+  );
+  // -150000 +46691 +20000 -20000 = -103309 (Cr: we owe the house)
+  assert.equal(l.closing_balance, -103309);
+  assert.equal(l.opening_balance, 0);
+  assert.equal(l.total_debit, 66691);
+  assert.equal(l.total_credit, 170000);
+  assert.equal(l.closing_balance, l.opening_balance + l.total_debit - l.total_credit);
+  assert.deepEqual(l.activities.map((a) => a.balance), [-150000, -103309, -83309, -103309]);
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'SALE', 'COLLECTION']);
+});
+
+check('ledger closing equals sale dues minus purchase dues when payments = paid', () => {
+  const invoices = [inv('P1', 'purchase', 80000, '2026-12-01T09:00:00'), inv('S1', 'sale', 50000, '2026-12-01T10:00:00')];
+  const payments = [pay('purchase_payment', 30000, '2026-12-02T09:00:00', 'P1'),
+                    pay('sale_collection', 10000, '2026-12-02T10:00:00', 'S1')];
+  const l = buildLedger(invoices, payments);
+  const purchaseDue = invoiceMoney(80000, 30000).due_amount;
+  const saleDue = invoiceMoney(50000, 10000).due_amount;
+  assert.equal(l.closing_balance, saleDue - purchaseDue);
+});
+
+check('period filter: opening = before period, inclusive end date, closing = opening + period', () => {
+  const invoices = [inv('P1', 'purchase', 100000, '2026-11-30T23:59:59.900'),
+                    inv('P2', 'purchase', 10000, '2026-12-31T23:59:59.900'),
+                    inv('P3', 'purchase', 7777, '2027-01-01T00:00:00')];
+  const payments = [pay('purchase_payment', 40000, '2026-12-01T00:00:00', 'P1')];
+  const l = buildLedger(invoices, payments, { fromDate: '2026-12-01', toDate: '2026-12-31' });
+  assert.equal(l.opening_balance, -100000);
+  assert.equal(l.activities.length, 2); // 1 Dec payment + 31 Dec 23:59:59.900 invoice
+  assert.equal(l.total_debit, 40000);
+  assert.equal(l.total_credit, 10000);
+  assert.equal(l.closing_balance, -70000);
+  assert.equal(l.closing_balance, l.opening_balance + l.total_debit - l.total_credit);
+});
+
+check('bad/reversed dates rejected instead of silently widening the period', () => {
+  assert.throws(() => buildLedger([], [], { fromDate: '01/12/2026' }), /YYYY-MM-DD/);
+  assert.throws(() => buildLedger([], [], { toDate: '2026-02-30' }), /not a real calendar date/);
+  assert.throws(() => buildLedger([], [], { fromDate: '2026-12-31', toDate: '2026-12-01' }), /on or before/);
+});
+
+check('legacy invoice-typed payment rows and unknown types never double-count', () => {
+  const l = buildLedger(
+    [inv('P1', 'purchase', 50000, '2026-12-01T10:00:00'), inv('X1', 'weird', 99999, '2026-12-01T11:00:00')],
+    [pay('purchase_invoice', 50000, '2026-12-01T10:00:00', 'P1'),
+     pay('purchase_payment', 50000, '2026-12-02T10:00:00', 'P1')]
+  );
+  assert.equal(l.activities.length, 2);
+  assert.equal(l.closing_balance, 0);
+});
+
+check('same-instant invoice sorts before its payment; float dust rounded', () => {
+  const l = buildLedger(
+    [inv('P1', 'purchase', 0.3, '2026-12-01T10:00:00')],
+    [pay('purchase_payment', 0.1, '2026-12-01T10:00:00', 'P1'),
+     pay('purchase_payment', 0.2, '2026-12-01T10:00:01', 'P1')]
+  );
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'PAYMENT']);
+  assert.equal(l.closing_balance, 0);
+});
+
+console.log(`\nAll ${passed} partner-money tests passed.`);

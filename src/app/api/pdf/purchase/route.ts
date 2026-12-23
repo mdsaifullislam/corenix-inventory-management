@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { getCurrentUser, canPurchaseProducts } from '@/lib/auth';
+import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import { getInvoiceByNo, expandSerialField } from '@/lib/partner-invoices';
 import { getPartnerLedger } from '@/lib/partner-ledger';
 import { amountInWords, formatTaka } from '@/lib/quote-config';
@@ -21,14 +21,17 @@ const tk2 = (n: any) =>
  * Purchases PDFs, loaded from the database server-side:
  *  { kind: 'invoice', invoiceNo }                 -> partner purchase/sale invoice
  *  { kind: 'ledger', houseName, from, to }        -> partner house ledger statement
- * Staff + purchase permission required, same as the underlying APIs.
+ * Same permissions as the underlying APIs: an invoice PDF needs
+ * canPurchaseProducts; the aggregate ledger statement needs
+ * canManagePurchases, like the ledger API route.
  */
-async function purchasePdfAuthError(): Promise<NextResponse | null> {
+async function purchasePdfAuthError(kind?: string): Promise<NextResponse | null> {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: 'Please log in as staff to print this document.' }, { status: 401 });
   }
-  if (!canPurchaseProducts(user)) {
+  const allowed = kind === 'ledger' ? canManagePurchases(user) : canPurchaseProducts(user);
+  if (!allowed) {
     return NextResponse.json({ error: 'You do not have permission to print purchase documents.' }, { status: 403 });
   }
   return null;
@@ -48,10 +51,9 @@ function requestOrigin(req: NextRequest): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const authError = await purchasePdfAuthError();
-    if (authError) return authError;
-
     const body = await req.json().catch(() => null);
+    const authError = await purchasePdfAuthError(body?.kind);
+    if (authError) return authError;
 
     if (body?.kind === 'ledger') {
       const houseName = String(body.houseName || '');

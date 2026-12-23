@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireStaff } from '@/lib/auth';
+import { requireStaff, getCurrentUser, canManagePurchases } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 
@@ -35,12 +35,13 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const authError = await staffAuthError();
-    if (authError) return authError;
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    if (!canManagePurchases(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     const body = await req.json();
     const { name, code, contactPerson, phone, email, address, paymentTerms = 'Net 30', taxId } = body;
 
-    if (!name || !code || !phone) {
+    if ([name, code, phone].some((v) => typeof v !== 'string' || !v.trim())) {
       return NextResponse.json({ success: false, error: 'Name, Code, and Phone are required.' }, { status: 400 });
     }
 
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
     const result = await query<any>(
       `INSERT INTO suppliers (name, code, contact_person, phone, email, address, payment_terms, tax_id, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      [name.trim(), cleanCode, contactPerson || null, phone.trim(), email || null, address || null, paymentTerms, taxId || null]
+      [name.trim(), cleanCode, typeof contactPerson === 'string' ? contactPerson.trim() : '', phone.trim(), typeof email === 'string' && email.trim() ? email.trim() : null, typeof address === 'string' && address.trim() ? address.trim() : null, typeof paymentTerms === 'string' && paymentTerms.trim() ? paymentTerms.trim() : 'Net 30', typeof taxId === 'string' && taxId.trim() ? taxId.trim() : null]
     );
 
     const newId = (result as any).insertId;
