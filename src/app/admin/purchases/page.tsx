@@ -493,13 +493,6 @@ export default function PurchasesPage() {
           onSaved={() => { setFormMode(null); loadAll(); }}
         />
       )}
-      {payFor && (
-        <PaymentModal
-          invoice={payFor}
-          onClose={() => setPayFor(null)}
-          onSaved={() => { setPayFor(null); setViewInvoice(null); loadAll(); }}
-        />
-      )}
       {viewInvoice && (
         <InvoiceViewModal
           data={viewInvoice}
@@ -509,6 +502,13 @@ export default function PurchasesPage() {
           onPay={() => { setPayFor(viewInvoice.invoice); }}
           onDelete={() => deleteInvoice(viewInvoice.invoice)}
           onPrint={() => doPrint({ kind: 'invoice', ...viewInvoice })}
+        />
+      )}
+      {payFor && (
+        <PaymentModal
+          invoice={payFor}
+          onClose={() => setPayFor(null)}
+          onSaved={() => { setPayFor(null); setViewInvoice(null); loadAll(); }}
         />
       )}
       {houseForm && (
@@ -651,7 +651,8 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
+    // z-[70]: above InvoiceViewModal (z-50) — Settle is opened from inside it
+    <div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
       <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div className="font-bold">{isPurchase ? 'Settle Payment' : 'Collect Payment'} — {inv.invoice_no}</div>
