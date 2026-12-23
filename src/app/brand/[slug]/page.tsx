@@ -11,6 +11,8 @@ import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
+import { ensureOfferTables } from '@/lib/offer-sections';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 
 // Brand pages render per-request (sort/pagination read searchParams).
@@ -77,15 +79,17 @@ export default async function BrandPage({ params, searchParams }: Props) {
   // 2. Sorting
   const sortBy = sParams.sort || 'featured';
   let orderBy = 'p.is_featured DESC, p.created_at DESC';
-  if (sortBy === 'price_asc') orderBy = 'p.selling_price ASC';
-  if (sortBy === 'price_desc') orderBy = 'p.selling_price DESC';
+  if (sortBy === 'price_asc') orderBy = `${EFFECTIVE_PRICE_SQL} ASC`;
+  if (sortBy === 'price_desc') orderBy = `${EFFECTIVE_PRICE_SQL} DESC`;
   if (sortBy === 'newest') orderBy = 'p.created_at DESC';
+
+  await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
 
   // 3+4. Brand products and their categories in one parallel round.
   // Public ProductCards: card columns only, no cost fields.
   const [products, categories] = await Promise.all([
     query<Product[]>(
-    `SELECT ${CARD_COLUMNS},
+    `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -93,6 +97,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
      FROM products p
      JOIN brands b ON p.brand_id = b.id
      JOIN categories c ON p.category_id = c.id
+     ${LIVE_SPECIAL_JOIN}
      WHERE b.id = ? AND p.status = 'published'
      ORDER BY ${orderBy}`,
     [brand.id]

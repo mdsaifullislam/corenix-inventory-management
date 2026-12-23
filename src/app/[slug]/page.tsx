@@ -13,6 +13,8 @@ import { permanentRedirect } from 'next/navigation';
 import { getRedirectTarget } from '@/lib/redirects';
 import ProductDetailPage, { productMetadata } from '@/components/products/ProductDetail';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
+import { ensureOfferTables } from '@/lib/offer-sections';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import CategoryDetailPage, { categoryMetadata } from '@/components/categories/CategoryDetail';
 
 // This route renders per-request by design: category pages read
@@ -122,9 +124,10 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   if (seoPage) {
     // Fetch products matching the keyword or category
     const cleanWord = `%${seoPage.focus_keyword || slug}%`;
+    await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
     // Public ProductCards: strip cost fields p.* carries.
     const products = stripProductCosts(await query<Product[]>(
-      `SELECT ${CARD_COLUMNS},
+      `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               pi.image_url as primary_image,
@@ -133,6 +136,7 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id
        LEFT JOIN product_images pi ON p.id = pi.product_id AND pi.is_primary = 1
+       ${LIVE_SPECIAL_JOIN}
        WHERE p.status = 'published' AND (p.name LIKE ? OR p.slug LIKE ? OR b.name LIKE ? OR c.name LIKE ?)
        ORDER BY p.is_featured DESC
        LIMIT 12`,

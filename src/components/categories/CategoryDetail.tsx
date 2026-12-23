@@ -14,6 +14,8 @@ import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import PriceFilterForm from '@/components/categories/PriceFilterForm';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
+import { ensureOfferTables } from '@/lib/offer-sections';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 
@@ -376,7 +378,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     conditions.push(`b.slug IN (${selectedBrands.map(() => '?').join(',')})`);
     queryParams.push(...selectedBrands);
   }
-  const effectivePriceSql = '(CASE WHEN p.discount_price > 0 AND p.discount_price < p.selling_price THEN p.discount_price ELSE p.selling_price END)';
+  // Price filter/sort use the real charged price, incl. live special.
+  const effectivePriceSql = EFFECTIVE_PRICE_SQL;
   if (minParam !== null) {
     conditions.push(`${effectivePriceSql} >= ?`);
     queryParams.push(minParam);
@@ -432,9 +435,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   });
 
   let orderBy = 'p.is_featured DESC, p.created_at DESC';
-  if (sortBy === 'price_asc') orderBy = 'p.selling_price ASC';
-  if (sortBy === 'price_desc') orderBy = 'p.selling_price DESC';
+  if (sortBy === 'price_asc') orderBy = `${EFFECTIVE_PRICE_SQL} ASC`;
+  if (sortBy === 'price_desc') orderBy = `${EFFECTIVE_PRICE_SQL} DESC`;
   if (sortBy === 'newest') orderBy = 'p.created_at DESC';
+
+  // Special/campaign joins below need their tables to exist.
+  await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
 
   // 3. Count + sidebar in one parallel round (products needs the clamped
   // page number from count, so it follows).
@@ -444,6 +450,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
        FROM products p
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id
+       ${LIVE_SPECIAL_PRICE_JOIN}
        WHERE ${conditions.join(' AND ')}`,
       queryParams
     ),
@@ -455,7 +462,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const { availableBrands, priceBounds, subcategories } = sidebar;
   // Public ProductCards: card columns only.
   const products = stripProductCosts(await query<Product[]>(
-      `SELECT ${CARD_COLUMNS},
+      `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
@@ -463,6 +470,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
        FROM products p
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id
+       ${LIVE_SPECIAL_JOIN}
        WHERE ${conditions.join(' AND ')}
          ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,

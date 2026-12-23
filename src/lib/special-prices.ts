@@ -76,6 +76,17 @@ export const LIVE_SPECIAL_JOIN = `${LIVE_SPECIAL_PRICE_JOIN}
   ) oc ON true`;
 export const LIVE_SPECIAL_COLUMNS = `sp.special_price, sp.special_starts_at, sp.special_ends_at, oc.offer_title, oc.offer_starts_at, oc.offer_ends_at`;
 
+/**
+ * SQL mirror of effectivePrice() in pricing.ts (special first, then
+ * discount, each only when below selling price) for price filter/sort/
+ * bounds. Requires LIVE_SPECIAL_JOIN or LIVE_SPECIAL_PRICE_JOIN in the
+ * query (alias `sp`) and product alias `p`.
+ */
+export const EFFECTIVE_PRICE_SQL = `(CASE
+  WHEN sp.special_price > 0 AND p.selling_price > 0 AND sp.special_price < p.selling_price THEN sp.special_price
+  WHEN p.discount_price > 0 AND p.selling_price > 0 AND p.discount_price < p.selling_price THEN p.discount_price
+  ELSE p.selling_price END)`;
+
 export interface LiveSpecialPrice {
   special_price: number;
   special_starts_at: string | null;

@@ -3,7 +3,7 @@ import { query, queryOne } from './db';
 import { getProductOptions } from './product-options';
 import { getApprovedReviews, getReviewSummary } from './reviews';
 import { ensureOfferTables } from './offer-sections';
-import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from './special-prices';
 import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-product';
 
 // Server-side data cache for the storefront's heaviest read queries.
@@ -150,6 +150,7 @@ export const getCategoryAvailability = unstable_cache(
 
 export const getCategorySidebar = unstable_cache(
   async (treeRootId: number, categoryId: number) => {
+    await ensureSpecialPriceTable();
     const [availableBrands, priceBounds, subcategories] = await Promise.all([
       query<any[]>(
         `SELECT b.id, b.name, b.slug, COUNT(DISTINCT p.id) as product_count
@@ -168,9 +169,10 @@ export const getCategorySidebar = unstable_cache(
         [treeRootId]
       ),
       queryOne<any>(
-        `SELECT COUNT(*) as n, MIN(CASE WHEN p.discount_price > 0 AND p.discount_price < p.selling_price THEN p.discount_price ELSE p.selling_price END) as lo,
-                MAX(CASE WHEN p.discount_price > 0 AND p.discount_price < p.selling_price THEN p.discount_price ELSE p.selling_price END) as hi
+        `SELECT COUNT(*) as n, MIN(${EFFECTIVE_PRICE_SQL}) as lo,
+                MAX(${EFFECTIVE_PRICE_SQL}) as hi
          FROM products p
+         ${LIVE_SPECIAL_PRICE_JOIN}
          WHERE p.status = 'published' AND p.selling_price > 0 AND p.category_id IN (
            WITH RECURSIVE cat_tree AS (
              SELECT id FROM categories WHERE id = ?
@@ -188,6 +190,6 @@ export const getCategorySidebar = unstable_cache(
     ]);
     return { availableBrands, priceBounds, subcategories };
   },
-  ['category-sidebar-v1'],
+  ['category-sidebar-v2'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );
