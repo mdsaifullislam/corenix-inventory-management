@@ -99,7 +99,12 @@ export async function POST(req: NextRequest) {
               a.invoice_no
                 ? {
                     text: String(a.doc_no || a.invoice_no),
-                    href: `${requestOrigin(req)}/api/pdf/purchase?invoiceNo=${encodeURIComponent(a.invoice_no)}`,
+                    // Viewer page, not the raw PDF endpoint: download
+                    // managers intercept direct PDF responses (even
+                    // inline) and pop their download dialog. The viewer
+                    // fetches the PDF as a blob and renders it from an
+                    // object URL, which they don't intercept.
+                    href: `${requestOrigin(req)}/admin/purchases/invoice-view?no=${encodeURIComponent(a.invoice_no)}`,
                   }
                 : String(a.doc_no || ''),
               ...(showHouseCol ? [String(a.house_name || '')] : []),
@@ -135,9 +140,10 @@ export async function POST(req: NextRequest) {
 
 /**
  * GET /api/pdf/purchase?invoiceNo=DEMO-PUR-201
- * Same invoice PDF as POST { kind:'invoice' }, as a plain link so Voucher No
- * links inside the ledger PDF can open it in the browser (staff cookie
- * carries over). Purchase vs sale is resolved from the invoice itself.
+ * Same invoice PDF as POST { kind:'invoice' }. Fetched as a blob by the
+ * invoice viewer page (/admin/purchases/invoice-view), which is what
+ * Voucher No links inside the ledger PDF point to. Purchase vs sale is
+ * resolved from the invoice itself.
  */
 export async function GET(req: NextRequest) {
   try {
