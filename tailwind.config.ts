@@ -166,6 +166,9 @@ const config: Config = {
         bn: ["Lato", "sans-serif", "system-ui"],
         sans: ["Lato", "sans-serif", "system-ui"],
         mono: ["ui-monospace", "Menlo", "monospace"],
+        // Price numbers: Plus Jakarta Sans digits; ৳ (U+09F3, not in the
+        // latin subset) falls back to Noto Sans Bengali / system fonts.
+        price: ["var(--font-price)", "Plus Jakarta Sans", "Noto Sans Bengali", "Lato", "sans-serif"],
       },
       borderRadius: {
         badge: "var(--r-badge, 4px)",

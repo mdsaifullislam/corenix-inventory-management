@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
-import { Lato } from 'next/font/google';
+import { Lato, Plus_Jakarta_Sans } from 'next/font/google';
 
 const lato = Lato({ subsets: ['latin'], weight: ['300', '400', '700', '900'], display: 'swap', variable: '--font-lato' });
+// Price display font: strong geometric digits for product-page prices.
+// Latin only — the ৳ glyph falls back via the font-price stack
+// (Noto Sans Bengali / system) in tailwind.config.ts.
+const priceFont = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['600', '700', '800'], display: 'swap', variable: '--font-price' });
 import './globals.css';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { CartProvider } from '@/context/CartContext';
@@ -46,7 +50,7 @@ export default async function RootLayout({
 }) {
   const [siteName, menuTree] = await Promise.all([getSiteName(), getMenuTree()]);
   return (
-    <html lang="en" className={`light font-sans ${lato.variable}`} data-theme="light" suppressHydrationWarning>
+    <html lang="en" className={`light font-sans ${lato.variable} ${priceFont.variable}`} data-theme="light" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{

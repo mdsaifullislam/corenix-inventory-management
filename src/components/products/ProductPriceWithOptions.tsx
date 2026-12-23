@@ -44,20 +44,20 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
       {/* Price row (same look as before, now option-aware) */}
       <div
         aria-hidden={priceBlurred || undefined}
-        className={`flex items-center gap-3 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
+        className={`flex items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
       >
         {isCallForPrice ? (
-          <span className="text-2xl font-bold text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
+          <span className="text-3xl font-extrabold tracking-tight font-price text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
         ) : isOutOfStock ? (
-          <span className="text-2xl font-bold text-rose-500">Out of Stock</span>
+          <span className="text-3xl font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
           <>
-            <span className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight font-mono">
+            <span className="text-4xl md:text-[42px] leading-none font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
               {fmt(currentPrice)}
             </span>
-            <span className="text-sm text-slate-500 dark:text-slate-400">(Cash Price)</span>
+            <span className="text-sm font-medium text-slate-500 dark:text-slate-400">(Cash Price)</span>
             {hasDiscount && (
-              <span className="text-base text-slate-400 dark:text-slate-500 line-through font-mono">
+              <span className="text-lg md:text-xl leading-none font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
                 {fmt(regularPrice + adjustment)}
               </span>
             )}
