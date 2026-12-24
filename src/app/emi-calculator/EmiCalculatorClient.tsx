@@ -25,7 +25,7 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
   const searchParams = useSearchParams();
   const banks = config.banks;
   const [amount, setAmount] = useState('');
-  const [selectedBank, setSelectedBank] = useState(banks[0]?.id ?? '');
+  const [selectedBank, setSelectedBank] = useState('');
   const [productTitle, setProductTitle] = useState('');
 
   useEffect(() => {
@@ -38,7 +38,8 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
     if (title) setProductTitle(decodeURIComponent(title));
   }, [searchParams]);
 
-  const bank = banks.find((b) => b.id === selectedBank) || banks[0];
+  // No bank is pre-selected: undefined until the user picks one.
+  const bank = banks.find((b) => b.id === selectedBank);
 
   // Live calculation: valid amount + selected bank => table, instantly.
   const amountValue = Math.round(parseFloat(amount) || 0);
@@ -105,7 +106,7 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
     <div className="flex min-h-screen flex-col bg-[#f2f4f8] text-gray-800 dark:bg-navy-950 dark:text-slate-100">
       <Navbar />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4">
-        {!config.settings.enabled || !bank ? (
+        {!config.settings.enabled || banks.length === 0 ? (
           <div className="border border-gray-200 bg-white p-5 text-sm text-gray-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
             EMI is not available right now. Please contact the store for payment options.
           </div>
@@ -137,6 +138,9 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
                 onChange={(e) => setSelectedBank(e.target.value)}
                 className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-[15px] text-gray-900 outline-none focus:border-primary dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               >
+                <option value="" disabled>
+                  Select Bank
+                </option>
                 {banks.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.cards ? `${b.name} (${b.cards})` : b.name} — up to {b.maxTenure} months
@@ -152,12 +156,14 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
 
             {/* Right: results */}
             <div className="border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              {!isValidAmount ? (
+              {!isValidAmount || !bank ? (
                 <div className="flex min-h-[320px] items-center justify-center lg:min-h-[380px]">
                   <p className="max-w-sm text-center text-sm text-gray-500 dark:text-slate-400">
-                    {amountValue > 0
+                    {!isValidAmount && amountValue > 0
                       ? `EMI is available for products from ${tk(config.settings.minPrice)}.`
-                      : 'Enter the amount and select your bank to see the monthly installment plans.'}
+                      : !isValidAmount
+                        ? 'Enter the amount and select your bank to see the monthly installment plans.'
+                        : 'Select your bank to see the monthly installment plans.'}
                   </p>
                 </div>
               ) : rows.length === 0 ? (
