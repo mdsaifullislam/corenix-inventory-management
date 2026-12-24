@@ -72,7 +72,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
           <>
-            <span className="text-4xl md:text-[42px] lg:text-[38px] xl:text-[40px] 2xl:text-[42px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[32px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
+            <span className="text-4xl md:text-[42px] lg:text-[34px] xl:text-[36px] 2xl:text-[37px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[30px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
               {fmt(currentPrice)}
             </span>
             <span className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-medium text-slate-500 dark:text-slate-400">(Cash Price)</span>
@@ -96,7 +96,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           <Link
             href={emiHref}
             aria-label="View EMI options for this product"
-            className="inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-full border border-purple-300 bg-purple-50 px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-purple-700 transition-colors hover:border-purple-400 hover:bg-purple-100 dark:border-purple-500/40 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
+            className="inline-flex h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-full border border-purple-300 bg-purple-50 px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-purple-700 transition-colors hover:border-purple-400 hover:bg-purple-100 dark:border-purple-500/40 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
           >
             <CreditCard className="h-5 w-5 [@media(min-width:1024px)_and_(max-height:920px)]:h-4 [@media(min-width:1024px)_and_(max-height:920px)]:w-4" aria-hidden="true" />
             <span>View EMI Options</span>
@@ -107,7 +107,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Ask about this product on WhatsApp"
-          className="group relative inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
+          className="group relative inline-flex h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
         >
           {/* Glossy shine across the top half */}
           <span

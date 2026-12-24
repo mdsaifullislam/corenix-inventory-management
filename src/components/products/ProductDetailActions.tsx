@@ -76,7 +76,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
     <div className="flex flex-col gap-3 lg:gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
       {/* ── Main Photo ── */}
       <div
-        className="relative w-full aspect-square lg:aspect-auto lg:h-[420px] xl:h-[470px] 2xl:aspect-square 2xl:h-auto [@media(min-width:1024px)_and_(max-height:920px)]:aspect-auto [@media(min-width:1024px)_and_(max-height:920px)]:h-[350px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
+        className="relative w-full aspect-square lg:aspect-auto lg:h-[380px] xl:h-[400px] 2xl:h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:h-[320px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
         onClick={() => setIsZoomed(true)}
       >
         <OptimizedImage
@@ -86,7 +86,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
           height={800}
           sizes="(max-width: 1024px) 80vw, (max-width: 1536px) 500px, 560px"
           priority
-          className="w-4/5 h-4/5 lg:w-[88%] lg:h-[88%] object-contain"
+          className="w-4/5 h-4/5 lg:w-[92%] lg:h-[92%] object-contain"
         />
 
         {/* Zoom button */}
@@ -107,7 +107,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
               key={i}
               type="button"
               onClick={() => setSelectedImage(img.image_url)}
-              className={`w-[72px] h-[72px] lg:w-16 lg:h-16 xl:w-[68px] xl:h-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:w-12 [@media(min-width:1024px)_and_(max-height:920px)]:h-12 rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center transition-all ${
+              className={`w-[72px] h-[72px] lg:w-14 lg:h-14 xl:w-14 xl:h-14 [@media(min-width:1024px)_and_(max-height:920px)]:w-12 [@media(min-width:1024px)_and_(max-height:920px)]:h-12 rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center transition-all ${
                 displayImage === img.image_url
                   ? 'border-[#047857] dark:border-[#34D399]'
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
