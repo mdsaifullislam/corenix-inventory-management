@@ -8,26 +8,14 @@ import { useProductSearch } from '@/components/admin/useProductSearch';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Package,
   Plus,
   Search,
-  ExternalLink,
-  Copy,
   Edit3,
   Trash2,
   X,
-  SlidersHorizontal,
-  CheckCircle2,
-  Barcode,
-  Hash,
-  Tag,
-  Layers,
   ChevronDown,
   Check,
-  Flame,
-  Star,
   Loader2,
-  TrendingUp,
   AlertCircle,
   Archive,
 } from 'lucide-react';
@@ -800,338 +788,119 @@ export default function ProductsManager({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wide text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
-            Hardware &amp; Homepage Promotion Management
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Products Catalogue ({counts.all})
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Manage pricing, inventory, specifications, and 1-click homepage <strong>Trending Hardware</strong> and <strong>Hot Deals</strong>.
+    <div className="space-y-3">
+      {/* Header: title, plain counts, actions */}
+      <div className="flex items-center justify-between flex-wrap gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">All Products</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {counts.all.toLocaleString()} products · {trendingCount} featured · {hotDealsCount} hot deals · {pcBuilderCount} PC Builder · {missingDetailsCount} missing details
           </p>
         </div>
-
-        <Link
-          href="/admin/products/create"
-          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-2 shadow transition-all hover:"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Create New Product (18-Step)</span>
-        </Link>
-        <button
-          type="button"
-          onClick={openRedirectsManager}
-          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
-        >
-          <ExternalLink className="w-4 h-4" />
-          <span>URL Redirects</span>
-        </button>
-        <button
-          type="button"
-          onClick={openArchiveViewer}
-          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
-        >
-          <Archive className="w-4 h-4" />
-          <span>Archived &amp; Deleted</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openRedirectsManager}
+            className="whitespace-nowrap px-3 py-2 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            URL Redirects
+          </button>
+          <button
+            type="button"
+            onClick={openArchiveViewer}
+            className="whitespace-nowrap px-3 py-2 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            Archived &amp; Deleted
+          </button>
+          <Link
+            href="/admin/products/create"
+            className="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Product</span>
+          </Link>
+        </div>
       </div>
 
-      {/* Quick Showcase Promotion Pills (Trending & Hot Deals Highlights) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-        <button
-          type="button"
-          onClick={() => setHighlightFilter('all')}
-          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
-            highlightFilter === 'all'
-              ? 'bg-slate-900 text-white dark:bg-slate-800 dark:text-white border-slate-700 shadow-md ring-2 ring-brand-500/50'
-              : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide opacity-75 2xl:text-xs 2xl:tracking-wide">All Hardware</span>
-            <Package className="w-4 h-4 opacity-75" />
-          </div>
-          <div className="whitespace-nowrap text-xl font-bold mt-1">{counts.all} Products</div>
-          <div className="text-[10px] opacity-70 mt-0.5">Complete inventory catalogue</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setHighlightFilter(highlightFilter === 'trending' ? 'all' : 'trending')}
-          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
-            highlightFilter === 'trending'
-              ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-md ring-2 ring-amber-400'
-              : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400/50'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-amber-700 dark:text-amber-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              Trending Hardware
-            </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
-              Homepage
-            </span>
-          </div>
-          <div className="whitespace-nowrap text-xl font-bold mt-1 text-slate-900 dark:text-white">
-            {trendingCount} <span className="text-xs font-medium opacity-80">Featured</span>
-          </div>
-          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Ranked at top of homepage trending grid
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setHighlightFilter(highlightFilter === 'hot_deals' ? 'all' : 'hot_deals')}
-          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
-            highlightFilter === 'hot_deals'
-              ? 'bg-rose-500 text-white border-rose-600 shadow-md ring-2 ring-rose-400'
-              : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-rose-400/50'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-rose-600 dark:text-rose-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
-              <Flame className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-              Hot Deals
-            </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
-              Badge &amp; Discounts
-            </span>
-          </div>
-          <div className="whitespace-nowrap text-xl font-bold mt-1 text-slate-900 dark:text-white">
-            {hotDealsCount} <span className="text-xs font-medium opacity-80">Promoted</span>
-          </div>
-          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Hot deal badge &amp; special pricing priority
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setHighlightFilter(highlightFilter === 'pc_builder' ? 'all' : 'pc_builder')}
-          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
-            highlightFilter === 'pc_builder'
-              ? 'bg-cyan-600 text-white border-cyan-700 shadow-md ring-2 ring-cyan-400'
-              : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-cyan-400/50'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-cyan-600 dark:text-cyan-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
-              PC Builder Pool
-            </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
-              Compatibility
-            </span>
-          </div>
-          <div className="whitespace-nowrap text-xl font-bold mt-1 text-slate-900 dark:text-white">
-            {pcBuilderCount} <span className="text-xs font-medium opacity-80">Components</span>
-          </div>
-          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Interactive PC configurator selection pool
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setHighlightFilter(highlightFilter === 'missing_details' ? 'all' : 'missing_details')}
-          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
-            highlightFilter === 'missing_details'
-              ? 'bg-orange-500 text-white border-orange-600 shadow-md ring-2 ring-orange-400'
-              : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-orange-400/50'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-orange-700 dark:text-orange-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
-              <AlertCircle className="w-3.5 h-3.5" />
-              Missing Details
-            </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-orange-100 dark:bg-orange-950 text-orange-800 dark:text-orange-300">
-              Needs review
-            </span>
-          </div>
-          <div className={`whitespace-nowrap text-xl font-bold mt-1 ${highlightFilter === 'missing_details' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
-            {missingDetailsCount} <span className="text-xs font-medium opacity-80">Products</span>
-          </div>
-          <div className={`text-[10px] mt-0.5 ${highlightFilter === 'missing_details' ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'}`}>
-            Images, descriptions, specs, and SEO
-          </div>
-        </button>
-      </div>
-
-      {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
-        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center">
-          {/* Main Search Input */}
+      {/* Toolbar: search + filters in one row */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-1 min-w-[260px] max-w-xl items-stretch">
+          <select
+            value={searchField}
+            onChange={e => setSearchField(e.target.value as SearchFieldFilter)}
+            aria-label="Search field"
+            className="bg-white dark:bg-navy-900 border border-r-0 border-slate-300 dark:border-slate-700 rounded-l-md px-2 py-2 text-slate-600 dark:text-slate-300 text-xs focus:outline-none focus:border-brand-500 cursor-pointer"
+          >
+            <option value="all">All fields</option>
+            <option value="name">Name</option>
+            <option value="model">Model</option>
+            <option value="sku">SKU</option>
+            <option value="barcode">Barcode</option>
+          </select>
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500 pointer-events-none" />
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder={
-                searchField === 'name'
-                  ? 'Search by product name...'
-                  : searchField === 'model'
-                  ? 'Search by model number (e.g. RTX 5070, B650)...'
-                  : searchField === 'sku'
-                  ? 'Search by SKU code (e.g. GPU-MSI-5070)...'
-                  : searchField === 'barcode'
-                  ? 'Scan or enter Barcode / EAN number...'
-                  : 'Search by Product Name, Model, SKU, or Barcode / EAN...'
+                searchField === 'name' ? 'Search by product name'
+                : searchField === 'model' ? 'Search by model number'
+                : searchField === 'sku' ? 'Search by SKU code'
+                : searchField === 'barcode' ? 'Scan or enter barcode / EAN'
+                : 'Search name, model, SKU or barcode'
               }
-              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-9 py-2.5 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-brand-500 transition-colors text-xs font-medium"
+              className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 rounded-r-md pl-8 pr-8 py-2 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-brand-500 text-xs"
             />
             {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                title="Clear search"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Search Target Mode Pills */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 self-start lg:self-auto overflow-x-auto shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setSearchField('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                searchField === 'all'
-                  ? 'bg-brand-500 text-slate-950 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
-              }`}
-            >
-              All Fields
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchField('name')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                searchField === 'name'
-                  ? 'bg-brand-500 text-slate-950 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
-              }`}
-            >
-              Name
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchField('model')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                searchField === 'model'
-                  ? 'bg-brand-500 text-slate-950 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
-              }`}
-            >
-              Model
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchField('sku')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                searchField === 'sku'
-                  ? 'bg-brand-500 text-slate-950 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
-              }`}
-            >
-              SKU
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchField('barcode')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                searchField === 'barcode'
-                  ? 'bg-brand-500 text-slate-950 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
-              }`}
-            >
-              <Barcode className="w-3.5 h-3.5" />
-              <span>Barcode</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Secondary Filter Dropdowns */}
-        <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Category Filter */}
-            <select
-              value={categoryFilter}
-              onChange={e => setCategoryFilter(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-300 text-xs font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
-            >
-              <option value="all">All Categories ({categoriesList.length})</option>
-              {categoriesList.map(cat => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-
-            {/* Brand Filter */}
-            <select
-              value={brandFilter}
-              onChange={e => setBrandFilter(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-300 text-xs font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
-            >
-              <option value="all">All Brands ({brandsList.length})</option>
-              {brandsList.map(b => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-
-            {/* Stock Status Filter */}
-            <select
-              value={stockFilter}
-              onChange={e => setStockFilter(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-300 text-xs font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
-            >
-              <option value="all">All Statuses</option>
-              <option value="In Stock">In Stock</option>
-              <option value="Out Of Stock">Out Of Stock</option>
-              <option value="Pre-Order">Pre-Order</option>
-              <option value="Up Coming">Up Coming</option>
-              <option value="2-3 Days">2-3 Days</option>
-              <option value="Call for Price">Call for Price</option>
-            </select>
-
-            {isFiltered && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-brand-300 text-xs font-semibold flex items-center gap-1 transition-colors"
-              >
+              <button type="button" onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white" title="Clear search">
                 <X className="w-3.5 h-3.5" />
-                <span>Reset Filters</span>
               </button>
             )}
           </div>
-
-          {/* Results Counter */}
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            Showing <strong className="text-slate-900 dark:text-white">{total === 0 ? 0 : (safeListPage - 1) * LIST_PAGE_SIZE + 1}–{(safeListPage - 1) * LIST_PAGE_SIZE + pagedProducts.length}</strong> of{' '}
-            <strong className="text-slate-700 dark:text-slate-200">{total}</strong> products
-            {listLoading && <span className="text-slate-400"> · loading…</span>}
-            {listError && <span className="text-rose-500"> · {listError}</span>}
-          </div>
         </div>
+
+        <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} aria-label="Category" className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-2 text-slate-700 dark:text-slate-300 text-xs focus:outline-none focus:border-brand-500 cursor-pointer max-w-[180px]">
+          <option value="all">All Categories ({categoriesList.length})</option>
+          {categoriesList.map(cat => (<option key={cat} value={cat}>{cat}</option>))}
+        </select>
+        <select value={brandFilter} onChange={e => setBrandFilter(e.target.value)} aria-label="Brand" className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-2 text-slate-700 dark:text-slate-300 text-xs focus:outline-none focus:border-brand-500 cursor-pointer max-w-[160px]">
+          <option value="all">All Brands ({brandsList.length})</option>
+          {brandsList.map(b => (<option key={b} value={b}>{b}</option>))}
+        </select>
+        <select value={stockFilter} onChange={e => setStockFilter(e.target.value)} aria-label="Status" className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-2 text-slate-700 dark:text-slate-300 text-xs focus:outline-none focus:border-brand-500 cursor-pointer">
+          <option value="all">All Statuses</option>
+          <option value="In Stock">In Stock</option>
+          <option value="Out Of Stock">Out Of Stock</option>
+          <option value="Pre-Order">Pre-Order</option>
+          <option value="Up Coming">Up Coming</option>
+          <option value="2-3 Days">2-3 Days</option>
+          <option value="Call for Price">Call for Price</option>
+        </select>
+        <select value={highlightFilter} onChange={e => setHighlightFilter(e.target.value as HighlightFilter)} aria-label="Show" className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-2 text-slate-700 dark:text-slate-300 text-xs focus:outline-none focus:border-brand-500 cursor-pointer">
+          <option value="all">Show: All</option>
+          <option value="trending">Featured ({trendingCount})</option>
+          <option value="hot_deals">Hot Deals ({hotDealsCount})</option>
+          <option value="pc_builder">PC Builder ({pcBuilderCount})</option>
+          <option value="missing_details">Missing Details ({missingDetailsCount})</option>
+        </select>
+        {isFiltered && (
+          <button type="button" onClick={resetFilters} className="px-2 py-2 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center gap-1 transition-colors cursor-pointer">
+            <X className="w-3.5 h-3.5" /> Reset
+          </button>
+        )}
+        <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          Showing <strong className="text-slate-800 dark:text-slate-100">{total === 0 ? 0 : (safeListPage - 1) * LIST_PAGE_SIZE + 1}–{(safeListPage - 1) * LIST_PAGE_SIZE + pagedProducts.length}</strong> of {total.toLocaleString()}
+          {listLoading && <span> · loading…</span>}
+          {listError && <span className="text-rose-600 dark:text-rose-400"> · {listError}</span>}
+        </span>
       </div>
 
       {/* ── PRODUCTS TABLE ── */}
-      <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+      <div className="rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-3 px-3 py-2">
         {/* Bulk selection toolbar */}
         {selectedIds.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 dark:border-brand-900 dark:bg-brand-950/40 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 dark:border-slate-800 px-1 py-2">
             <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
               {selectedIds.length} product{selectedIds.length === 1 ? '' : 's'} selected
             </span>
@@ -1168,7 +937,7 @@ export default function ProductsManager({
 
         {/* Products that could not be permanently deleted (order history) */}
         {blockedAfterDelete.length > 0 && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 px-4 py-3 space-y-2">
+          <div className="border-b border-rose-200 dark:border-rose-900 px-1 py-2 space-y-2">
             <p className="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
               <AlertCircle className="w-4 h-4" />
               {blockedAfterDelete.length} product(s) could not be deleted permanently because they have order,
@@ -1203,8 +972,8 @@ export default function ProductsManager({
         )}
 
         {pagedProducts.length === 0 && !listLoading ? (
-          <div className="text-center py-16 space-y-3">
-            <Package className="w-12 h-12 mx-auto text-slate-400 dark:text-slate-600" />
+          <div className="text-center py-10 space-y-2">
+            
             <h3 className="text-base font-bold text-slate-900 dark:text-white">No products match your search or filter</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
               No results found for &ldquo;{searchQuery || highlightFilter}&rdquo;. Try adjusting search filters or category.
@@ -1213,7 +982,7 @@ export default function ProductsManager({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="px-4 py-2 rounded-xl bg-brand-500 text-navy-950 font-bold text-xs hover:bg-brand-400 transition-colors"
+                className="px-3 py-1.5 rounded-md bg-brand-600 text-white font-semibold text-xs hover:bg-brand-500 transition-colors"
               >
                 Clear Search &amp; Filters
               </button>
@@ -1234,8 +1003,8 @@ export default function ProductsManager({
                 <col style={{ width: '8%' }} />
               </colgroup>
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide bg-slate-50/50 dark:bg-navy-950/40">
-                  <th className="py-2.5 px-2 w-10">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
+                  <th className="py-2 px-2 w-10">
                     <input
                       type="checkbox"
                       checked={allPageSelected}
@@ -1247,14 +1016,14 @@ export default function ProductsManager({
                       title="Select all products on this page"
                     />
                   </th>
-                  <th className="py-2.5 px-2">Product Name &amp; SKU</th>
-                  {highlightFilter === 'missing_details' && <th className="py-2.5 px-2">Missing Details</th>}
-                  <th className="py-2.5 px-2 text-center">Status</th>
-                  <th className="py-2.5 px-2">Category</th>
-                  <th className="py-2.5 px-2">Brand</th>
-                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Price</th>
-                  <th className="py-2.5 px-2 text-center">Stock</th>
-                  <th className="py-2.5 px-2 text-center">Actions</th>
+                  <th className="py-2 px-2">Product</th>
+                  {highlightFilter === 'missing_details' && <th className="py-2 px-2">Missing Details</th>}
+                  <th className="py-2 px-2 text-center">Status</th>
+                  <th className="py-2 px-2">Category</th>
+                  <th className="py-2 px-2">Brand</th>
+                  <th className="py-2 px-2 text-right whitespace-nowrap">Price</th>
+                  <th className="py-2 px-2 text-center">Stock</th>
+                  <th className="py-2 px-2 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -1268,7 +1037,7 @@ export default function ProductsManager({
                   return (
                     <tr key={`admin-prod-${p.id}-${idx}`} className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${selectedIds.includes(p.id) ? 'bg-brand-50/60 dark:bg-brand-950/30' : ''}`}>
                       {/* Bulk select */}
-                      <td className="py-2.5 px-2">
+                      <td className="py-2 px-2">
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(p.id)}
@@ -1279,7 +1048,7 @@ export default function ProductsManager({
                       </td>
 
                       {/* Name, Image & SKU */}
-                      <td className="py-2.5 px-2">
+                      <td className="py-2 px-2">
                         <div className="flex items-center gap-3">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -1290,14 +1059,14 @@ export default function ProductsManager({
                             alt={p.name}
                             width={40}
                             height={40}
-                            className="w-10 h-10 object-contain bg-slate-50 dark:bg-navy-950 rounded-lg p-1 border border-slate-200 dark:border-slate-800 flex-shrink-0"
+                            className="w-9 h-9 object-contain flex-shrink-0"
                             loading="lazy"
                             decoding="async"
                           />
                           <div className="min-w-0 flex-1">
                             <Link
                               href={`/admin/products/${p.id}/edit`}
-                              className="font-bold text-slate-900 dark:text-white block truncate hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                              className="font-semibold text-slate-900 dark:text-white block truncate hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
                               title={`Edit ${p.name}`}
                             >
                               {highlightMatch(p.name, searchQuery)}
@@ -1308,9 +1077,7 @@ export default function ProductsManager({
                                 <strong>{highlightMatch(p.sku, searchQuery)}</strong>
                               </span>
                               {p.is_pc_builder ? (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800">
-                                  PC Builder
-                                </span>
+                                <span className="text-[10px] text-slate-400 dark:text-slate-500">· PC Builder</span>
                               ) : null}
                             </div>
                           </div>
@@ -1318,17 +1085,11 @@ export default function ProductsManager({
                       </td>
 
                       {highlightFilter === 'missing_details' && (
-                        <td className="py-2.5 px-2">
-                          <div className="flex flex-wrap gap-1">
-                            {missingDetails.map(detail => (
-                              <span key={detail} className="px-2 py-1 rounded-md bg-orange-50 text-orange-800 border border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-900 text-[10px] font-semibold">
-                                {detail}
-                              </span>
-                            ))}
-                          </div>
+                        <td className="py-2 px-2">
+                          <p className="text-[11px] leading-relaxed text-orange-700 dark:text-orange-400">{missingDetails.join(', ')}</p>
                           <Link
                             href={`/admin/products/${p.id}/edit`}
-                            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-brand-700 dark:bg-brand-500 dark:text-navy-950 dark:hover:bg-brand-400"
+                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline dark:text-brand-400"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                             Complete details
@@ -1336,62 +1097,50 @@ export default function ProductsManager({
                         </td>
                       )}
 
-                      {/* Stock Status / Product Availability (Interactive Real-Time Quick Selector) */}
-                      <td className="py-2.5 px-2 text-center">
-                        <div className="relative block w-full">
+                      {/* Stock Status (interactive quick selector, plain text + dot) */}
+                      <td className="py-2 px-2">
+                        <div className="relative flex items-center gap-1.5">
+                          <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            p.stock_status === 'Out Of Stock' ? 'bg-rose-500'
+                            : p.stock_status === 'Pre-Order' || p.stock_status === 'Up Coming' || p.stock_status === '2-3 Days' ? 'bg-amber-500'
+                            : p.stock_status === 'Call for Price' ? 'bg-slate-400'
+                            : 'bg-emerald-500'
+                          }`} />
                           <select
                             value={p.stock_status || 'In Stock'}
                             onChange={e => handleUpdateStockStatus(p.id, e.target.value)}
                             disabled={updatingStockStatusId === p.id}
-                            title="Change stock status live"
-                            className={`w-full max-w-full text-[11px] font-bold px-2 py-1.5 rounded-lg border appearance-none pr-6 cursor-pointer focus:outline-none transition-all shadow-2xs ${
-                              p.stock_status === 'Out Of Stock'
-                                ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800'
-                                : p.stock_status === 'Pre-Order'
-                                ? 'bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-800'
-                                : p.stock_status === 'Up Coming'
-                                ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800'
-                                : p.stock_status === '2-3 Days'
-                                ? 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800'
-                                : p.stock_status === 'Call for Price'
-                                ? 'bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800'
-                            }`}
+                            title="Change stock status"
+                            className="w-full min-w-0 bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 appearance-none pr-4 cursor-pointer focus:outline-none disabled:opacity-50"
                           >
-                            <option value="In Stock" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">In Stock</option>
-                            <option value="Out Of Stock" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Out Of Stock</option>
-                            <option value="Pre-Order" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Pre-Order</option>
-                            <option value="Up Coming" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Up Coming</option>
-                            <option value="2-3 Days" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">2-3 Days</option>
-                            <option value="Call for Price" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Call for Price</option>
+                            <option value="In Stock">In Stock</option>
+                            <option value="Out Of Stock">Out Of Stock</option>
+                            <option value="Pre-Order">Pre-Order</option>
+                            <option value="Up Coming">Up Coming</option>
+                            <option value="2-3 Days">2-3 Days</option>
+                            <option value="Call for Price">Call for Price</option>
                           </select>
-                          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                            {updatingStockStatusId === p.id ? (
-                              <Loader2 className="w-3 h-3 animate-spin text-slate-500" />
-                            ) : (
-                              <ChevronDown className="w-3 h-3 text-slate-500" />
-                            )}
-                          </div>
+                          <span className="pointer-events-none absolute right-0 flex items-center">
+                            {updatingStockStatusId === p.id
+                              ? <Loader2 className="w-3 h-3 animate-spin text-slate-400" />
+                              : <ChevronDown className="w-3 h-3 text-slate-400" />}
+                          </span>
                         </div>
                       </td>
 
-                      {/* Homepage Showcase & Promo Toggles */}
-                      
 
                       {/* Category */}
-                      <td className="py-2.5 px-2 text-slate-700 dark:text-slate-300 font-medium truncate">
+                      <td className="py-2 px-2 text-slate-700 dark:text-slate-300 font-medium truncate">
                         {highlightMatch(p.category_name, searchQuery)}
                       </td>
 
                       {/* Brand */}
-                      <td className="py-2.5 px-2">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-brand-300 dark:border-transparent font-semibold text-[11px]">
-                          {highlightMatch(p.brand_name, searchQuery)}
-                        </span>
+                      <td className="py-2 px-2">
+<span className="text-slate-700 dark:text-slate-300">{highlightMatch(p.brand_name, searchQuery)}</span>
                       </td>
 
                       {/* Price: special/selling on top, cost underneath */}
-                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                      <td className="py-2 px-2 text-right whitespace-nowrap">
                         <span className="font-bold text-slate-900 dark:text-white block">
                           ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()}
                         </span>
@@ -1401,26 +1150,20 @@ export default function ProductsManager({
                       </td>
 
                       {/* Total Stock */}
-                      <td className="py-2.5 px-2 text-center">
-                        <span
-                          className={`inline-block px-1.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
-                            (p.total_stock || 0) > 0
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
-                              : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950 dark:text-rose-300'
-                          }`}
-                        >
-                          {p.total_stock || 0} Units
+                      <td className="py-2 px-2 text-center">
+                        <span className={`whitespace-nowrap tabular-nums ${(p.total_stock || 0) > 0 ? 'text-slate-700 dark:text-slate-200' : 'font-semibold text-rose-600 dark:text-rose-400'}`}>
+                          {p.total_stock || 0} units
                         </span>
                       </td>
 
                       {/* Actions */}
-                      <td className="py-2.5 px-2 text-center">
+                      <td className="py-2 px-2 text-center">
                         <div className="flex items-center justify-center gap-1">
                           {/* Edit Product */}
                           <Link
                             href={`/admin/products/${p.id}/edit`}
-                            className="p-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 dark:text-brand-300 transition-colors border border-brand-200/80 dark:border-brand-800/80"
-                            title="Edit Product (Pricing, Stock, Specs & SEO)"
+                            className="p-1.5 rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
+                            title="Edit product"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </Link>
@@ -1437,17 +1180,17 @@ export default function ProductsManager({
 
         {/* Pagination — 48 products per page */}
         {totalListPages > 1 && (
-          <div className="flex items-center justify-center gap-1.5 flex-wrap pt-1">
+          <div className="flex items-center justify-center gap-1 flex-wrap border-t border-slate-100 dark:border-slate-800 pt-2">
             {safeListPage > 1 && (
-              <button type="button" onClick={() => setListPage(safeListPage - 1)} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300">← Prev</button>
+              <button type="button" onClick={() => setListPage(safeListPage - 1)} className="px-2.5 py-1.5 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">Prev</button>
             )}
             {Array.from({ length: totalListPages }, (_, i) => i + 1).filter((n) => n === 1 || n === totalListPages || Math.abs(n - safeListPage) <= 2).reduce<Array<number | '…'>>((acc, n, i, arr) => { if (i > 0 && n - (arr[i - 1] as number) > 1) acc.push('…'); acc.push(n); return acc; }, []).map((n, i) => n === '…' ? (
               <span key={`agap-${i}`} className="px-2 text-slate-400 text-xs">…</span>
             ) : (
-              <button key={n} type="button" onClick={() => setListPage(n as number)} className={`px-3.5 py-2 rounded-lg text-xs font-semibold ${n === safeListPage ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300'}`}>{n}</button>
+              <button key={n} type="button" onClick={() => setListPage(n as number)} className={`px-2.5 py-1.5 rounded text-xs tabular-nums ${n === safeListPage ? 'bg-brand-600 text-white font-semibold' : 'font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{n}</button>
             ))}
             {safeListPage < totalListPages && (
-              <button type="button" onClick={() => setListPage(safeListPage + 1)} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300">Next →</button>
+              <button type="button" onClick={() => setListPage(safeListPage + 1)} className="px-2.5 py-1.5 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">Next</button>
             )}
           </div>
         )}
