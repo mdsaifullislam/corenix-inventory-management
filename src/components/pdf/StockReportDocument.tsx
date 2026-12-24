@@ -12,6 +12,17 @@ import type { PdfConfig } from './PdfShell';
  * portrait, 10mm margins, Helvetica 9pt (Arial-like, fast),
  * black-and-white safe grays, thin borders.
  *
+ * All Branches mode gets a separate column for each branch (Saiful):
+ * Sl. | Item Name | <branch...> | Unit | Total Qty | Rate | Stock
+ * Value, the RMA hub excluded. Each branch cell shows that branch's
+ * qty, with its serial numbers in small text under the qty when the
+ * serials toggle is on (no separate Serial Numbers column then).
+ * Subtotal/total rows carry per-branch sums aligned under the branch
+ * columns. Single-branch mode is unchanged: one Qty column plus the
+ * optional Serial Numbers column. Branch names are long
+ * ("Shop 1 (Uttara Flagship)"), so the fixed header height is computed
+ * from the wrapped column headings instead of a constant.
+ *
  * Pagination mechanics (react-pdf):
  * - Each category is its own <Page>, so it always starts on a fresh page
  *   and flows onto continuation pages when long.
@@ -34,14 +45,27 @@ import type { PdfConfig } from './PdfShell';
  *   "Category: X (continued)" bar + column headings.
  */
 
+export interface StockPdfBranchCell {
+  /** Available qty at this branch. */
+  qty: number;
+  /** This branch's serials, small text under the qty (toggle on). */
+  serials?: string;
+}
+
 export interface StockPdfItem {
   sl: number;
   /** Item code, shown small/muted under the item name (no own column). */
   code: string;
   name: string;
+  /** Single-branch mode serials column text. */
   serials?: string;
+  /**
+   * All Branches mode: one cell per entry in data.branchColumns,
+   * same order. Qty sums across cells = qty (Total Qty column).
+   */
+  branchCells?: StockPdfBranchCell[];
   unit: string;
-  /** Available quantity. */
+  /** Available quantity (total across branch columns). */
   qty: number;
   rate: number;
   value: number;
@@ -72,6 +96,11 @@ export interface StockReportPdfData {
   printedAt: string;
   includeSerials: boolean;
   includePrices: boolean;
+  /**
+   * All Branches mode: one column per branch (RMA hub excluded).
+   * Empty/absent = single-branch layout.
+   */
+  branchColumns?: { id: number; name: string }[];
   notes?: string[];
 }
 
@@ -82,15 +111,19 @@ const HEAD_FILL = '#e5e7eb';
 const CAT_FILL = '#374151';
 const ITEM_FILL = '#d1d5db';
 const MARGIN = 28.35; // 10mm
-const HEADER_H = 130; // full header block height incl. bar + column headings
-const COMPACT_H = 36; // category bar + column headings only (continued pages)
-const FULL_EXTRA = HEADER_H - COMPACT_H; // extra space full header needs
+const PAGE_W = 595.28; // A4 portrait width, pt
+const USABLE_W = PAGE_W - MARGIN * 2;
+// Full-header part above the category bar (company/title/meta). The
+// bar + column headings height varies: branch column headings wrap to
+// 2-3 lines, so compact/full heights are computed per report.
+const FULL_EXTRA = 94;
+const BAR_H = 18; // category bar incl. padding
 
 const s = StyleSheet.create({
   page: {
-    // Only the compact bar+headings are reserved on every page; the
-    // first page adds an in-flow FULL_EXTRA spacer (see below).
-    paddingTop: MARGIN + COMPACT_H + 4,
+    // paddingTop is set inline: only the compact bar+headings are
+    // reserved on every page; the first page adds an in-flow
+    // FULL_EXTRA spacer (see below).
     paddingBottom: 42,
     paddingHorizontal: MARGIN,
     fontFamily: 'Helvetica',
@@ -103,7 +136,7 @@ const s = StyleSheet.create({
     top: MARGIN,
     left: MARGIN,
     right: MARGIN,
-    height: HEADER_H,
+    // height set inline (full header incl. wrapped column headings)
   },
   companyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   logoText: { fontSize: 17, fontWeight: 'bold', color: INK, letterSpacing: 0.4 },
@@ -214,15 +247,41 @@ interface Col {
 }
 
 function columnsFor(data: StockReportPdfData): Col[] {
-  const cols: Col[] = [
-    { label: 'Sl.', width: '4%', align: 'center' },
-    { label: 'Item Name', width: data.includeSerials ? '26%' : '42%' },
-  ];
-  if (data.includeSerials) cols.push({ label: 'Serial Numbers', width: '28%' });
-  cols.push(
-    { label: 'Unit', width: '6%', align: 'center' },
-    { label: 'Qty', width: '8%', align: 'right' }
-  );
+  const branchCols = data.branchColumns || [];
+  let cols: Col[];
+  if (branchCols.length) {
+    // All Branches: Sl. | Item Name | one column per branch | Unit |
+    // Total Qty | Rate | Stock Value. Serials live inside the branch
+    // cells, so branch columns widen when the toggle is on and the
+    // item name narrows; without serials a branch column only holds
+    // a qty number and stays slim. Weights normalize to 100% below,
+    // so any branch count still fits A4 portrait.
+    const branchWeight = data.includeSerials ? 13 : 8;
+    cols = [
+      { label: 'Sl.', width: '4%', align: 'center' },
+      {
+        label: 'Item Name',
+        width: data.includeSerials ? '24%' : '34%',
+      },
+      ...branchCols.map((b) => ({
+        label: b.name,
+        width: `${branchWeight}%`,
+        align: 'right' as const,
+      })),
+      { label: 'Unit', width: '6%', align: 'center' },
+      { label: 'Total Qty', width: '8%', align: 'right' },
+    ];
+  } else {
+    cols = [
+      { label: 'Sl.', width: '4%', align: 'center' },
+      { label: 'Item Name', width: data.includeSerials ? '26%' : '42%' },
+    ];
+    if (data.includeSerials) cols.push({ label: 'Serial Numbers', width: '28%' });
+    cols.push(
+      { label: 'Unit', width: '6%', align: 'center' },
+      { label: 'Qty', width: '8%', align: 'right' }
+    );
+  }
   if (data.includePrices) {
     cols.push(
       { label: 'Rate', width: '9%', align: 'right' },
@@ -235,15 +294,68 @@ function columnsFor(data: StockReportPdfData): Col[] {
   return cols;
 }
 
-/** A cell is plain text, or a main line with a small muted line under it. */
-type Cell = string | { main: string; sub?: string };
+/**
+ * Height of the category bar + column headings. Branch names wrap to
+ * 2-3 lines in their narrow columns; estimate the wrapped line count
+ * per heading (Helvetica bold 7.6pt, ~4.3pt/char) so the fixed header
+ * reserves exactly enough space and never overlaps the first rows.
+ */
+function compactHeaderHeight(cols: Col[]): number {
+  let maxLines = 1;
+  for (const c of cols) {
+    const colPt = (parseFloat(c.width) / 100) * USABLE_W;
+    const charsPerLine = Math.max(4, Math.floor((colPt - 8) / 4.3));
+    // Greedy word wrap estimate.
+    let lines = 1;
+    let lineLen = 0;
+    for (const word of c.label.split(/\s+/)) {
+      const add = lineLen ? word.length + 1 : word.length;
+      if (lineLen && lineLen + add > charsPerLine) {
+        lines += 1;
+        lineLen = word.length;
+      } else {
+        lineLen += add;
+      }
+      while (lineLen > charsPerLine) {
+        lines += 1;
+        lineLen -= charsPerLine;
+      }
+    }
+    maxLines = Math.max(maxLines, lines);
+  }
+  // th: paddingVertical 4+4, line height ~9.5pt at 7.6pt font.
+  return BAR_H + 8 + maxLines * 9.5;
+}
+
+/**
+ * A cell is plain text, or a main line with a small muted line under
+ * it (item code under the name; serials under a branch qty).
+ * `align` overrides the column alignment for the main line only —
+ * branch qty right-aligns like every qty, its serials stay left.
+ */
+type Cell =
+  | string
+  | { main: string; sub?: string; align?: 'right' | 'center' | 'left'; bold?: boolean };
 
 function itemCells(item: StockPdfItem, data: StockReportPdfData): Cell[] {
+  const branchCols = data.branchColumns || [];
   const cells: Cell[] = [
     String(item.sl),
     { main: item.name, sub: item.code || undefined },
   ];
-  if (data.includeSerials) cells.push(item.serials || '—');
+  if (branchCols.length) {
+    branchCols.forEach((_, i) => {
+      const cell = item.branchCells?.[i];
+      cells.push({
+        main: num(cell?.qty ?? 0),
+        sub: data.includeSerials ? cell?.serials || undefined : undefined,
+        align: 'right',
+        bold: true,
+      });
+    });
+  } else if (data.includeSerials) {
+    cells.push(item.serials || '—');
+  }
   cells.push(item.unit, num(item.qty));
   if (data.includePrices) {
     cells.push(item.rate > 0 ? formatTaka(item.rate) : '—', formatTaka(item.value));
@@ -257,8 +369,16 @@ function totalCells(
   data: StockReportPdfData
 ): Cell[] {
   const sum = (f: (i: StockPdfItem) => number) => items.reduce((a, i) => a + f(i), 0);
+  const branchCols = data.branchColumns || [];
   const cells: Cell[] = ['', label];
-  if (data.includeSerials) cells.push('');
+  if (branchCols.length) {
+    // Per-branch sums aligned under their branch columns.
+    branchCols.forEach((_, i) => {
+      cells.push(num(sum((item) => item.branchCells?.[i]?.qty ?? 0)));
+    });
+  } else if (data.includeSerials) {
+    cells.push('');
+  }
   cells.push('', num(sum((i) => i.qty)));
   if (data.includePrices) cells.push('', formatTaka(sum((i) => i.value)));
   return cells;
@@ -279,6 +399,8 @@ function Row({
         const cell = cells[i] ?? '';
         const main = typeof cell === 'string' ? cell : cell.main;
         const sub = typeof cell === 'string' ? undefined : cell.sub;
+        const mainAlign = typeof cell === 'string' ? c.align : cell.align ?? c.align;
+        const mainBold = typeof cell !== 'string' && !!cell.bold;
         return (
           <View
             key={i}
@@ -290,7 +412,8 @@ function Row({
           >
             <Text
               style={[
-                c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
+                mainAlign === 'right' ? s.right : mainAlign === 'center' ? s.center : {},
+                mainBold ? { fontWeight: 'bold' as const } : {},
                 UNICODE_CELL.test(main) ? s.tdUnicode : {},
               ]}
             >
@@ -318,11 +441,13 @@ function FixedHeader({
   config,
   categoryName,
   cols,
+  compactH,
 }: {
   data: StockReportPdfData;
   config: PdfConfig;
   categoryName: string;
   cols: Col[];
+  compactH: number;
 }) {
   const barAndHeadings = (continued: boolean) => (
     <>
@@ -349,7 +474,7 @@ function FixedHeader({
 
   return (
     <View
-      style={s.fixedHeader}
+      style={[s.fixedHeader, { height: FULL_EXTRA + compactH }]}
       fixed
       render={({ subPageNumber }: any) =>
         subPageNumber > 1 ? (
@@ -403,6 +528,8 @@ export function StockReportDocument({
 }) {
   registerQuoteFonts();
   const cols = columnsFor(data);
+  const compactH = compactHeaderHeight(cols);
+  const branchMode = (data.branchColumns || []).length > 0;
   const categoryItems = (category: StockPdfCategory) =>
     category.items.flatMap((item) => item.brands.flatMap((b) => b.items));
   const allItems = data.categories.flatMap(categoryItems);
@@ -456,8 +583,19 @@ export function StockReportDocument({
         const catItems = categoryItems(category);
         const isLast = catIndex === data.categories.length - 1;
         return (
-          <Page key={catIndex} size="A4" orientation="portrait" style={s.page}>
-            <FixedHeader data={data} config={config} categoryName={category.name} cols={cols} />
+          <Page
+            key={catIndex}
+            size="A4"
+            orientation="portrait"
+            style={[s.page, { paddingTop: MARGIN + compactH + 4 }]}
+          >
+            <FixedHeader
+              data={data}
+              config={config}
+              categoryName={category.name}
+              cols={cols}
+              compactH={compactH}
+            />
             {/* First page only (flow starts there): reserve the extra
                 height the full report header needs beyond the compact
                 bar+headings already reserved by page paddingTop. */}
@@ -495,7 +633,14 @@ export function StockReportDocument({
                 cols={cols}
                 style={s.categoryTotal}
               />
-              {isLast ? (
+              {isLast && branchMode ? (
+                // Aligned under the branch columns, like every subtotal.
+                <Row
+                  cells={totalCells('Grand Total', allItems, data)}
+                  cols={cols}
+                  style={[s.categoryTotal, { borderTopWidth: 1.6, borderTopColor: INK }]}
+                />
+              ) : isLast ? (
                 <View style={s.grandTotal}>
                   <Text>Grand Total</Text>
                   <Text>

@@ -17,12 +17,17 @@ import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { formatTaka } from '@/lib/quote-config';
 import type {
+  StockBranchColumn,
   StockCategoryOption,
   StockFilter,
   StockReportRow,
   StockReportSummary,
 } from '@/lib/stock-report';
-import { groupStockReportRows } from '@/lib/stock-report-grouping';
+import {
+  branchQtyOf,
+  groupStockReportRows,
+  type StockBranchQty,
+} from '@/lib/stock-report-grouping';
 
 interface BranchOption {
   id: number;
@@ -38,6 +43,8 @@ const FILTERS: { value: StockFilter; label: string }[] = [
 ];
 
 const PREVIEW_SERIALS = 10;
+/** Serials shown inside one branch column cell in the preview. */
+const PREVIEW_SERIALS_PER_BRANCH = 10;
 
 function Toggle({
   label,
@@ -79,6 +86,7 @@ export default function StockReportClient() {
   const [includePrices, setIncludePrices] = useState(true);
 
   const [summary, setSummary] = useState<StockReportSummary | null>(null);
+  const [serverBranchColumns, setServerBranchColumns] = useState<StockBranchColumn[]>([]);
   const [rows, setRows] = useState<StockReportRow[]>([]);
   const [totalRows, setTotalRows] = useState(0);
   const [previewCapped, setPreviewCapped] = useState(false);
@@ -107,6 +115,7 @@ export default function StockReportClient() {
       setCategories(data.categories || []);
       setBranches(data.branches || []);
       setSummary(data.summary);
+      setServerBranchColumns(data.branchColumns || []);
       setRows(data.rows || []);
       setTotalRows(data.totalRows || 0);
       setPreviewCapped(!!data.previewCapped);
@@ -142,6 +151,46 @@ export default function StockReportClient() {
   // Logitech); selecting an item category is brand-only. Same shared
   // grouping as the PDF.
   const groupedRows = useMemo(() => groupStockReportRows(rows), [rows]);
+
+  // All Branches: a separate column for each branch (RMA hub excluded
+  // server-side). Single branch: no branch columns, one Qty column.
+  const branchCols = branchId ? [] : serverBranchColumns;
+  const branchMode = branchCols.length > 0;
+  const totalCols =
+    4 + branchCols.length + (!branchMode && includeSerials ? 1 : 0) + (includePrices ? 2 : 0);
+
+  // Subtotal/total row with per-branch sums aligned under the branch
+  // columns (brand, item category, category, grand total).
+  const totalRow = (
+    label: React.ReactNode,
+    totalBranchQty: StockBranchQty[] | undefined,
+    totalQty: number,
+    totalValue: number,
+    className: string,
+    style?: React.CSSProperties
+  ) => (
+    <tr className={className} style={style}>
+      <td
+        colSpan={2 + (!branchMode && includeSerials ? 1 : 0)}
+        className="px-3 py-2 text-right"
+      >
+        {label}
+      </td>
+      {branchCols.map((col) => (
+        <td key={col.id} className="px-3 py-2 text-right paces-tabular">
+          {branchQtyOf(totalBranchQty, col.id).toLocaleString('en-IN')}
+        </td>
+      ))}
+      <td />
+      <td className="px-3 py-2 text-right paces-tabular">
+        {totalQty.toLocaleString('en-IN')}
+      </td>
+      {includePrices && <td />}
+      {includePrices && (
+        <td className="px-3 py-2 text-right paces-tabular">{formatTaka(totalValue)}</td>
+      )}
+    </tr>
+  );
 
   const handlePrint = async () => {
     if (!totalRows) {
@@ -379,6 +428,12 @@ export default function StockReportClient() {
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Toggle label="Include serial numbers" checked={includeSerials} onChange={setIncludeSerials} />
           <Toggle label="Include prices" checked={includePrices} onChange={setIncludePrices} />
+          {!branchId && (
+            <span className="text-xs" style={{ color: 'var(--pa-text-muted)' }}>
+              All Branches: separate column for each branch (RMA hub excluded)
+              {includeSerials ? ', serials under each branch qty' : ''}.
+            </span>
+          )}
         </div>
       </div>
 
@@ -433,21 +488,33 @@ export default function StockReportClient() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className={`w-full text-[13px] ${branchMode ? 'min-w-[980px]' : ''}`}>
               <thead>
                 <tr className="text-left" style={{ background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
                   <th className="px-3 py-2.5 font-bold w-10 text-center">Sl.</th>
                   <th className="px-3 py-2.5 font-bold">Item Name</th>
-                  {includeSerials && <th className="px-3 py-2.5 font-bold">Serial Numbers</th>}
+                  {branchCols.map((col) => (
+                    <th key={col.id} className="px-3 py-2.5 font-bold text-right align-bottom">
+                      {col.name}
+                      {col.code && (
+                        <span className="block text-[10px] font-medium opacity-60">{col.code}</span>
+                      )}
+                    </th>
+                  ))}
+                  {!branchMode && includeSerials && (
+                    <th className="px-3 py-2.5 font-bold">Serial Numbers</th>
+                  )}
                   <th className="px-3 py-2.5 font-bold text-center">Unit</th>
-                  <th className="px-3 py-2.5 font-bold text-right">Qty</th>
+                  <th className="px-3 py-2.5 font-bold text-right">
+                    {branchMode ? 'Total Qty' : 'Qty'}
+                  </th>
                   {includePrices && <th className="px-3 py-2.5 font-bold text-right">Rate</th>}
                   {includePrices && <th className="px-3 py-2.5 font-bold text-right">Stock Value</th>}
                 </tr>
               </thead>
               <tbody>
                 {groupedRows.map((group) => {
-                  const colSpan = 4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0);
+                  const colSpan = totalCols;
                   const itemCount = group.items.filter((i) => i.name).length;
                   return (
                     <React.Fragment key={group.name}>
@@ -483,22 +550,11 @@ export default function StockReportClient() {
                               </tr>
                               {brand.rows.map((row) => {
                                 rowIndex += 1;
-                                // All Branches: label serials by the branch
-                                // each unit sits in, capped across branches.
-                                // Single branch: plain list, no label needed.
-                                let serialBudget = PREVIEW_SERIALS;
-                                const shownBranchSerials = (row.serialsByBranch || [])
-                                  .map((g) => {
-                                    const shown = g.serials.slice(0, Math.max(0, serialBudget));
-                                    serialBudget -= shown.length;
-                                    return { branchName: g.branchName, shown };
-                                  })
-                                  .filter((g) => g.shown.length > 0);
-                                const shownCount = shownBranchSerials.reduce(
-                                  (a, g) => a + g.shown.length,
-                                  0
-                                );
-                                const extraSerials = row.serials.length - shownCount;
+                                // Single branch: plain serial list, capped.
+                                // All Branches: serials print inside each
+                                // branch column cell, under that branch qty.
+                                const shownSerials = row.serials.slice(0, PREVIEW_SERIALS);
+                                const extraSerials = row.serials.length - shownSerials.length;
                                 return (
                                   <tr key={row.id} className="border-t align-top" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
                                     <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
@@ -511,23 +567,50 @@ export default function StockReportClient() {
                                         <div className="text-[11px] opacity-60">{row.categoryName}</div>
                                       )}
                                     </td>
-                                    {includeSerials && (
+                                    {branchCols.map((col) => {
+                                      const bQty = branchQtyOf(row.branchQty, col.id);
+                                      const bSerials =
+                                        row.serialsByBranch?.find((g) => g.branchId === col.id)
+                                          ?.serials || [];
+                                      const shown = bSerials.slice(
+                                        0,
+                                        PREVIEW_SERIALS_PER_BRANCH
+                                      );
+                                      const extra = bSerials.length - shown.length;
+                                      return (
+                                        <td key={col.id} className="px-3 py-2 align-top">
+                                          <div
+                                            className={`text-right font-semibold paces-tabular ${bQty ? '' : 'opacity-40'}`}
+                                          >
+                                            {bQty.toLocaleString('en-IN')}
+                                          </div>
+                                          {includeSerials && shown.length > 0 && (
+                                            <div className="mt-0.5 text-[11px] leading-snug break-words opacity-70">
+                                              {shown.join(', ')}
+                                              {extra > 0 && (
+                                                <span className="opacity-60">
+                                                  , +{extra} more
+                                                </span>
+                                              )}
+                                            </div>
+                                          )}
+                                        </td>
+                                      );
+                                    })}
+                                    {!branchMode && includeSerials && (
                                       <td className="px-3 py-2 text-xs break-words max-w-[320px]">
                                         {row.serials.length ? (
                                           <>
-                                            {shownBranchSerials.map((g, gi) => (
-                                              <div key={gi} className={gi > 0 ? 'mt-1' : undefined}>
-                                                {!branchId && (
-                                                  <span className="font-semibold">{g.branchName}: </span>
-                                                )}
-                                                {g.shown.join(', ')}
-                                                {gi === shownBranchSerials.length - 1 && extraSerials > 0 && (
-                                                  <span className="opacity-60">, +{extraSerials} more</span>
-                                                )}
-                                              </div>
-                                            ))}
+                                            {shownSerials.join(', ')}
+                                            {extraSerials > 0 && (
+                                              <span className="opacity-60">
+                                                , +{extraSerials} more
+                                              </span>
+                                            )}
                                           </>
-                                        ) : (<span className="opacity-50">—</span>)}
+                                        ) : (
+                                          <span className="opacity-50">—</span>
+                                        )}
                                       </td>
                                     )}
                                     <td className="px-3 py-2 text-center">{row.unit}</td>
@@ -541,68 +624,64 @@ export default function StockReportClient() {
                                   </tr>
                                 );
                               })}
-                              <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
-                                <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
-                                <td />
-                                <td className="px-3 py-2 text-right paces-tabular">{brand.totalQty.toLocaleString('en-IN')}</td>
-                                {includePrices && <td />}
-                                {includePrices && (
-                                  <td className="px-3 py-2 text-right paces-tabular">{formatTaka(brand.totalValue)}</td>
-                                )}
-                              </tr>
+                              {totalRow(
+                                `Brand Subtotal — ${brand.name}`,
+                                brand.totalBranchQty,
+                                brand.totalQty,
+                                brand.totalValue,
+                                'border-t font-bold',
+                                { borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }
+                              )}
                             </React.Fragment>
                           ))}
-                          {itemCat.name && (
-                            <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
-                              <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">{itemCat.name} Total</td>
-                              <td />
-                              <td className="px-3 py-2 text-right paces-tabular">{itemCat.totalQty.toLocaleString('en-IN')}</td>
-                              {includePrices && <td />}
-                              {includePrices && (
-                                <td className="px-3 py-2 text-right paces-tabular">{formatTaka(itemCat.totalValue)}</td>
-                              )}
-                            </tr>
-                          )}
+                          {itemCat.name &&
+                            totalRow(
+                              `${itemCat.name} Total`,
+                              itemCat.totalBranchQty,
+                              itemCat.totalQty,
+                              itemCat.totalValue,
+                              'border-t font-bold',
+                              {
+                                borderColor: 'var(--pa-border)',
+                                color: 'var(--pa-text)',
+                                background: 'var(--pa-surface-2, rgba(0,0,0,0.03))',
+                              }
+                            )}
                         </React.Fragment>
                       ))}
-                      <tr className="border-t-2 font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.05))' }}>
-                        <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
-                        <td />
-                        <td className="px-3 py-2 text-right paces-tabular">{group.totalQty.toLocaleString('en-IN')}</td>
-                        {includePrices && <td />}
-                        {includePrices && (
-                          <td className="px-3 py-2 text-right paces-tabular">{formatTaka(group.totalValue)}</td>
-                        )}
-                      </tr>
+                      {totalRow(
+                        `Category Total — ${group.name}`,
+                        group.totalBranchQty,
+                        group.totalQty,
+                        group.totalValue,
+                        'border-t-2 font-bold',
+                        {
+                          borderColor: 'var(--pa-border)',
+                          color: 'var(--pa-text)',
+                          background: 'var(--pa-surface-2, rgba(0,0,0,0.05))',
+                        }
+                      )}
                     </React.Fragment>
                   );
                 })}
               </tbody>
               {summary && (
                 <tfoot>
-                  <tr
-                    className="border-t-2 font-bold text-sm"
-                    style={{ borderColor: 'var(--pa-text)', color: 'var(--pa-text)' }}
-                  >
-                    <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2.5 text-right">
+                  {totalRow(
+                    <>
                       Grand Total
                       {previewCapped && (
                         <span className="font-medium opacity-60">
                           {' '}(all {totalRows.toLocaleString('en-IN')} products)
                         </span>
                       )}
-                    </td>
-                    <td />
-                    <td className="px-3 py-2.5 text-right paces-tabular">
-                      {summary.totalQty.toLocaleString('en-IN')}
-                    </td>
-                    {includePrices && <td />}
-                    {includePrices && (
-                      <td className="px-3 py-2.5 text-right paces-tabular">
-                        {formatTaka(summary.totalValue)}
-                      </td>
-                    )}
-                  </tr>
+                    </>,
+                    summary.totalBranchQty,
+                    summary.totalQty,
+                    summary.totalValue,
+                    'border-t-2 font-bold text-sm',
+                    { borderColor: 'var(--pa-text)', color: 'var(--pa-text)' }
+                  )}
                 </tfoot>
               )}
             </table>

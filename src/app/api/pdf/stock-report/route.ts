@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { renderStockReportPdf, pdfBufferResponse } from '@/lib/pdf/server';
 import type { StockPdfCategory, StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import {
+  branchQtyOf,
   fetchStockReport,
   fetchStockReportLabels,
   formatSerialsByBranch,
@@ -10,6 +11,7 @@ import {
   parseStockReportParams,
   STOCK_FILTER_LABELS,
   STOCK_REPORT_MAX_ROWS,
+  STOCK_REPORT_MAX_SERIALS_PER_BRANCH,
   STOCK_REPORT_MAX_SERIALS_PER_PRODUCT,
   type StockReportRow,
 } from '@/lib/stock-report';
@@ -122,13 +124,33 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       year: 'numeric',
     })}, ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 
-    // All Branches: one labelled line per branch so it is clear which
-    // serial sits in which branch. Single branch: plain list (the
-    // header already names the branch).
+    // Single branch: plain serial list in its own column (the header
+    // already names the branch).
     const serialCell = (row: StockReportRow) =>
       formatSerialsByBranch(row.serialsByBranch, {
         maxSerials: STOCK_REPORT_MAX_SERIALS_PER_PRODUCT,
-        labelBranches: !params.branchId,
+        labelBranches: false,
+      });
+
+    // All Branches: a separate column for each branch (Saiful). Each
+    // branch cell carries that branch's qty, with its serials in
+    // small text under the qty when the toggle is on — capped per
+    // branch so a long serial list wraps inside its own column
+    // instead of blowing up the row.
+    const branchColumns = report.branchColumns;
+    const branchCells = (row: StockReportRow) =>
+      branchColumns.map((col) => {
+        const serials =
+          row.serialsByBranch.find((g) => g.branchId === col.id)?.serials || [];
+        const shown = serials.slice(0, STOCK_REPORT_MAX_SERIALS_PER_BRANCH);
+        const extra = serials.length - shown.length;
+        return {
+          qty: branchQtyOf(row.branchQty, col.id),
+          serials:
+            includeSerials && shown.length
+              ? shown.join(', ') + (extra > 0 ? `, +${extra} more` : '')
+              : undefined,
+        };
       });
 
     // Root -> item category -> brand grouping, shared with the
@@ -157,7 +179,9 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
                   row.categoryName !== row.groupCategoryName
                     ? `${row.name} (${row.categoryName})`
                     : row.name,
-                serials: includeSerials ? serialCell(row) : undefined,
+                serials:
+                  includeSerials && !branchColumns.length ? serialCell(row) : undefined,
+                branchCells: branchColumns.length ? branchCells(row) : undefined,
                 unit: row.unit,
                 qty: row.qty,
                 rate: row.unitPrice,
@@ -170,13 +194,15 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
     );
 
     const notes = [
-      'Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Qty x Rate.',
+      branchColumns.length
+        ? 'Qty is available stock (on-hand minus reserved), published products only. Each branch has its own column (RMA hub excluded); Total Qty is the sum across branches. Rate is the current selling price; Stock Value = Total Qty x Rate.'
+        : 'Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Qty x Rate.',
     ];
     if (includeSerials) {
       notes.push(
-        params.branchId
-          ? `Serial numbers are available units in the selected branch only; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
-          : `Serial numbers are available units only, grouped by the branch each unit sits in; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
+        branchColumns.length
+          ? `Serial numbers are available units only, printed under the qty of the branch each unit sits in; max ${STOCK_REPORT_MAX_SERIALS_PER_BRANCH} printed per branch.`
+          : `Serial numbers are available units in the selected branch only; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
       );
     }
     if (report.truncated) {
@@ -197,6 +223,7 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       printedAt,
       includeSerials,
       includePrices,
+      branchColumns: branchColumns.length ? branchColumns : undefined,
       notes,
     };
 

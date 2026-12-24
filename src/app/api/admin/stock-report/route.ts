@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
       categories: meta.categories,
       branches: meta.branches,
       summary: report.summary,
+      // Separate column per branch in All Branches mode ([] single).
+      branchColumns: report.branchColumns,
       rows: report.rows.slice(0, PREVIEW_ROWS),
       totalRows: report.rows.length,
       previewCapped: report.rows.length > PREVIEW_ROWS,

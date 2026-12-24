@@ -42,6 +42,12 @@
  * both Accessories and Gaming) stays separate per root.
  */
 
+/** Available qty of one product at one branch (All Branches columns). */
+export interface StockBranchQty {
+  branchId: number;
+  qty: number;
+}
+
 export interface GroupableStockRow {
   /** Top heading: root category, or the selected category. */
   groupCategoryName: string;
@@ -51,6 +57,11 @@ export interface GroupableStockRow {
   name: string;
   qty: number;
   value: number;
+  /**
+   * Per-branch available qty, All Branches mode only (one report
+   * column per branch). Sums to `qty`. Empty/absent single-branch.
+   */
+  branchQty?: StockBranchQty[];
 }
 
 export interface StockBrandGroup<T extends GroupableStockRow> {
@@ -58,6 +69,8 @@ export interface StockBrandGroup<T extends GroupableStockRow> {
   rows: T[];
   totalQty: number;
   totalValue: number;
+  /** Per-branch subtotal qty, aligned under the branch columns. */
+  totalBranchQty: StockBranchQty[];
 }
 
 export interface StockItemCategoryGroup<T extends GroupableStockRow> {
@@ -67,6 +80,7 @@ export interface StockItemCategoryGroup<T extends GroupableStockRow> {
   totalProducts: number;
   totalQty: number;
   totalValue: number;
+  totalBranchQty: StockBranchQty[];
 }
 
 export interface StockCategoryGroup<T extends GroupableStockRow> {
@@ -77,6 +91,22 @@ export interface StockCategoryGroup<T extends GroupableStockRow> {
   totalProducts: number;
   totalQty: number;
   totalValue: number;
+  totalBranchQty: StockBranchQty[];
+}
+
+/** Add a row's per-branch qty into a group's running branch totals. */
+function addBranchQty(totals: StockBranchQty[], row: GroupableStockRow): void {
+  for (const bq of row.branchQty || []) {
+    const existing = totals.find((t) => t.branchId === bq.branchId);
+    if (existing) existing.qty += bq.qty;
+    else totals.push({ branchId: bq.branchId, qty: bq.qty });
+  }
+  totals.sort((a, b) => a.branchId - b.branchId);
+}
+
+/** Qty for one branch column from a per-branch list (0 when absent). */
+export function branchQtyOf(list: StockBranchQty[] | undefined, branchId: number): number {
+  return list?.find((b) => b.branchId === branchId)?.qty ?? 0;
 }
 
 const normalize = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -121,6 +151,7 @@ export function groupStockReportRows<T extends GroupableStockRow>(
         totalProducts: 0,
         totalQty: 0,
         totalValue: 0,
+        totalBranchQty: [],
       };
       categories.set(catKey, category);
       itemsByCategory.set(catKey, new Map());
@@ -131,7 +162,7 @@ export function groupStockReportRows<T extends GroupableStockRow>(
     const itemMap = itemsByCategory.get(catKey)!;
     let item = itemMap.get(itemKey);
     if (!item) {
-      item = { name: itemName, brands: [], totalProducts: 0, totalQty: 0, totalValue: 0 };
+      item = { name: itemName, brands: [], totalProducts: 0, totalQty: 0, totalValue: 0, totalBranchQty: [] };
       itemMap.set(itemKey, item);
       category.items.push(item);
       brandsByItem.set(itemKey, new Map());
@@ -141,7 +172,7 @@ export function groupStockReportRows<T extends GroupableStockRow>(
     const brandKey = normalize(row.brandName) || 'no brand';
     let brand = brandMap.get(brandKey);
     if (!brand) {
-      brand = { name: row.brandName.trim() || 'No Brand', rows: [], totalQty: 0, totalValue: 0 };
+      brand = { name: row.brandName.trim() || 'No Brand', rows: [], totalQty: 0, totalValue: 0, totalBranchQty: [] };
       brandMap.set(brandKey, brand);
       item.brands.push(brand);
     }
@@ -152,12 +183,15 @@ export function groupStockReportRows<T extends GroupableStockRow>(
     brand.rows.push(row);
     brand.totalQty += row.qty;
     brand.totalValue += row.value;
+    addBranchQty(brand.totalBranchQty, row);
     item.totalProducts += 1;
     item.totalQty += row.qty;
     item.totalValue += row.value;
+    addBranchQty(item.totalBranchQty, row);
     category.totalProducts += 1;
     category.totalQty += row.qty;
     category.totalValue += row.value;
+    addBranchQty(category.totalBranchQty, row);
   }
 
   // sortStockReportRows already yields alphabetical order; sort again
@@ -281,12 +315,10 @@ export function findBrandCategoryIds(
 }
 
 /**
- * Serials grouped by the branch each unit sits in. When All Branches
- * is selected the report must say which serial is in which branch
- * (Saiful), e.g.:
- *   Shop 1 Uttara Flagship: SN1, SN2
- *   Shop 2 Dhanmondi: SN3
- * A single selected branch needs no label — every serial is there.
+ * Serials grouped by the branch each unit sits in. All Branches
+ * prints a separate column per branch (Saiful), each branch's
+ * serials inside its own column cell; a single selected branch
+ * needs no label — every serial is there.
  */
 export interface StockSerialBranchGroup {
   branchId: number | null;

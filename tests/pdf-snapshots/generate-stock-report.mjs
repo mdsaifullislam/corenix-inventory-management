@@ -473,8 +473,9 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
   console.log('bluetooth speakers brand detection OK');
 }
 
-// Serials by branch (Saiful): All Branches must show which serial is
-// situated in which branch; a single branch needs no label.
+// Serials by branch (Saiful): which serial is situated in which
+// branch; a single branch needs no label. All Branches then became a
+// separate column for each branch (below).
 {
   const { groupSerialsByBranch, formatSerialsByBranch } = require(
     join(outDir, 'lib/stock-report-grouping.js')
@@ -509,27 +510,66 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
   );
   assert.strictEqual(formatSerialsByBranch([], { labelBranches: true }), '—');
 
+  // Separate column for each branch (Saiful): All Branches prints
+  // Sl. | Item Name | Central Main Warehouse | Shop 1 (Uttara
+  // Flagship) | Shop 2 (Dhanmondi Branch) | Unit | Total Qty | Rate |
+  // Stock Value. Branch cell = that branch qty with its serials in
+  // small text under it (long lists wrap inside the column); no
+  // separate Serial Numbers column. Subtotals align per branch.
+  const branchColumns = [
+    { id: 1, name: 'Central Main Warehouse' },
+    { id: 2, name: 'Shop 1 (Uttara Flagship)' },
+    { id: 3, name: 'Shop 2 (Dhanmondi Branch)' },
+  ];
+  const serialList = (prefix, n) =>
+    Array.from({ length: n }, (_, i) => `${prefix}-${String(i + 1).padStart(3, '0')}`).join(', ');
+  const branchItem = (sl, code, name, cells, rate) => ({
+    sl,
+    code,
+    name,
+    branchCells: cells.map(([qty, serials]) => ({ qty, serials })),
+    unit: 'Pcs',
+    qty: cells.reduce((a, c) => a + c[0], 0),
+    rate,
+    value: cells.reduce((a, c) => a + c[0], 0) * rate,
+  });
   const branchData = {
     categories: [
       {
-        name: 'Keyboard',
+        name: 'Accessories',
         items: [
           {
-            name: '',
+            name: 'Mouse',
             brands: [
               {
                 name: 'Logitech',
                 items: [
-                  {
-                    sl: 1,
-                    code: 'KB-1',
-                    name: 'Logitech K120 Wired Keyboard',
-                    serials: formatSerialsByBranch(groups, { labelBranches: true }),
-                    unit: 'Pcs',
-                    qty: 4,
-                    rate: 950,
-                    value: 3800,
-                  },
+                  branchItem(1, 'MS-1', 'Logitech M331 Silent Mouse', [
+                    [5, serialList('SN-WH', 5)],
+                    [7, serialList('SN-UTT', 7)],
+                    [5, serialList('SN-DHA', 5)],
+                  ], 1450),
+                  branchItem(2, 'MS-2', 'Logitech G304 Wireless Mouse', [
+                    [2, serialList('SN-WH', 2)],
+                    [3, serialList('SN-UTT', 3)],
+                    [1, serialList('SN-DHA', 1)],
+                  ], 3900),
+                ],
+              },
+              {
+                name: 'Razer',
+                items: [
+                  // Long serial lists: 30 / 25 / 20 in narrow columns.
+                  branchItem(3, 'MS-3', 'Razer DeathAdder V3 Mouse', [
+                    [30, serialList('SN-WH', 30)],
+                    [25, serialList('SN-UTT', 25)],
+                    [20, serialList('SN-DHA', 20)],
+                  ], 6500),
+                  branchItem(4, 'MS-4', 'Razer Viper Mini Mouse', [
+                    [0, undefined],
+                    [4, serialList('SN-UTT', 4)],
+                    [0, undefined],
+                  ], 3200),
                 ],
               },
             ],
@@ -540,36 +580,141 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
     asOnLabel: '24 Dec 2026',
     branchLabel: 'All Branches',
     filterLabel: 'All products',
-    printedAt: '24 Dec 2026, 13:10',
+    printedAt: '24 Dec 2026, 13:13',
     includeSerials: true,
     includePrices: true,
+    branchColumns,
     notes: [
-      'Serial numbers are available units only, grouped by the branch each unit sits in.',
+      'Each branch has its own column (RMA hub excluded); Total Qty is the sum across branches.',
+      'Serial numbers are available units only, printed under the qty of the branch each unit sits in; max 30 printed per branch.',
     ],
   };
   const branchBuffer = await renderToBuffer(
     React.createElement(StockReportDocument, { data: branchData, config })
   );
-  const branchFile = join(here, 'stock-report-serials-by-branch.pdf');
+  const branchFile = join(here, 'stock-report-branch-columns.pdf');
   writeFileSync(branchFile, branchBuffer);
   const branchText = execSync(`pdftotext -layout ${branchFile} -`, { encoding: 'utf8' });
-  for (const needle of [
-    'Central Main Warehouse:',
-    'SN-WH-001',
-    'Shop 1 Uttara:',
-    'SN-UTT-001',
-    'SN-UTT-002',
-    'Shop 2 Dhanmondi:',
-    'SN-DHA-001',
-  ]) {
-    assert(branchText.includes(needle), `branch serial sample contains ${needle}`);
+  const branchPages = branchText.split('\f').filter((pg) => pg.trim().length > 0);
+  assert(branchPages.length <= 2, 'branch columns sample fits A4 portrait (long serial rows may flow to a continued page)');
+  if (branchPages.length > 1) {
+    assert(branchPages[1].includes('Category: Accessories (continued)'), 'continued bar repeats');
+    assert(branchPages[1].includes('Central Main') && branchPages[1].includes('Total Qty'), 'branch headings repeat on continued page');
   }
+  for (const needle of [
+    'Central Main',
+    'Warehouse',
+    'Shop 1 (Uttara',
+    'Flagship)',
+    'Shop 2',
+    '(Dhanmondi',
+    'Branch)',
+    'Total Qty',
+    'Rate',
+    'Stock Value',
+    'SN-WH-030', // long warehouse serial list wraps in its column
+    'SN-UTT-025',
+    'SN-DHA-020',
+    'Grand Total',
+  ]) {
+    assert(branchText.includes(needle), `branch columns sample contains ${needle}`);
+  }
+  assert(!branchText.includes('Serial Numbers'), 'no separate serial column in branch mode');
+  assert(!branchText.includes('CORENIX RMA'), 'RMA hub has no column');
+  // Branch headers left to right: Warehouse, Shop 1, Shop 2, Total Qty.
+  const headingLine =
+    branchText.split('\n').find((l) => l.includes('Sl.') && l.includes('Item Name')) || '';
   assert(
-    branchText.indexOf('Shop 1 Uttara:') < branchText.indexOf('Shop 2 Dhanmondi:'),
-    'branch serial lines in branch order'
+    headingLine.indexOf('Central Main') < headingLine.indexOf('Shop 1 (Uttara') &&
+      headingLine.indexOf('Shop 1 (Uttara') < headingLine.indexOf('Shop 2') &&
+      headingLine.indexOf('Shop 2') < headingLine.indexOf('Total Qty'),
+    'branch columns in branch order before Total Qty'
   );
+  // Subtotal rows align per branch: Logitech 7/10/6 = 23, Razer
+  // 30/29/20 = 79, Mouse/Category/Grand 37/39/26 = 102.
+  const lineWith = (label) =>
+    branchText.split('\n').find((l) => l.includes(label)) || '';
+  assert(/7\s+10\s+6\s+23\b/.test(lineWith('Brand Subtotal — Logitech')), 'Logitech branch subtotal aligned');
+  assert(/30\s+29\s+20\s+79\b/.test(lineWith('Brand Subtotal — Razer')), 'Razer branch subtotal aligned');
+  assert(/37\s+39\s+26\s+102\b/.test(lineWith('Mouse Total')), 'item total branch sums aligned');
+  assert(/37\s+39\s+26\s+102\b/.test(lineWith('Category Total —')), 'category total branch sums aligned');
+  assert(/37\s+39\s+26\s+102\b/.test(lineWith('Grand Total')), 'grand total branch sums aligned');
   console.log(`wrote ${branchFile} (${(branchBuffer.length / 1024).toFixed(0)} KB)`);
-  console.log('serials by branch OK');
+
+  // Prices toggle off: branch columns stay, Rate/Stock Value go.
+  const noPriceBuffer = await renderToBuffer(
+    React.createElement(StockReportDocument, {
+      data: { ...branchData, includeSerials: false, includePrices: false, notes: [] },
+      config,
+    })
+  );
+  const noPriceFile = join(here, 'stock-report-branch-columns-no-prices.pdf');
+  writeFileSync(noPriceFile, noPriceBuffer);
+  const noPriceText = execSync(`pdftotext -layout ${noPriceFile} -`, { encoding: 'utf8' });
+  assert(noPriceText.includes('Central Main') && noPriceText.includes('Total Qty'), 'branch columns without prices');
+  assert(!noPriceText.includes('Rate') && !noPriceText.includes('Stock Value'), 'rate/value hidden');
+  assert(!noPriceText.includes('SN-WH-001'), 'serials hidden when toggle off');
+  assert(/37\s+39\s+26\s+102\b/.test(noPriceText.split('\n').find((l) => l.includes('Grand Total')) || ''), 'grand branch sums without prices');
+  console.log(`wrote ${noPriceFile} (${(noPriceBuffer.length / 1024).toFixed(0)} KB)`);
+  console.log('branch columns OK');
+}
+
+// Grouping carries per-branch totals for preview/PDF subtotal rows.
+{
+  const { branchQtyOf } = require(join(outDir, 'lib/stock-report-grouping.js'));
+  const row = (name, brandName, branchQty) => ({
+    name,
+    brandName,
+    groupCategoryName: 'Accessories',
+    itemCategoryName: 'Mouse',
+    qty: branchQty.reduce((a, b) => a + b.qty, 0),
+    value: 0,
+    branchQty,
+  });
+  const groups = groupStockReportRows([
+    row('Logitech M331', 'Logitech', [
+      { branchId: 1, qty: 5 },
+      { branchId: 2, qty: 7 },
+      { branchId: 3, qty: 5 },
+    ]),
+    row('Logitech G304', 'Logitech', [
+      { branchId: 2, qty: 3 },
+      { branchId: 3, qty: 1 },
+    ]),
+    row('Razer DeathAdder', 'Razer', [
+      { branchId: 1, qty: 30 },
+      { branchId: 2, qty: 25 },
+      { branchId: 3, qty: 20 },
+    ]),
+  ]);
+  const mouse = groups[0].items[0];
+  assert.deepStrictEqual(
+    mouse.brands[0].totalBranchQty,
+    [
+      { branchId: 1, qty: 5 },
+      { branchId: 2, qty: 10 },
+      { branchId: 3, qty: 6 },
+    ],
+    'brand branch subtotal (missing branch counts as absent)'
+  );
+  assert.strictEqual(branchQtyOf(mouse.brands[0].totalBranchQty, 1), 5);
+  assert.strictEqual(branchQtyOf(mouse.brands[0].totalBranchQty, 99), 0, 'unknown branch qty 0');
+  assert.deepStrictEqual(
+    mouse.totalBranchQty.map((b) => b.qty),
+    [35, 35, 26],
+    'item category branch totals'
+  );
+  assert.deepStrictEqual(
+    groups[0].totalBranchQty.map((b) => b.qty),
+    [35, 35, 26],
+    'category branch totals'
+  );
+  assert.strictEqual(
+    groups[0].totalBranchQty.reduce((a, b) => a + b.qty, 0),
+    groups[0].totalQty,
+    'branch columns sum to total qty'
+  );
+  console.log('branch grouping totals OK');
 }
 
 console.log('ALL STOCK REPORT TESTS PASS');
