@@ -337,9 +337,17 @@ export default async function AdminDashboardPage() {
       {/* Top viewed products: customer product-page visits, staff excluded */}
       <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
-            Top viewed products
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
+              Top viewed products
+            </h2>
+            <Link
+              href="/admin/product-views"
+              className="text-[13px] font-semibold text-brand-600 hover:underline shrink-0"
+            >
+              View all product views
+            </Link>
+          </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Customer visits to the product page, last 7 days. Staff views are not counted.
           </p>

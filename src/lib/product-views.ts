@@ -1,4 +1,12 @@
 import { query, queryOrThrow, withTransaction } from './db';
+import {
+  clampViewLimit,
+  clampViewPage,
+  parseProductViewPeriod,
+  productViewSortAlias,
+  type ProductViewPeriod,
+} from './product-views-shared';
+
 
 /**
  * Product view counting.
@@ -118,5 +126,149 @@ export async function getProductViewStats(productId: number): Promise<ProductVie
     today: Number(r?.today || 0),
     last7d: Number(r?.last7d || 0),
     last30d: Number(r?.last30d || 0),
+  };
+}
+
+
+export interface ProductViewsSummary {
+  today: number;
+  last7d: number;
+  last30d: number;
+  allTime: number;
+  productsViewed: number;
+}
+
+/** Site-wide view totals for the Product Views section header. */
+export async function getProductViewsSummary(): Promise<ProductViewsSummary> {
+  await ensureProductViewsTable();
+  const rows = await queryOrThrow<any[]>(
+    `SELECT
+       COALESCE((SELECT SUM(views) FROM product_views_daily WHERE view_date = CURRENT_DATE), 0)::int AS today,
+       COALESCE((SELECT SUM(views) FROM product_views_daily WHERE view_date >= CURRENT_DATE - 6), 0)::int AS last7d,
+       COALESCE((SELECT SUM(views) FROM product_views_daily WHERE view_date >= CURRENT_DATE - 29), 0)::int AS last30d,
+       COALESCE((SELECT SUM(views_count) FROM products), 0)::int AS all_time,
+       COALESCE((SELECT COUNT(DISTINCT product_id) FROM product_views_daily), 0)::int AS products_viewed`
+  );
+  const r = rows?.[0];
+  return {
+    today: Number(r?.today || 0),
+    last7d: Number(r?.last7d || 0),
+    last30d: Number(r?.last30d || 0),
+    allTime: Number(r?.all_time || 0),
+    productsViewed: Number(r?.products_viewed || 0),
+  };
+}
+
+export interface ProductViewRow {
+  id: number;
+  name: string;
+  slug: string;
+  sku: string | null;
+  status: string;
+  brandName: string | null;
+  categoryName: string | null;
+  image: string | null;
+  viewsToday: number;
+  views7d: number;
+  views30d: number;
+  viewsTotal: number;
+}
+
+export interface ProductViewsList {
+  rows: ProductViewRow[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  period: ProductViewPeriod;
+}
+
+function escapeLike(term: string): string {
+  return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+/**
+ * Product ranking for Admin → Product Views. Every product is listed
+ * (zero-view products rank last) so searching a product always finds it.
+ * Sorted by the chosen period, then all-time total, then name.
+ */
+export async function listProductViews(params: {
+  period?: string | null;
+  q?: string | null;
+  page?: string | number | null;
+  limit?: string | number | null;
+}): Promise<ProductViewsList> {
+  await ensureProductViewsTable();
+  const period = parseProductViewPeriod(params.period);
+  const page = clampViewPage(params.page);
+  const limit = clampViewLimit(params.limit);
+  const offset = (page - 1) * limit;
+  const q = (params.q || '').trim();
+
+  const conditions: string[] = [];
+  const values: any[] = [];
+  if (q) {
+    const like = escapeLike(q);
+    conditions.push(
+      "(p.name ILIKE ? OR coalesce(p.sku, '') ILIKE ? OR coalesce(p.model, '') ILIKE ? OR coalesce(b.name, '') ILIKE ? OR coalesce(c.name, '') ILIKE ?)"
+    );
+    values.push(like, like, like, like, like);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const joins = `
+    LEFT JOIN brands b ON b.id = p.brand_id
+    LEFT JOIN categories c ON c.id = p.category_id
+    LEFT JOIN (
+      SELECT product_id,
+             COALESCE(SUM(views) FILTER (WHERE view_date = CURRENT_DATE), 0) AS views_today,
+             COALESCE(SUM(views) FILTER (WHERE view_date >= CURRENT_DATE - 6), 0) AS views_7d,
+             COALESCE(SUM(views) FILTER (WHERE view_date >= CURRENT_DATE - 29), 0) AS views_30d
+      FROM product_views_daily
+      GROUP BY product_id
+    ) d ON d.product_id = p.id`;
+
+  const [countRows, rows] = await Promise.all([
+    queryOrThrow<any[]>(
+      `SELECT COUNT(*)::int AS total FROM products p ${joins} ${where}`,
+      values
+    ),
+    queryOrThrow<any[]>(
+      `SELECT p.id, p.name, p.slug, p.sku, p.status,
+              b.name AS brand_name, c.name AS category_name,
+              (SELECT pi.image_url FROM product_images pi
+                WHERE pi.product_id = p.id AND length(trim(pi.image_url)) > 0
+                ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) AS image,
+              COALESCE(d.views_today, 0)::int AS views_today,
+              COALESCE(d.views_7d, 0)::int AS views_7d,
+              COALESCE(d.views_30d, 0)::int AS views_30d,
+              COALESCE(p.views_count, 0)::int AS views_total
+       FROM products p ${joins} ${where}
+       ORDER BY ${productViewSortAlias(period)} DESC, views_total DESC, p.name ASC, p.id ASC
+       LIMIT ${limit} OFFSET ${offset}`,
+      values
+    ),
+  ]);
+
+  const total = Number(countRows?.[0]?.total || 0);
+  return {
+    rows: (rows || []).map((r: any) => ({
+      id: Number(r.id),
+      name: r.name,
+      slug: r.slug,
+      sku: r.sku || null,
+      status: r.status,
+      brandName: r.brand_name || null,
+      categoryName: r.category_name || null,
+      image: r.image || null,
+      viewsToday: Number(r.views_today || 0),
+      views7d: Number(r.views_7d || 0),
+      views30d: Number(r.views_30d || 0),
+      viewsTotal: Number(r.views_total || 0),
+    })),
+    total,
+    page,
+    limit,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
+    period,
   };
 }

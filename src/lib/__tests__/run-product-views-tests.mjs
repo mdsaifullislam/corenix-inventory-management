@@ -18,7 +18,8 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { VIEW_DEDUPE_MINUTES, isBotUserAgent, shouldCountView, parseProductId } =
+const { VIEW_DEDUPE_MINUTES, isBotUserAgent, shouldCountView, parseProductId,
+  parseProductViewPeriod, productViewSortAlias, clampViewPage, clampViewLimit } =
   require(join(outDir, 'product-views-shared.js'));
 
 let passed = 0;
@@ -45,6 +46,28 @@ check('parseProductId rejects junk', () => {
   assert.equal(parseProductId('0'), null);
   assert.equal(parseProductId('-3'), null);
   assert.equal(parseProductId(null), null);
+});
+
+
+check('period defaults to 7d', () => {
+  assert.equal(parseProductViewPeriod(null), '7d');
+  assert.equal(parseProductViewPeriod('junk'), '7d');
+  assert.equal(parseProductViewPeriod('today'), 'today');
+  assert.equal(parseProductViewPeriod('all'), 'all');
+});
+check('sort alias whitelist', () => {
+  assert.equal(productViewSortAlias('today'), 'views_today');
+  assert.equal(productViewSortAlias('7d'), 'views_7d');
+  assert.equal(productViewSortAlias('30d'), 'views_30d');
+  assert.equal(productViewSortAlias('all'), 'views_total');
+});
+check('page/limit clamps', () => {
+  assert.equal(clampViewPage('3'), 3);
+  assert.equal(clampViewPage('0'), 1);
+  assert.equal(clampViewPage('x'), 1);
+  assert.equal(clampViewLimit('50'), 50);
+  assert.equal(clampViewLimit('9999'), 100);
+  assert.equal(clampViewLimit(null), 25);
 });
 
 console.log(`\n${passed}/${passed} product-view tests pass`);

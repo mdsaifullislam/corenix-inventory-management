@@ -10,6 +10,7 @@ import {
   Building2,
   ShoppingCart,
   ShoppingBasket,
+  Eye,
   Receipt,
   Truck,
   Store,
@@ -122,6 +123,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     items: [
       { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart },
       { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket },
+      { label: 'Product Views', href: '/admin/product-views', icon: Eye },
       { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt },
       { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning },
       { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench },
