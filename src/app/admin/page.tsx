@@ -11,6 +11,9 @@ import {
   ActivityTimeline,
 } from '@/components/dashboard';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { getAbandonedCartSummary } from '@/lib/cart-tracking';
+import { ABANDONED_AFTER_MINUTES } from '@/lib/cart-tracking-shared';
+import { formatTaka } from '@/lib/pricing';
 import {
   realSaleSql,
   ITEM_REVENUE_SQL,
@@ -169,6 +172,10 @@ export default async function AdminDashboardPage() {
     inventoryStats[0].low_stock_count = lowStockRows[0]?.low_stock_count || 0;
   }
 
+  // Abandoned carts: filled carts with no order, idle over the
+  // threshold. Never let tracking break the dashboard.
+  const cartSummary = await getAbandonedCartSummary().catch(() => null);
+
   const stats = {
     revenue: Number(salesStats[0]?.total_revenue || 0),
     profit: Number(salesStats[0]?.total_profit || 0),
@@ -248,6 +255,82 @@ export default async function AdminDashboardPage() {
         Revenue &amp; profit count delivered + paid sales only (pending/cancelled/unpaid excluded),
         profit from real purchase cost, “today” in Asia/Dhaka time — same definition as Reports.
       </p>
+
+      {/* Abandoned carts: added to cart, never ordered */}
+      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
+              Abandoned carts
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Added to cart but no order placed, idle over {ABANDONED_AFTER_MINUTES} minutes.
+            </p>
+          </div>
+          <Link
+            href="/admin/abandoned-carts"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <span>View all carts</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+        <div className="flex items-center gap-6 flex-wrap">
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white">
+              {cartSummary?.abandonedCount ?? 0}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Abandoned carts</div>
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white">
+              {formatTaka(cartSummary?.abandonedValue ?? 0)}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Potential value</div>
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white">
+              {cartSummary?.activeCount ?? 0}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Active carts (recent)</div>
+          </div>
+        </div>
+        {cartSummary && cartSummary.recent.length > 0 ? (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {cartSummary.recent.map((cart) => (
+              <li key={cart.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
+                <span className="min-w-0">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {cart.customerName || 'Guest'}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {' — '}
+                    {cart.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}
+                  </span>
+                </span>
+                <span className="flex items-center gap-3 flex-shrink-0">
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {formatTaka(cart.totalValue)}
+                  </span>
+                  <span
+                    className={
+                      cart.status === 'abandoned'
+                        ? 'px-2 py-0.5 rounded border text-[11px] font-bold bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30'
+                        : 'px-2 py-0.5 rounded border text-[11px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
+                    }
+                  >
+                    {cart.status === 'abandoned' ? 'Abandoned' : 'Active'}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">
+            No carts tracked yet. When a visitor adds a product to the cart, it appears here.
+          </p>
+        )}
+      </div>
 
       {/* Revenue + sales-by-location donut */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

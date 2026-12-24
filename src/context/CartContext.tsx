@@ -40,6 +40,8 @@ interface CartContextType {
   updateQuantity: (id: number | string, delta: number) => void;
   setQuantity: (id: number | string, qty: number) => void;
   clearCart: () => void;
+  /** After an order is placed: clear + start a fresh tracked session. */
+  markCartConverted: () => void;
   cartCount: number;
   subtotal: number;
   isLoaded: boolean;
@@ -55,6 +57,7 @@ const CartContext = createContext<CartContextType>({
   updateQuantity: () => {},
   setQuantity: () => {},
   clearCart: () => {},
+  markCartConverted: () => {},
   cartCount: 0,
   subtotal: 0,
   isLoaded: false,
@@ -87,6 +90,28 @@ function isLegacySeededCart(items: unknown): boolean {
   );
 }
 
+const CART_SESSION_KEY_STORAGE = 'corenix_cart_session_key';
+
+function newCartSessionKey(): string {
+  try {
+    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  } catch (e) {}
+  return `cart_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+}
+
+export function getCartSessionKey(): string {
+  try {
+    let key = localStorage.getItem(CART_SESSION_KEY_STORAGE);
+    if (!key) {
+      key = newCartSessionKey();
+      localStorage.setItem(CART_SESSION_KEY_STORAGE, key);
+    }
+    return key;
+  } catch (e) {
+    return newCartSessionKey();
+  }
+}
+
 function productIdOf(item: CartItem): number | null {
   if (item.productId) return Number(item.productId) || null;
   const n = parseInt(String(item.id), 10);
@@ -101,14 +126,50 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // async repricer always work on the latest cart, not a stale closure.
   const itemsRef = useRef<CartItem[]>([]);
   const repricingRef = useRef(false);
+  // Abandoned-cart tracking: sync a snapshot to the server after the
+  // customer touches the cart (add/remove/qty/clear), debounced and
+  // fire-and-forget so it can never break cart UX.
+  const cartTouchedRef = useRef(false);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const commit = useCallback((items: CartItem[]) => {
-    itemsRef.current = items;
-    setCartItems(items);
-    try {
-      localStorage.setItem('corenix_shopping_cart', JSON.stringify(items));
-    } catch (e) {}
+  const scheduleCartSync = useCallback(() => {
+    if (!cartTouchedRef.current) return;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      try {
+        const items = itemsRef.current;
+        void fetch('/api/cart/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({
+            sessionKey: getCartSessionKey(),
+            items: items.map((i) => ({
+              itemKey: String(i.id),
+              productId: productIdOf(i),
+              name: i.name,
+              sku: i.sku,
+              slug: i.slug,
+              quantity: i.quantity,
+              unitPrice: i.price,
+            })),
+          }),
+        }).catch(() => {});
+      } catch (e) {}
+    }, 800);
   }, []);
+
+  const commit = useCallback(
+    (items: CartItem[]) => {
+      itemsRef.current = items;
+      setCartItems(items);
+      try {
+        localStorage.setItem('corenix_shopping_cart', JSON.stringify(items));
+      } catch (e) {}
+      scheduleCartSync();
+    },
+    [scheduleCartSync]
+  );
 
   /**
    * Reprice the cart against the live catalogue (selling / discount /
@@ -211,8 +272,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setCartItems([]);
     }
     setIsLoaded(true);
+    // A cart left over from an earlier visit is exactly what Admin
+    // should see as abandoned — sync it once on load.
+    if (itemsRef.current.length) {
+      cartTouchedRef.current = true;
+      scheduleCartSync();
+    }
     void repriceCart();
-  }, [commit, repriceCart]);
+  }, [commit, repriceCart, scheduleCartSync]);
 
   // A special price can expire while the tab sits open: reprice on focus
   // and once a minute while visible (no-op for an empty cart).
@@ -234,6 +301,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [repriceCart]);
 
   const addToCart = (item: Partial<CartItem> & { id: number | string; name: string; price: number }, qty = 1) => {
+    cartTouchedRef.current = true;
     const current = itemsRef.current;
     const existingIndex = current.findIndex((i) => String(i.id) === String(item.id));
     let updated: CartItem[];
@@ -276,10 +344,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const removeFromCart = (id: number | string) => {
+    cartTouchedRef.current = true;
     commit(itemsRef.current.filter((i) => String(i.id) !== String(id)));
   };
 
   const updateQuantity = (id: number | string, delta: number) => {
+    cartTouchedRef.current = true;
     const updated = itemsRef.current
       .map((i) => {
         if (String(i.id) === String(id)) {
@@ -294,6 +364,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setQuantity = (id: number | string, qty: number) => {
+    cartTouchedRef.current = true;
     if (qty <= 0) {
       removeFromCart(id);
       return;
@@ -306,6 +377,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearCart = () => {
+    cartTouchedRef.current = true;
+    commit([]);
+    setPriceUpdates([]);
+  };
+
+  const markCartConverted = () => {
+    // The server marks the old session converted; rotate to a fresh
+    // session key so the next cart is tracked separately, then clear
+    // without syncing the empty cart over the converted record.
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    cartTouchedRef.current = false;
+    try {
+      localStorage.setItem(CART_SESSION_KEY_STORAGE, newCartSessionKey());
+    } catch (e) {}
     commit([]);
     setPriceUpdates([]);
   };
@@ -327,6 +412,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         updateQuantity,
         setQuantity,
         clearCart,
+        markCartConverted,
         cartCount,
         subtotal,
         isLoaded,

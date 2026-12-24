@@ -5,6 +5,8 @@ import { getCurrentCustomer } from '@/lib/auth';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { validateCheckoutInput, priceOrder } from '@/lib/checkout';
 import { createHash } from 'crypto';
+import { markCartConverted } from '@/lib/cart-tracking';
+import { isValidCartSessionKey } from '@/lib/cart-tracking-shared';
 
 /**
  * Online checkout.
@@ -263,6 +265,16 @@ export async function POST(req: NextRequest) {
         const isOrderNumberCollision =
           error?.code === '23505' && String(error?.message || '').includes('order_number');
         if (!isOrderNumberCollision || attempt === 2) throw error;
+      }
+    }
+
+    // Abandoned-cart tracking: link this order to the cart session it
+    // came from. Best-effort — never fail a placed order over tracking.
+    if (isValidCartSessionKey(body.cartSessionKey)) {
+      try {
+        await markCartConverted(body.cartSessionKey, result!.orderId, customerId);
+      } catch (e) {
+        console.error('Cart conversion mark failed:', e);
       }
     }
 

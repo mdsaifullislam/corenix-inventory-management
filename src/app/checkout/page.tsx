@@ -18,14 +18,14 @@ import {
   ShoppingBag,
   Package
 } from 'lucide-react';
-import { useCart } from '@/context/CartContext';
+import { useCart, getCartSessionKey } from '@/context/CartContext';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { SHIPPING_FEES, type DeliveryType } from '@/lib/checkout';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
 export default function CheckoutPage() {
-  const { cartItems, subtotal: cartSubtotal, clearCart, isLoaded } = useCart();
+  const { cartItems, subtotal: cartSubtotal, markCartConverted, isLoaded } = useCart();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -111,13 +111,14 @@ export default function CheckoutPage() {
           shippingAddress: address,
           paymentMethod,
           items: cartItems.map((ci) => ({ id: ci.id, quantity: ci.quantity })),
+          cartSessionKey: getCartSessionKey(),
         })
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
         setOrderConfirmed(data);
-        clearCart();
+        markCartConverted();
       } else {
         showToast(data.error || 'Failed to place order.', 'error');
       }
