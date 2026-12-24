@@ -5,8 +5,11 @@ import { registerQuoteFonts } from '../quote/QuoteDocument';
 import type { PdfConfig } from './PdfShell';
 
 /**
- * Print-ready Stock Report (Category & Brand Wise), Saiful's standard
- * layout. A4 portrait, 10mm margins, Helvetica 9pt (Arial-like, fast),
+ * Print-ready Stock Report (Category, Item & Brand Wise), Saiful's
+ * standard layout: root category -> item category -> brand, e.g.
+ * Accessories -> Keyboard -> Logitech, with subtotals at brand, item
+ * category and root category levels and the grand total last. A4
+ * portrait, 10mm margins, Helvetica 9pt (Arial-like, fast),
  * black-and-white safe grays, thin borders.
  *
  * Pagination mechanics (react-pdf):
@@ -22,11 +25,12 @@ import type { PdfConfig } from './PdfShell';
  *   the first page an in-flow spacer of FULL_EXTRA height pushes rows
  *   below the full header. Being fixed, the category bar can never be
  *   orphaned at a page bottom.
- * - Brand sub-header is wrapped with its first item row (wrap={false})
- *   so it is never orphaned at a page bottom; the brand subtotal is
- *   wrapped with the brand's last item row so it never sits alone at
- *   a page top; item/total rows never split (wrap={false}). Brand
- *   sections otherwise flow across pages under the fixed
+ * - Item-category heading is wrapped with the first brand header and
+ *   its first item row; brand sub-header likewise never orphans at a
+ *   page bottom; brand subtotal and item-category total are wrapped
+ *   with the last item row they close so they never sit alone at a
+ *   page top; item/total rows never split (wrap={false}). Sections
+ *   otherwise flow across pages under the fixed
  *   "Category: X (continued)" bar + column headings.
  */
 
@@ -48,9 +52,15 @@ export interface StockPdfBrand {
   items: StockPdfItem[];
 }
 
-export interface StockPdfCategory {
+export interface StockPdfItemCategory {
+  /** '' = no item level (brand-only report); heading/total skipped. */
   name: string;
   brands: StockPdfBrand[];
+}
+
+export interface StockPdfCategory {
+  name: string;
+  items: StockPdfItemCategory[];
 }
 
 export interface StockReportPdfData {
@@ -71,6 +81,7 @@ const BORDER = '#9ca3af';
 const HEAD_FILL = '#e5e7eb';
 const CAT_FILL = '#374151';
 const BRAND_FILL = '#f3f4f6';
+const ITEM_FILL = '#d1d5db';
 const MARGIN = 28.35; // 10mm
 const HEADER_H = 130; // full header block height incl. bar + column headings
 const COMPACT_H = 36; // category bar + column headings only (continued pages)
@@ -139,6 +150,15 @@ const s = StyleSheet.create({
   codeLine: { fontSize: 7.6, color: MUTED, marginTop: 1 },
   right: { textAlign: 'right' },
   center: { textAlign: 'center' },
+  itemBar: {
+    backgroundColor: ITEM_FILL,
+    fontWeight: 'bold',
+    fontSize: 9.5,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderBottomWidth: 0.6,
+    borderBottomColor: BORDER,
+  },
   brandBar: {
     backgroundColor: BRAND_FILL,
     fontStyle: 'italic',
@@ -150,6 +170,7 @@ const s = StyleSheet.create({
     borderBottomColor: BORDER,
   },
   subtotal: { backgroundColor: '#f9fafb', fontWeight: 'bold' },
+  itemTotal: { backgroundColor: '#eef0f2', fontWeight: 'bold' },
   categoryTotal: { backgroundColor: HEAD_FILL, fontWeight: 'bold' },
   grandTotal: {
     flexDirection: 'row',
@@ -350,7 +371,7 @@ function FixedHeader({
                 {config.website ? <Text>{config.website}</Text> : null}
               </View>
             </View>
-            <Text style={s.title}>Stock Report (Category &amp; Brand Wise)</Text>
+            <Text style={s.title}>Stock Report (Category, Item &amp; Brand Wise)</Text>
             <View style={s.metaRow}>
               <Text>
                 As on: <Text style={s.metaStrong}>{data.asOnLabel}</Text>
@@ -377,14 +398,57 @@ export function StockReportDocument({
 }) {
   registerQuoteFonts();
   const cols = columnsFor(data);
-  const allItems = data.categories.flatMap((c) => c.brands.flatMap((b) => b.items));
+  const categoryItems = (category: StockPdfCategory) =>
+    category.items.flatMap((item) => item.brands.flatMap((b) => b.items));
+  const allItems = data.categories.flatMap(categoryItems);
   const grandQty = allItems.reduce((a, i) => a + i.qty, 0);
   const grandValue = allItems.reduce((a, i) => a + i.value, 0);
 
+  // One brand section. `itemBar` (first brand of an item category) is
+  // kept with the brand header + first item; `trailing` (item-category
+  // total, last brand of an item category) is kept with the brand
+  // subtotal + last item, so no heading or total orphans across pages.
+  const brandSection = (
+    brand: StockPdfBrand,
+    key: number,
+    itemBar: React.ReactNode,
+    trailing: React.ReactNode
+  ) => {
+    const subtotal = (
+      <Row
+        cells={totalCells(`Brand Subtotal — ${brand.name}`, brand.items, data)}
+        cols={cols}
+        style={s.subtotal}
+      />
+    );
+    const lastItem = brand.items[brand.items.length - 1];
+    return (
+      <React.Fragment key={key}>
+        <View wrap={false}>
+          {itemBar}
+          <Text style={s.brandBar}>Brand: {brand.name}</Text>
+          {brand.items[0] ? <Row cells={itemCells(brand.items[0], data)} cols={cols} /> : null}
+          {brand.items.length <= 1 ? subtotal : null}
+          {brand.items.length <= 1 ? trailing : null}
+        </View>
+        {brand.items.slice(1, -1).map((item) => (
+          <Row key={item.sl} cells={itemCells(item, data)} cols={cols} />
+        ))}
+        {brand.items.length > 1 && lastItem ? (
+          <View wrap={false}>
+            <Row cells={itemCells(lastItem, data)} cols={cols} />
+            {subtotal}
+            {trailing}
+          </View>
+        ) : null}
+      </React.Fragment>
+    );
+  };
+
   return (
-    <Document title="Stock Report (Category & Brand Wise)" author={config.shopName}>
+    <Document title="Stock Report (Category, Item & Brand Wise)" author={config.shopName}>
       {data.categories.map((category, catIndex) => {
-        const catItems = category.brands.flatMap((b) => b.items);
+        const catItems = categoryItems(category);
         const isLast = catIndex === data.categories.length - 1;
         return (
           <Page key={catIndex} size="A4" orientation="portrait" style={s.page}>
@@ -393,36 +457,28 @@ export function StockReportDocument({
                 height the full report header needs beyond the compact
                 bar+headings already reserved by page paddingTop. */}
             <View style={{ height: FULL_EXTRA }} wrap={false} />
-            {category.brands.map((brand, brandIndex) => {
-              const subtotal = (
+            {category.items.map((itemCat, itemIndex) => {
+              const itemItems = itemCat.brands.flatMap((b) => b.items);
+              const itemBar = itemCat.name ? (
+                <Text style={s.itemBar}>{itemCat.name}</Text>
+              ) : null;
+              const itemTotal = itemCat.name ? (
                 <Row
-                  cells={totalCells(`Brand Subtotal — ${brand.name}`, brand.items, data)}
+                  cells={totalCells(`${itemCat.name} Total`, itemItems, data)}
                   cols={cols}
-                  style={s.subtotal}
+                  style={s.itemTotal}
                 />
-              );
-              const lastItem = brand.items[brand.items.length - 1];
+              ) : null;
               return (
-                <React.Fragment key={brandIndex}>
-                  {/* Brand header kept with its first item row (and with
-                      the subtotal too when the brand has a single item) */}
-                  <View wrap={false}>
-                    <Text style={s.brandBar}>Brand: {brand.name}</Text>
-                    {brand.items[0] ? (
-                      <Row cells={itemCells(brand.items[0], data)} cols={cols} />
-                    ) : null}
-                    {brand.items.length <= 1 ? subtotal : null}
-                  </View>
-                  {brand.items.slice(1, -1).map((item) => (
-                    <Row key={item.sl} cells={itemCells(item, data)} cols={cols} />
-                  ))}
-                  {brand.items.length > 1 && lastItem ? (
-                    /* Subtotal kept with the brand's last item row */
-                    <View wrap={false}>
-                      <Row cells={itemCells(lastItem, data)} cols={cols} />
-                      {subtotal}
-                    </View>
-                  ) : null}
+                <React.Fragment key={itemIndex}>
+                  {itemCat.brands.map((brand, brandIndex) =>
+                    brandSection(
+                      brand,
+                      brandIndex,
+                      brandIndex === 0 ? itemBar : null,
+                      brandIndex === itemCat.brands.length - 1 ? itemTotal : null
+                    )
+                  )}
                 </React.Fragment>
               );
             })}

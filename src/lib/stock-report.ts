@@ -4,7 +4,11 @@ import { availableQtySql, minStockLevelSql, RMA_BRANCH_ID } from '@/lib/branch-s
 import { sortStockReportRows } from '@/lib/stock-report-grouping';
 
 export { groupStockReportRows, sortStockReportRows } from '@/lib/stock-report-grouping';
-export type { StockBrandGroup, StockCategoryGroup } from '@/lib/stock-report-grouping';
+export type {
+  StockBrandGroup,
+  StockCategoryGroup,
+  StockItemCategoryGroup,
+} from '@/lib/stock-report-grouping';
 
 /**
  * Stock Report data layer — shared by the on-screen preview
@@ -18,12 +22,14 @@ export type { StockBrandGroup, StockCategoryGroup } from '@/lib/stock-report-gro
  *   RMA hub is excluded from all-branch totals, since its units are
  *   not sellable; selecting it explicitly still reports it).
  * - Category selection includes all subcategories (recursive tree).
- * - Grouping is item-wise, brand-wise (see stock-report-grouping.ts):
- *   selecting e.g. Keyboard gives ONE "Category: Keyboard" section
- *   with a brand section per keyboard brand (items alphabetical,
- *   brand subtotal), never subcategory sections and never rolled up
- *   to Keyboard's root ancestor. All-categories mode keeps
- *   root Category -> Brand.
+ * - Grouping is root -> item category -> brand (see
+ *   stock-report-grouping.ts), e.g. Accessories -> Keyboard ->
+ *   Logitech. All categories: every root with its item categories
+ *   and brands. Selecting a root (Accessories): item category ->
+ *   brand under it. Selecting an item category or deeper
+ *   (Keyboard): brand only, never rolled up to its root ancestor.
+ *   The item category is the node directly under the root; deeper
+ *   leaves (Gaming Keyboard) roll into it.
  * - Low stock = qty > 0 and qty <= min_stock_level (default 5),
  *   same rule as the dashboard low-stock count.
  * - Unit price = effectivePrice(selling, discount) — the store-wide
@@ -48,11 +54,18 @@ export interface StockReportRow {
   /** Leaf category the product sits in (e.g. '4K Monitor'). */
   categoryName: string;
   /**
-   * Group heading for the report: the root ancestor category
-   * (e.g. 'Monitor' for a '4K Monitor' product) when viewing all
-   * categories, or the selected category when one is chosen.
+   * Top group heading for the report: the root ancestor category
+   * (e.g. 'Accessories' for a Gaming Keyboard product) when viewing
+   * all categories, or the selected category when one is chosen.
    */
   groupCategoryName: string;
+  /**
+   * Item category under the top heading (e.g. 'Keyboard' inside
+   * Accessories) in all-categories mode or when a root category is
+   * selected. '' when an item category/deeper is selected (brand
+   * only) or the product sits directly in the root category.
+   */
+  itemCategoryName: string;
   brandName: string;
   unit: string;
   /** Available quantity now. */
@@ -159,32 +172,55 @@ export async function fetchStockReport(
     [...sqlParams, rowLimit + 1]
   );
 
-  // Resolve each product's group category: root ancestor of its leaf
-  // category (4K Monitor -> Monitor), or the selected category itself
-  // when the report is filtered to one category. The category tree
-  // (~1,170 rows) is cached for 60s and root lookups are memoized per
-  // category, so repeat prints skip this query entirely.
+  // Resolve each product's grouping names from its category path
+  // (root -> item -> leaf, e.g. Accessories > Keyboard > Gaming
+  // Keyboard; the tree is max depth 2):
+  // - All categories: group = root, item = child of root.
+  // - Selected root (Accessories): group = Accessories, item = child
+  //   of the selected root on the product's path.
+  // - Selected item category or deeper (Keyboard): group = Keyboard,
+  //   item = '' (brand only).
+  // - Product directly in a root: item = '' (no invented level).
+  // The category tree (~1,170 rows) is cached for 60s and lookups are
+  // memoized per category, so repeat prints skip this query entirely.
   const catById = await fetchCategoryMap();
-  const rootMemo = new Map<number, string>();
-  const rootNameOf = (categoryId: number | null, leafName: string): string => {
-    if (params.categoryId) {
-      return catById.get(params.categoryId)?.name || leafName;
+  const groupMemo = new Map<number, { group: string; item: string }>();
+  const groupingNamesOf = (
+    categoryId: number | null,
+    leafName: string
+  ): { group: string; item: string } => {
+    const selected = params.categoryId ? catById.get(params.categoryId) : null;
+    if (categoryId == null || !catById.has(categoryId)) {
+      return { group: selected?.name || leafName, item: '' };
     }
-    if (categoryId == null) return leafName;
-    const memoized = rootMemo.get(categoryId);
+    const memoized = groupMemo.get(categoryId);
     if (memoized) return memoized;
+    // Path root -> ... -> leaf.
+    const path: any[] = [];
     let current = catById.get(categoryId);
-    if (!current) return leafName;
     const seen = new Set<number>();
-    while (current.parent_id != null && !seen.has(Number(current.id))) {
+    while (current && !seen.has(Number(current.id))) {
       seen.add(Number(current.id));
-      const parent = catById.get(Number(current.parent_id));
-      if (!parent) break;
-      current = parent;
+      path.unshift(current);
+      current =
+        current.parent_id != null ? catById.get(Number(current.parent_id)) : null;
     }
-    const root = current.name || leafName;
-    rootMemo.set(categoryId, root);
-    return root;
+    let result: { group: string; item: string };
+    if (!selected) {
+      result = { group: path[0]?.name || leafName, item: path[1]?.name || '' };
+    } else {
+      const idx = path.findIndex((c) => Number(c.id) === params.categoryId);
+      if (idx === 0) {
+        // Selected a root category: item categories inside it.
+        result = { group: selected.name, item: path[1]?.name || '' };
+      } else {
+        // Selected an item category or deeper (or, defensively, the
+        // selection is not on this path): brand only.
+        result = { group: selected.name, item: '' };
+      }
+    }
+    groupMemo.set(categoryId, result);
+    return result;
   };
 
   const truncated = raw.length > rowLimit;
@@ -198,10 +234,13 @@ export async function fetchStockReport(
       sku: r.sku || '',
       categoryId: r.category_id != null ? Number(r.category_id) : null,
       categoryName: r.category_name || 'Uncategorized',
-      groupCategoryName: rootNameOf(
-        r.category_id != null ? Number(r.category_id) : null,
-        r.category_name || 'Uncategorized'
-      ),
+      ...(() => {
+        const g = groupingNamesOf(
+          r.category_id != null ? Number(r.category_id) : null,
+          r.category_name || 'Uncategorized'
+        );
+        return { groupCategoryName: g.group, itemCategoryName: g.item };
+      })(),
       brandName: r.brand_name || 'No Brand',
       unit: 'Pcs',
       qty,

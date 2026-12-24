@@ -128,36 +128,40 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       return shown.join(', ') + (extra > 0 ? `, +${extra} more` : '');
     };
 
-    // Item-wise, brand-wise grouping, shared with the preview:
-    // selected category (e.g. Keyboard) = one section split by brand;
-    // all-categories = root Category -> Brand.
+    // Root -> item category -> brand grouping, shared with the
+    // preview (e.g. Accessories -> Keyboard -> Logitech). Selecting
+    // an item category gives brand-only sections (item name '').
     let sl = 0;
     const categories: StockPdfCategory[] = groupStockReportRows(report.rows).map(
       (group) => ({
         name: group.name,
-        brands: group.brands.map((brand) => ({
-          name: brand.name,
-          items: brand.rows.map((row) => {
-            sl += 1;
-            return {
-              sl,
-              code: row.sku,
-              // Single-item report is purely brand-wise: no subcategory
-              // label on item names. All-categories keeps the leaf
-              // category as context under its root group.
-              name:
-                !params.categoryId &&
-                row.categoryName &&
-                row.categoryName !== row.groupCategoryName
-                  ? `${row.name} (${row.categoryName})`
-                  : row.name,
-              serials: includeSerials ? serialCell(row) : undefined,
-              unit: row.unit,
-              qty: row.qty,
-              rate: row.unitPrice,
-              value: row.value,
-            };
-          }),
+        items: group.items.map((itemCat) => ({
+          name: itemCat.name,
+          brands: itemCat.brands.map((brand) => ({
+            name: brand.name,
+            items: brand.rows.map((row) => {
+              sl += 1;
+              return {
+                sl,
+                code: row.sku,
+                // Leaf category as context only when there is an item
+                // level above it (Gaming Keyboard under Keyboard);
+                // brand-only reports stay clean.
+                name:
+                  row.itemCategoryName &&
+                  row.categoryName &&
+                  row.categoryName !== row.itemCategoryName &&
+                  row.categoryName !== row.groupCategoryName
+                    ? `${row.name} (${row.categoryName})`
+                    : row.name,
+                serials: includeSerials ? serialCell(row) : undefined,
+                unit: row.unit,
+                qty: row.qty,
+                rate: row.unitPrice,
+                value: row.value,
+              };
+            }),
+          })),
         })),
       })
     );

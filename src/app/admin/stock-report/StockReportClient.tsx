@@ -138,9 +138,9 @@ export default function StockReportClient() {
     return categories.filter((c) => c.path.toLowerCase().includes(q));
   }, [categories, catSearch]);
 
-  // Item-wise, brand-wise: selected category (e.g. Keyboard) is one
-  // section split by brand; all-categories is root Category -> Brand.
-  // Same shared grouping as the PDF.
+  // Root -> item category -> brand (Accessories -> Keyboard ->
+  // Logitech); selecting an item category is brand-only. Same shared
+  // grouping as the PDF.
   const groupedRows = useMemo(() => groupStockReportRows(rows), [rows]);
 
   const handlePrint = async () => {
@@ -217,8 +217,10 @@ export default function StockReportClient() {
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
             {selectedCategory
-              ? `${selectedCategory.name} — brand wise: every ${selectedCategory.name} brand with its items, quantity, rate and stock value. Subcategories are included.`
-              : 'All Categories — prints category wise, then brand wise inside each category: every category starts a fresh page in the PDF, brands and items alphabetical, brand subtotal, category total, grand total last. Selecting a category (e.g. Keyboard) shows that item brand wise, subcategories included.'}
+              ? selectedCategory.depth === 0
+                ? `${selectedCategory.name} — item category wise, then brand wise inside each item (e.g. ${selectedCategory.name} → Keyboard → brand): items alphabetical, brand subtotal, item category total, category total, grand total last. Subcategories are included.`
+                : `${selectedCategory.name} — brand wise: every ${selectedCategory.name} brand with its items, quantity, rate and stock value. Subcategories are included.`
+              : 'All Categories — prints root category wise, then item category, then brand inside each (e.g. Accessories → Keyboard → Logitech): every root category starts a fresh page in the PDF, item categories, brands and items alphabetical, subtotals at each level, grand total last. Selecting a root category shows its item categories; selecting an item (e.g. Keyboard) shows that item brand wise.'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -445,69 +447,98 @@ export default function StockReportClient() {
               </thead>
               <tbody>
                 {groupedRows.map((group) => {
+                  const colSpan = 4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0);
+                  const itemCount = group.items.filter((i) => i.name).length;
                   return (
                     <React.Fragment key={group.name}>
                       <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.10))' }}>
-                        <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-bold" style={{ color: 'var(--pa-text)' }}>
+                        <td colSpan={colSpan} className="px-3 py-2 font-bold" style={{ color: 'var(--pa-text)' }}>
                           Category: {group.name}
                           <span className="font-medium opacity-60">
-                            {' '}· {group.totalProducts} products · {group.brands.length} brands
+                            {' '}· {group.totalProducts} products
+                            {itemCount ? ` · ${itemCount} item categories` : ''}
+                            {' '}· {group.brands.length} brands
                           </span>
                         </td>
                       </tr>
-                      {group.brands.map((brand) => (
-                        <React.Fragment key={brand.name}>
-                          <tr>
-                            <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-1.5 italic font-bold" style={{ color: 'var(--pa-text-muted)' }}>
-                              Brand: {brand.name}
-                            </td>
-                          </tr>
-                          {brand.rows.map((row) => {
-                            rowIndex += 1;
-                            const shownSerials = row.serials.slice(0, PREVIEW_SERIALS);
-                            const extraSerials = row.serials.length - shownSerials.length;
-                            return (
-                              <tr key={row.id} className="border-t align-top" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
-                                <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
-                                <td className="px-3 py-2">
-                                  <div className="font-medium">{row.name}</div>
-                                  {row.sku && (
-                                    <div className="text-[11px] opacity-60">{row.sku}</div>
-                                  )}
-                                  {!categoryId && row.categoryName && row.categoryName !== group.name && (
-                                    <div className="text-[11px] opacity-60">{row.categoryName}</div>
-                                  )}
+                      {group.items.map((itemCat) => (
+                        <React.Fragment key={itemCat.name || '(brand-only)'}>
+                          {itemCat.name && (
+                            <tr style={{ background: 'var(--pa-surface-2, rgba(0,0,0,0.05))' }}>
+                              <td colSpan={colSpan} className="px-3 py-1.5 font-bold" style={{ color: 'var(--pa-text)' }}>
+                                {itemCat.name}
+                                <span className="font-medium opacity-60">
+                                  {' '}· {itemCat.totalProducts} products · {itemCat.brands.length} brands
+                                </span>
+                              </td>
+                            </tr>
+                          )}
+                          {itemCat.brands.map((brand) => (
+                            <React.Fragment key={brand.name}>
+                              <tr>
+                                <td colSpan={colSpan} className="px-3 py-1.5 italic font-bold" style={{ color: 'var(--pa-text-muted)' }}>
+                                  Brand: {brand.name}
                                 </td>
-                                {includeSerials && (
-                                  <td className="px-3 py-2 text-xs break-words max-w-[300px]">
-                                    {row.serials.length ? (
-                                      <>{shownSerials.join(', ')}{extraSerials > 0 && <span className="opacity-60">, +{extraSerials} more</span>}</>
-                                    ) : (<span className="opacity-50">—</span>)}
-                                  </td>
-                                )}
-                                <td className="px-3 py-2 text-center">{row.unit}</td>
-                                <td className="px-3 py-2 text-right font-semibold paces-tabular">{row.qty.toLocaleString('en-IN')}</td>
+                              </tr>
+                              {brand.rows.map((row) => {
+                                rowIndex += 1;
+                                const shownSerials = row.serials.slice(0, PREVIEW_SERIALS);
+                                const extraSerials = row.serials.length - shownSerials.length;
+                                return (
+                                  <tr key={row.id} className="border-t align-top" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
+                                    <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
+                                    <td className="px-3 py-2">
+                                      <div className="font-medium">{row.name}</div>
+                                      {row.sku && (
+                                        <div className="text-[11px] opacity-60">{row.sku}</div>
+                                      )}
+                                      {row.itemCategoryName && row.categoryName && row.categoryName !== row.itemCategoryName && row.categoryName !== group.name && (
+                                        <div className="text-[11px] opacity-60">{row.categoryName}</div>
+                                      )}
+                                    </td>
+                                    {includeSerials && (
+                                      <td className="px-3 py-2 text-xs break-words max-w-[300px]">
+                                        {row.serials.length ? (
+                                          <>{shownSerials.join(', ')}{extraSerials > 0 && <span className="opacity-60">, +{extraSerials} more</span>}</>
+                                        ) : (<span className="opacity-50">—</span>)}
+                                      </td>
+                                    )}
+                                    <td className="px-3 py-2 text-center">{row.unit}</td>
+                                    <td className="px-3 py-2 text-right font-semibold paces-tabular">{row.qty.toLocaleString('en-IN')}</td>
+                                    {includePrices && (
+                                      <td className="px-3 py-2 text-right paces-tabular">{row.unitPrice > 0 ? formatTaka(row.unitPrice) : '—'}</td>
+                                    )}
+                                    {includePrices && (
+                                      <td className="px-3 py-2 text-right font-semibold paces-tabular">{formatTaka(row.value)}</td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                              <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
+                                <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
+                                <td />
+                                <td className="px-3 py-2 text-right paces-tabular">{brand.totalQty.toLocaleString('en-IN')}</td>
+                                {includePrices && <td />}
                                 {includePrices && (
-                                  <td className="px-3 py-2 text-right paces-tabular">{row.unitPrice > 0 ? formatTaka(row.unitPrice) : '—'}</td>
-                                )}
-                                {includePrices && (
-                                  <td className="px-3 py-2 text-right font-semibold paces-tabular">{formatTaka(row.value)}</td>
+                                  <td className="px-3 py-2 text-right paces-tabular">{formatTaka(brand.totalValue)}</td>
                                 )}
                               </tr>
-                            );
-                          })}
-                          <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
-                            <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
-                            <td />
-                            <td className="px-3 py-2 text-right paces-tabular">{brand.totalQty.toLocaleString('en-IN')}</td>
-                            {includePrices && <td />}
-                            {includePrices && (
-                              <td className="px-3 py-2 text-right paces-tabular">{formatTaka(brand.totalValue)}</td>
-                            )}
-                          </tr>
+                            </React.Fragment>
+                          ))}
+                          {itemCat.name && (
+                            <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
+                              <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">{itemCat.name} Total</td>
+                              <td />
+                              <td className="px-3 py-2 text-right paces-tabular">{itemCat.totalQty.toLocaleString('en-IN')}</td>
+                              {includePrices && <td />}
+                              {includePrices && (
+                                <td className="px-3 py-2 text-right paces-tabular">{formatTaka(itemCat.totalValue)}</td>
+                              )}
+                            </tr>
+                          )}
                         </React.Fragment>
                       ))}
-                      <tr className="border-t-2 font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
+                      <tr className="border-t-2 font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.05))' }}>
                         <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
                         <td />
                         <td className="px-3 py-2 text-right paces-tabular">{group.totalQty.toLocaleString('en-IN')}</td>
