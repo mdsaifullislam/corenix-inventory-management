@@ -608,6 +608,17 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   // price — the storefront ignores it otherwise, so profit must too.
   const pSell = pDiscount > 0 && pRegular > 0 && pDiscount < pRegular ? pDiscount : pRegular;
   const discountTooHigh = pDiscount > 0 && pRegular > 0 && pDiscount >= pRegular;
+  // Synced status is AUTO from real sellable inventory (branch
+  // quantities in the Inventory tab minus reserved, RMA hub excluded)
+  // — same rule as the website. formData.stock_status stays the
+  // MANUAL status underneath and is what gets saved, so saving while
+  // synced never overwrites it with the auto value.
+  const sellableQty =
+    (Number(formData.wh_stock) || 0) +
+    (Number(formData.shop1_stock) || 0) +
+    (Number(formData.shop2_stock) || 0) -
+    (Number(formData.inventory_reserved_qty) || 0);
+  const autoStockStatus = sellableQty > 0 ? 'In Stock' : 'Out Of Stock';
   const calculatedProfit = pSell > 0 ? pSell - pCost : 0;
   const calculatedMargin = pSell > 0 ? ((calculatedProfit / pSell) * 100).toFixed(1) : '0.0';
 
@@ -934,11 +945,20 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-semibold">Product Status / Stock Availability *</label>
+                <label className="block text-slate-400 mb-1 font-semibold">
+                  Product Status / Stock Availability *
+                  {formData.sync_with_inventory && (
+                    <span className="ml-2 font-normal text-emerald-400">Auto from inventory (synced)</span>
+                  )}
+                </label>
                 <select
-                  value={formData.stock_status}
+                  value={formData.sync_with_inventory ? autoStockStatus : formData.stock_status}
                   onChange={(e) => handleChange('stock_status', e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-brand-300 font-bold text-xs focus:outline-none focus:border-brand-500"
+                  disabled={Boolean(formData.sync_with_inventory)}
+                  title={formData.sync_with_inventory
+                    ? `Auto from inventory: ${Math.max(0, sellableQty)} sellable unit(s). Turn sync off to set the status manually.`
+                    : 'Manual website stock status'}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-brand-300 font-bold text-xs focus:outline-none focus:border-brand-500 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   <option value="In Stock">In Stock</option>
                   <option value="Out Of Stock">Out Of Stock</option>
@@ -947,6 +967,12 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   <option value="2-3 Days">2-3 Days</option>
                   <option value="Call for Price">Call for Price</option>
                 </select>
+                {formData.sync_with_inventory && (
+                  <span className="block text-xs text-slate-500 mt-1">
+                    {Math.max(0, sellableQty)} sellable unit(s) in inventory — status changes automatically.
+                    Manual status: {formData.stock_status || 'In Stock'} (returns when sync is turned off).
+                  </span>
+                )}
                 <label className="mt-3 flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"

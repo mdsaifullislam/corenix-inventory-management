@@ -215,6 +215,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     const inventory = await query<any[]>(
       `SELECT b.id as branch_id, b.name as branch_name, b.code as branch_code, b.type as branch_type,
               COALESCE(inv.quantity, 0) as quantity,
+              COALESCE(inv.reserved_qty, 0) as reserved_qty,
               COALESCE(inv.shelf_location, CONCAT('SHELF-', b.id, '-01')) as shelf_location
        FROM branches b
        LEFT JOIN inventory inv ON inv.branch_id = b.id AND inv.product_id = ?

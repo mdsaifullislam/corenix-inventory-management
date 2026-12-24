@@ -199,6 +199,12 @@ export default function EditProductPage() {
             purchase_cost: p.purchase_cost ?? '',
             selling_price: p.selling_price ?? '',
             discount_price: p.discount_price ?? '',
+            // Sellable reserved units (RMA hub excluded) so the synced
+            // auto status in the form matches the website exactly:
+            // available = branch quantities - reserved.
+            inventory_reserved_qty: (p.inventory || [])
+              .filter((inv: any) => Number(inv.branch_id) !== 4)
+              .reduce((sum: number, inv: any) => sum + (Number(inv.reserved_qty) || 0), 0),
             wh_stock: qty(1),
             shop1_stock: qty(2),
             shop2_stock: qty(3),
