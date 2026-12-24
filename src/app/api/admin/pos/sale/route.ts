@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
+import bcrypt from 'bcryptjs';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { expandSerialField, markPartnerSerialsSold, purchaseInventoryCountedQty } from '@/lib/partner-invoices';
+import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
 
 /**
  * POS counter sale.
@@ -341,10 +343,13 @@ export async function POST(req: NextRequest) {
           if (serialNumbers.length) {
             const ph = serialNumbers.map(() => '?').join(',');
             const [serialRows] = await conn.query<any[]>(
-              `SELECT id, product_id, branch_id, serial_number, barcode, status
-               FROM product_serials
-               WHERE UPPER(serial_number) IN (${ph})
-               ORDER BY id FOR UPDATE`,
+              `SELECT ps.id, ps.product_id, ps.branch_id, ps.serial_number, ps.barcode, ps.status,
+                      b.name AS branch_name, p.name AS product_name
+               FROM product_serials ps
+               LEFT JOIN branches b ON b.id = ps.branch_id
+               LEFT JOIN products p ON p.id = ps.product_id
+               WHERE UPPER(ps.serial_number) IN (${ph})
+               ORDER BY ps.id FOR UPDATE OF ps`,
               serialNumbers.map((s) => s.toUpperCase())
             );
             for (const r of serialRows) serialByUpper.set(String(r.serial_number).toUpperCase(), r);
@@ -353,16 +358,15 @@ export async function POST(req: NextRequest) {
             if (l.isOtherHouse || !l.serialNumber) continue;
             const rec = serialByUpper.get(l.serialNumber.toUpperCase());
             const product = productById.get(l.productId!);
-            if (!rec || Number(rec.product_id) !== l.productId || Number(rec.branch_id) !== branchId) {
-              throw new PosError(
-                `Serial number "${l.serialNumber}" is not registered for "${product?.name}" at this branch.`
-              );
-            }
-            if (rec.status !== 'available') {
-              throw new PosError(
-                `Serial number "${rec.serial_number}" is already ${rec.status} and cannot be sold.`,
-                409
-              );
+            const problem = serialSaleProblem(rec, {
+              serialNumber: l.serialNumber,
+              productId: l.productId!,
+              productName: product?.name,
+              branchId,
+              branchName: branch.name,
+            });
+            if (problem) {
+              throw new PosError(problem, rec && rec.status !== 'available' ? 409 : 400);
             }
           }
 
@@ -528,10 +532,23 @@ export async function POST(req: NextRequest) {
                 [cleanName, cleanName, emailToStore, cleanAddress, customerId]
               );
             } else {
+              // customers.email and customers.password_hash are NOT NULL
+              // (and email is UNIQUE) in the Dec-3 schema. A counter
+              // customer usually has no email/password: store a unique
+              // placeholder email (blanked in customer lists) and an
+              // unusable random password hash. This is a counter record,
+              // not a login account — is_verified stays 0.
+              const unusableHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
               const [ins] = await conn.query<any>(
-                `INSERT INTO customers (name, phone, email, address, status, is_verified, reward_points, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, 'active', 1, 0, NOW(), NOW())`,
-                [cleanName, cleanPhone, emailToStore, cleanAddress]
+                `INSERT INTO customers (name, phone, email, address, password_hash, status, is_verified, reward_points, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, 'active', 0, 0, NOW(), NOW())`,
+                [
+                  clip(cleanName, 100),
+                  clip(cleanPhone, 30),
+                  clip(emailToStore || posPlaceholderEmail(cleanPhone, randomBytes(4).toString('hex')), 100),
+                  cleanAddress ? clip(cleanAddress, 255) : null,
+                  unusableHash,
+                ]
               );
               customerId = ins.insertId;
             }
@@ -543,13 +560,13 @@ export async function POST(req: NextRequest) {
               if (addr.length) {
                 await conn.query(
                   `UPDATE customer_addresses SET address_line1 = ?, full_name = ?, phone = ? WHERE id = ?`,
-                  [cleanAddress, cleanName, cleanPhone, addr[0].id]
+                  [cleanAddress, clip(cleanName, 100), clip(cleanPhone, 30), addr[0].id]
                 );
               } else {
                 await conn.query(
                   `INSERT INTO customer_addresses (customer_id, title, full_name, phone, address_line1, city, is_default)
                    VALUES (?, 'Counter Sale Address', ?, ?, ?, 'Dhaka', 1)`,
-                  [customerId, cleanName, cleanPhone, cleanAddress]
+                  [customerId, clip(cleanName, 100), clip(cleanPhone, 30), cleanAddress]
                 );
               }
             }
@@ -596,9 +613,16 @@ export async function POST(req: NextRequest) {
                 quantity, total_price, total_cost, warranty_details, serial_number, barcode
               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
-                orderId, item.productId, item.productName, item.sku, item.unitPrice,
+                // order_items.sku/product_name are NOT NULL with varchar
+                // limits; never let a missing/long catalogue value fail
+                // an otherwise valid sale.
+                orderId, item.productId, clip(item.productName, 255),
+                clip(item.sku || item.barcode || `ID-${item.productId}`, 100),
+                item.unitPrice,
                 item.unitCost, item.quantity, item.totalPrice, item.totalCost,
-                item.warrantyDetails, item.serialNumber || null, item.barcode || null,
+                item.warrantyDetails ? clip(item.warrantyDetails, 100) : null,
+                item.serialNumber ? clip(item.serialNumber, 255) : null,
+                item.barcode ? clip(item.barcode, 100) : null,
               ]
             );
             const orderItemId = itemRes.insertId;
@@ -623,7 +647,7 @@ export async function POST(req: NextRequest) {
                 await conn.query(
                   `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
                    VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
-                  [item.productId, branchId, orderId, item.unitCost, `POS Sale #${orderNumber} (partner unit SN: ${item.serialNumber})`, user.id]
+                  [item.productId, branchId, orderId, item.unitCost, clip(`POS Sale #${orderNumber} (partner unit SN: ${item.serialNumber})`, 255), user.id]
                 );
               }
               if (item.serialNumber) {
@@ -676,7 +700,7 @@ export async function POST(req: NextRequest) {
                 product_id, branch_id, transaction_type, quantity, reference_type,
                 reference_id, unit_cost, notes, created_by, created_at
               ) VALUES (?, ?, 'sale', ?, 'pos_order', ?, ?, ?, ?, NOW())`,
-              [pid, branchId, -wanted, orderId, unitCost, `POS Sale #${orderNumber} to ${cleanName}`, user.id]
+              [pid, branchId, -wanted, orderId, unitCost, clip(`POS Sale #${orderNumber} to ${cleanName}`, 255), user.id]
             );
           }
 
@@ -754,7 +778,12 @@ export async function POST(req: NextRequest) {
     }
     console.error('POS Sale checkout error:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to process POS sale transaction.' },
+      {
+        success: false,
+        error:
+          describePosDbError(error) ||
+          'Failed to process POS sale transaction. Nothing was sold — check the server terminal for the database error, then retry.',
+      },
       { status: 500 }
     );
   }

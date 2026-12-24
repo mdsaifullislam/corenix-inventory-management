@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { isPosPlaceholderEmail } from '@/lib/pos-sale-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,7 +50,8 @@ export async function GET(request: NextRequest) {
         id: c.id,
         name: c.name || '',
         phone: c.phone || '',
-        email: c.email || '',
+        // POS-created counter records carry a placeholder email; never show it.
+        email: isPosPlaceholderEmail(c.email) ? '' : c.email || '',
         address: c.address || '',
         reward_points: c.reward_points || 0,
       })),
