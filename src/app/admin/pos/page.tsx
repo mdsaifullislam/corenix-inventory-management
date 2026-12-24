@@ -399,7 +399,12 @@ export default function PosPage() {
   };
 
   // Add Serialized Item with selected Serial Number
-  const addSerializedItemToCart = (product: ProductItem, serialNumber: string, barcode?: string) => {
+  const addSerializedItemToCart = (
+    product: ProductItem,
+    serialNumber: string,
+    barcode?: string,
+    keepPickerOpen = false
+  ) => {
     // Check if this serial is already in the cart
     const serialUpper = serialNumber.trim().toUpperCase();
     const alreadyInCart = cart.some((c) => c.serialNumber && c.serialNumber.trim().toUpperCase() === serialUpper);
@@ -412,8 +417,8 @@ export default function PosPage() {
     const isOtherHouse = Boolean(product.is_other_house);
     const cartLineId = `sn-${product.id}-${serialUpper}`;
 
-    setCart([
-      ...cart,
+    setCart((prev) => [
+      ...prev,
       {
         id: cartLineId,
         productId: product.id,
@@ -434,8 +439,13 @@ export default function PosPage() {
       },
     ]);
 
-    setIsSerialModalOpen(false);
-    setPendingSerializedProduct(null);
+    // Picking from the serial picker keeps the modal open so more units of
+    // the same product can be picked; Done/Cancel/X close it. Direct scan
+    // and PC Builder adds keep the old close behaviour.
+    if (!keepPickerOpen) {
+      setIsSerialModalOpen(false);
+      setPendingSerializedProduct(null);
+    }
   };
 
   // Cart Qty Adjustments
@@ -1934,6 +1944,7 @@ export default function PosPage() {
                 <button
                   onClick={() => {
                     setIsSerialModalOpen(false);
+                    setPendingSerializedProduct(null);
                     setSerialSearchQuery('');
                   }}
                   className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white"
@@ -1970,9 +1981,9 @@ export default function PosPage() {
                           addSerializedItemToCart(
                             pendingSerializedProduct,
                             targetItem.serial_number,
-                            targetItem.barcode
+                            targetItem.barcode,
+                            true
                           );
-                          setSerialSearchQuery('');
                         }
                       }
                     }}
@@ -2031,9 +2042,9 @@ export default function PosPage() {
                             addSerializedItemToCart(
                               pendingSerializedProduct,
                               snItem.serial_number,
-                              snItem.barcode
+                              snItem.barcode,
+                              true
                             );
-                            setSerialSearchQuery('');
                           }
                         }}
                         className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
@@ -2069,17 +2080,43 @@ export default function PosPage() {
                 )}
               </div>
 
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSerialModalOpen(false);
-                    setSerialSearchQuery('');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+                  {
+                    (pendingSerializedProduct.available_serials || []).filter((snItem) =>
+                      cart.some(
+                        (c) =>
+                          c.serialNumber &&
+                          c.serialNumber.trim().toUpperCase() === snItem.serial_number.toUpperCase()
+                      )
+                    ).length
+                  }{' '}
+                  unit(s) in ticket — pick more or press Done
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSerialModalOpen(false);
+                      setPendingSerializedProduct(null);
+                      setSerialSearchQuery('');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSerialModalOpen(false);
+                      setPendingSerializedProduct(null);
+                      setSerialSearchQuery('');
+                    }}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
               </div>
             </div>
           </div>
