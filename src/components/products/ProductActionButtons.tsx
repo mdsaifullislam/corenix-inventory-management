@@ -20,6 +20,7 @@ import { X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { effectivePrice } from '@/lib/pricing';
+import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
@@ -90,16 +91,13 @@ export default function ProductActionButtons({
   const currentPrice = Math.max(0, basePrice + variantAdjustment);
   const effectiveRegularPrice = hasDiscount ? regularPrice + variantAdjustment : regularPrice;
 
-  const stockStatusStr = (product.stock_status || '').toLowerCase();
+  const stockStatusStr = effectiveStockStatus(product).toLowerCase();
   const isPreOrder = stockStatusStr.includes('pre') || stockStatusStr.includes('book');
   const isUpcoming = stockStatusStr.includes('upcoming') || stockStatusStr.includes('coming');
   // No usable price = Call for Price, whatever the stock status says:
   // never offer Add/Buy at ৳0.
   const isCallForPrice = stockStatusStr.includes('call') || currentPrice <= 0;
-  const isOutOfStock = !isPreOrder && !isUpcoming && (
-    stockStatusStr.includes('out') ||
-    (product.total_stock !== undefined && Number(product.total_stock) <= 0)
-  );
+  const isOutOfStock = !isPreOrder && !isUpcoming && stockStatusStr.includes('out');
   const purchasable = !priceBlurred && !isCallForPrice && !isOutOfStock && !isUpcoming;
 
   useEffect(() => {

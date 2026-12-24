@@ -7,6 +7,8 @@ import { removeRedirectForSlug } from '@/lib/redirects';
 import { getPcBuilderSlots } from '@/lib/pc-builder-config';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { isInventorySynced } from '@/lib/inventory-sync-shared';
 import { fetchAdminProductList } from '@/lib/admin-products-list';
 import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { stripProductCosts } from '@/lib/public-product';
@@ -294,7 +296,7 @@ export async function GET(req: NextRequest) {
     // PC Builder rows carry no offer-campaign columns, so that mode skips
     // the offer tables/join entirely (one less lateral join per row).
     if (!pcBuilderMode) await ensureOfferTables();
-    await ensureSpecialPriceTable();
+    await Promise.all([ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
     // Slim column list (was p.* ~35 cols): every caller of this mode
     // (PC Builder, offer/landing pickers, redirect options) needs only
     // these. No cost fields are selected at all now. PC Builder mode is
@@ -304,13 +306,13 @@ export async function GET(req: NextRequest) {
     const products = await query<any[]>(
       pcBuilderMode
         ? `SELECT p.id, p.name, p.slug, p.sku, p.model, p.category_id,
-                  p.selling_price, p.discount_price, p.stock_status,
+                  p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory,
                   p.is_pc_builder, p.pc_builder_component, p.warranty_period,
                   sp.special_price,
                   b.name as brand_name,
                   c.name as category_name, c.slug as category_slug,
                   (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-                  (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+                  (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
            FROM products p
            JOIN brands b ON p.brand_id = b.id
            JOIN categories c ON p.category_id = c.id
@@ -318,13 +320,13 @@ export async function GET(req: NextRequest) {
            WHERE ${conditions.join(' AND ')}
            ORDER BY p.id DESC LIMIT ${limit}`
         : `SELECT p.id, p.name, p.slug, p.sku, p.model, p.brand_id, p.category_id,
-                  p.selling_price, p.discount_price, p.stock_status, p.status,
+                  p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory, p.status,
                   p.is_pc_builder, p.pc_builder_component, p.warranty_period,
                   p.created_at, ${LIVE_SPECIAL_COLUMNS},
                   b.name as brand_name, b.slug as brand_slug,
                   c.name as category_name, c.slug as category_slug,
                   (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-                  (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+                  (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
            FROM products p
            JOIN brands b ON p.brand_id = b.id
            JOIN categories c ON p.category_id = c.id
@@ -356,6 +358,7 @@ export async function POST(req: NextRequest) {
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
+    await ensureInventorySyncColumn();
     const body = await req.json();
     const {
       name,
@@ -369,6 +372,7 @@ export async function POST(req: NextRequest) {
       warranty_period,
       status = 'published',
       stock_status = 'In Stock',
+      sync_with_inventory = false,
       purchase_cost,
       selling_price,
       discount_price,
@@ -464,10 +468,11 @@ export async function POST(req: NextRequest) {
     const pRes = await query<any>(
       `INSERT INTO products (
         name, slug, sku, model, barcode, mpn, brand_id, category_id, warranty_period, status, stock_status,
+        sync_with_inventory,
         purchase_cost, avg_cost, selling_price, discount_price, min_selling_price,
         discount_amount, discount_percent, is_featured, is_hot, is_new, is_pc_builder,
         pc_builder_component, seo_score
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 92)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 92)`,
       [
         name,
         finalSlug,
@@ -480,6 +485,7 @@ export async function POST(req: NextRequest) {
         warranty_period || '1 Year Official Warranty',
         status || 'published',
         stock_status || 'In Stock',
+        isInventorySynced(sync_with_inventory),
         purchase_cost || 0,
         purchase_cost || 0,
         selling_price,

@@ -15,6 +15,7 @@ import ProductDetailPage, { productMetadata } from '@/components/products/Produc
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import CategoryDetailPage, { categoryMetadata } from '@/components/categories/CategoryDetail';
 
 // This route renders per-request by design: category pages read
@@ -127,14 +128,14 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   if (seoPage) {
     // Fetch products matching the keyword or category
     const cleanWord = `%${seoPage.focus_keyword || slug}%`;
-    await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
+    await Promise.all([ensureOfferTables(), ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
     // Public ProductCards: strip cost fields p.* carries.
     const products = stripProductCosts(await query<Product[]>(
       `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               pi.image_url as primary_image,
-              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+              (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
        FROM products p
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id

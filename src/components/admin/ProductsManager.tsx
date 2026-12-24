@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
+import { effectiveStockStatus, isInventorySynced } from '@/lib/inventory-sync-shared';
 import { useProductSearch } from '@/components/admin/useProductSearch';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -45,6 +46,7 @@ export interface ProductItem {
   special_price?: number | null;
   total_stock?: number | null;
   stock_status?: string | null;
+  sync_with_inventory?: boolean | number | string | null;
   status?: string | null;
   seo_score?: number | null;
   is_featured?: number | boolean;
@@ -213,6 +215,7 @@ export default function ProductsManager({
   const [copiedSku, setCopiedSku] = useState<string | null>(null);
   const [updatingFlag, setUpdatingFlag] = useState<{ id: number; field: 'is_featured' | 'is_hot' } | null>(null);
   const [updatingStockStatusId, setUpdatingStockStatusId] = useState<number | null>(null);
+  const [updatingSyncId, setUpdatingSyncId] = useState<number | null>(null);
   const showToast = (text: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') =>
     adminAlert({ type, title: text.replace(/ ?[⭐]/g, '') });
   // Bulk multi-select state
@@ -365,6 +368,41 @@ export default function ProductsManager({
       showToast('Error updating stock status: ' + err.message, 'error');
     } finally {
       setUpdatingStockStatusId(null);
+    }
+  };
+
+  // Toggle inventory sync (single row or bulk selection). Default is
+  // not synced; synced products derive In/Out of Stock from inventory.
+  const handleToggleInventorySync = async (ids: number[], sync: boolean) => {
+    if (!ids.length) return;
+    if (ids.length === 1) setUpdatingSyncId(ids[0]);
+    else setBulkWorking(true);
+    const previous = new Map(products.map(p => [p.id, p.sync_with_inventory]));
+    setProducts(prev => prev.map(p => (ids.includes(p.id) ? { ...p, sync_with_inventory: sync } : p)));
+    try {
+      const res = await fetch('/api/admin/products/inventory-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids, sync }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to update inventory sync');
+      showToast(
+        ids.length === 1
+          ? sync
+            ? 'Synced with inventory — status now follows stock quantity'
+            : 'Not synced — manual stock status governs again'
+          : `${ids.length} products ${sync ? 'synced with inventory' : 'unsynced (manual status)'}`
+      );
+      if (stockFilter !== 'all') setRefreshKey(k => k + 1);
+    } catch (err: any) {
+      setProducts(prev =>
+        prev.map(p => (ids.includes(p.id) ? { ...p, sync_with_inventory: previous.get(p.id) } : p))
+      );
+      showToast('Error updating inventory sync: ' + err.message, 'error');
+    } finally {
+      setUpdatingSyncId(null);
+      setBulkWorking(false);
     }
   };
 
@@ -907,6 +945,24 @@ export default function ProductsManager({
             <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
+                onClick={() => handleToggleInventorySync(selectedIds, true)}
+                disabled={bulkWorking}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                title="Status follows inventory quantity (0 = Out of Stock)"
+              >
+                Sync with inventory
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleInventorySync(selectedIds, false)}
+                disabled={bulkWorking}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                title="Manual stock status governs (default)"
+              >
+                Not synced
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowBulkArchiveModal(true)}
                 disabled={bulkWorking}
                 className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
@@ -993,14 +1049,15 @@ export default function ProductsManager({
             <table className="w-full text-left text-xs border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '3%' }} />
-                <col style={{ width: highlightFilter === 'missing_details' ? '28%' : '39%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '24%' : '31%' }} />
                 {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
                 <col style={{ width: '11%' }} />
                 <col style={{ width: '10%' }} />
                 <col style={{ width: '8%' }} />
                 <col style={{ width: '9%' }} />
                 <col style={{ width: '6%' }} />
-                <col style={{ width: '8%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '6%' }} />
               </colgroup>
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
@@ -1023,6 +1080,7 @@ export default function ProductsManager({
                   <th className="py-2 px-2">Brand</th>
                   <th className="py-2 px-2 text-right whitespace-nowrap">Price</th>
                   <th className="py-2 px-2 text-center">Stock</th>
+                  <th className="py-2 px-2 text-center" title="Synced: status follows inventory quantity. Not synced (default): manual status governs.">Inventory Sync</th>
                   <th className="py-2 px-2 text-center">Actions</th>
                 </tr>
               </thead>
@@ -1101,16 +1159,16 @@ export default function ProductsManager({
                       <td className="py-2 px-2">
                         <div className="relative flex items-center gap-1.5">
                           <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            p.stock_status === 'Out Of Stock' ? 'bg-rose-500'
-                            : p.stock_status === 'Pre-Order' || p.stock_status === 'Up Coming' || p.stock_status === '2-3 Days' ? 'bg-amber-500'
-                            : p.stock_status === 'Call for Price' ? 'bg-slate-400'
+                            effectiveStockStatus(p) === 'Out Of Stock' ? 'bg-rose-500'
+                            : effectiveStockStatus(p) === 'Pre-Order' || effectiveStockStatus(p) === 'Up Coming' || effectiveStockStatus(p) === '2-3 Days' ? 'bg-amber-500'
+                            : effectiveStockStatus(p) === 'Call for Price' ? 'bg-slate-400'
                             : 'bg-emerald-500'
                           }`} />
                           <select
-                            value={p.stock_status || 'In Stock'}
+                            value={effectiveStockStatus(p)}
                             onChange={e => handleUpdateStockStatus(p.id, e.target.value)}
-                            disabled={updatingStockStatusId === p.id}
-                            title="Change stock status"
+                            disabled={updatingStockStatusId === p.id || isInventorySynced(p.sync_with_inventory)}
+                            title={isInventorySynced(p.sync_with_inventory) ? `Synced with inventory (manual status: ${p.stock_status || 'In Stock'})` : 'Change stock status'}
                             className="w-full min-w-0 bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 appearance-none pr-4 cursor-pointer focus:outline-none disabled:opacity-50"
                           >
                             <option value="In Stock">In Stock</option>
@@ -1154,6 +1212,25 @@ export default function ProductsManager({
                         <span className={`whitespace-nowrap tabular-nums ${(p.total_stock || 0) > 0 ? 'text-slate-700 dark:text-slate-200' : 'font-semibold text-rose-600 dark:text-rose-400'}`}>
                           {p.total_stock || 0} units
                         </span>
+                      </td>
+
+                      {/* Inventory sync toggle (default: not synced) */}
+                      <td className="py-2 px-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleInventorySync([p.id], !isInventorySynced(p.sync_with_inventory))}
+                          disabled={updatingSyncId === p.id}
+                          title={isInventorySynced(p.sync_with_inventory)
+                            ? 'Synced: 0 inventory = Out of Stock, above 0 = In Stock. Click to unsync (manual status returns).'
+                            : 'Not synced: manual status governs even at 0 inventory. Click to sync with inventory.'}
+                          className={`whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
+                            isInventorySynced(p.sync_with_inventory)
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              : 'border-slate-300 text-slate-500 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {updatingSyncId === p.id ? '…' : isInventorySynced(p.sync_with_inventory) ? 'Synced' : 'Not synced'}
+                        </button>
                       </td>
 
                       {/* Actions */}

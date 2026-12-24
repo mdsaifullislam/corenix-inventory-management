@@ -7,6 +7,7 @@ import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
+import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { amountInWords } from '@/lib/quote-config';
 import { useCart } from '@/context/CartContext';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
@@ -155,16 +156,9 @@ export default function PcBuilderPage() {
   // Helper: Strictly ensure only "In Stock" products can be added to PC Builder
   const isProductEligibleForPcBuilder = (p: any): boolean => {
     if (!p) return false;
-    const status = p.stock_status || 'In Stock';
-    // Must be explicitly 'In Stock'
-    if (status !== 'In Stock') {
-      return false;
-    }
-    // Also verify physical inventory is not 0
-    if (p.total_stock !== undefined && p.total_stock !== null && Number(p.total_stock) <= 0) {
-      return false;
-    }
-    return true;
+    // Effective status: synced derives from inventory, not synced
+    // (default) manual status governs even at 0 inventory.
+    return effectiveStockStatus(p) === 'In Stock';
   };
 
   // Load the admin PC Builder configuration (slots). Products are NOT
@@ -237,7 +231,7 @@ export default function PcBuilderPage() {
             const targetProduct = Array.isArray(data.products) ? data.products[0] : null;
             if (!targetProduct) return;
             if (!isProductEligibleForPcBuilder(targetProduct)) {
-              showToast(`Notice: Only "In Stock" products can be added to the PC Builder. "${targetProduct.name}" is currently marked as "${targetProduct.stock_status || 'Unavailable'}".`, 'warning');
+              showToast(`Notice: Only "In Stock" products can be added to the PC Builder. "${targetProduct.name}" is currently marked as "${effectiveStockStatus(targetProduct)}".`, 'warning');
               return;
             }
             setSlots(prev => {
@@ -737,7 +731,7 @@ export default function PcBuilderPage() {
 
   const handleSelectProduct = (slotKey: string, product: any) => {
     if (!isProductEligibleForPcBuilder(product)) {
-      showToast(`Only "In Stock" products can be added to the PC Builder. ("${product.name}" is currently ${product.stock_status || 'not in stock'})`, 'warning');
+      showToast(`Only "In Stock" products can be added to the PC Builder. ("${product.name}" is currently ${effectiveStockStatus(product)})`, 'warning');
       return;
     }
     setSlots(slots.map(s => s.key === slotKey ? { ...s, product } : s));
@@ -1458,26 +1452,26 @@ export default function PcBuilderPage() {
                               <span>•</span>
                               <span>{p.warranty_period || 'Warranty: see product page'}</span>
                               <span>•</span>
-                              {p.stock_status === 'Out Of Stock' || (p.total_stock !== undefined && Number(p.total_stock) <= 0) ? (
+                              {effectiveStockStatus(p) === 'Out Of Stock' ? (
                                 <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
                                   <XCircle className="w-3.5 h-3.5 text-rose-500" />
                                   Out of Stock
                                 </span>
-                              ) : p.stock_status === 'Pre-Order' ? (
+                              ) : effectiveStockStatus(p) === 'Pre-Order' ? (
                                 <span className="text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
                                   <Clock className="w-3.5 h-3.5 text-green-500" />
                                   Pre-Order Only
                                 </span>
-                              ) : p.stock_status === 'Up Coming' ? (
+                              ) : effectiveStockStatus(p) === 'Up Coming' ? (
                                 <span className="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
                                   Upcoming
                                 </span>
-                              ) : p.stock_status === '2-3 Days' ? (
+                              ) : effectiveStockStatus(p) === '2-3 Days' ? (
                                 <span className="text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
                                   <Truck className="w-3.5 h-3.5 text-green-500" />
                                   2-3 Days Delivery
                                 </span>
-                              ) : p.stock_status === 'Call for Price' ? (
+                              ) : effectiveStockStatus(p) === 'Call for Price' ? (
                                 <span className="text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
                                   <PhoneCall className="w-3.5 h-3.5 text-green-500" />
                                   Call for Price
@@ -1494,7 +1488,7 @@ export default function PcBuilderPage() {
 
                         <div className="flex items-center gap-3 flex-shrink-0">
                           <div className="text-right">
-                            {p.stock_status === 'Call for Price' ? (
+                            {effectiveStockStatus(p) === 'Call for Price' ? (
                               <span className="text-xs font-bold text-green-700 dark:text-green-400 block">
                                 Call for Price
                               </span>
@@ -1516,13 +1510,11 @@ export default function PcBuilderPage() {
                             <button
                               disabled
                               className="px-3.5 py-2 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed flex items-center gap-1.5 opacity-60 shadow-none whitespace-nowrap"
-                              title={`Unavailable for PC Builder (${p.stock_status || 'Out of Stock'})`}
+                              title={`Unavailable for PC Builder (${effectiveStockStatus(p)})`}
                             >
                               <XCircle className="w-3.5 h-3.5 text-rose-500" />
                               <span>
-                                {p.stock_status === 'Out Of Stock' || (p.total_stock !== undefined && Number(p.total_stock) <= 0)
-                                  ? 'Out of Stock'
-                                  : p.stock_status || 'Unavailable'}
+                                {effectiveStockStatus(p)}
                               </span>
                             </button>
                           ) : (

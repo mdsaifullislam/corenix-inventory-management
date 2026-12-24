@@ -2,6 +2,7 @@ import pool, { ensureSchema, query } from '../db';
 import { Product } from '../types';
 import { effectivePrice } from '../pricing';
 import { LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, ensureSpecialPriceTable } from '../special-prices';
+import { ensureInventorySyncColumn } from '../inventory-sync';
 import { ensureOfferTables } from '../offer-sections';
 import { normalizeQuery, fuzzyThreshold } from './normalize';
 import { expandTokens } from './synonyms';
@@ -504,7 +505,7 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
   let specialJoin = '';
   let specialColumns = 'NULL AS special_price, NULL AS special_starts_at, NULL AS special_ends_at, NULL AS offer_title, NULL AS offer_starts_at, NULL AS offer_ends_at';
   try {
-    await Promise.all([ensureSpecialPriceTable(), ensureOfferTables()]);
+    await Promise.all([ensureSpecialPriceTable(), ensureOfferTables(), ensureInventorySyncColumn()]);
     specialJoin = LIVE_SPECIAL_JOIN;
     specialColumns = LIVE_SPECIAL_COLUMNS;
   } catch {
@@ -519,7 +520,7 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-            (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+            (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
      FROM products p
      JOIN brands b ON p.brand_id = b.id
      JOIN categories c ON p.category_id = c.id
@@ -611,7 +612,7 @@ export async function getAutocompleteSuggestions(
   let specialJoin = '';
   let specialColumns = 'NULL AS special_price';
   try {
-    await Promise.all([ensureSpecialPriceTable(), ensureOfferTables()]);
+    await Promise.all([ensureSpecialPriceTable(), ensureOfferTables(), ensureInventorySyncColumn()]);
     specialJoin = LIVE_SPECIAL_JOIN;
     specialColumns = 'sp.special_price';
   } catch {

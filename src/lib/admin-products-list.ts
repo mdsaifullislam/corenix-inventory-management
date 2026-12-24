@@ -1,5 +1,7 @@
 import { query } from '@/lib/db';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
 
 // Server-side Admin → Products list (perf round 3).
 //
@@ -90,12 +92,12 @@ const MISSING_DETAILS_SQL = `(
 const LIST_COLUMNS = `
   p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
   p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
-  p.discount_price, sp.special_price, p.stock_status, p.status, p.is_featured,
+  p.discount_price, sp.special_price, p.stock_status, p.sync_with_inventory, p.status, p.is_featured,
   p.is_hot, p.is_new, p.is_sale, p.is_pc_builder, p.created_at,
   COALESCE(p.views_count, 0) as views_count,
   b.name as brand_name, c.name as category_name,
   (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-  (SELECT SUM(quantity) FROM inventory WHERE product_id = p.id) as total_stock,
+  (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock,
   CASE WHEN pd.overview IS NULL OR length(trim(pd.overview)) = 0 THEN '' ELSE 'has-description' END as overview,
   CASE WHEN ${KEY_FEATURES_PRESENT_SQL} THEN '["has"]' ELSE '[]' END as key_features_json,
   (SELECT COUNT(*) FROM product_specifications ps WHERE ps.product_id = p.id) as specification_count,
@@ -125,7 +127,9 @@ function buildWhere(params: AdminProductListParams): { where: string; values: an
       const stockStatus =
         status === 'in_stock' ? 'In Stock' : status === 'out_of_stock' ? 'Out Of Stock' : status;
       if (STOCK_STATUSES.includes(stockStatus)) {
-        conditions.push('p.stock_status = ?');
+        // Effective status: synced products filter by inventory-derived
+        // status, not synced by their manual status.
+        conditions.push(`${EFFECTIVE_STOCK_STATUS_SQL} = ?`);
         values.push(stockStatus);
       }
     }
@@ -222,7 +226,7 @@ export async function fetchAdminProductList(
   params: AdminProductListParams,
   options: { withMeta: boolean }
 ): Promise<AdminProductListResult> {
-  await ensureSpecialPriceTable();
+  await Promise.all([ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
   const page = Math.max(1, Math.floor(params.page) || 1);
   const limit = Math.min(Math.max(1, Math.floor(params.limit) || 48), 5000);
   const offset = (page - 1) * limit;

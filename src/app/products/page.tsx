@@ -12,6 +12,7 @@ import { getSiteName } from '@/lib/site-settings';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { getCatalogueSidebar } from '@/lib/storefront-data';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -87,7 +88,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+              (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
        FROM products p
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id
@@ -98,7 +99,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
       [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE]
     );
 
-  await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
+  await Promise.all([ensureOfferTables(), ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
 
   // Count only joins brands/categories when a filter references them
   // (FKs guarantee the joins never drop product rows otherwise).

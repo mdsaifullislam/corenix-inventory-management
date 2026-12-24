@@ -16,6 +16,8 @@ import PriceFilterForm from '@/components/categories/PriceFilterForm';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 
@@ -116,7 +118,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const availabilityCounts = { inStock: 0, preOrder: 0, upcoming: 0 };
   availabilityRows.forEach((r) => {
     const st = String(r.stock_status || '').toLowerCase();
-    if (Number(r.stock) > 0) availabilityCounts.inStock += Number(r.n);
+    if (st === 'in stock') availabilityCounts.inStock += Number(r.n);
     if (st.includes('pre') || st.includes('book')) availabilityCounts.preOrder += Number(r.n);
     if (st.includes('upcoming') || st.includes('coming')) availabilityCounts.upcoming += Number(r.n);
   });
@@ -394,9 +396,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   }
   if (availabilitySel.length > 0) {
     const parts: string[] = [];
-    if (availabilitySel.includes('in-stock')) parts.push('(SELECT COALESCE(SUM(quantity - reserved_qty), 0) FROM inventory WHERE product_id = p.id) > 0');
-    if (availabilitySel.includes('pre-order')) parts.push("(p.stock_status ILIKE '%pre%' OR p.stock_status ILIKE '%book%')");
-    if (availabilitySel.includes('upcoming')) parts.push("(p.stock_status ILIKE '%upcoming%' OR p.stock_status ILIKE '%coming%')");
+    if (availabilitySel.includes('in-stock')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} = 'In Stock')`);
+    if (availabilitySel.includes('pre-order')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%pre%' OR ${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%book%')`);
+    if (availabilitySel.includes('upcoming')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%upcoming%' OR ${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%coming%')`);
     if (parts.length) conditions.push(`(${parts.join(' OR ')})`);
   }
   facetSelections.forEach((selected, key) => {
@@ -444,7 +446,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (sortBy === 'newest') orderBy = 'p.created_at DESC';
 
   // Special/campaign joins below need their tables to exist.
-  await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
+  await Promise.all([ensureOfferTables(), ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
 
   const { availableBrands, priceBounds, subcategories } = sidebar;
   const fetchProducts = (page: number) =>
@@ -453,7 +455,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
               (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-              (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+              (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
        FROM products p
        JOIN brands b ON p.brand_id = b.id
        JOIN categories c ON p.category_id = c.id

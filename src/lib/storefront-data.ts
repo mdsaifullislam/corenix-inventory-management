@@ -4,7 +4,9 @@ import { getProductOptions } from './product-options';
 import { getApprovedReviewsWithSummary } from './reviews';
 import { ensureOfferTables } from './offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from './special-prices';
+import { ensureInventorySyncColumn } from './inventory-sync';
 import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-product';
+import { EFFECTIVE_STOCK_STATUS_SQL, SELLABLE_STOCK_SQL } from './inventory-sync-shared';
 
 // Server-side data cache for the storefront's heaviest read queries.
 // Repeat visits within the TTL are served from the cache instead of
@@ -13,7 +15,7 @@ import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-prod
 
 export const getProductPageData = unstable_cache(
   async (slug: string) => {
-    await Promise.all([ensureOfferTables(), ensureSpecialPriceTable()]);
+    await Promise.all([ensureOfferTables(), ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
     const product = await queryOne<any>(
       `SELECT p.*, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
@@ -68,7 +70,7 @@ export const getProductPageData = unstable_cache(
                   b.name as brand_name, b.slug as brand_slug,
                   c.name as category_name, c.slug as category_slug,
                   (SELECT image_url FROM product_images WHERE product_id = p.id AND is_primary = 1 LIMIT 1) as primary_image,
-                  (SELECT SUM(quantity - reserved_qty) FROM inventory WHERE product_id = p.id) as total_stock
+                  (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
            FROM products p
            JOIN brands b ON p.brand_id = b.id
            JOIN categories c ON p.category_id = c.id
@@ -83,7 +85,7 @@ export const getProductPageData = unstable_cache(
     // into the public product page (ProductDetail + related ProductCards).
     return { product: stripProductCost(product), allImages, specs, inventory, productOptions, reviewSummary: reviewsWithSummary.summary, approvedReviews: reviewsWithSummary.reviews, rawRelated: stripProductCosts(rawRelated || []) };
   },
-  ['product-page-data-v3'],
+  ['product-page-data-v4'],
   { revalidate: 120, tags: ['storefront-products'] }
 );
 
@@ -129,9 +131,10 @@ export const getCategoryFacets = unstable_cache(
 
 export const getCategoryAvailability = unstable_cache(
   async (treeRootId: number) => {
+    await ensureInventorySyncColumn();
     return query<any[]>(
-      `SELECT p.stock_status as stock_status,
-              (SELECT COALESCE(SUM(quantity - reserved_qty), 0) FROM inventory WHERE product_id = p.id) as stock,
+      `SELECT ${EFFECTIVE_STOCK_STATUS_SQL} as stock_status,
+              ${SELLABLE_STOCK_SQL} as stock,
               COUNT(*) as n
        FROM products p
        WHERE p.status = 'published' AND p.category_id IN (
@@ -142,17 +145,17 @@ export const getCategoryAvailability = unstable_cache(
          )
          SELECT id FROM cat_tree
        )
-       GROUP BY p.stock_status, stock`,
+       GROUP BY stock_status, stock`,
       [treeRootId]
     );
   },
-  ['category-availability-v1'],
+  ['category-availability-v2'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );
 
 export const getCategorySidebar = unstable_cache(
   async (treeRootId: number, categoryId: number) => {
-    await ensureSpecialPriceTable();
+    await Promise.all([ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
     const [availableBrands, priceBounds, subcategories] = await Promise.all([
       query<any[]>(
         `SELECT b.id, b.name, b.slug, COUNT(DISTINCT p.id) as product_count

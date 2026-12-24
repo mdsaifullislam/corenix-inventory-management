@@ -13,6 +13,7 @@ import OfferCountdown from '@/components/offers/OfferCountdown';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
+import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 
 interface ProductCardProps {
   product: Product;
@@ -67,12 +68,11 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   const emiBadgeLabel = hasZeroChargeEmi(emiConfig) ? '0% EMI' : 'EMI Available';
 
   // Stock status checks
-  const stockStatusStr = (product.stock_status || '').toLowerCase();
+  // Synced products derive status from inventory; not synced (default)
+  // the manual status governs even at 0 inventory.
+  const stockStatusStr = effectiveStockStatus(product).toLowerCase();
   const isCallForPrice = stockStatusStr.includes('call');
-  const isOutOfStock = (
-    stockStatusStr.includes('out') ||
-    (product.total_stock !== undefined && Number(product.total_stock) === 0)
-  );
+  const isOutOfStock = stockStatusStr.includes('out');
 
   // Wishlist toggle
   const handleWishlistToggle = (e: React.MouseEvent) => {
@@ -229,7 +229,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
                 ) : <span />}
                 {isOutOfStock ? (
                   <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">Out of Stock</span>
-                ) : product.total_stock !== undefined && product.total_stock !== null && Number(product.total_stock) > 0 ? (
+                ) : stockStatusStr.includes('in stock') ? (
                   <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">In Stock</span>
                 ) : null}
               </div>

@@ -7,6 +7,8 @@ import { createRedirect, isValidRedirectTarget, removeRedirectForSlug, logDelete
 import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
 import { stripProductCost } from '@/lib/public-product';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { isInventorySynced } from '@/lib/inventory-sync-shared';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -159,6 +161,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     if (isNaN(productId)) {
       return NextResponse.json({ error: 'Invalid product ID' }, { status: 400 });
     }
+    await ensureInventorySyncColumn();
 
     const product = await queryOne<any>(
       `SELECT p.*,
@@ -244,6 +247,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
     if (isNaN(productId)) {
       return NextResponse.json({ error: 'Invalid product ID' }, { status: 400 });
     }
+    await ensureInventorySyncColumn();
     const existingProduct = await queryOne<any>(`SELECT slug FROM products WHERE id = ?`, [productId]);
 
     const body = await req.json();
@@ -259,6 +263,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       warranty_period,
       status,
       stock_status,
+      sync_with_inventory,
       purchase_cost,
       selling_price,
       discount_price,
@@ -365,6 +370,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
         warranty_period = ?,
         status = ?,
         stock_status = ?,
+        sync_with_inventory = ?,
         purchase_cost = ?,
         selling_price = ?,
         discount_price = ?,
@@ -389,6 +395,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
         warranty_period || '1 Year Official Warranty',
         status || 'published',
         stock_status || 'In Stock',
+        isInventorySynced(sync_with_inventory),
         purchase_cost || 0,
         selling_price || 0,
         discount_price || null,
@@ -746,7 +753,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     const body = await req.json();
-    const allowedFields = ['is_featured', 'is_hot', 'is_new', 'is_sale', 'is_pc_builder', 'status', 'stock_status', 'selling_price', 'discount_price'];
+    const allowedFields = ['is_featured', 'is_hot', 'is_new', 'is_sale', 'is_pc_builder', 'status', 'stock_status', 'sync_with_inventory', 'selling_price', 'discount_price'];
     const updates: string[] = [];
     const values: any[] = [];
 
@@ -754,7 +761,9 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       if (field in body) {
         updates.push(`\`${field}\` = ?`);
         const val = body[field];
-        values.push(typeof val === 'boolean' ? (val ? 1 : 0) : val);
+        // sync_with_inventory is a real BOOLEAN column; the legacy
+        // smallint flags take 1/0.
+        values.push(field === 'sync_with_inventory' ? isInventorySynced(val) : typeof val === 'boolean' ? (val ? 1 : 0) : val);
       }
     }
 
@@ -762,6 +771,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'No valid fields provided for update' }, { status: 400 });
     }
 
+    if ('sync_with_inventory' in body) await ensureInventorySyncColumn();
     updates.push('`updated_at` = NOW()');
     values.push(productId);
 

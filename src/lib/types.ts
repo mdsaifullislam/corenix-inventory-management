@@ -134,6 +134,7 @@ export interface Product {
   what_in_box?: string;
   inventory?: ProductInventory[];
   total_stock?: number;
+  sync_with_inventory?: boolean | number | string | null;
 }
 
 export interface OrderItem {

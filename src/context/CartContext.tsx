@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { MAX_QTY_PER_ITEM } from '@/lib/checkout';
 import { effectivePrice } from '@/lib/pricing';
+import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 
 export interface CartItem {
   id: number | string;
@@ -215,11 +216,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           const regular = Number(product.selling_price) || 0;
           const eff = effectivePrice(regular, product.discount_price, product.special_price);
           const adjustment = Number(item.variantAdjustment) || 0;
-          const status = String(product.stock_status || '').toLowerCase();
+          const status = effectiveStockStatus(product).toLowerCase();
           const isPreOrder = status.includes('pre') || status.includes('book');
           if (status.includes('call') || eff <= 0) unavailable = 'Call for Price';
           else if (status.includes('upcoming') || status.includes('coming')) unavailable = 'Upcoming';
-          else if (!isPreOrder && (status.includes('out') || Number(product.total_stock ?? 0) <= 0))
+          else if (!isPreOrder && status.includes('out'))
             unavailable = 'Out of Stock';
           newPrice = Math.max(0, eff + adjustment);
           newOriginal = eff > 0 && eff < regular ? regular + adjustment : undefined;

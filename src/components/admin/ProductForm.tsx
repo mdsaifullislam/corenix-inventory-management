@@ -174,6 +174,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
     warranty_period: '',
     status: 'published',
     stock_status: 'In Stock',
+    sync_with_inventory: false,
     is_featured: false,
     is_hot: false,
     is_new: false,
@@ -665,6 +666,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         warranty_period: formData.warranty_period,
         status: formData.status || 'published',
         stock_status: formData.stock_status || 'In Stock',
+        sync_with_inventory: Boolean(formData.sync_with_inventory),
         purchase_cost: Number(formData.purchase_cost),
         selling_price: Number(formData.selling_price),
         discount_price: Number(formData.discount_price),
@@ -939,6 +941,22 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   <option value="2-3 Days">2-3 Days</option>
                   <option value="Call for Price">Call for Price</option>
                 </select>
+                <label className="mt-3 flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.sync_with_inventory)}
+                    onChange={(e) => handleChange('sync_with_inventory', e.target.checked)}
+                    className="mt-0.5 rounded text-brand-500"
+                  />
+                  <span className="text-slate-300">
+                    <span className="font-semibold">Sync with inventory</span>
+                    <span className="block text-xs text-slate-500 mt-0.5">
+                      {formData.sync_with_inventory
+                        ? 'Synced: status follows inventory — 0 units = Out of Stock, above 0 = In Stock. The manual status above is kept and returns when sync is turned off.'
+                        : 'Not synced (default): the manual status above governs, even when inventory is 0.'}
+                    </span>
+                  </span>
+                </label>
               </div>
 
               <div className="sm:col-span-2 flex items-center gap-6 pt-2 flex-wrap">

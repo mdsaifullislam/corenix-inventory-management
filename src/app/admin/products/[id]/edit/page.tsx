@@ -191,6 +191,7 @@ export default function EditProductPage() {
             warranty_period: p.warranty_period || '',
             status: p.status || 'published',
             stock_status: p.stock_status || 'In Stock',
+            sync_with_inventory: p.sync_with_inventory === true || p.sync_with_inventory === 1 || p.sync_with_inventory === 't',
             is_featured: Boolean(p.is_featured),
             is_hot: Boolean(p.is_hot),
             is_new: Boolean(p.is_new),

@@ -19,6 +19,7 @@ import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { isOfferUpcoming } from '@/lib/offer-sections';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
+import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
@@ -121,19 +122,25 @@ export default async function ProductDetailPage({ params }: Props) {
     ? JSON.parse((product as any).key_features_json || '[]')
     : (product as any).key_features_json || [];
 
-  const totalAvailableStock = inventory.reduce((acc, curr) => acc + Math.max(0, curr.quantity - curr.reserved_qty), 0);
+  // Sellable only: RMA hub (branch 4) units are not for sale.
+  const totalAvailableStock = inventory.reduce((acc, curr) => acc + (Number(curr.branch_id) === 4 ? 0 : Math.max(0, curr.quantity - curr.reserved_qty)), 0);
 
   // One derived status for the Status pill and the price area, so the two
   // can never disagree: no usable price is Call for Price whatever the
   // stock status says (same rule as the buy buttons).
+  // Synced: inventory decides In/Out. Not synced (default): manual
+  // status governs even at 0 inventory. No price is always Call.
+  const effectiveStatus = effectiveStockStatus({
+    stock_status: product.stock_status,
+    sync_with_inventory: product.sync_with_inventory,
+    availableQty: totalAvailableStock,
+  });
   const derivedStatus =
-    product.stock_status === 'Call for Price' || currentPrice <= 0
+    currentPrice <= 0 || effectiveStatus === 'Call for Price'
       ? 'Call for Price'
-      : product.stock_status === 'Pre-Order'
-        ? 'Pre-Order'
-        : totalAvailableStock > 0
-          ? 'In Stock'
-          : 'Out of Stock';
+      : effectiveStatus === 'Out Of Stock'
+        ? 'Out of Stock'
+        : effectiveStatus;
 
   // FAQs stored for this product (used for both the visible FAQ section and
   // FAQPage schema, so the two always match).
@@ -174,7 +181,7 @@ export default async function ProductDetailPage({ params }: Props) {
           priceCurrency: 'BDT',
           // Upcoming-campaign teaser: keep the price out of structured data too.
           ...(priceBlurred ? {} : { price: currentPrice }),
-          availability: totalAvailableStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+          availability: derivedStatus === 'In Stock' ? 'https://schema.org/InStock' : derivedStatus === 'Pre-Order' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: siteName },
         },
@@ -284,12 +291,12 @@ export default async function ProductDetailPage({ params }: Props) {
                 {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
                 <span
                   className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-bold leading-5 ${
-                    totalAvailableStock > 0
+                    derivedStatus === 'In Stock'
                       ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-500 dark:text-rose-400'
+                      : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${totalAvailableStock > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full ${derivedStatus === 'In Stock' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                   Status: {derivedStatus}
                 </span>
                 )}
@@ -356,7 +363,7 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Action buttons (Wishlist / Cart / Buy / contact) — under Key Features */}
               <ProductActionButtons
-                product={product}
+                product={{ ...product, total_stock: totalAvailableStock }}
                 liveSpecialPrice={liveSpecialPrice}
                 blurPrice={priceBlurred}
                 revealAt={offerCampaign?.starts_at ?? null}

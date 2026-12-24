@@ -3,6 +3,8 @@ import { withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentCustomer, getCartIdentity } from '@/lib/auth';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { isInventorySynced } from '@/lib/inventory-sync-shared';
 import { validateCheckoutInput, priceOrder } from '@/lib/checkout';
 import { createHash } from 'crypto';
 import { markCartConverted } from '@/lib/cart-tracking';
@@ -67,7 +69,7 @@ export async function POST(req: NextRequest) {
       customerId = null;
     }
 
-    await ensureSpecialPriceTable();
+    await Promise.all([ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
 
     const explicitKey =
       req.headers.get('idempotency-key') ||
@@ -147,6 +149,7 @@ export async function POST(req: NextRequest) {
           // (priority 0 first — same SQL the storefront uses).
           const [products] = await conn.query<any[]>(
             `SELECT p.id, p.name, p.sku, p.warranty_period, p.status,
+                    p.stock_status, p.sync_with_inventory,
                     p.selling_price, p.discount_price, p.purchase_cost, p.avg_cost,
                     sp.special_price
              FROM products p
@@ -156,6 +159,7 @@ export async function POST(req: NextRequest) {
           );
           const productById = new Map<number, any>(products.map((p) => [Number(p.id), p]));
 
+          const reserveQtyByProduct = new Map<number, number>();
           for (const line of input.lines) {
             const product = productById.get(line.productId);
             if (!product || product.status !== 'published') {
@@ -167,12 +171,30 @@ export async function POST(req: NextRequest) {
             const available = inv
               ? Number(inv.quantity) - Number(inv.reserved_qty || 0)
               : 0;
-            if (available < line.quantity) {
-              throw new CheckoutError(
-                available > 0
-                  ? `Only ${available} unit${available === 1 ? '' : 's'} of "${product.name}" left at ${branchName}. Please reduce the quantity.`
-                  : `"${product.name}" is out of stock at ${branchName} right now.`,
-                409
+            if (isInventorySynced(product.sync_with_inventory)) {
+              // Synced: inventory governs — branch stock must cover it.
+              if (available < line.quantity) {
+                throw new CheckoutError(
+                  available > 0
+                    ? `Only ${available} unit${available === 1 ? '' : 's'} of "${product.name}" left at ${branchName}. Please reduce the quantity.`
+                    : `"${product.name}" is out of stock at ${branchName} right now.`,
+                  409
+                );
+              }
+              reserveQtyByProduct.set(line.productId, line.quantity);
+            } else {
+              // Not synced (default): manual status governs, even at
+              // 0 inventory. Reserve only what physically exists.
+              const manual = String(product.stock_status || 'In Stock').toLowerCase();
+              if (manual.includes('out') || manual.includes('call') || manual.includes('coming')) {
+                throw new CheckoutError(
+                  `"${product.name}" is not available to order right now (${product.stock_status}). Please remove it and try again.`,
+                  409
+                );
+              }
+              reserveQtyByProduct.set(
+                line.productId,
+                Math.max(0, Math.min(available, line.quantity))
               );
             }
           }
@@ -237,26 +259,30 @@ export async function POST(req: NextRequest) {
 
             // Reserve, with an atomic availability guard as a second
             // line of defence behind the row lock + check above.
-            const [reserveRes] = await conn.query<any>(
-              `UPDATE inventory
-               SET reserved_qty = reserved_qty + ?
-               WHERE product_id = ? AND branch_id = ?
-                 AND quantity - reserved_qty >= ?`,
-              [line.quantity, line.productId, input.branchId, line.quantity]
-            );
-            if (!reserveRes.affectedRows) {
-              throw new CheckoutError(
-                `"${line.productName}" just sold out at ${branchName}. Please review your cart.`,
-                409
+            // Not-synced products reserve only physical units that
+            // exist (possibly 0); the rest is a manual-status sale.
+            const reserveQty = reserveQtyByProduct.get(line.productId) ?? line.quantity;
+            if (reserveQty > 0) {
+              const [reserveRes] = await conn.query<any>(
+                `UPDATE inventory
+                 SET reserved_qty = reserved_qty + ?
+                 WHERE product_id = ? AND branch_id = ?
+                   AND quantity - reserved_qty >= ?`,
+                [reserveQty, line.productId, input.branchId, reserveQty]
+              );
+              if (!reserveRes.affectedRows) {
+                throw new CheckoutError(
+                  `"${line.productName}" just sold out at ${branchName}. Please review your cart.`,
+                  409
+                );
+              }
+              await conn.query(
+                `INSERT INTO inventory_transactions (
+                  product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes
+                ) VALUES (?, ?, 'sale', ?, 'order', ?, 'Online Order Reservation')`,
+                [line.productId, input.branchId, reserveQty, orderId]
               );
             }
-
-            await conn.query(
-              `INSERT INTO inventory_transactions (
-                product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes
-              ) VALUES (?, ?, 'sale', ?, 'order', ?, 'Online Order Reservation')`,
-              [line.productId, input.branchId, line.quantity, orderId]
-            );
           }
 
           return { orderId, orderNumber, totalAmount: priced.totalAmount };

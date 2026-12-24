@@ -261,6 +261,14 @@ export function ensurePerfIndexes() {
   })();
 }
 ensurePerfIndexes();
+// Per-product inventory sync opt-in column (default FALSE = not
+// synced). Attempted once at startup; catalog-checked, warns once
+// with the script hint if the app user cannot ALTER products.
+void ensureSchema(
+  'inventory-sync',
+  ['ALTER TABLE products ADD COLUMN IF NOT EXISTS sync_with_inventory BOOLEAN NOT NULL DEFAULT FALSE'],
+  { scriptHint: 'run .\scripts\run-sql.ps1 scripts\add-inventory-sync.sql as postgres, then restart' }
+);
 
 export default pool;
 
