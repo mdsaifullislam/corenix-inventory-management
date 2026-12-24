@@ -44,9 +44,11 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
     const filtered = filterMenuByRole(ADMIN_MENU, roleFlagsFromUser(user));
     const q = menuSearch.trim().toLowerCase();
     if (!q) return filtered;
+    const tokens = q.split(/\s+/).filter(Boolean);
     const match = (item: AdminMenuItem): AdminMenuItem | null => {
       const kids = (item.children || []).map(match).filter(Boolean) as AdminMenuItem[];
-      if (item.label.toLowerCase().includes(q) || kids.length) {
+      const haystack = `${item.label} ${item.keywords || ''} ${item.href || ''}`.toLowerCase();
+      if (tokens.every((t) => haystack.includes(t)) || kids.length) {
         return { ...item, children: kids.length ? kids : item.children };
       }
       return null;

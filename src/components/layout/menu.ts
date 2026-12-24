@@ -56,6 +56,8 @@ export interface AdminMenuItem {
   href?: string;
   icon?: LucideIcon;
   badge?: string;
+  /** Extra search aliases (synonyms/Bangla terms) matched by sidebar search. */
+  keywords?: string;
   superAdminOnly?: boolean;
   purchaseAccess?: boolean;
   purchaseManageOnly?: boolean;
@@ -73,23 +75,24 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
   {
     label: 'Main',
     items: [
-      { label: 'Executive Dashboard', href: '/admin', icon: LayoutDashboard },
+      { label: 'Executive Dashboard', href: '/admin', icon: LayoutDashboard, keywords: 'home overview summary sales today' },
       {
         label: 'Products Catalogue',
+        keywords: 'product item catalogue catalog sync website stock status',
         href: '/admin/products',
         icon: Package,
         children: [
-          { label: 'All Products', href: '/admin/products' },
-          { label: 'Add New Product', href: '/admin/products/create' },
-          { label: 'Categories', href: '/admin/categories', icon: Layers },
-          { label: 'Brands', href: '/admin/brands', icon: Tag },
-          { label: 'Product Options', href: '/admin/options', icon: SlidersHorizontal },
-          { label: 'Dynamic Attributes', href: '/admin/attributes', icon: Sliders },
-          { label: 'Image Manager', href: '/admin/media', icon: Images },
+          { label: 'All Products', href: '/admin/products', keywords: 'product list item sync inventory website' },
+          { label: 'Add New Product', href: '/admin/products/create', keywords: 'create new item upload' },
+          { label: 'Categories', href: '/admin/categories', icon: Layers, keywords: 'category group' },
+          { label: 'Brands', href: '/admin/brands', icon: Tag, keywords: 'brand manufacturer' },
+          { label: 'Product Options', href: '/admin/options', icon: SlidersHorizontal, keywords: 'variant color switch option' },
+          { label: 'Dynamic Attributes', href: '/admin/attributes', icon: Sliders, keywords: 'specification spec attribute field custom' },
+          { label: 'Image Manager', href: '/admin/media', icon: Images, keywords: 'image photo media picture upload gallery' },
         ],
       },
-      { label: 'Product Reviews', href: '/admin/reviews', icon: Star },
-      { label: 'Stock Notifications', href: '/admin/stock-notifications', icon: Bell },
+      { label: 'Product Reviews', href: '/admin/reviews', icon: Star, keywords: 'review rating feedback' },
+      { label: 'Stock Notifications', href: '/admin/stock-notifications', icon: Bell, keywords: 'notify alert out of stock request' },
     ],
   },
   {
@@ -97,25 +100,27 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     items: [
       {
         label: 'Multi-Branch Inventory',
+        keywords: 'stock branch warehouse shop serial quantity challan transfer',
         href: '/admin/inventory',
         icon: Warehouse,
         children: [
-          { label: 'Inventory', href: '/admin/inventory' },
-          { label: 'Stock Transfer', href: '/admin/inventory/transfer', icon: ArrowRightLeft },
-          { label: 'Branches & Locations', href: '/admin/branches', icon: Building2 },
+          { label: 'Inventory', href: '/admin/inventory', keywords: 'stock quantity serial barcode warehouse branch available sold' },
+          { label: 'Stock Transfer', href: '/admin/inventory/transfer', icon: ArrowRightLeft, keywords: 'challan transfer dispatch receive branch serial delivery note' },
+          { label: 'Branches & Locations', href: '/admin/branches', icon: Building2, keywords: 'branch shop warehouse outlet location' },
         ],
       },
-      { label: 'Stock Report', href: '/admin/stock-report', icon: ClipboardList },
-      { label: 'Product History', href: '/admin/product-history', icon: History },
+      { label: 'Stock Report', href: '/admin/stock-report', icon: ClipboardList, keywords: 'stock report print quantity category brand serial warehouse' },
+      { label: 'Product History', href: '/admin/product-history', icon: History, keywords: 'history serial purchased sold customer invoice transfer rma trace' },
       {
         label: 'Purchases & Procurement',
+        keywords: 'purchase buy house ledger invoice due payable supplier procurement challan',
         href: '/admin/purchases',
         icon: Truck,
         purchaseAccess: true,
         children: [
-          { label: 'Purchases', href: '/admin/purchases', purchaseAccess: true },
-          { label: 'Other House & Lend', href: '/admin/purchases/other-house', icon: Store, purchaseAccess: true },
-          { label: 'Suppliers Management', href: '/admin/suppliers', icon: Building2, purchaseManageOnly: true },
+          { label: 'Purchases', href: '/admin/purchases', keywords: 'purchase buy invoice ledger house due payment', purchaseAccess: true },
+          { label: 'Other House & Lend', href: '/admin/purchases/other-house', icon: Store, keywords: 'house ledger lend due payable receivable sell to house purchase invoice payment collection', purchaseAccess: true },
+          { label: 'Suppliers Management', href: '/admin/suppliers', icon: Building2, keywords: 'supplier distributor vendor', purchaseManageOnly: true },
         ],
       },
     ],
@@ -123,14 +128,14 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
   {
     label: 'Sales',
     items: [
-      { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart },
-      { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket },
-      { label: 'Product Views', href: '/admin/product-views', icon: Eye },
-      { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt },
-      { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning },
-      { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench },
-      { label: 'Expenses & Finance', href: '/admin/expenses', icon: DollarSign, financeAccess: true },
-      { label: 'Reports & Profit Analysis', href: '/admin/reports', icon: BarChart3, financeAccess: true },
+      { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart, keywords: 'order invoice customer sale online pos receipt print' },
+      { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket, keywords: 'abandoned cart guest checkout not bought' },
+      { label: 'Product Views', href: '/admin/product-views', icon: Eye, keywords: 'views visited traffic popular seen' },
+      { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt, keywords: 'pos counter sale invoice receipt customer serial checkout' },
+      { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning, keywords: 'complaint customer issue' },
+      { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench, keywords: 'rma warranty service repair received return' },
+      { label: 'Expenses & Finance', href: '/admin/expenses', icon: DollarSign, keywords: 'expense finance cost money', financeAccess: true },
+      { label: 'Reports & Profit Analysis', href: '/admin/reports', icon: BarChart3, keywords: 'report profit sales analysis income', financeAccess: true },
     ],
   },
   {
@@ -138,21 +143,22 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     items: [
       {
         label: 'SEO & Landing Pages',
+        keywords: 'seo landing search newsletter pages',
         href: '/admin/seo',
         icon: Search,
         children: [
-          { label: 'SEO', href: '/admin/seo' },
-          { label: 'Search Insights', href: '/admin/search-insights' },
-          { label: 'Newsletter', href: '/admin/newsletter', icon: Mail },
-          { label: 'Site Pages', href: '/admin/site-pages', icon: FileText },
+          { label: 'SEO', href: '/admin/seo', keywords: 'seo meta landing' },
+          { label: 'Search Insights', href: '/admin/search-insights', keywords: 'search keyword zero result correction' },
+          { label: 'Newsletter', href: '/admin/newsletter', icon: Mail, keywords: 'newsletter subscriber email' },
+          { label: 'Site Pages', href: '/admin/site-pages', icon: FileText, keywords: 'page policy about terms refund privacy warranty footer' },
         ],
       },
-      { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate },
-      { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate },
-      { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },
-      { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu },
-      { label: 'EMI Calculator', href: '/admin/emi-calculator', icon: CreditCard },
-      { label: 'Site Settings', href: '/admin/settings', icon: Settings },
+      { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate, keywords: 'banner slider hero image' },
+      { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate, keywords: 'landing home featured section' },
+      { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent, keywords: 'offer campaign discount deal sale countdown special price' },
+      { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu, keywords: 'pc builder build quotation quote component' },
+      { label: 'EMI Calculator', href: '/admin/emi-calculator', icon: CreditCard, keywords: 'emi installment bank card monthly charge' },
+      { label: 'Site Settings', href: '/admin/settings', icon: Settings, keywords: 'settings site name logo phone footer' },
     ],
   },
   {
@@ -179,11 +185,11 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
   {
     label: 'System',
     items: [
-      { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, hrOrAdminOnly: true },
-      { label: 'Operator Approvals', href: '/admin/approvals', icon: CheckSquare },
-      { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw },
-      { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, superAdminOnly: true },
-      { label: 'Database Tables', href: '/admin/db-tables', icon: Database, superAdminOnly: true },
+      { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login', hrOrAdminOnly: true },
+      { label: 'Operator Approvals', href: '/admin/approvals', icon: CheckSquare, keywords: 'approval approve operator' },
+      { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },
+      { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, keywords: 'audit log activity history', superAdminOnly: true },
+      { label: 'Database Tables', href: '/admin/db-tables', icon: Database, keywords: 'database table db pgadmin data', superAdminOnly: true },
     ],
   },
 ];
