@@ -46,9 +46,11 @@ const item = (name, code, qty, rate) => {
     name,
     serials: Array.from({ length: Math.min(qty, 10) }, (_, i) =>
       `SN-${code}-${String(i + 1).padStart(3, '0')}`
-    ).join(', '),
+    ).join('    '),
     unit: 'Pcs',
     qty,
+    warehouseQty: 2,
+    warranty: '1095',
     rate,
     value: qty * rate,
   };
@@ -93,10 +95,11 @@ const data = {
       ],
     },
   ],
-  asOnLabel: '21 Dec 2026',
+  asOnLabel: '21-Dec-2026 07:35:00 PM',
   branchLabel: 'All Branches',
   filterLabel: 'In stock only',
-  printedAt: '21 Dec 2026, 19:35',
+  printedAt: '21-Dec-2026 07:35:00 PM',
+  printedBy: 'Fahim',
   includeSerials: true,
   includePrices: true,
   notes: ['Qty is available stock (on-hand minus reserved), published products only.']
@@ -122,42 +125,34 @@ const last = pagesText[pagesText.length - 1];
 // Everything between is a Monitor continuation page.
 const firstPages = new Set([0, pagesText.length - 1]);
 for (const [i, page] of pagesText.entries()) {
-  assert(page.includes('Item Name') && page.includes('Serial Numbers') && page.includes('Qty') && page.includes('Stock Value'), `columns on page ${i + 1}`);
-  assert(!page.includes('Item Code') && !page.includes('Opening') && !page.includes('In Qty') && !page.includes('Out Qty') && !page.includes('Closing'), `no removed columns on page ${i + 1}`);
-  assert(page.includes(`Page ${i + 1} of ${pagesText.length}`), `footer on page ${i + 1}`);
-  assert(page.includes('Printed:'), `printed time on page ${i + 1}`);
+  // Photo columns exactly.
+  assert(page.includes('Product') && page.includes('Quantity') && page.includes('Unit') && page.includes('Ware') && page.includes('Warranty'), `photo columns on page ${i + 1}`);
+  assert(!page.includes('Item Name') && !page.includes('Serial Numbers') && !page.includes('Total Qty') && !page.includes('Sl.'), `no old columns on page ${i + 1}`);
+  assert(page.includes(`Page : ${i + 1} of ${pagesText.length}`), `footer page on page ${i + 1}`);
+  assert(page.includes('Print Date :') && page.includes('By : Fahim'), `footer print date/by on page ${i + 1}`);
   if (firstPages.has(i)) {
-    // Full report header on each category's first page.
-    assert(page.includes('Stock Report (Category, Item & Brand Wise)'), `title on category first page ${i + 1}`);
-    assert(page.includes('As on:'), `as-on header on category first page ${i + 1}`);
-    assert(page.includes('Mobile:'), `company header on category first page ${i + 1}`);
+    assert(page.includes('Current Stock') && page.includes('Group And Brand Wise Detail'), `title block on first page ${i + 1}`);
+    assert(page.includes('Unit Level : Primary') && page.includes('As On 21-Dec-2026'), `unit level/as on first page ${i + 1}`);
+    assert(page.includes('Phone :'), `shop header on first page ${i + 1}`);
+    assert(page.includes('All Branches - Stock Qty. #'), `branch bar on first page ${i + 1}`);
   } else {
-    // Continued pages: NO report header, only (continued) bar + columns.
-    assert(page.includes('Category: Monitor (continued)'), `continued bar on page ${i + 1}`);
-    assert(!page.includes('Stock Report (Category, Item & Brand Wise)'), `no title on continued page ${i + 1}`);
-    assert(!page.includes('As on:'), `no as-on meta on continued page ${i + 1}`);
-    assert(!page.includes('Mobile:'), `no company header on continued page ${i + 1}`);
-    assert(!page.includes('Branch:'), `no branch meta on continued page ${i + 1}`);
+    assert(page.includes('Monitor (continued) - Stock Qty. #'), `continued bar on page ${i + 1}`);
+    assert(!page.includes('Current Stock'), `no header box on continued page ${i + 1}`);
+    assert(!page.includes('Phone :'), `no shop header on continued page ${i + 1}`);
   }
 }
-assert(p1.includes('Category: Monitor') && !p1.includes('(continued)'), 'page 1 category bar');
-assert(p1.includes('Gaming Monitor'), 'page 1 item category heading');
-assert(p1.includes('Brand: ASUS'), 'page 1 brand header');
-assert(p2.includes('Category: Monitor (continued)'), 'page 2 continued bar');
-assert(p2.includes('Gaming Monitor (continued)'), 'page 2 item continued bar');
-assert(last.includes('Category: Keyboard'), 'last page keyboard category');
-assert(last.includes('Brand: Fantech') && last.includes('Brand: Logitech'), 'keyboard brands');
-assert(last.includes('Brand Subtotal'), 'brand subtotal');
-assert(last.includes('Category Total'), 'category total');
-assert(!last.includes('Keyboard Total'), 'brand-only report has no item total');
-assert(pagesText.some((p) => p.includes('Gaming Monitor Total')), 'item category total');
-assert(last.includes('Grand Total'), 'grand total on last page');
+assert(p1.includes('Monitor - Stock Qty. #') && p1.includes('Gaming Monitor - Stock Qty. #'), 'page 1 category/item bars with qty');
+assert(p1.includes('ASUS - Stock Qty. #'), 'page 1 brand bar with qty');
+assert(p1.includes('Serial No(s) :'), 'serial label under product');
+assert(p1.includes('SN-ST-40500-001'), 'serials under product name');
+assert(p1.includes('11.00') && p1.includes('PCS') && p1.includes('1095'), 'qty 2 decimals, PCS, warranty days');
+assert(p2.includes('Gaming Monitor (continued) - Stock Qty. #'), 'page 2 item continued bar');
+assert(last.includes('Keyboard - Stock Qty. #'), 'last page keyboard bar');
+assert(last.includes('Fantech - Stock Qty. #') && last.includes('Logitech - Stock Qty. #'), 'keyboard brand bars');
+assert(!last.includes('Keyboard Total'), 'no item total row in photo style');
+assert(last.includes('Grand Total'), 'grand total on last page (prices on)');
 assert(!p1.includes('Grand Total'), 'no grand total on page 1');
-assert(pagesText.some((p) => p.includes('Brand Subtotal — ASUS')), 'ASUS subtotal');
-assert(pagesText.some((p) => p.includes('Category Total — Monitor')), 'Monitor total');
 assert(last.includes('৳'), 'taka sign renders');
-assert(last.includes('ST-33044'), 'item code under item name');
-assert(p1.includes('SN-ST-40500-001'), 'serial numbers column');
 
 // --- Single selected category: item-wise, brand-wise -----------------
 // Saiful: select Keyboard -> Keyboard brands wise. Rows arrive shuffled
@@ -215,6 +210,7 @@ const kbData = {
           code: `KB-${kbSl}`,
           name: r.name, // no subcategory suffix in brand-only mode
           unit: 'Pcs',
+          warranty: '365',
           qty: r.qty,
           rate: r.rate,
           value: r.value,
@@ -236,17 +232,14 @@ const kbBuffer = await renderToBuffer(
 const kbFile = join(here, 'stock-report-keyboard-brand-wise.pdf');
 writeFileSync(kbFile, kbBuffer);
 const kbText = execSync(`pdftotext -layout ${kbFile} -`, { encoding: 'utf8' });
-assert(kbText.includes('Category: Keyboard'), 'keyboard category bar');
+assert(kbText.includes('Keyboard - Stock Qty. # 56.00 PCS'), 'keyboard bar with qty');
 assert(
-  kbText.indexOf('Brand: Fantech') < kbText.indexOf('Brand: Logitech') &&
-    kbText.indexOf('Brand: Logitech') < kbText.indexOf('Brand: Razer'),
-  'brand sections in alphabetical order'
+  kbText.indexOf('Fantech - Stock Qty. # 30.00 PCS') < kbText.indexOf('Logitech - Stock Qty. #') &&
+    kbText.indexOf('Logitech - Stock Qty. #') < kbText.indexOf('Razer - Stock Qty. #'),
+  'brand bars in alphabetical order with qty'
 );
 assert(!kbText.includes('Gaming Keyboard)') && !kbText.includes('Wired Keyboard)'), 'no subcategory suffixes');
-assert(kbText.includes('Brand Subtotal — Fantech'), 'fantech subtotal');
-assert(kbText.includes('Category Total — Keyboard'), 'keyboard category total');
-assert(!kbText.includes('Keyboard Total'), 'no item total in brand-only report');
-assert(kbText.includes('Grand Total') && kbText.includes('Qty: 56'), 'grand total qty');
+assert(kbText.includes('Grand Total') && kbText.includes('Qty: 56.00 PCS'), 'grand total qty');
 console.log(`wrote ${kbFile} (${(kbBuffer.length / 1024).toFixed(0)} KB)`);
 
 // --- All categories: root -> item category -> brand ------------------
@@ -348,6 +341,7 @@ const allData = {
               ? `${r.name} (${r.categoryName})`
               : r.name,
           unit: 'Pcs',
+          warranty: 'Product Life Time',
           qty: r.qty,
           rate: r.rate,
           value: r.value,
@@ -355,10 +349,11 @@ const allData = {
       })),
     })),
   })),
-  asOnLabel: '24 Dec 2026',
+  asOnLabel: '24-Dec-2026 12:55:00 PM',
   branchLabel: 'All Branches',
   filterLabel: 'All products',
-  printedAt: '24 Dec 2026, 12:55',
+  printedAt: '24-Dec-2026 12:55:00 PM',
+  printedBy: 'Saiful',
   includeSerials: false,
   includePrices: true,
   notes: [],
@@ -385,38 +380,30 @@ const itemPages = [
 ];
 itemPages.forEach(([cat, itemName], i) => {
   const page = allPages[i];
-  assert(page.includes('Stock Report (Category, Item & Brand Wise)'), `full header title on ${itemName} first page`);
-  assert(page.includes('As on:') && page.includes('Mobile:'), `full header meta on ${itemName} first page`);
-  assert(page.includes(`Category: ${cat}`) && !page.includes('(continued)'), `category bar on ${itemName} page`);
-  assert(page.includes(itemName), `item heading on its own page: ${itemName}`);
-  assert(page.includes(`${itemName} Total`), `item total ends ${itemName} pages`);
-  // No other item category heading/total shares this page.
+  assert(page.includes('Current Stock') && page.includes('Group And Brand Wise Detail'), `full header on ${itemName} first page`);
+  assert(page.includes('All Branches - Stock Qty. # 103.00 PCS'), `branch bar grand qty on ${itemName} page`);
+  assert(page.includes(`${cat} - Stock Qty. #`), `category bar on ${itemName} page`);
+  assert(page.includes(`${itemName} - Stock Qty. #`), `item bar on its own page: ${itemName}`);
   for (const [, other] of itemPages) {
     if (other !== itemName) {
-      assert(!page.includes(`${other} Total`), `${other} total not on ${itemName} page`);
+      assert(!page.includes(`${other} - Stock Qty. #`), `${other} bar not on ${itemName} page`);
     }
   }
 });
-// Page 1: Accessories -> Keyboard -> brands only (Mouse is page 2).
 assert(
-  allPages[0].indexOf('Keyboard') < allPages[0].indexOf('Brand: Fantech') &&
-    allPages[0].indexOf('Brand: Fantech') < allPages[0].indexOf('Brand: Logitech') &&
-    allPages[0].indexOf('Brand: Logitech') < allPages[0].indexOf('Keyboard Total'),
-  'page 1 hierarchy Accessories -> Keyboard -> brand with total in order'
+  allPages[0].indexOf('Keyboard - Stock Qty.') < allPages[0].indexOf('Fantech - Stock Qty.') &&
+    allPages[0].indexOf('Fantech - Stock Qty.') < allPages[0].indexOf('Logitech - Stock Qty.'),
+  'page 1 hierarchy Accessories -> Keyboard -> brand bars in order'
 );
-assert(allPages[0].includes('(Gaming Keyboard)'), 'leaf context under Keyboard item');
-assert(!allPages[0].includes('Category Total — Accessories'), 'category total after last item, not page 1');
-assert(allPages[1].includes('Brand: Razer'), 'Mouse brands on Mouse page');
-assert(allPages[1].includes('Category Total — Accessories'), 'Accessories total after Mouse (last item)');
+assert(allPages[0].includes('(Gaming') && allPages[0].includes('Keyboard)'), 'leaf context under Keyboard item');
+assert(allPages[1].includes('Razer - Stock Qty. #'), 'Mouse brands on Mouse page');
 assert(
-  allPages[2].indexOf('Motherboard') < allPages[2].indexOf('Brand: ASUS'),
+  allPages[2].indexOf('Motherboard - Stock Qty.') < allPages[2].indexOf('ASUS - Stock Qty.'),
   'Component -> Motherboard -> brand'
 );
-assert(allPages[3].includes('Brand: Corsair'), 'RAM brands on RAM page');
-assert(allPages[3].includes('Category Total — Component'), 'Component total after RAM (last item)');
-assert(allPages[5].includes('Brand Subtotal — ASUS'), 'Monitor ASUS subtotal separate from Component ASUS');
-assert(allPages[5].includes('Category Total — Monitor'), 'Monitor category total');
-assert(allPages[5].includes('Grand Total') && allPages[5].includes('Qty: 103'), 'grand total last page');
+assert(allPages[3].includes('Corsair - Stock Qty. #'), 'RAM brands on RAM page');
+assert(allPages[3].includes('Product Life'), 'lifetime warranty prints');
+assert(allPages[5].includes('Grand Total') && allPages[5].includes('Qty: 103.00 PCS'), 'grand total last page');
 assert(
   allPages.slice(0, 5).every((p) => !p.includes('Grand Total')),
   'grand total only last'
@@ -432,7 +419,7 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
 {
   let btSl = 0;
   const btItem = (name, qty, rate) => ({
-    sl: ++btSl, code: `BT-${btSl}`, name, unit: 'Pcs', qty, rate, value: qty * rate,
+    sl: ++btSl, code: `BT-${btSl}`, name, unit: 'Pcs', warranty: '365', qty, rate, value: qty * rate,
   });
   const btData = {
     categories: [
@@ -465,7 +452,7 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
     asOnLabel: '24 Dec 2026',
     branchLabel: 'All Branches',
     filterLabel: 'All products',
-    printedAt: '24 Dec 2026, 13:21',
+    printedAt: '24-Dec-2026 01:21:00 PM',
     includeSerials: false,
     includePrices: true,
     notes: [],
@@ -478,34 +465,30 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
   const btPages = execSync(`pdftotext -layout ${btFile} -`, { encoding: 'utf8' })
     .split('\f')
     .filter((p) => p.trim().length > 0);
-  // Adapter 1 page + Headphone flows (2 pages) + Speaker 1 page.
-  assert.strictEqual(btPages.length, 4, 'adapter + headphone x2 + speaker pages');
-  assert(btPages[0].includes('Bluetooth Adapter') && btPages[0].includes('Bluetooth Adapter Total'), 'adapter own page');
-  assert(!btPages[0].includes('Bluetooth Headphone'), 'headphone not mid-page after adapter');
+  // Adapter 1 page + Headphone flows (3 pages, photo header) + Speaker 1.
+  assert.strictEqual(btPages.length, 5, 'adapter + headphone x3 + speaker pages');
+  assert(btPages[0].includes('Bluetooth Adapter - Stock Qty. #'), 'adapter own page bar');
+  assert(!btPages[0].includes('Bluetooth Headphone - Stock Qty.'), 'headphone not mid-page after adapter');
   assert(
-    btPages[1].includes('Stock Report (Category, Item & Brand Wise)') &&
-      btPages[1].includes('Category: Accessories') &&
-      btPages[1].includes('Bluetooth Headphone') &&
-      btPages[1].includes('Brand: ACEFAST'),
-    'headphone fresh page with full header + category/item bars'
+    btPages[1].includes('Current Stock') &&
+      btPages[1].includes('Accessories - Stock Qty. #') &&
+      btPages[1].includes('Bluetooth Headphone - Stock Qty. #') &&
+      btPages[1].includes('ACEFAST - Stock Qty. #'),
+    'headphone fresh page with full header + bars'
   );
   assert(!btPages[1].includes('(continued)'), 'headphone first page not continued');
   assert(
-    btPages[2].includes('Category: Accessories (continued)') &&
-      btPages[2].includes('Bluetooth Headphone (continued)'),
-    'headphone continued page bars'
+    btPages[2].includes('Accessories (continued) - Stock Qty. #') &&
+      btPages[2].includes('Bluetooth Headphone (continued) - Stock Qty. #') &&
+      btPages[2].includes('Warranty'),
+    'headphone continued page bars + columns'
   );
+  assert(!btPages[2].includes('Current Stock'), 'no header box on continued page');
   assert(
-    !btPages[2].includes('Stock Report (Category, Item & Brand Wise)'),
-    'no full header on continued page'
-  );
-  assert(btPages[2].includes('Bluetooth Headphone Total'), 'item total ends headphone pages');
-  assert(
-    btPages[3].includes('Stock Report (Category, Item & Brand Wise)') &&
-      btPages[3].includes('Bluetooth Speaker') &&
-      btPages[3].includes('Category Total — Accessories') &&
-      btPages[3].includes('Grand Total'),
-    'speaker fresh page, category + grand totals last'
+    btPages[4].includes('Current Stock') &&
+      btPages[4].includes('Bluetooth Speaker - Stock Qty. #') &&
+      btPages[4].includes('Grand Total'),
+    'speaker fresh page, grand total last'
   );
   console.log(`wrote ${btFile} (${(btBuffer.length / 1024).toFixed(0)} KB)`);
   console.log('item category new page OK');
@@ -619,66 +602,35 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
   );
   assert.strictEqual(formatSerialsByBranch([], { labelBranches: true }), '—');
 
-  // Separate column for each branch (Saiful): All Branches prints
-  // Sl. | Item Name | Central Main Warehouse | Shop 1 (Uttara
-  // Flagship) | Shop 2 (Dhanmondi Branch) | Unit | Total Qty | Rate |
-  // Stock Value. Branch cell = that branch qty with its serials in
-  // small text under it (long lists wrap inside the column); no
-  // separate Serial Numbers column. Subtotals align per branch.
-  const branchColumns = [
-    { id: 1, name: 'Central Main Warehouse' },
-    { id: 2, name: 'Shop 1 (Uttara Flagship)' },
-    { id: 3, name: 'Shop 2 (Dhanmondi Branch)' },
-  ];
-  const serialList = (prefix, n) =>
-    Array.from({ length: n }, (_, i) => `${prefix}-${String(i + 1).padStart(3, '0')}`).join(', ');
-  const branchItem = (sl, code, name, cells, rate) => ({
-    sl,
-    code,
-    name,
-    branchCells: cells.map(([qty, serials]) => ({ qty, serials })),
-    unit: 'Pcs',
-    qty: cells.reduce((a, c) => a + c[0], 0),
-    rate,
-    value: cells.reduce((a, c) => a + c[0], 0) * rate,
+  // Photo style All Branches: Product | Quantity | Unit Type |
+  // Ware House | Warranty Day(s). Serials under the product name,
+  // branch-labelled compactly; Ware House = warehouse qty only.
+  const photoItem = (sl, code, name, qty, warehouseQty, warranty, serials, rate) => ({
+    sl, code, name, serials, unit: 'Pcs', qty, warehouseQty, warranty,
+    rate, value: qty * rate,
   });
-  const branchData = {
+  const photoData = {
     categories: [
       {
-        name: 'Accessories',
+        name: 'Component',
         items: [
           {
-            name: 'Mouse',
+            name: 'Ram',
             brands: [
               {
-                name: 'Logitech',
+                name: 'Acer',
                 items: [
-                  branchItem(1, 'MS-1', 'Logitech M331 Silent Mouse', [
-                    [5, serialList('SN-WH', 5)],
-                    [7, serialList('SN-UTT', 7)],
-                    [5, serialList('SN-DHA', 5)],
-                  ], 1450),
-                  branchItem(2, 'MS-2', 'Logitech G304 Wireless Mouse', [
-                    [2, serialList('SN-WH', 2)],
-                    [3, serialList('SN-UTT', 3)],
-                    [1, serialList('SN-DHA', 1)],
-                  ], 3900),
+                  photoItem(1, 'RAM-1', 'Acer Predator Vesta II 16GB 6000MHz DDR5 RGB Gaming RAM (Black)', 2, 0, 'Product Life Time',
+                    'Shop 1: PBG32427020851    PBG32427020852', 6500),
                 ],
               },
               {
-                name: 'Razer',
+                name: 'Adata',
                 items: [
-                  // Long serial lists: 30 / 25 / 20 in narrow columns.
-                  branchItem(3, 'MS-3', 'Razer DeathAdder V3 Mouse', [
-                    [30, serialList('SN-WH', 30)],
-                    [25, serialList('SN-UTT', 25)],
-                    [20, serialList('SN-DHA', 20)],
-                  ], 6500),
-                  branchItem(4, 'MS-4', 'Razer Viper Mini Mouse', [
-                    [0, undefined],
-                    [4, serialList('SN-UTT', 4)],
-                    [0, undefined],
-                  ], 3200),
+                  photoItem(2, 'RAM-2', 'Adata 8Gb 2666bus Laptop Ram(Original)', 4, 1, '1095',
+                    'Warehouse: 2I3900265270\nShop 1: 2I3900265271    2I3900265245\nShop 2: 2I3900265247', 2400),
+                  photoItem(3, 'RAM-3', 'Adata DDR3 1600 Bus Laptop Ram.', 1, 0, '365',
+                    'Shop 2: 202374662', 1500),
                 ],
               },
             ],
@@ -686,86 +638,84 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
         ],
       },
     ],
-    asOnLabel: '24 Dec 2026',
+    asOnLabel: '24-Dec-2026 01:29:47 PM',
     branchLabel: 'All Branches',
     filterLabel: 'All products',
-    printedAt: '24 Dec 2026, 13:13',
+    printedAt: '24-Dec-2026 01:29:47 PM',
+    printedBy: 'Fahim',
     includeSerials: true,
-    includePrices: true,
-    branchColumns,
-    notes: [
-      'Each branch has its own column (RMA hub excluded); Total Qty is the sum across branches.',
-      'Serial numbers are available units only, printed under the qty of the branch each unit sits in; max 30 printed per branch.',
-    ],
+    includePrices: false,
+    notes: [],
   };
-  const branchBuffer = await renderToBuffer(
-    React.createElement(StockReportDocument, { data: branchData, config })
+  const photoBuffer = await renderToBuffer(
+    React.createElement(StockReportDocument, { data: photoData, config })
   );
-  const branchFile = join(here, 'stock-report-branch-columns.pdf');
-  writeFileSync(branchFile, branchBuffer);
-  const branchText = execSync(`pdftotext -layout ${branchFile} -`, { encoding: 'utf8' });
-  const branchPages = branchText.split('\f').filter((pg) => pg.trim().length > 0);
-  assert(branchPages.length <= 2, 'branch columns sample fits A4 portrait (long serial rows may flow to a continued page)');
-  if (branchPages.length > 1) {
-    assert(branchPages[1].includes('Category: Accessories (continued)'), 'continued bar repeats');
-    assert(branchPages[1].includes('Central Main') && branchPages[1].includes('Total Qty'), 'branch headings repeat on continued page');
-  }
+  const photoFile = join(here, 'stock-report-photo-style.pdf');
+  writeFileSync(photoFile, photoBuffer);
+  const photoText = execSync(`pdftotext -layout ${photoFile} -`, { encoding: 'utf8' });
   for (const needle of [
-    'Central Main',
-    'Warehouse',
-    'Shop 1 (Uttara',
-    'Flagship)',
-    'Shop 2',
-    '(Dhanmondi',
-    'Branch)',
-    'Total Qty',
-    'Rate',
-    'Stock Value',
-    'SN-WH-030', // long warehouse serial list wraps in its column
-    'SN-UTT-025',
-    'SN-DHA-020',
-    'Grand Total',
+    'Current Stock',
+    'Group And Brand Wise Detail',
+    'Unit Level : Primary',
+    'As On 24-Dec-2026 01:29:47 PM',
+    'Phone :',
+    'All Branches - Stock Qty. # 7.00 PCS',
+    'Component - Stock Qty. # 7.00 PCS',
+    'Ram - Stock Qty. # 7.00 PCS',
+    'Acer - Stock Qty. # 2.00 PCS',
+    'Adata - Stock Qty. # 5.00 PCS',
+    'Product',
+    'Quantity',
+    'Unit',
+    'Ware',
+    'Warranty',
+    'Serial No(s) :',
+    'PBG32427020851',
+    'Warehouse:',
+    '2I3900265270',
+    '2.00',
+    '4.00',
+    '1.00',
+    'PCS',
+    'Product Life',
+    '1095',
+    '365',
+    'Print Date : 24-Dec-2026 01:29:47 PM',
+    'By : Fahim',
+    'Page : 1 of 1',
   ]) {
-    assert(branchText.includes(needle), `branch columns sample contains ${needle}`);
+    assert(photoText.includes(needle), `photo style sample contains ${needle}`);
   }
-  assert(!branchText.includes('Serial Numbers'), 'no separate serial column in branch mode');
-  assert(!branchText.includes('CORENIX RMA'), 'RMA hub has no column');
-  // Branch headers left to right: Warehouse, Shop 1, Shop 2, Total Qty.
+  assert(!photoText.includes('Rate') && !photoText.includes('Stock Value'), 'no price columns when toggle off');
+  assert(!photoText.includes('Grand Total'), 'no grand total row without prices (bars carry qty)');
+  assert(!photoText.includes('Central Main Warehouse'), 'no branch columns in photo style');
+  // Column order left to right.
   const headingLine =
-    branchText.split('\n').find((l) => l.includes('Sl.') && l.includes('Item Name')) || '';
+    photoText.split('\n').find((l) => l.includes('Product') && l.includes('Quantity')) || '';
   assert(
-    headingLine.indexOf('Central Main') < headingLine.indexOf('Shop 1 (Uttara') &&
-      headingLine.indexOf('Shop 1 (Uttara') < headingLine.indexOf('Shop 2') &&
-      headingLine.indexOf('Shop 2') < headingLine.indexOf('Total Qty'),
-    'branch columns in branch order before Total Qty'
+    headingLine.indexOf('Product') < headingLine.indexOf('Quantity') &&
+      headingLine.indexOf('Quantity') < headingLine.indexOf('Unit') &&
+      headingLine.indexOf('Unit') < headingLine.indexOf('Ware') &&
+      headingLine.indexOf('Ware') < headingLine.indexOf('Warranty'),
+    'photo columns in order'
   );
-  // Subtotal rows align per branch: Logitech 7/10/6 = 23, Razer
-  // 30/29/20 = 79, Mouse/Category/Grand 37/39/26 = 102.
-  const lineWith = (label) =>
-    branchText.split('\n').find((l) => l.includes(label)) || '';
-  assert(/7\s+10\s+6\s+23\b/.test(lineWith('Brand Subtotal — Logitech')), 'Logitech branch subtotal aligned');
-  assert(/30\s+29\s+20\s+79\b/.test(lineWith('Brand Subtotal — Razer')), 'Razer branch subtotal aligned');
-  assert(/37\s+39\s+26\s+102\b/.test(lineWith('Mouse Total')), 'item total branch sums aligned');
-  assert(/37\s+39\s+26\s+102\b/.test(lineWith('Category Total —')), 'category total branch sums aligned');
-  assert(/37\s+39\s+26\s+102\b/.test(lineWith('Grand Total')), 'grand total branch sums aligned');
-  console.log(`wrote ${branchFile} (${(branchBuffer.length / 1024).toFixed(0)} KB)`);
+  console.log(`wrote ${photoFile} (${(photoBuffer.length / 1024).toFixed(0)} KB)`);
 
-  // Prices toggle off: branch columns stay, Rate/Stock Value go.
-  const noPriceBuffer = await renderToBuffer(
+  // Prices toggle on: Rate | Stock Value appended after Warranty.
+  const pricedBuffer = await renderToBuffer(
     React.createElement(StockReportDocument, {
-      data: { ...branchData, includeSerials: false, includePrices: false, notes: [] },
+      data: { ...photoData, includeSerials: false, includePrices: true },
       config,
     })
   );
-  const noPriceFile = join(here, 'stock-report-branch-columns-no-prices.pdf');
-  writeFileSync(noPriceFile, noPriceBuffer);
-  const noPriceText = execSync(`pdftotext -layout ${noPriceFile} -`, { encoding: 'utf8' });
-  assert(noPriceText.includes('Central Main') && noPriceText.includes('Total Qty'), 'branch columns without prices');
-  assert(!noPriceText.includes('Rate') && !noPriceText.includes('Stock Value'), 'rate/value hidden');
-  assert(!noPriceText.includes('SN-WH-001'), 'serials hidden when toggle off');
-  assert(/37\s+39\s+26\s+102\b/.test(noPriceText.split('\n').find((l) => l.includes('Grand Total')) || ''), 'grand branch sums without prices');
-  console.log(`wrote ${noPriceFile} (${(noPriceBuffer.length / 1024).toFixed(0)} KB)`);
-  console.log('branch columns OK');
+  const pricedText = execSync(
+    `pdftotext -layout - -`,
+    { input: pricedBuffer, encoding: 'utf8' }
+  );
+  assert(pricedText.includes('Rate') && pricedText.includes('Stock Value'), 'price columns appended');
+  assert(pricedText.includes('Grand Total') && pricedText.includes('Qty: 7.00 PCS'), 'grand total with prices');
+  assert(!pricedText.includes('Serial No(s)'), 'serials hidden when toggle off');
+  console.log('photo style OK');
 }
 
 // Grouping carries per-branch totals for preview/PDF subtotal rows.
@@ -824,6 +774,47 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
     'branch columns sum to total qty'
   );
   console.log('branch grouping totals OK');
+}
+
+// Warranty Day(s) conversion from free-text warranty_period.
+{
+  const { formatWarrantyDays, shortBranchLabel, formatSerialsByBranch } = require(
+    join(outDir, 'lib/stock-report-grouping.js')
+  );
+  const cases = [
+    ['Lifetime Warranty', 'Product Life Time'],
+    ['Life Time Warranty', 'Product Life Time'],
+    ['Limited Lifetime Warranty', 'Product Life Time'],
+    ['1 Year Official Warranty', '365'],
+    ['03 years Service Warranty (No parts warranty)', '1095'],
+    ['6 Months Warranty', '180'],
+    ['07 Days Brand warranty.', '7'],
+    ['No Warranty', '0'],
+    ['(No parts warranty)', '0'],
+    ['HPE 3Y Tech Care Basic Service', '1095'],
+    ['One-year Apple warranty', '365'],
+    ['36 Months', '1080'],
+    ['', ''],
+    [null, ''],
+    ['Official Warranty', ''],
+  ];
+  for (const [raw, expected] of cases) {
+    assert.strictEqual(formatWarrantyDays(raw), expected, `warranty ${raw}`);
+  }
+  assert.strictEqual(shortBranchLabel('Central Main Warehouse'), 'Warehouse');
+  assert.strictEqual(shortBranchLabel('Shop 1 (Uttara Flagship)'), 'Shop 1');
+  assert.strictEqual(
+    formatSerialsByBranch(
+      [
+        { branchId: 1, branchName: 'Central Main Warehouse', serials: ['A1'] },
+        { branchId: 2, branchName: 'Shop 1 (Uttara Flagship)', serials: ['B1', 'B2'] },
+      ],
+      { labelBranches: true, spaced: true, shortLabels: true }
+    ),
+    'Warehouse: A1\nShop 1: B1    B2',
+    'photo serial lines spaced with short branch labels'
+  );
+  console.log('warranty conversion OK');
 }
 
 console.log('ALL STOCK REPORT TESTS PASS');

@@ -9,6 +9,7 @@ import {
 import {
   branchQtyOf,
   findBrandCategoryIds,
+  formatWarrantyDays,
   groupSerialsByBranch,
   sortStockReportRows,
   type StockBranchQty,
@@ -19,6 +20,8 @@ export {
   branchQtyOf,
   findBrandCategoryIds,
   formatSerialsByBranch,
+  formatWarrantyDays,
+  shortBranchLabel,
   groupSerialsByBranch,
   groupStockReportRows,
   sortStockReportRows,
@@ -59,13 +62,12 @@ export type {
  *   when a branch is selected), fetched in one array-parameter query
  *   joined to branches. The RMA hub is excluded in All Branches mode,
  *   same as quantity, so serials stay consistent with qty.
- * - All Branches gets a SEPARATE COLUMN PER BRANCH (Saiful): each row
- *   carries branchQty (available qty per sellable branch, same
- *   quantity-minus-reserved definition, summing to the row qty) and
- *   the result lists branchColumns (every sellable branch, RMA hub
- *   excluded, plus any branch id stock/serials actually sit in so no
- *   unit is ever hidden). Serials print inside their branch column.
- *   Single-branch mode is unchanged: one Qty + one Serials column.
+ * - Photo style (Saiful's Potaka.Com print): Product | Quantity |
+ *   Unit Type | Ware House | Warranty Day(s). All Branches: Ware
+ *   House is the warehouse-branch qty (row.warehouseQty, from
+ *   branchQty per sellable branch) and serials under the product
+ *   name are branch-labelled. branchColumns still lists every
+ *   sellable branch (RMA hub excluded) for those lookups.
  */
 
 export type StockFilter = 'all' | 'in' | 'out' | 'low';
@@ -98,6 +100,13 @@ export interface StockReportRow {
   itemCategoryName: string;
   brandName: string;
   unit: string;
+  /** Warranty Day(s) display: 'Product Life Time', day count, '0', ''. */
+  warranty: string;
+  /**
+   * Available qty at the warehouse branch, All Branches mode only
+   * (the photo's Ware House column). 0 single-branch / none there.
+   */
+  warehouseQty: number;
   /** Available quantity now. */
   qty: number;
   unitPrice: number;
@@ -106,10 +115,7 @@ export interface StockReportRow {
   value: number;
   /** qty * costPrice */
   costValue: number;
-  /**
-   * Available qty per branch column, All Branches mode only (sums to
-   * qty). Empty when a single branch is selected.
-   */
+  /** Available qty per branch, All Branches only (sums to qty). */
   branchQty: StockBranchQty[];
   /** Flat available serials (all shown branches), branch order. */
   serials: string[];
@@ -121,7 +127,7 @@ export interface StockReportRow {
 export interface StockReportSummary {
   totalProducts: number;
   totalQty: number;
-  /** Grand-total qty per branch column (All Branches mode). */
+  /** Grand-total qty per branch (All Branches mode). */
   totalBranchQty: StockBranchQty[];
   totalValue: number;
   totalCostValue: number;
@@ -133,6 +139,8 @@ export interface StockBranchColumn {
   id: number;
   name: string;
   code: string;
+  /** branches.type ('warehouse' | 'shop' | ...), '' when unknown. */
+  type: string;
 }
 
 /** Serials printed inside one branch column cell in the PDF. */
@@ -141,10 +149,7 @@ export const STOCK_REPORT_MAX_SERIALS_PER_BRANCH = 30;
 export interface StockReportResult {
   rows: StockReportRow[];
   summary: StockReportSummary;
-  /**
-   * One column per sellable branch in All Branches mode (RMA hub
-   * excluded). Empty when a single branch is selected.
-   */
+  /** Sellable branches in All Branches mode (RMA excluded); [] single. */
   branchColumns: StockBranchColumn[];
   /** True when more products matched than the row cap allowed. */
   truncated: boolean;
@@ -207,7 +212,7 @@ export async function fetchStockReport(
 
   const raw = await query<any[]>(
     `${ctes.length ? `WITH RECURSIVE ${ctes.join(', ')}` : ''}
-     SELECT p.id, p.name, p.sku, p.selling_price, p.discount_price,
+     SELECT p.id, p.name, p.sku, p.warranty_period, p.selling_price, p.discount_price,
             p.purchase_cost, p.category_id,
             COALESCE(c.name, 'Uncategorized') AS category_name,
             COALESCE(b.name, 'No Brand') AS brand_name,
@@ -218,7 +223,7 @@ export async function fetchStockReport(
      LEFT JOIN brands b ON b.id = p.brand_id
      LEFT JOIN inventory inv ON inv.product_id = p.id ${branchJoin}
      WHERE ${where.join(' AND ')}
-     GROUP BY p.id, p.name, p.sku, p.selling_price, p.discount_price,
+     GROUP BY p.id, p.name, p.sku, p.warranty_period, p.selling_price, p.discount_price,
               p.purchase_cost, p.category_id, c.name, b.name
      ${having}
      ORDER BY category_name ASC, p.name ASC
@@ -322,6 +327,8 @@ export async function fetchStockReport(
       })(),
       brandName: r.brand_name || 'No Brand',
       unit: 'Pcs',
+      warranty: formatWarrantyDays(r.warranty_period),
+      warehouseQty: 0,
       qty,
       unitPrice,
       costPrice,
@@ -382,13 +389,12 @@ export async function fetchStockReport(
     }
   }
 
-  // All Branches: a separate column for each branch (Saiful). Columns
-  // are every sellable branch (RMA hub excluded, as in qty/serials),
-  // plus any branch id stock or serials actually sit in — an inactive
-  // or unlisted branch holding units must still get its column so the
-  // branch columns always sum to Total Qty. Per-branch qty uses the
-  // same available definition (quantity - reserved_qty), summed over
-  // inventory rows (no unique product+branch constraint exists).
+  // All Branches: per-branch qty (Ware House column + totals).
+  // Branches are every sellable branch (RMA hub excluded, as in
+  // qty/serials), plus any branch id stock or serials actually sit
+  // in. Per-branch qty uses the same available definition
+  // (quantity - reserved_qty), summed over inventory rows (no unique
+  // product+branch constraint exists).
   let branchColumns: StockBranchColumn[] = [];
   if (!params.branchId) {
     const branchRows = await query<any[]>(
@@ -398,7 +404,7 @@ export async function fetchStockReport(
     for (const b of branchRows) {
       const id = Number(b.id);
       if (!isSellableBranch(id, b.type)) continue;
-      columnById.set(id, { id, name: b.name || `Branch ${id}`, code: b.code || '' });
+      columnById.set(id, { id, name: b.name || `Branch ${id}`, code: b.code || '', type: b.type || '' });
     }
     const ensureColumn = (branchId: number, name?: string) => {
       if (branchId === RMA_BRANCH_ID || columnById.has(branchId)) return;
@@ -407,6 +413,7 @@ export async function fetchStockReport(
         id: branchId,
         name: name || known?.name || `Branch ${branchId}`,
         code: known?.code || '',
+        type: known?.type || '',
       });
     };
 
@@ -429,8 +436,8 @@ export async function fetchStockReport(
         ensureColumn(branchId);
         row.branchQty.push({ branchId, qty: Number(inv.qty) || 0 });
       }
-      // Serials sitting in a branch with no inventory row still need
-      // that branch's column to print inside.
+      // Serials in a branch with no inventory row still need that
+      // branch listed for labelling/warehouse lookup.
       for (const row of rows) {
         for (const g of row.serialsByBranch) {
           if (g.branchId != null) ensureColumn(g.branchId, g.branchName);
@@ -439,6 +446,13 @@ export async function fetchStockReport(
       }
     }
     branchColumns = [...columnById.values()].sort((a, b) => a.id - b.id);
+    // Ware House column (photo style): qty at the warehouse branch.
+    const warehouse = branchColumns.find(
+      (c) => c.type === 'warehouse' || /warehouse/i.test(c.name)
+    );
+    if (warehouse) {
+      for (const row of rows) row.warehouseQty = branchQtyOf(row.branchQty, warehouse.id);
+    }
   }
 
   const totalBranchQty: StockBranchQty[] = branchColumns.map((col) => ({

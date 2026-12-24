@@ -354,10 +354,18 @@ export function groupSerialsByBranch(
  */
 export function formatSerialsByBranch(
   groups: StockSerialBranchGroup[],
-  opts: { maxSerials?: number; labelBranches: boolean }
+  opts: {
+    maxSerials?: number;
+    labelBranches: boolean;
+    /** Photo style: serials spaced wide, no commas. */
+    spaced?: boolean;
+    /** Photo style: 'Warehouse' / 'Shop 1' instead of full names. */
+    shortLabels?: boolean;
+  }
 ): string {
   const total = groups.reduce((a, g) => a + g.serials.length, 0);
   if (!total) return '—';
+  const joiner = opts.spaced ? '    ' : ', ';
   const max = opts.maxSerials ?? total;
   let budget = max;
   const lines: string[] = [];
@@ -367,11 +375,65 @@ export function formatSerialsByBranch(
     budget -= shown.length;
     lines.push(
       opts.labelBranches
-        ? `${group.branchName}: ${shown.join(', ')}`
-        : shown.join(', ')
+        ? `${opts.shortLabels ? shortBranchLabel(group.branchName) : group.branchName}: ${shown.join(joiner)}`
+        : shown.join(joiner)
     );
   }
   const extra = total - Math.min(total, max);
-  if (extra > 0 && lines.length) lines[lines.length - 1] += `, +${extra} more`;
+  if (extra > 0 && lines.length)
+    lines[lines.length - 1] += `${opts.spaced ? '    ' : ', '}+${extra} more`;
   return lines.join('\n');
+}
+
+/**
+ * Warranty Day(s) cell, photo style: 'Product Life Time' for lifetime
+ * warranties, otherwise a plain day count. products.warranty_period is
+ * free text in the catalogue ('1 Year Official Warranty', '03 years
+ * Service Warranty (No parts warranty)', '6 Months', '07 Days Brand
+ * warranty.', 'Lifetime Warranty', 'No Warranty', 'HPE 3Y Tech Care',
+ * 'One-year Apple warranty'...). Years = 365 days, months = 30 days
+ * (photo: 3 years prints 1095, 1 year prints 365). No warranty = 0.
+ * Unrecognised text prints blank rather than inventing a number.
+ */
+const WARRANTY_WORD_NUMBERS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+export function formatWarrantyDays(raw: string | null | undefined): string {
+  const text = (raw || '').trim();
+  if (!text) return '';
+  const lower = text.toLowerCase();
+  if (/life\s*time/.test(lower)) return 'Product Life Time';
+  const numUnit = lower.match(
+    /(\d+(?:\.\d+)?)\s*-?\s*(years?|yrs?|y\b|months?|mos?\b|days?)\b/
+  );
+  if (numUnit) {
+    const n = parseFloat(numUnit[1]);
+    const unit = numUnit[2];
+    const days = unit.startsWith('y')
+      ? n * 365
+      : unit.startsWith('m')
+        ? n * 30
+        : n;
+    return String(Math.round(days));
+  }
+  const wordUnit = lower.match(
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten)\s*-?\s*(years?|months?|days?)\b/
+  );
+  if (wordUnit) {
+    const n = WARRANTY_WORD_NUMBERS[wordUnit[1]];
+    const unit = wordUnit[2];
+    const days = unit.startsWith('y') ? n * 365 : unit.startsWith('m') ? n * 30 : n;
+    return String(days);
+  }
+  if (/^no\b|no[-\s]?warranty|no parts warranty|not applicable/.test(lower)) return '0';
+  return '';
+}
+
+/** Short branch label for serial lines: 'Warehouse', 'Shop 1', ... */
+export function shortBranchLabel(name: string): string {
+  if (/warehouse/i.test(name)) return 'Warehouse';
+  const shop = name.match(/shop\s*\d+/i);
+  if (shop) return shop[0].replace(/\s+/, ' ').replace(/^s/i, 'S');
+  return name;
 }

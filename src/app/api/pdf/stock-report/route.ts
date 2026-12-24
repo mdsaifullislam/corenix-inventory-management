@@ -3,7 +3,6 @@ import { getCurrentUser } from '@/lib/auth';
 import { renderStockReportPdf, pdfBufferResponse } from '@/lib/pdf/server';
 import type { StockPdfCategory, StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import {
-  branchQtyOf,
   fetchStockReport,
   fetchStockReportLabels,
   formatSerialsByBranch,
@@ -11,9 +10,7 @@ import {
   parseStockReportParams,
   STOCK_FILTER_LABELS,
   STOCK_REPORT_MAX_ROWS,
-  STOCK_REPORT_MAX_SERIALS_PER_BRANCH,
   STOCK_REPORT_MAX_SERIALS_PER_PRODUCT,
-  type StockReportRow,
 } from '@/lib/stock-report';
 
 export const dynamic = 'force-dynamic';
@@ -48,6 +45,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const parsed = parseStockReportParams(body ?? {});
   const cacheKey = JSON.stringify({
+    // Footer prints 'By : <user>', so the cache is per staff user.
+    userId: user.id,
     categoryId: parsed.categoryId,
     branchId: parsed.branchId,
     filter: parsed.filter,
@@ -63,7 +62,7 @@ export async function POST(req: NextRequest) {
 
   let pending = pdfInFlight.get(cacheKey);
   if (!pending) {
-    pending = generateStockReportPdf(body).finally(() => pdfInFlight.delete(cacheKey));
+    pending = generateStockReportPdf(body, user.name || '').finally(() => pdfInFlight.delete(cacheKey));
     pdfInFlight.set(cacheKey, pending);
   }
   try {
@@ -87,16 +86,16 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function generateStockReportPdf(body: any): Promise<CachedPdf> {
+async function generateStockReportPdf(body: any, printedBy: string): Promise<CachedPdf> {
   const startedAt = Date.now();
-  const result = await buildStockReportPdf(body);
+  const result = await buildStockReportPdf(body, printedBy);
   console.log(
     `[stock-report] generated ${result.filename} (${(result.buffer.length / 1024).toFixed(0)} KB) in ${Date.now() - startedAt}ms`
   );
   return { ...result, createdAt: Date.now() };
 }
 
-async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filename: string }> {
+async function buildStockReportPdf(body: any, printedBy: string): Promise<{ buffer: Buffer; filename: string }> {
     const params = parseStockReportParams(body ?? {});
     // Standard layout columns are fixed; serials are an optional extra
     // column (default OFF now, toggle in the UI).
@@ -118,40 +117,33 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
 
     const { categoryName, branchLabel } = labels;
     const now = new Date();
-    const printedAt = `${now.toLocaleDateString('en-GB', {
+    // Photo datetime: '05-Oct-2026 12:13:40 PM', Asia/Dhaka.
+    const dhaka = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Dhaka',
       day: '2-digit',
       month: 'short',
       year: 'numeric',
-    })}, ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    }).formatToParts(now);
+    const part = (t: string) => dhaka.find((x) => x.type === t)?.value || '';
+    const printedAt = `${part('day')}-${part('month')}-${part('year')} ${part('hour')}:${part('minute')}:${part('second')} ${part('dayPeriod').toUpperCase()}`;
 
-    // Single branch: plain serial list in its own column (the header
-    // already names the branch).
-    const serialCell = (row: StockReportRow) =>
-      formatSerialsByBranch(row.serialsByBranch, {
-        maxSerials: STOCK_REPORT_MAX_SERIALS_PER_PRODUCT,
-        labelBranches: false,
-      });
-
-    // All Branches: a separate column for each branch (Saiful). Each
-    // branch cell carries that branch's qty, with its serials in
-    // small text under the qty when the toggle is on — capped per
-    // branch so a long serial list wraps inside its own column
-    // instead of blowing up the row.
-    const branchColumns = report.branchColumns;
-    const branchCells = (row: StockReportRow) =>
-      branchColumns.map((col) => {
-        const serials =
-          row.serialsByBranch.find((g) => g.branchId === col.id)?.serials || [];
-        const shown = serials.slice(0, STOCK_REPORT_MAX_SERIALS_PER_BRANCH);
-        const extra = serials.length - shown.length;
-        return {
-          qty: branchQtyOf(row.branchQty, col.id),
-          serials:
-            includeSerials && shown.length
-              ? shown.join(', ') + (extra > 0 ? `, +${extra} more` : '')
-              : undefined,
-        };
-      });
+    // Photo style: serials under the product name, spaced across the
+    // Product cell. All Branches labels each serial's branch compactly
+    // (Warehouse / Shop 1 / Shop 2); a single branch needs no label.
+    const allBranches = !params.branchId;
+    const serialCell = (row: (typeof report.rows)[number]) =>
+      row.serials.length
+        ? formatSerialsByBranch(row.serialsByBranch, {
+            maxSerials: STOCK_REPORT_MAX_SERIALS_PER_PRODUCT,
+            labelBranches: allBranches,
+            spaced: true,
+            shortLabels: true,
+          })
+        : undefined;
 
     // Root -> item category -> brand grouping, shared with the
     // preview (e.g. Accessories -> Keyboard -> Logitech). Selecting
@@ -179,10 +171,10 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
                   row.categoryName !== row.groupCategoryName
                     ? `${row.name} (${row.categoryName})`
                     : row.name,
-                serials:
-                  includeSerials && !branchColumns.length ? serialCell(row) : undefined,
-                branchCells: branchColumns.length ? branchCells(row) : undefined,
+                serials: includeSerials ? serialCell(row) : undefined,
                 unit: row.unit,
+                warehouseQty: allBranches ? row.warehouseQty : undefined,
+                warranty: row.warranty,
                 qty: row.qty,
                 rate: row.unitPrice,
                 value: row.value,
@@ -194,14 +186,17 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
     );
 
     const notes = [
-      branchColumns.length
-        ? 'Qty is available stock (on-hand minus reserved), published products only. Each branch has its own column (RMA hub excluded); Total Qty is the sum across branches. Rate is the current selling price; Stock Value = Total Qty x Rate.'
-        : 'Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Qty x Rate.',
+      allBranches
+        ? 'Quantity is available stock (on-hand minus reserved) across all branches (RMA hub excluded), published products only. Ware House is the quantity at the warehouse branch.'
+        : 'Quantity is available stock (on-hand minus reserved) in the selected branch, published products only.',
     ];
+    if (params.filter !== 'all') {
+      notes.push(`Stock filter: ${STOCK_FILTER_LABELS[params.filter]}.`);
+    }
     if (includeSerials) {
       notes.push(
-        branchColumns.length
-          ? `Serial numbers are available units only, printed under the qty of the branch each unit sits in; max ${STOCK_REPORT_MAX_SERIALS_PER_BRANCH} printed per branch.`
+        allBranches
+          ? `Serial numbers are available units only, labelled with the branch each unit sits in; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
           : `Serial numbers are available units in the selected branch only; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
       );
     }
@@ -213,17 +208,13 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
 
     const data: StockReportPdfData = {
       categories,
-      asOnLabel: now.toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      }),
+      asOnLabel: printedAt,
       branchLabel,
       filterLabel: STOCK_FILTER_LABELS[params.filter],
       printedAt,
+      printedBy,
       includeSerials,
       includePrices,
-      branchColumns: branchColumns.length ? branchColumns : undefined,
       notes,
     };
 
