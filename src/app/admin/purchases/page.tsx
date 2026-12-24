@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plus, Search, X, Printer, Eye, Trash2, RefreshCw,
   Scale, Truck, CheckCircle2,
@@ -122,6 +122,18 @@ export default function PurchasesPage() {
   const [ledgerTo, setLedgerTo] = useState('');
   const [ledgerData, setLedgerData] = useState<any>(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const ledgerEndRef = useRef<HTMLTableRowElement>(null);
+
+  // Ledger reads first-to-last (chronological); after it loads, scroll to
+  // the closing row so the latest entry (e.g. a payment just recorded) is
+  // visible without hunting to the bottom of a long list.
+  useEffect(() => {
+    if (tab !== 'ledger' || !ledgerData) return;
+    const raf = requestAnimationFrame(() => {
+      ledgerEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ledgerData, tab]);
 
   const canManage = user ? canManagePurchases(user) : false;
   const canBuy = user ? canPurchaseProducts(user) : false;
@@ -462,7 +474,7 @@ export default function PurchasesPage() {
                 <span>Total Debit: <b>{tk2(ledgerData.total_debit)}</b></span>
                 <span>Total Credit: <b>{tk2(ledgerData.total_credit)}</b></span>
                 <span>Closing Balance: <b>{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
-                <span className="text-slate-400 text-xs self-center">Latest first · Dr = house owes {siteName} · Cr = {siteName} owes the house</span>
+                <span className="text-slate-400 text-xs self-center">First to last · Dr = house owes {siteName} · Cr = {siteName} owes the house</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -478,7 +490,13 @@ export default function PurchasesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {[...(ledgerData.activities || [])].reverse().map((a: any, i: number) => (
+                    <tr className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60">
+                      <td className="px-4 py-2 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
+                      <td className="px-4 py-2 text-right text-slate-400">—</td>
+                      <td className="px-4 py-2 text-right text-slate-400">—</td>
+                      <td className="px-4 py-2 text-right font-semibold">{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</td>
+                    </tr>
+                    {(ledgerData.activities || []).map((a: any, i: number) => (
                       <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                         <td className="px-4 py-2 font-medium">{a.type_display}
                           {(a.payment_method || a.payment_reference || a.notes) && (
@@ -502,17 +520,11 @@ export default function PurchasesPage() {
                         <td className="px-4 py-2 text-right font-medium">{tk2(Math.abs(a.balance))} {a.balance >= 0 ? 'Dr' : 'Cr'}</td>
                       </tr>
                     ))}
-                    <tr className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60">
-                      <td className="px-4 py-2 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
-                      <td className="px-4 py-2 text-right text-slate-400">—</td>
-                      <td className="px-4 py-2 text-right text-slate-400">—</td>
-                      <td className="px-4 py-2 text-right font-semibold">{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</td>
-                    </tr>
                     {(ledgerData.activities || []).length === 0 && (
                       <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No transactions recorded for the selected house and date period</td></tr>
                     )}
-                    <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-bold">
-                      <td className="px-4 py-2.5 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Total</td>
+                    <tr ref={ledgerEndRef} className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-bold">
+                      <td className="px-4 py-2.5 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Closing Balance</td>
                       <td className="px-4 py-2.5 text-right">{tk2(ledgerData.total_debit)}</td>
                       <td className="px-4 py-2.5 text-right">{tk2(ledgerData.total_credit)}</td>
                       <td className="px-4 py-2.5 text-right">{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</td>
