@@ -43,7 +43,7 @@ export async function getPartnerLedger(opts: {
   if (branchNum != null) { payWhere.push(`COALESCE(inv.branch_id, pay.branch_id) = ?`); payParams.push(branchNum); }
 
   const invoices = await query<any[]>(
-    `SELECT invoice_no, type, house_name, total_amount, created_at
+    `SELECT id, invoice_no, type, house_name, total_amount, created_at
      FROM partner_invoices WHERE ${invWhere.join(' AND ')}
      ORDER BY created_at ASC, id ASC`,
     invParams

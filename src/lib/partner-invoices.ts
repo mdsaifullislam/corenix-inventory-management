@@ -227,6 +227,18 @@ export async function applyHousePayment(opts: {
       throw new PartnerPaymentError('Payment date cannot be in the future.', 400, 'invalid_date');
     }
     paymentDate = String(opts.paymentDate);
+    // The modal defaults the date picker to today. That is not a backdated
+    // payment, so keep the real recording timestamp (NOW()) instead of
+    // stamping noon; otherwise a payment recorded in the evening sorts
+    // before purchases created that afternoon. Only a genuinely earlier
+    // calendar date uses the date-only noon stamp.
+    const dhakaToday = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    if (paymentDate === dhakaToday) paymentDate = null;
   }
   const type = opts.direction === 'pay' ? 'purchase' : 'sale';
   const kind = opts.direction === 'pay' ? 'purchase_payment' : 'sale_collection';

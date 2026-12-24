@@ -192,4 +192,55 @@ check('payment history row carries method/reference/notes for ledger display', (
   assert.equal(row.balance, -30000);
 });
 
+check('ledger sequence uses actual timestamps; date-only noon payment recorded last closes the day', () => {
+  // Screenshot case: the 800 payment was recorded after the day's purchases,
+  // but the date picker stored it at exactly noon. It must not sit in the
+  // middle merely because the purchases have afternoon created_at times.
+  const l = buildLedger(
+    [
+      { ...inv('OHP-1', 'purchase', 6300000, '2026-12-24T15:10:00'), id: 41 },
+      { ...inv('OHP-2', 'purchase', 124000, '2026-12-24T16:20:00'), id: 42 },
+      { ...inv('OHS-1', 'sale', 480000, '2026-12-24T17:05:00'), id: 43 },
+      { ...inv('OHP-3', 'purchase', 200000, '2026-12-24T18:15:00'), id: 44 },
+    ],
+    [
+      { ...pay('purchase_payment', 800, '2026-12-24T12:00:00', 'DEMO-PUR-203'), payment_id: 99 },
+    ]
+  );
+  assert.deepEqual(l.activities.map((a) => a.doc_no), ['OHP-1', 'OHP-2', 'OHS-1', 'OHP-3', 'DEMO-PUR-203']);
+  assert.equal(l.activities.at(-1).type_display, 'PAYMENT');
+  assert.equal(l.activities.at(-1).balance, l.closing_balance);
+
+  // A payment with a real timestamp keeps that exact place in sequence.
+  const timed = buildLedger(
+    [
+      { ...inv('P-AFTER', 'purchase', 1000, '2026-12-24T18:00:00'), id: 2 },
+      { ...inv('P-BEFORE', 'purchase', 1000, '2026-12-24T10:00:00'), id: 1 },
+    ],
+    [{ ...pay('purchase_payment', 500, '2026-12-24T12:30:00', 'P-BEFORE'), payment_id: 5 }]
+  );
+  assert.deepEqual(timed.activities.map((a) => a.doc_no), ['P-BEFORE', 'P-BEFORE', 'P-AFTER']);
+  assert.deepEqual(timed.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'PURCHASE']);
+});
+
+check('ledger same-instant ties use invoice-before-payment then database id', () => {
+  const l = buildLedger(
+    [
+      { ...inv('P2', 'purchase', 200, '2026-12-24T10:00:00'), id: 20 },
+      { ...inv('P1', 'purchase', 100, '2026-12-24T10:00:00'), id: 10 },
+    ],
+    [
+      { ...pay('purchase_payment', 20, '2026-12-24T10:00:00', 'P2'), payment_id: 200 },
+      { ...pay('purchase_payment', 10, '2026-12-24T10:00:00', 'P1'), payment_id: 100 },
+    ]
+  );
+  assert.deepEqual(l.activities.map((a) => [a.type_display, a.doc_no]), [
+    ['PURCHASE', 'P1'],
+    ['PURCHASE', 'P2'],
+    ['PAYMENT', 'P1'],
+    ['PAYMENT', 'P2'],
+  ]);
+});
+
+
 console.log(`\nAll ${passed} partner-money tests passed.`);

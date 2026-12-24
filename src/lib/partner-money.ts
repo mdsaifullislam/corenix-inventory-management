@@ -153,6 +153,7 @@ export function allocateHousePaymentFifo(
 // ---------------------------------------------------------------------------
 
 export interface LedgerInvoiceRow {
+  id?: number | null;
   invoice_no: string;
   type: string;
   house_name: string;
@@ -221,7 +222,12 @@ export function buildLedger(
     throw new PartnerPaymentError('From date must be on or before the to date.', 400, 'invalid_date');
   }
 
-  type Act = Omit<LedgerActivity, 'balance'> & { order: number; seq: number };
+  type Act = Omit<LedgerActivity, 'balance'> & {
+    order: number;
+    seq: number;
+    sort_ts: number;
+    source_id: number;
+  };
   const all: Act[] = [];
   let seq = 0;
   for (const inv of invoices || []) {
@@ -240,6 +246,8 @@ export function buildLedger(
       credit: isSale ? 0 : total,
       order: 0,
       seq: seq++,
+      sort_ts: new Date(inv.created_at).getTime(),
+      source_id: Number(inv.id) || 0,
     });
   }
   for (const pay of payments || []) {
@@ -248,8 +256,24 @@ export function buildLedger(
     if (pay.type !== 'purchase_payment' && pay.type !== 'sale_collection') continue;
     const isCollection = pay.type === 'sale_collection';
     const amount = roundMoney(Number(pay.amount) || 0);
+    const paymentDate = new Date(pay.created_at);
+    const paymentTs = paymentDate.getTime();
+    // House payments chosen by calendar date were historically stamped at
+    // exactly noon (and some legacy rows at midnight), losing the actual
+    // recording time. Treat those date-only stamps as end-of-day for
+    // sequencing: a payment recorded after that day's purchases belongs
+    // after them, not in the middle of the statement. Payments with a real
+    // time keep that exact timestamp.
+    const isDateOnlyStamp =
+      (paymentDate.getHours() === 12 || paymentDate.getHours() === 0) &&
+      paymentDate.getMinutes() === 0 &&
+      paymentDate.getSeconds() === 0 &&
+      paymentDate.getMilliseconds() === 0;
+    const sortTs = isDateOnlyStamp
+      ? new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate(), 23, 59, 59, 999).getTime()
+      : paymentTs;
     all.push({
-      ts: new Date(pay.created_at).getTime(),
+      ts: paymentTs,
       date: pay.created_at,
       type: pay.type,
       type_display: isCollection ? 'COLLECTION' : 'PAYMENT',
@@ -264,10 +288,19 @@ export function buildLedger(
       payment_id: pay.payment_id ?? null,
       order: 1,
       seq: seq++,
+      sort_ts: sortTs,
+      source_id: Number(pay.payment_id) || 0,
     });
   }
-  // Chronological; an invoice precedes a payment stamped at the same instant.
-  all.sort((a, b) => a.ts - b.ts || a.order - b.order || a.seq - b.seq);
+  // Actual chronological sequence. At the same instant an invoice precedes
+  // its payment; within each type the database id is the insertion order.
+  // This sorted order is also the running-balance order for screen + PDF.
+  all.sort((a, b) =>
+    a.sort_ts - b.sort_ts ||
+    a.order - b.order ||
+    a.source_id - b.source_id ||
+    a.seq - b.seq
+  );
 
   let opening = 0;
   const period: Act[] = [];
@@ -287,7 +320,7 @@ export function buildLedger(
     running = roundMoney(running + act.debit - act.credit);
     totalDebit = roundMoney(totalDebit + act.debit);
     totalCredit = roundMoney(totalCredit + act.credit);
-    const { order, seq: _seq, ...rest } = act;
+    const { order, seq: _seq, sort_ts: _sortTs, source_id: _sourceId, ...rest } = act;
     return { ...rest, balance: running };
   });
 
