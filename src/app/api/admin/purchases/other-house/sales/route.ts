@@ -403,7 +403,7 @@ export async function POST(req: NextRequest) {
             is_lend, payment_status, paid_amount, due_amount,
             payment_method, payment_reference, paid_at, received_by_name, payment_notes,
             status, notes, created_by
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)`,
           [
             lineInvoiceNo, invoiceId, canonicalHouse,
             body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
