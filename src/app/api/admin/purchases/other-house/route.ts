@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import {
   normName, deriveStatus, getInvoiceByNo, nextPurchaseInvoiceNo, applyInvoicePayment,
@@ -278,6 +279,9 @@ export async function POST(req: NextRequest) {
     });
 
     await logAudit({ module: 'purchases', action: 'other_house_purchase_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalCost: invoiceTotal, inventoryAddedUnits: result.inventoryAddedUnits } });
+    // Stock changed: purge storefront cache so a synced product page
+    // shows In Stock immediately, not after the 120s cache TTL.
+    revalidateStorefront();
     const stockNote = result.inventoryAddedUnits > 0
       ? `${result.inventoryAddedUnits} unit(s) added to stock` : '';
     return NextResponse.json({
@@ -423,6 +427,7 @@ export async function DELETE(req: NextRequest) {
     });
 
     await logAudit({ module: 'purchases', action: 'other_house_purchase_deleted', recordId: invoiceId, oldData: { invoiceNo } });
+    revalidateStorefront();
     return NextResponse.json({ success: true, message: `Purchase invoice ${invoiceNo} deleted` });
   } catch (error: any) {
     if (error instanceof PartnerStockError) {

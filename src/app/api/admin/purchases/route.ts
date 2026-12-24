@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
@@ -326,6 +327,7 @@ export async function PATCH(req: NextRequest) {
       newData: { from: outcome.from, status, unitsReceived: outcome.unitsReceived, updatedBy: user.id },
     });
 
+    if (outcome.unitsReceived) revalidateStorefront();
     const stockNote = outcome.unitsReceived
       ? `${outcome.unitsReceived} unit(s) added to stock` : '';
     return NextResponse.json({

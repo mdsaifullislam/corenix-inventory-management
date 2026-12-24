@@ -151,6 +151,10 @@ export default async function ProductDetailPage({ params }: Props) {
       : effectiveStatus === 'Out Of Stock'
         ? 'Out of Stock'
         : effectiveStatus;
+  // Status shown in the plain row is ALWAYS the stock status (synced:
+  // In/Out from real inventory; not synced: manual), even when the
+  // price area says Call for Price because no price is set yet.
+  const displayStatus = effectiveStatus === 'Out Of Stock' ? 'Out of Stock' : effectiveStatus;
 
   // FAQs stored for this product (used for both the visible FAQ section and
   // FAQPage schema, so the two always match).
@@ -191,7 +195,7 @@ export default async function ProductDetailPage({ params }: Props) {
           priceCurrency: 'BDT',
           // Upcoming-campaign teaser: keep the price out of structured data too.
           ...(priceBlurred ? {} : { price: currentPrice }),
-          availability: derivedStatus === 'In Stock' ? 'https://schema.org/InStock' : derivedStatus === 'Pre-Order' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',
+          availability: effectiveStatus === 'In Stock' ? 'https://schema.org/InStock' : effectiveStatus === 'Pre-Order' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: siteName },
         },
@@ -277,7 +281,7 @@ export default async function ProductDetailPage({ params }: Props) {
             <div className="p-6 lg:p-5 xl:p-6 [@media(min-width:1024px)_and_(max-height:920px)]:p-4 flex flex-col gap-5 lg:gap-4 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2.5">
 
               {/* Title */}
-              <h1 className="text-[27px] sm:text-[33px] lg:text-[30px] xl:text-[31px] 2xl:text-[33px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[25px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight">
+              <h1 className="text-[27px] sm:text-[33px] lg:text-[30px] xl:text-[31px] 2xl:text-[33px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[25px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight bg-transparent selection:bg-emerald-100 selection:text-slate-900 dark:selection:bg-emerald-900 dark:selection:text-white">
                 {product.name}
               </h1>
 
@@ -290,26 +294,28 @@ export default async function ProductDetailPage({ params }: Props) {
                 >
 <span>{product.brand_name} Store</span>
                 </Link>
-                {/* Status + SKU beside the quick actions. The Status
-                    pill is hidden when the price area already shows the same
-                    words big — "Call for Price" or "Out of Stock" — so it is
-                    not repeated; only In Stock / Pre-Order keep the pill
-                    (their price area shows a number). Hidden even while an
-                    upcoming-offer blur covers the price: the price un-blurs
-                    itself at launch without a refresh, and the pill would
-                    start repeating it then. */}
-                {(derivedStatus === 'In Stock' || derivedStatus === 'Pre-Order') && (
+                {/* Status always shown: synced follows real inventory
+                    (In Stock qty>0 / Out of Stock qty 0), not synced shows
+                    the manual status — independent of Call for Price. */}
                 <span
                   className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-bold leading-5 ${
-                    derivedStatus === 'In Stock'
+                    displayStatus === 'In Stock'
                       ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-amber-600 dark:text-amber-400'
+                      : displayStatus === 'Out of Stock'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : displayStatus === 'Call for Price'
+                          ? 'text-slate-500 dark:text-slate-400'
+                          : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${derivedStatus === 'In Stock' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  Status: {derivedStatus}
+                  <span className={`w-1.5 h-1.5 rounded-full ${
+                    displayStatus === 'In Stock' ? 'bg-emerald-500'
+                    : displayStatus === 'Out of Stock' ? 'bg-rose-500'
+                    : displayStatus === 'Call for Price' ? 'bg-slate-400'
+                    : 'bg-amber-500'
+                  }`} />
+                  Status: {displayStatus}
                 </span>
-                )}
                 <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5">
                   <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
