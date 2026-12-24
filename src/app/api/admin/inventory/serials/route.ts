@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { RMA_BRANCH_ID } from '@/lib/branch-stock';
+import { serialStatusRankSql } from '@/lib/serial-sort-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,7 +69,7 @@ export async function GET(req: NextRequest) {
        JOIN products p ON ps.product_id = p.id
        JOIN branches b ON ps.branch_id = b.id
        WHERE ${whereSql}
-       ORDER BY p.name ASC, ps.branch_id ASC, ps.serial_number ASC
+       ORDER BY p.name ASC, ${serialStatusRankSql('ps.status')} ASC, ps.serial_number ASC
        LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );

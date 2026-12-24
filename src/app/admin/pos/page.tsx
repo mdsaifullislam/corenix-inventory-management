@@ -6,6 +6,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { effectivePrice } from '@/lib/pricing';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { sortSerials } from '@/lib/serial-sort-shared';
 import Link from 'next/link';
 import {
   Receipt,
@@ -1915,7 +1916,7 @@ export default function PosPage() {
 
       {/* MODAL 1: SERIAL NUMBER SELECTION MODAL */}
       {isSerialModalOpen && pendingSerializedProduct && (() => {
-        const filteredSerials = (pendingSerializedProduct.available_serials || []).filter((snItem) => {
+        const filteredSerials = sortSerials(pendingSerializedProduct.available_serials || []).filter((snItem) => {
           if (!serialSearchQuery.trim()) return true;
           const q = serialSearchQuery.trim().toLowerCase();
           return (

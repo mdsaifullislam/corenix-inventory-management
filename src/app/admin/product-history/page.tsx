@@ -8,6 +8,7 @@ import {
   type HistoryEvent,
 } from '@/lib/product-history-shared';
 import { formatTaka } from '@/lib/pricing';
+import { sortSerials } from '@/lib/serial-sort-shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -382,7 +383,7 @@ export default async function ProductHistoryPage({
               <div className="mt-4">
                 <div className={labelCls}>Serial units ({detail.serials.length})</div>
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  {detail.serials.map((u) => (
+                  {sortSerials(detail.serials).map((u) => (
                     <Link
                       key={u.serial}
                       href={`/admin/product-history?productId=${p.id}&serial=${encodeURIComponent(u.serial)}`}

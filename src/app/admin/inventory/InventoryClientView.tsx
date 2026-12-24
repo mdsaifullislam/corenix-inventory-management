@@ -20,6 +20,7 @@ import {
   Barcode
 } from 'lucide-react';
 import { isLowStock } from '@/lib/branch-stock';
+import { sortSerials } from '@/lib/serial-sort-shared';
 
 interface ProductData {
   id: number;
@@ -527,7 +528,7 @@ export default function InventoryClientView({
                   <span>Loading serials...</span>
                 </div>
               ) : (
-                modalSerials
+                sortSerials(modalSerials)
                   .filter((s) => {
                     const q = modalSearch.trim().toLowerCase();
                     if (!q) return true;
@@ -544,9 +545,13 @@ export default function InventoryClientView({
                     >
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
+                          <Link
+                            href={`/admin/product-history?q=${encodeURIComponent(s.serial_number)}`}
+                            title="View serial history"
+                            className="font-mono font-bold text-xs text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline"
+                          >
                             {s.serial_number}
-                          </span>
+                          </Link>
                           <button
                             onClick={() => copyToClipboard(s.serial_number)}
                             title="Copy"

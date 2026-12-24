@@ -11,6 +11,7 @@ import {
   type HistoryFilters,
   type HistorySummary,
 } from '@/lib/product-history-shared';
+import { serialStatusRankSql } from '@/lib/serial-sort-shared';
 
 /**
  * Product History aggregation (staff only — the API route enforces it).
@@ -201,7 +202,7 @@ export async function getProductHistory(
       warnings,
       `SELECT ps.serial_number, ps.status, ps.sold_at, br.name AS branch_name
          FROM product_serials ps LEFT JOIN branches br ON br.id = ps.branch_id
-        WHERE ps.product_id = ? ORDER BY ps.status, ps.serial_number LIMIT 500`,
+        WHERE ps.product_id = ? ORDER BY ${serialStatusRankSql('ps.status')}, ps.serial_number LIMIT 500`,
       [productId]
     ),
     safe<any>(
