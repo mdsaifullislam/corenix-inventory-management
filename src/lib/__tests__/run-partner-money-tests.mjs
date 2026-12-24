@@ -179,4 +179,17 @@ check('house payment FIFO: overpayment / zero / nothing due rejected per directi
   assert.throws(() => allocateHousePaymentFifo([openInv(1, 'S1', 100, 100, '2026-12-01')], 100, 'collect'), /no open sale dues/);
 });
 
+check('payment history row carries method/reference/notes for ledger display', () => {
+  const l = buildLedger(
+    [inv('P1', 'purchase', 50000, '2026-12-01T10:00:00')],
+    [{ type: 'purchase_payment', amount: 20000, created_at: '2026-12-24T12:00:00', reference_no: 'P1', invoice_no: 'P1', house_name: 'Ryans', payment_method: 'Bank Transfer', payment_reference: 'TXN-9', notes: 'House payment', payment_id: 7 }]
+  );
+  const row = l.activities.find((a) => a.type === 'purchase_payment');
+  assert.equal(row.type_display, 'PAYMENT');
+  assert.equal(row.debit, 20000);
+  assert.equal(row.payment_method, 'Bank Transfer');
+  assert.equal(row.payment_reference, 'TXN-9');
+  assert.equal(row.balance, -30000);
+});
+
 console.log(`\nAll ${passed} partner-money tests passed.`);

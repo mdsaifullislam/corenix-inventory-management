@@ -49,7 +49,7 @@ export async function getPartnerLedger(opts: {
     invParams
   );
   const payments = await query<any[]>(
-    `SELECT pay.reference_no, pay.type,
+    `SELECT pay.id AS payment_id, pay.reference_no, pay.type, pay.payment_method, pay.payment_reference, pay.notes,
             COALESCE(inv.house_name, pay.house_name) AS house_name,
             pay.amount, pay.created_at, inv.invoice_no AS invoice_no
      FROM partner_house_payments pay

@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
               { label: 'Balance', align: 'right' as const, width: 1.5 },
             ],
             rows: (data.activities || []).map((a: any) => [
-              String(a.type_display || ''),
+              [a.type_display, a.payment_method, a.payment_reference].filter(Boolean).join(' · '),
               fmtPdfDate(a.date),
               a.invoice_no
                 ? {

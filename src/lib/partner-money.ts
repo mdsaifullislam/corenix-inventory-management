@@ -166,6 +166,10 @@ export interface LedgerPaymentRow {
   amount: any;
   created_at: any;
   invoice_no?: string | null;
+  payment_method?: string | null;
+  payment_reference?: string | null;
+  notes?: string | null;
+  payment_id?: number | null;
 }
 export interface LedgerActivity {
   ts: number;
@@ -178,6 +182,10 @@ export interface LedgerActivity {
   debit: number;
   credit: number;
   balance: number;
+  payment_method?: string | null;
+  payment_reference?: string | null;
+  notes?: string | null;
+  payment_id?: number | null;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -250,6 +258,10 @@ export function buildLedger(
       house_name: pay.house_name,
       debit: isCollection ? 0 : amount,
       credit: isCollection ? amount : 0,
+      payment_method: pay.payment_method || null,
+      payment_reference: pay.payment_reference || null,
+      notes: pay.notes || null,
+      payment_id: pay.payment_id ?? null,
       order: 1,
       seq: seq++,
     });
