@@ -18,7 +18,7 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { splitSerials, serialMatches, hasExactSerial, eventsForSerial, sortEvents, filterEvents, summarizeEvents, saleProfit } =
+const { splitSerials, serialMatches, hasExactSerial, eventsForSerial, sortEvents, filterEvents, summarizeEvents, saleProfit, resolveSerialCandidate, serialEventHeadline } =
   require(join(outDir, 'product-history-shared.js'));
 
 let passed = 0;
@@ -104,6 +104,21 @@ check('saleProfit only with real cost', () => {
   assert.equal(saleProfit(130000, 120000, 2), 20000);
   assert.equal(saleProfit(130000, 0, 2), null);
   assert.equal(saleProfit(130000, null, 2), null);
+});
+
+check('resolveSerialCandidate fallback when matchedSerial missing', () => {
+  // Saiful case: q=SN-ST-25425-005 auto-opened product, no matchedSerial
+  assert.equal(resolveSerialCandidate({ q: 'SN-ST-25425-005', matchedSerial: null, autoOpened: true }), 'SN-ST-25425-005');
+  assert.equal(resolveSerialCandidate({ q: 'SN-1', matchedSerial: 'SN-9, SN-1', autoOpened: true }), 'SN-1');
+  assert.equal(resolveSerialCandidate({ q: 'adapter', serialParam: 'SN-2', autoOpened: false }), 'SN-2');
+  assert.equal(resolveSerialCandidate({ q: 'adapter', matchedSerial: null, autoOpened: false }), '');
+});
+
+check('serialEventHeadline explicit purchase/sale/transfer', () => {
+  assert.equal(serialEventHeadline(ev({ type: 'house_purchase', party: 'Ryans' })), 'Purchased from Ryans');
+  assert.equal(serialEventHeadline(ev({ type: 'pos_sale', party: 'Raihan' })), 'Sold to Raihan (POS)');
+  assert.equal(serialEventHeadline(ev({ type: 'house_sale', party: 'UCC' })), 'Sold to UCC (house)');
+  assert.equal(serialEventHeadline(ev({ type: 'transfer', branchName: 'Warehouse', toBranchName: 'Shop 1' })), 'Transferred Warehouse → Shop 1');
 });
 
 console.log(`\n${passed} product-history tests passed`);

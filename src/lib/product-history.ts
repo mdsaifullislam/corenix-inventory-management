@@ -94,7 +94,19 @@ export async function searchHistoryProducts(q: string): Promise<HistoryProductMa
   const seen = new Map<number, HistoryProductMatch>();
   for (const r of [...bySerial, ...byText]) {
     const prev = seen.get(r.id);
-    if (prev && prev.matchedSerial) continue;
+    // matched_serial may be a stored list ("SN-1, SN-2"): normalize to
+    // the exact searched serial when present, else the first serial.
+    if (r.matched_serial) {
+      const parts = splitSerials(r.matched_serial);
+      r.matched_serial =
+        parts.find((s) => s.toLowerCase() === term.toLowerCase()) || parts[0] || r.matched_serial;
+    }
+    if (
+      prev?.matchedSerial &&
+      !(r.matched_serial && r.matched_serial.toLowerCase() === term.toLowerCase() &&
+        prev.matchedSerial.toLowerCase() !== term.toLowerCase())
+    )
+      continue;
     seen.set(r.id, {
       id: r.id,
       name: r.name,

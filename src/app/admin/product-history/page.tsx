@@ -5,6 +5,8 @@ import { getProductHistory, searchHistoryProducts } from '@/lib/product-history'
 import {
   HISTORY_EVENT_TYPES,
   eventsForSerial,
+  resolveSerialCandidate,
+  serialEventHeadline,
   type HistoryEvent,
 } from '@/lib/product-history-shared';
 import { formatTaka } from '@/lib/pricing';
@@ -117,10 +119,10 @@ function SerialTimeline({ events }: { events: HistoryEvent[] }) {
             {fmtDate(e.date)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="font-semibold text-sm text-slate-900 dark:text-white">{e.title}</div>
+            <div className="font-semibold text-sm text-slate-900 dark:text-white">{serialEventHeadline(e)}</div>
             <div className="text-[13px] text-slate-600 dark:text-slate-300">
               {[
-                e.party ? `${e.party}${e.partyPhone ? ` · ${e.partyPhone}` : ''}` : null,
+                e.partyPhone || null,
                 e.branchName ? `${e.branchName}${e.toBranchName ? ` → ${e.toBranchName}` : ''}` : null,
                 e.unitPrice !== null ? formatTaka(e.unitPrice) : null,
                 e.dueAmount !== null && e.dueAmount > 0 ? `Due ${formatTaka(e.dueAmount)}` : null,
@@ -156,16 +158,29 @@ export default async function ProductHistoryPage({
   const productId = Number(sp.productId) || 0;
 
   let matches = q && !productId ? await searchHistoryProducts(q).catch(() => []) : [];
-  // Exact serial / single match: open its history directly.
-  const autoId = !productId && matches.length === 1 ? matches[0].id : 0;
+  // Exact serial match (even beside other text matches) or a single
+  // match: open its history directly.
+  const exactSerialMatches = matches.filter(
+    (m) => m.matchedSerial && m.matchedSerial.toLowerCase() === q.toLowerCase()
+  );
+  const autoMatch =
+    !productId && exactSerialMatches.length === 1
+      ? exactSerialMatches[0]
+      : !productId && matches.length === 1
+        ? matches[0]
+        : null;
+  const autoId = autoMatch?.id || 0;
   const detailId = productId || autoId;
-  // Serial candidate for the simplified one-unit view: an exact serial
-  // search, or a serial picked from the product's serial units.
-  const exactSearchSerial =
-    autoId && matches[0].matchedSerial && matches[0].matchedSerial.toLowerCase() === q.toLowerCase()
-      ? matches[0].matchedSerial
-      : '';
-  const serialCandidate = (sp.serial || exactSearchSerial).trim();
+  // Serial candidate for the simplified one-unit view. Falls back to the
+  // raw query when search auto-opened a product without matchedSerial
+  // (e.g. barcode/text hit); the exact-unit check below gates it, so a
+  // product-name search never opens the serial view.
+  const serialCandidate = resolveSerialCandidate({
+    q,
+    serialParam: sp.serial,
+    matchedSerial: autoMatch?.matchedSerial,
+    autoOpened: Boolean(autoId),
+  });
   const hasOtherFilters = Boolean(
     (sp.type && sp.type !== 'all') || sp.from || sp.to || sp.branchId || sp.party
   );
@@ -176,7 +191,7 @@ export default async function ProductHistoryPage({
         to: sp.to,
         branchId: sp.branchId,
         party: sp.party,
-        serial: serialCandidate,
+        serial: sp.serial && hasOtherFilters ? sp.serial : undefined,
       }).catch(() => null)
     : null;
   if (detail) matches = [];

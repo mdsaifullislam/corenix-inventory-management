@@ -211,3 +211,47 @@ export function saleProfit(
   if (!Number.isFinite(price) || !Number.isFinite(cost) || cost <= 0) return null;
   return Math.round((price - cost) * quantity * 100) / 100;
 }
+
+/**
+ * Which serial (if any) should open the simplified one-unit view.
+ * Robust to search returning the product via barcode/text with no
+ * matchedSerial: fall back to the raw query, gated later by an exact
+ * serial-unit/event check so a product-name search never triggers it.
+ */
+export function resolveSerialCandidate(input: {
+  q?: string | null;
+  serialParam?: string | null;
+  matchedSerial?: string | null;
+  autoOpened?: boolean;
+}): string {
+  const serialParam = (input.serialParam || '').trim();
+  if (serialParam) return serialParam;
+  const q = (input.q || '').trim();
+  const matched = (input.matchedSerial || '').trim();
+  if (matched && q && hasExactSerial(splitSerials(matched), q)) return q;
+  if (input.autoOpened && q) return q;
+  return '';
+}
+
+/** Explicit one-line headline for the simplified serial timeline. */
+export function serialEventHeadline(e: HistoryEvent): string {
+  const party = e.party || '';
+  switch (e.type) {
+    case 'house_purchase':
+      return `Purchased from ${party || 'house'}`;
+    case 'po_receipt':
+      return `Purchased from ${party || 'supplier'}`;
+    case 'pos_sale':
+      return `Sold to ${party || 'customer'} (POS)`;
+    case 'online_order':
+      return `Sold to ${party || 'customer'} (online order)`;
+    case 'house_sale':
+      return `Sold to ${party || 'house'} (house)`;
+    case 'transfer':
+      return `Transferred ${e.branchName || 'branch'} → ${e.toBranchName || 'branch'}`;
+    case 'rma':
+      return party ? `RMA — ${party}` : 'RMA';
+    default:
+      return e.title;
+  }
+}
