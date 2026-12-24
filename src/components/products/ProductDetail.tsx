@@ -125,10 +125,10 @@ export default async function ProductDetailPage({ params }: Props) {
   // Sellable only: RMA hub (branch 4) units are not for sale.
   const totalAvailableStock = inventory.reduce((acc, curr) => acc + (Number(curr.branch_id) === 4 ? 0 : Math.max(0, curr.quantity - curr.reserved_qty)), 0);
 
-  // Derived status for the price area / buy buttons: no usable price is
-  // Call for Price whatever the stock status says. The status row above
-  // is the single place stock status is shown; the price area shows the
-  // price (or Call for Price), never a repeated Out of Stock.
+  // Derived status for the price area / buy buttons: Out of Stock is
+  // written big in place of the price, and the status row above hides
+  // its Status segment then — one stock message, never repeated.
+  // Otherwise no usable price is Call for Price.
   // Synced with website: real inventory decides In/Out and the
   // quantity shown. Not synced (default): website shows the manual
   // status + custom stock number when set, even though internal
@@ -147,14 +147,14 @@ export default async function ProductDetailPage({ params }: Props) {
     custom_stock_qty: product.custom_stock_qty,
   });
   const derivedStatus =
-    currentPrice <= 0 || effectiveStatus === 'Call for Price'
-      ? 'Call for Price'
-      : effectiveStatus === 'Out Of Stock'
-        ? 'Out of Stock'
+    effectiveStatus === 'Out Of Stock'
+      ? 'Out of Stock'
+      : currentPrice <= 0 || effectiveStatus === 'Call for Price'
+        ? 'Call for Price'
         : effectiveStatus;
-  // Status shown in the plain row is ALWAYS the stock status (synced:
-  // In/Out from real inventory; not synced: manual), even when the
-  // price area says Call for Price because no price is set yet.
+  // Status shown in the plain row (synced: In/Out from real inventory;
+  // not synced: manual) — except Out of Stock, which is written big in
+  // place of the price instead, so the row does not repeat it.
   const displayStatus = effectiveStatus === 'Out Of Stock' ? 'Out of Stock' : effectiveStatus;
 
   // FAQs stored for this product (used for both the visible FAQ section and
@@ -304,28 +304,28 @@ export default async function ProductDetailPage({ params }: Props) {
                 >
 <span>{product.brand_name} Store</span>
                 </Link>
-                {/* Status always shown: synced follows real inventory
-                    (In Stock qty>0 / Out of Stock qty 0), not synced shows
-                    the manual status — independent of Call for Price. */}
+                {/* Status segment: synced follows real inventory, not
+                    synced shows the manual status. Hidden when Out of
+                    Stock — that is written big in place of the price
+                    below, so it is never repeated here. */}
+                {displayStatus !== 'Out of Stock' && (
                 <span
                   className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-bold leading-5 ${
                     displayStatus === 'In Stock'
                       ? 'text-emerald-600 dark:text-emerald-400'
-                      : displayStatus === 'Out of Stock'
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : displayStatus === 'Call for Price'
-                          ? 'text-slate-500 dark:text-slate-400'
-                          : 'text-amber-600 dark:text-amber-400'
+                      : displayStatus === 'Call for Price'
+                        ? 'text-slate-500 dark:text-slate-400'
+                        : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${
                     displayStatus === 'In Stock' ? 'bg-emerald-500'
-                    : displayStatus === 'Out of Stock' ? 'bg-rose-500'
                     : displayStatus === 'Call for Price' ? 'bg-slate-400'
                     : 'bg-amber-500'
                   }`} />
                   Status: {displayStatus}
                 </span>
+                )}
                 <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5">
                   <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>

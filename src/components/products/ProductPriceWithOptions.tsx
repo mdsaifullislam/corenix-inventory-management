@@ -44,17 +44,16 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
 
   const adjustment = variant?.totalAdjustment ?? 0;
   const currentPrice = Math.max(0, basePrice + adjustment);
-  // Price area shows the price whenever one is set — even when out of
-  // stock. Stock status lives only in the status row above (single
-  // source); it is never repeated big in place of the price. No price
-  // set = Call for Price.
-  const isCallForPrice = stockStatus === 'Call for Price' || currentPrice <= 0;
+  // Out of stock is written big in place of the price (single stock
+  // message — the status row above hides its Status segment then).
+  // Otherwise the price shows, or Call for Price when no price is set.
   const isOutOfStock = stockStatus === 'Out of Stock';
+  const isCallForPrice = !isOutOfStock && (stockStatus === 'Call for Price' || currentPrice <= 0);
 
   // WhatsApp enquiry, prefilled with the product being viewed. The price is
   // only included when it is actually shown (not blurred / call-for-price),
   // so the message never leaks a hidden teaser price.
-  const showPriceInMessage = !priceBlurred && !isCallForPrice && currentPrice > 0;
+  const showPriceInMessage = !priceBlurred && !isCallForPrice && !isOutOfStock && currentPrice > 0;
   const whatsappMessage = [
     `Hello, I'm interested in ${productName || 'this product'}${sku ? ` (SKU: ${sku})` : ''}.`,
     showPriceInMessage ? `Price: ${fmt(currentPrice)}` : null,
@@ -68,10 +67,12 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           the column is narrow. */}
       <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
       <div
-        aria-hidden={priceBlurred || undefined}
-        className={`flex flex-1 min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
+        aria-hidden={(priceBlurred && !isOutOfStock) || undefined}
+        className={`flex flex-1 min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred && !isOutOfStock ? 'pointer-events-none select-none blur-[6px]' : ''}`}
       >
-        {isCallForPrice ? (
+        {isOutOfStock ? (
+          <span className="text-4xl md:text-[42px] lg:text-[34px] xl:text-[36px] 2xl:text-[37px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[30px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold tracking-tight font-price text-rose-600 dark:text-rose-400">Out of Stock</span>
+        ) : isCallForPrice ? (
           <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-[#047857] dark:text-[#34D399]">Call for Price</span>
         ) : (
           <>
@@ -125,7 +126,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
       </div>
       </div>
 
-      {priceBlurred && (
+      {priceBlurred && !isOutOfStock && (
         <>
           <span className="sr-only">Price revealed when the offer starts</span>
           <span className="-mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] dark:text-[#34D399]">
