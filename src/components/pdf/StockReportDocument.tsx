@@ -24,25 +24,31 @@ import type { PdfConfig } from './PdfShell';
  * from the wrapped column headings instead of a constant.
  *
  * Pagination mechanics (react-pdf):
- * - Each category is its own <Page>, so it always starts on a fresh page
- *   and flows onto continuation pages when long.
+ * - Each ITEM category is its own <Page> (Saiful: Bluetooth Headphone
+ *   always starts from a new page with a new header, never mid-page),
+ *   so Keyboard, Mouse, Bluetooth Headphone etc. each begin on a fresh
+ *   page and flow onto continuation pages when long. A root category
+ *   therefore also always starts fresh (its first item category does),
+ *   and a brand-only report (no item level) is one page section per
+ *   category, as before.
  * - The header block is `fixed` with a render prop keyed on
- *   subPageNumber: a category's FIRST page gets the full report header
- *   (company/title/meta) + category bar + column headings; continuation
- *   pages get ONLY the "Category: X (continued)" bar + column headings
- *   (Saiful: continued page won't need report header).
- * - Page paddingTop only reserves the compact bar+headings height, so
+ *   subPageNumber: an item category's FIRST page gets the full report
+ *   header (company/title/meta) + category bar + item-category bar +
+ *   column headings; continuation pages get ONLY the
+ *   "Category: X (continued)" + "Item (continued)" bars + column
+ *   headings (Saiful: continued page won't need report header).
+ * - Page paddingTop only reserves the compact bars+headings height, so
  *   continuation pages reclaim the full-header space for more rows. On
  *   the first page an in-flow spacer of FULL_EXTRA height pushes rows
- *   below the full header. Being fixed, the category bar can never be
- *   orphaned at a page bottom.
- * - Item-category heading is wrapped with the first brand header and
- *   its first item row; brand sub-header likewise never orphans at a
- *   page bottom; brand subtotal and item-category total are wrapped
- *   with the last item row they close so they never sit alone at a
- *   page top; item/total rows never split (wrap={false}). Sections
- *   otherwise flow across pages under the fixed
- *   "Category: X (continued)" bar + column headings.
+ *   below the full header. Being fixed, the category/item bars can
+ *   never be orphaned at a page bottom.
+ * - Brand sections flow within an item category's pages: brand
+ *   sub-header never orphans at a page bottom; brand subtotal and
+ *   item-category total are wrapped with the last item row they close
+ *   so they never sit alone at a page top; item/total rows never split
+ *   (wrap={false}). The item total ends its item category's pages, the
+ *   category total follows the last item category of its root, and the
+ *   grand total is last overall.
  */
 
 export interface StockPdfBranchCell {
@@ -118,6 +124,7 @@ const USABLE_W = PAGE_W - MARGIN * 2;
 // 2-3 lines, so compact/full heights are computed per report.
 const FULL_EXTRA = 94;
 const BAR_H = 18; // category bar incl. padding
+const ITEM_BAR_H = 20; // item-category bar incl. padding + border
 
 const s = StyleSheet.create({
   page: {
@@ -440,12 +447,15 @@ function FixedHeader({
   data,
   config,
   categoryName,
+  itemName,
   cols,
   compactH,
 }: {
   data: StockReportPdfData;
   config: PdfConfig;
   categoryName: string;
+  /** '' = brand-only report, no item bar. */
+  itemName: string;
   cols: Col[];
   compactH: number;
 }) {
@@ -454,6 +464,9 @@ function FixedHeader({
       <Text style={s.categoryBar}>
         {continued ? `Category: ${categoryName} (continued)` : `Category: ${categoryName}`}
       </Text>
+      {itemName ? (
+        <Text style={s.itemBar}>{continued ? `${itemName} (continued)` : itemName}</Text>
+      ) : null}
       <View style={[s.tr, { borderBottomWidth: 0.9 }]}>
         {cols.map((c, i) => (
           <Text
@@ -536,14 +549,13 @@ export function StockReportDocument({
   const grandQty = allItems.reduce((a, i) => a + i.qty, 0);
   const grandValue = allItems.reduce((a, i) => a + i.value, 0);
 
-  // One brand section. `itemBar` (first brand of an item category) is
-  // kept with the brand header + first item; `trailing` (item-category
-  // total, last brand of an item category) is kept with the brand
-  // subtotal + last item, so no heading or total orphans across pages.
+  // One brand section, flowing within its item category's pages (the
+  // item heading itself lives in the fixed page header). `trailing`
+  // (item-category total, last brand of an item category) is kept with
+  // the brand subtotal + last item, so no total orphans across pages.
   const brandSection = (
     brand: StockPdfBrand,
     key: number,
-    itemBar: React.ReactNode,
     trailing: React.ReactNode
   ) => {
     const subtotal = (
@@ -557,7 +569,6 @@ export function StockReportDocument({
     return (
       <React.Fragment key={key}>
         <View wrap={false}>
-          {itemBar}
           <Text style={s.brandBar}>Brand: {brand.name}</Text>
           {brand.items[0] ? <Row cells={itemCells(brand.items[0], data)} cols={cols} /> : null}
           {brand.items.length <= 1 ? subtotal : null}
@@ -577,97 +588,115 @@ export function StockReportDocument({
     );
   };
 
+  // One <Page> section per item category: every item category starts
+  // on a fresh page with the full header, never mid-page. A category
+  // with no item sections still gets one (empty) page section so its
+  // category total prints, as before.
+  const sections = data.categories.flatMap((category, catIndex) => {
+    const itemCats: StockPdfItemCategory[] = category.items.length
+      ? category.items
+      : [{ name: '', brands: [] }];
+    return itemCats.map((itemCat, itemIndex) => ({
+      category,
+      catIndex,
+      itemCat,
+      itemIndex,
+      isLastItemOfCategory: itemIndex === itemCats.length - 1,
+      isLastSection:
+        catIndex === data.categories.length - 1 &&
+        itemIndex === itemCats.length - 1,
+    }));
+  });
+
   return (
     <Document title="Stock Report (Category, Item & Brand Wise)" author={config.shopName}>
-      {data.categories.map((category, catIndex) => {
-        const catItems = categoryItems(category);
-        const isLast = catIndex === data.categories.length - 1;
-        return (
-          <Page
-            key={catIndex}
-            size="A4"
-            orientation="portrait"
-            style={[s.page, { paddingTop: MARGIN + compactH + 4 }]}
-          >
-            <FixedHeader
-              data={data}
-              config={config}
-              categoryName={category.name}
+      {sections.map(
+        ({ category, catIndex, itemCat, itemIndex, isLastItemOfCategory, isLastSection }) => {
+          const catItems = categoryItems(category);
+          const itemItems = itemCat.brands.flatMap((b) => b.items);
+          const itemTotal = itemCat.name ? (
+            <Row
+              cells={totalCells(`${itemCat.name} Total`, itemItems, data)}
               cols={cols}
-              compactH={compactH}
+              style={s.itemTotal}
             />
-            {/* First page only (flow starts there): reserve the extra
-                height the full report header needs beyond the compact
-                bar+headings already reserved by page paddingTop. */}
-            <View style={{ height: FULL_EXTRA }} wrap={false} />
-            {category.items.map((itemCat, itemIndex) => {
-              const itemItems = itemCat.brands.flatMap((b) => b.items);
-              const itemBar = itemCat.name ? (
-                <Text style={s.itemBar}>{itemCat.name}</Text>
-              ) : null;
-              const itemTotal = itemCat.name ? (
-                <Row
-                  cells={totalCells(`${itemCat.name} Total`, itemItems, data)}
-                  cols={cols}
-                  style={s.itemTotal}
-                />
-              ) : null;
-              return (
-                <React.Fragment key={itemIndex}>
-                  {itemCat.brands.map((brand, brandIndex) =>
-                    brandSection(
-                      brand,
-                      brandIndex,
-                      brandIndex === 0 ? itemBar : null,
-                      brandIndex === itemCat.brands.length - 1 ? itemTotal : null
-                    )
-                  )}
-                </React.Fragment>
-              );
-            })}
-            {/* Category total kept with the grand total on the last
-                category so neither orphans alone at a page top */}
-            <View wrap={false}>
-              <Row
-                cells={totalCells(`Category Total — ${category.name}`, catItems, data)}
+          ) : null;
+          const pageCompactH = compactH + (itemCat.name ? ITEM_BAR_H : 0);
+          return (
+            <Page
+              key={`${catIndex}-${itemIndex}`}
+              size="A4"
+              orientation="portrait"
+              style={[s.page, { paddingTop: MARGIN + pageCompactH + 4 }]}
+            >
+              <FixedHeader
+                data={data}
+                config={config}
+                categoryName={category.name}
+                itemName={itemCat.name}
                 cols={cols}
-                style={s.categoryTotal}
+                compactH={pageCompactH}
               />
-              {isLast && branchMode ? (
-                // Aligned under the branch columns, like every subtotal.
-                <Row
-                  cells={totalCells('Grand Total', allItems, data)}
-                  cols={cols}
-                  style={[s.categoryTotal, { borderTopWidth: 1.6, borderTopColor: INK }]}
-                />
-              ) : isLast ? (
-                <View style={s.grandTotal}>
-                  <Text>Grand Total</Text>
-                  <Text>
-                    Qty: {num(grandQty)}
-                    {data.includePrices ? `    Stock Value: ${formatTaka(grandValue)}` : ''}
-                  </Text>
+              {/* First page only (flow starts there): reserve the extra
+                  height the full report header needs beyond the compact
+                  bars+headings already reserved by page paddingTop. */}
+              <View style={{ height: FULL_EXTRA }} wrap={false} />
+              {itemCat.brands.map((brand, brandIndex) =>
+                brandSection(
+                  brand,
+                  brandIndex,
+                  brandIndex === itemCat.brands.length - 1 ? itemTotal : null
+                )
+              )}
+              {/* Item total with no brands to carry it (empty section) */}
+              {itemCat.brands.length === 0 ? itemTotal : null}
+              {/* Category total after its last item category, kept with
+                  the grand total on the last section so neither
+                  orphans alone at a page top */}
+              {isLastItemOfCategory ? (
+                <View wrap={false}>
+                  <Row
+                    cells={totalCells(`Category Total — ${category.name}`, catItems, data)}
+                    cols={cols}
+                    style={s.categoryTotal}
+                  />
+                  {isLastSection && branchMode ? (
+                    // Aligned under the branch columns, like every subtotal.
+                    <Row
+                      cells={totalCells('Grand Total', allItems, data)}
+                      cols={cols}
+                      style={[s.categoryTotal, { borderTopWidth: 1.6, borderTopColor: INK }]}
+                    />
+                  ) : isLastSection ? (
+                    <View style={s.grandTotal}>
+                      <Text>Grand Total</Text>
+                      <Text>
+                        Qty: {num(grandQty)}
+                        {data.includePrices ? `    Stock Value: ${formatTaka(grandValue)}` : ''}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
-            </View>
-            {isLast && data.notes?.length ? (
-              <View style={s.notes}>
-                {data.notes.map((n, i) => (
-                  <Text key={i}>• {n}</Text>
-                ))}
+              {isLastSection && data.notes?.length ? (
+                <View style={s.notes}>
+                  {data.notes.map((n, i) => (
+                    <Text key={i}>• {n}</Text>
+                  ))}
+                </View>
+              ) : null}
+              <View style={s.footer} fixed>
+                <Text>Printed: {data.printedAt}</Text>
+                <Text
+                  render={({ pageNumber, totalPages }: any) =>
+                    `Page ${pageNumber} of ${totalPages}`
+                  }
+                />
               </View>
-            ) : null}
-            <View style={s.footer} fixed>
-              <Text>Printed: {data.printedAt}</Text>
-              <Text
-                render={({ pageNumber, totalPages }: any) =>
-                  `Page ${pageNumber} of ${totalPages}`
-                }
-              />
-            </View>
-          </Page>
-        );
-      })}
+            </Page>
+          );
+        }
+      )}
     </Document>
   );
 }

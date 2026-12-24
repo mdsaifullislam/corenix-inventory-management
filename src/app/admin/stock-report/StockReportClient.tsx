@@ -242,11 +242,19 @@ export default function StockReportClient() {
   let rowIndex = 0;
 
   // Rough page estimate so a huge print is never a surprise: with serials
-  // a portrait page holds ~7 products (header repeated per category),
-  // without serials ~20. Grouped reports also waste part-pages per
-  // category, so this stays an estimate, labelled as such.
+  // a portrait page holds ~7 products, without serials ~20, and every
+  // item category starts on a fresh page (part-pages per item category),
+  // so the section count is a floor. Estimate, labelled as such.
+  const itemSectionCount = groupedRows.reduce(
+    (a, g) => a + Math.max(1, g.items.length),
+    0
+  );
   const estimatedPages = totalRows
-    ? Math.max(1, Math.ceil(totalRows / (includeSerials ? 7 : 24)))
+    ? Math.max(
+        1,
+        itemSectionCount,
+        Math.ceil(totalRows / (includeSerials ? 7 : 24))
+      )
     : 0;
 
   return (
@@ -267,9 +275,9 @@ export default function StockReportClient() {
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
             {selectedCategory
               ? selectedCategory.depth === 0
-                ? `${selectedCategory.name} — item category wise, then brand wise inside each item (e.g. ${selectedCategory.name} → Keyboard → brand): items alphabetical, brand subtotal, item category total, category total, grand total last. Subcategories are included.`
+                ? `${selectedCategory.name} — item category wise, then brand wise inside each item (e.g. ${selectedCategory.name} → Keyboard → brand): every item category starts on a fresh page in the PDF with a new header, items alphabetical, brand subtotal, item category total, category total, grand total last. Subcategories are included.`
                 : `${selectedCategory.name} — brand wise: every ${selectedCategory.name} brand with its items, quantity, rate and stock value. Subcategories are included.`
-              : 'All Categories — prints root category wise, then item category, then brand inside each (e.g. Accessories → Keyboard → Logitech): every root category starts a fresh page in the PDF, item categories, brands and items alphabetical, subtotals at each level, grand total last. Selecting a root category shows its item categories; selecting an item (e.g. Keyboard) shows that item brand wise.'}
+              : 'All Categories — prints root category wise, then item category, then brand inside each (e.g. Accessories → Keyboard → Logitech): every item category starts on a fresh page in the PDF with a new header, item categories, brands and items alphabetical, subtotals at each level, grand total last. Selecting a root category shows its item categories; selecting an item (e.g. Keyboard) shows that item brand wise.'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -528,14 +536,33 @@ export default function StockReportClient() {
                           </span>
                         </td>
                       </tr>
-                      {group.items.map((itemCat) => (
+                      {group.items.map((itemCat, itemIndex) => (
                         <React.Fragment key={itemCat.name || '(brand-only)'}>
+                          {/* Every item category starts on a fresh PDF
+                              page with a new header — show that break
+                              in the preview between item categories. */}
+                          {itemIndex > 0 && (
+                            <tr aria-hidden="true">
+                              <td
+                                colSpan={colSpan}
+                                className="px-3 pt-3 pb-1 text-center text-[11px] font-medium"
+                                style={{
+                                  color: 'var(--pa-text-muted)',
+                                  borderTop: '3px dashed var(--pa-border)',
+                                }}
+                              >
+                                — page break · {itemCat.name || group.name} starts on a
+                                new page in the PDF —
+                              </td>
+                            </tr>
+                          )}
                           {itemCat.name && (
                             <tr style={{ background: '#d1d5db' }}>
                               <td colSpan={colSpan} className="px-3 py-1.5 font-bold" style={{ color: '#111827' }}>
                                 {itemCat.name}
                                 <span className="font-medium opacity-60">
                                   {' '}· {itemCat.totalProducts} products · {itemCat.brands.length} brands
+                                  {' '}· starts on a new page
                                 </span>
                               </td>
                             </tr>

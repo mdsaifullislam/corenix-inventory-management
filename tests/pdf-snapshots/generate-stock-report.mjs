@@ -144,6 +144,7 @@ assert(p1.includes('Category: Monitor') && !p1.includes('(continued)'), 'page 1 
 assert(p1.includes('Gaming Monitor'), 'page 1 item category heading');
 assert(p1.includes('Brand: ASUS'), 'page 1 brand header');
 assert(p2.includes('Category: Monitor (continued)'), 'page 2 continued bar');
+assert(p2.includes('Gaming Monitor (continued)'), 'page 2 item continued bar');
 assert(last.includes('Category: Keyboard'), 'last page keyboard category');
 assert(last.includes('Brand: Fantech') && last.includes('Brand: Logitech'), 'keyboard brands');
 assert(last.includes('Brand Subtotal'), 'brand subtotal');
@@ -369,38 +370,146 @@ const allFile = join(here, 'stock-report-all-category-brand-wise.pdf');
 writeFileSync(allFile, allBuffer);
 const allText = execSync(`pdftotext -layout ${allFile} -`, { encoding: 'utf8' });
 const allPages = allText.split('\f').filter((p) => p.trim().length > 0);
-assert.strictEqual(allPages.length, 3, 'each root category starts a fresh page');
-// Page 1: Accessories -> Keyboard -> brands, then Mouse -> brands.
-assert(allPages[0].includes('Category: Accessories'), 'page 1 Accessories');
+// Every item category starts on a fresh page with a new full header
+// (Saiful: Bluetooth Headphone never mid-page): Accessories Keyboard,
+// Accessories Mouse, Component Motherboard, Component RAM, Monitor
+// 4K Monitor, Monitor Gaming Monitor = 6 pages.
+assert.strictEqual(allPages.length, 6, 'each item category starts a fresh page');
+const itemPages = [
+  ['Accessories', 'Keyboard'],
+  ['Accessories', 'Mouse'],
+  ['Component', 'Motherboard'],
+  ['Component', 'RAM'],
+  ['Monitor', '4K Monitor'],
+  ['Monitor', 'Gaming Monitor'],
+];
+itemPages.forEach(([cat, itemName], i) => {
+  const page = allPages[i];
+  assert(page.includes('Stock Report (Category, Item & Brand Wise)'), `full header title on ${itemName} first page`);
+  assert(page.includes('As on:') && page.includes('Mobile:'), `full header meta on ${itemName} first page`);
+  assert(page.includes(`Category: ${cat}`) && !page.includes('(continued)'), `category bar on ${itemName} page`);
+  assert(page.includes(itemName), `item heading on its own page: ${itemName}`);
+  assert(page.includes(`${itemName} Total`), `item total ends ${itemName} pages`);
+  // No other item category heading/total shares this page.
+  for (const [, other] of itemPages) {
+    if (other !== itemName) {
+      assert(!page.includes(`${other} Total`), `${other} total not on ${itemName} page`);
+    }
+  }
+});
+// Page 1: Accessories -> Keyboard -> brands only (Mouse is page 2).
 assert(
   allPages[0].indexOf('Keyboard') < allPages[0].indexOf('Brand: Fantech') &&
     allPages[0].indexOf('Brand: Fantech') < allPages[0].indexOf('Brand: Logitech') &&
-    allPages[0].indexOf('Keyboard Total') <
-      allPages[0].indexOf('Mouse') &&
-    allPages[0].indexOf('Mouse') < allPages[0].indexOf('Brand: Razer') &&
-    allPages[0].indexOf('Mouse Total') <
-      allPages[0].indexOf('Category Total — Accessories'),
-  'page 1 hierarchy Accessories -> Keyboard/Mouse -> brand with totals in order'
+    allPages[0].indexOf('Brand: Logitech') < allPages[0].indexOf('Keyboard Total'),
+  'page 1 hierarchy Accessories -> Keyboard -> brand with total in order'
 );
 assert(allPages[0].includes('(Gaming Keyboard)'), 'leaf context under Keyboard item');
-assert(!allPages[0].includes('Category: Component'), 'no next category on page 1');
-assert(allPages[1].includes('Category: Component'), 'page 2 Component');
+assert(!allPages[0].includes('Category Total — Accessories'), 'category total after last item, not page 1');
+assert(allPages[1].includes('Brand: Razer'), 'Mouse brands on Mouse page');
+assert(allPages[1].includes('Category Total — Accessories'), 'Accessories total after Mouse (last item)');
 assert(
-  allPages[1].indexOf('Motherboard') < allPages[1].indexOf('Brand: ASUS') &&
-    allPages[1].indexOf('Motherboard Total') <
-      allPages[1].indexOf('RAM') &&
-    allPages[1].indexOf('Brand: Corsair') <
-      allPages[1].indexOf('RAM Total'),
-  'Component hierarchy Motherboard/RAM -> brand'
+  allPages[2].indexOf('Motherboard') < allPages[2].indexOf('Brand: ASUS'),
+  'Component -> Motherboard -> brand'
 );
-assert(allPages[2].includes('Category: Monitor'), 'page 3 Monitor');
-assert(allPages[2].includes('4K Monitor Total'), '4K Monitor item total');
-assert(allPages[2].includes('Brand Subtotal — ASUS'), 'Monitor ASUS subtotal separate from Component ASUS');
-assert(allPages[2].includes('Category Total — Monitor'), 'Monitor category total');
-assert(allPages[2].includes('Grand Total') && allPages[2].includes('Qty: 103'), 'grand total last page');
-assert(!allPages[0].includes('Grand Total') && !allPages[1].includes('Grand Total'), 'grand total only last');
+assert(allPages[3].includes('Brand: Corsair'), 'RAM brands on RAM page');
+assert(allPages[3].includes('Category Total — Component'), 'Component total after RAM (last item)');
+assert(allPages[5].includes('Brand Subtotal — ASUS'), 'Monitor ASUS subtotal separate from Component ASUS');
+assert(allPages[5].includes('Category Total — Monitor'), 'Monitor category total');
+assert(allPages[5].includes('Grand Total') && allPages[5].includes('Qty: 103'), 'grand total last page');
+assert(
+  allPages.slice(0, 5).every((p) => !p.includes('Grand Total')),
+  'grand total only last'
+);
 console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
 
+
+// Item category new page (Saiful screenshot): Bluetooth Headphone
+// must start on a fresh page with a new full header, not mid-page
+// after Bluetooth Adapter. A long item category flows to continued
+// pages (continued bars only), then the next item category starts
+// fresh again with the full header.
+{
+  let btSl = 0;
+  const btItem = (name, qty, rate) => ({
+    sl: ++btSl, code: `BT-${btSl}`, name, unit: 'Pcs', qty, rate, value: qty * rate,
+  });
+  const btData = {
+    categories: [
+      {
+        name: 'Accessories',
+        items: [
+          {
+            name: 'Bluetooth Adapter',
+            brands: [{ name: 'TP-Link', items: [btItem('TP-Link UB500 Bluetooth Adapter', 9, 950)] }],
+          },
+          {
+            name: 'Bluetooth Headphone',
+            brands: [
+              {
+                name: 'ACEFAST',
+                items: Array.from({ length: 40 }, (_, i) =>
+                  btItem(`ACEFAST Bluetooth Headphone Model ${i + 1}`, 6, 2450)
+                ),
+              },
+              { name: 'QCY', items: [btItem('QCY T13 Bluetooth Headphone', 14, 1850)] },
+            ],
+          },
+          {
+            name: 'Bluetooth Speaker',
+            brands: [{ name: 'QCY', items: [btItem('QCY SP7 Bluetooth Speaker', 5, 3200)] }],
+          },
+        ],
+      },
+    ],
+    asOnLabel: '24 Dec 2026',
+    branchLabel: 'All Branches',
+    filterLabel: 'All products',
+    printedAt: '24 Dec 2026, 13:21',
+    includeSerials: false,
+    includePrices: true,
+    notes: [],
+  };
+  const btBuffer = await renderToBuffer(
+    React.createElement(StockReportDocument, { data: btData, config })
+  );
+  const btFile = join(here, 'stock-report-item-new-page.pdf');
+  writeFileSync(btFile, btBuffer);
+  const btPages = execSync(`pdftotext -layout ${btFile} -`, { encoding: 'utf8' })
+    .split('\f')
+    .filter((p) => p.trim().length > 0);
+  // Adapter 1 page + Headphone flows (2 pages) + Speaker 1 page.
+  assert.strictEqual(btPages.length, 4, 'adapter + headphone x2 + speaker pages');
+  assert(btPages[0].includes('Bluetooth Adapter') && btPages[0].includes('Bluetooth Adapter Total'), 'adapter own page');
+  assert(!btPages[0].includes('Bluetooth Headphone'), 'headphone not mid-page after adapter');
+  assert(
+    btPages[1].includes('Stock Report (Category, Item & Brand Wise)') &&
+      btPages[1].includes('Category: Accessories') &&
+      btPages[1].includes('Bluetooth Headphone') &&
+      btPages[1].includes('Brand: ACEFAST'),
+    'headphone fresh page with full header + category/item bars'
+  );
+  assert(!btPages[1].includes('(continued)'), 'headphone first page not continued');
+  assert(
+    btPages[2].includes('Category: Accessories (continued)') &&
+      btPages[2].includes('Bluetooth Headphone (continued)'),
+    'headphone continued page bars'
+  );
+  assert(
+    !btPages[2].includes('Stock Report (Category, Item & Brand Wise)'),
+    'no full header on continued page'
+  );
+  assert(btPages[2].includes('Bluetooth Headphone Total'), 'item total ends headphone pages');
+  assert(
+    btPages[3].includes('Stock Report (Category, Item & Brand Wise)') &&
+      btPages[3].includes('Bluetooth Speaker') &&
+      btPages[3].includes('Category Total — Accessories') &&
+      btPages[3].includes('Grand Total'),
+    'speaker fresh page, category + grand totals last'
+  );
+  console.log(`wrote ${btFile} (${(btBuffer.length / 1024).toFixed(0)} KB)`);
+  console.log('item category new page OK');
+}
 
 // Brands are not categories: brand nodes in the tree are detected so
 // the dropdown hides them and grouping rolls up to the real category.
