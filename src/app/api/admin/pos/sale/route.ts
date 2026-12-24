@@ -5,6 +5,7 @@ import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
+import { expandSerialField, markPartnerSerialsSold, purchaseInventoryCountedQty } from '@/lib/partner-invoices';
 
 /**
  * POS counter sale.
@@ -411,7 +412,8 @@ export async function POST(req: NextRequest) {
                 409
               );
             }
-            if (l.serialNumber && l.serialNumber.toUpperCase() !== String(oh.serial_number).toUpperCase()) {
+            const ohSerials = expandSerialField(oh.serial_number, Number(oh.quantity || 1));
+            if (l.serialNumber && !ohSerials.some((x) => x.toUpperCase() === l.serialNumber!.toUpperCase())) {
               throw new PosError(`Serial number does not match other-house item "${oh.product_name}".`);
             }
             if (!oh.product_id) {
@@ -433,14 +435,18 @@ export async function POST(req: NextRequest) {
                   : Math.round(Number(oh.unit_cost) * 1.08)
               );
               const unitCost = round2(Number(oh.unit_cost) || 0);
+              const ohSerials = expandSerialField(oh.serial_number, Number(oh.quantity || 1));
+              const chosenSerial = l.serialNumber
+                ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
+                : ohSerials[0];
               return {
                 isOtherHouse: true,
                 ohId: oh.id,
                 productId: Number(oh.product_id),
                 productName: oh.product_name,
                 sku: oh.tracking_number,
-                barcode: oh.serial_number,
-                serialNumber: oh.serial_number,
+                barcode: chosenSerial,
+                serialNumber: chosenSerial,
                 unitPrice,
                 unitCost,
                 quantity: 1,
@@ -599,15 +605,37 @@ export async function POST(req: NextRequest) {
             savedItems.push({ ...item, id: orderItemId, orderId });
 
             if (item.isOtherHouse) {
-              // Status only: paid_at records paying the house, which has
-              // not happened at the till.
-              const [upd] = await conn.query<any>(
-                `UPDATE other_house_purchases SET status = 'sold', updated_at = NOW()
-                 WHERE id = ? AND status = 'in_stock'`,
-                [item.ohId]
-              );
-              if (!upd.affectedRows) {
-                throw new PosError(`Other-house item "${item.productName}" was just sold.`, 409);
+              // Inventory-counted line sold via a stale other-house cart:
+              // deduct branch inventory + flip the serial, exactly once,
+              // same as a regular sale. Not-counted lines: status only.
+              // paid_at records paying the house, which has not happened
+              // at the till, so it is never touched here.
+              const countedQty = await purchaseInventoryCountedQty(conn, item.ohId);
+              if (countedQty > 0) {
+                const [invUpd] = await conn.query<any>(
+                  `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
+                   WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
+                  [item.productId, branchId]
+                );
+                if (!invUpd.affectedRows) {
+                  throw new PosError(`Insufficient stock for "${item.productName}" at ${branch.name}.`, 409);
+                }
+                await conn.query(
+                  `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
+                   VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
+                  [item.productId, branchId, orderId, item.unitCost, `POS Sale #${orderNumber} (partner unit SN: ${item.serialNumber})`, user.id]
+                );
+              }
+              if (item.serialNumber) {
+                const [flip] = await conn.query<any>(
+                  `UPDATE product_serials SET status = 'sold', order_id = ?, order_item_id = ?, sold_at = NOW(), updated_at = NOW()
+                   WHERE lower(serial_number) = lower(?) AND product_id = ? AND status IN ('available', 'reserved')`,
+                  [orderId, orderItemId, item.serialNumber, item.productId]
+                );
+                if (countedQty > 0 && !flip.affectedRows) {
+                  throw new PosError(`Serial "${item.serialNumber}" was just sold.`, 409);
+                }
+                await markPartnerSerialsSold(conn, [item.serialNumber]);
               }
             } else {
               if (item.serialId) {
@@ -620,6 +648,10 @@ export async function POST(req: NextRequest) {
                 if (!upd.affectedRows) {
                   throw new PosError(`Serial "${item.serialNumber}" was just sold.`, 409);
                 }
+                // Partner-purchased unit sold as regular stock: flip its
+                // purchase line to 'sold' when the last unit goes. The
+                // house payable (purchase due) is unchanged.
+                await markPartnerSerialsSold(conn, [item.serialNumber]);
               }
             }
           }

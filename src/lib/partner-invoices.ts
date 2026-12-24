@@ -1,4 +1,5 @@
 import { ensureSchema, query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
+import { isLineFullySold, remainingSerials, serialKey } from '@/lib/partner-stock-shared';
 import {
   deriveStatus, invoiceMoney, roundMoney, validatePaymentAmount, PartnerPaymentError,
   allocateHousePaymentFifo, parseLedgerDate,
@@ -318,18 +319,20 @@ export function expandSerialField(serialField: string | null | undefined, quanti
 // ---------------------------------------------------------------------------
 // Stock / serial model (one physical unit, sellable once)
 //
-// A partner-house purchase line with status 'in_stock' IS the sellable unit:
-// POS lists it as its own item and the partner-sale picker offers it. The
-// same unit must therefore NOT also sit in regular inventory quantity or as
-// an 'available' product_serial — that listed one unit twice and let it be
-// sold twice (once as the other-house item, once as regular stock, neither
-// sale clearing the other). So purchases never add inventory quantity; the
-// serial is registered as 'reserved' (findable in the Serial Directory, but
-// not offered by POS regular serial pickers / storefront stock). Selling the
-// unit (partner sale) flips reserved -> sold; deleting the purchase removes
-// the reserved serial. Legacy lines that DID add inventory are recognised by
-// their inventory_transactions row (reference_type='other_house_purchase')
-// and reversed/deducted against inventory exactly once.
+// A catalogue-linked partner purchase IS regular branch stock: it adds
+// inventory quantity at the branch and registers its serials 'available',
+// marked by an inventory_transactions row (reference_type=
+// 'other_house_purchase', reference_id = purchase line id, quantity = units
+// counted). Stock report, storefront quantity and inventory-synced status
+// therefore reflect the purchase immediately. The unit is listed once — as
+// the regular product (POS other-house listing skips inventory-counted
+// lines) — and every sale path deducts the inventory exactly once, flips
+// the serial to 'sold' and flips the purchase line to 'sold' when its last
+// unit goes (markPartnerSerialsSold). Deleting the purchase reverses the
+// marker quantity; deleting a sale restores what it deducted. Lines with
+// no catalogue product, or created with addToInventory: false, exist only
+// on the invoice line (serial 'reserved' when linked) and sell through the
+// POS other-house / partner-sale pickers as before.
 // ---------------------------------------------------------------------------
 
 /** Error with an HTTP status, thrown inside stock transactions. */
@@ -445,7 +448,7 @@ export function ensurePartnerInvoiceTables(): Promise<boolean> {
 }
 
 // Register purchased units in the central serial registry (product_serials)
-// as 'reserved' — see the stock model above. A serial left 'sold' by an
+// — 'available' for inventory-counted purchases, 'reserved' otherwise. A serial left 'sold' by an
 // earlier life may be bought back and is re-registered; a serial that is
 // still live (available/reserved/rma/damaged) is a duplicate and throws
 // instead of being silently skipped while stock was added anyway.
@@ -454,7 +457,7 @@ export async function registerPurchaseSerials(
   branchId: number,
   serials: string[],
   conn?: DbConnection,
-  status: string = 'reserved'
+  status: string = 'available'
 ) {
   for (const s of serials) {
     if (!s) continue;
@@ -493,5 +496,112 @@ export async function unregisterPurchaseSerials(
     }
     if (opts.conn) await opts.conn.query(sql, params);
     else await query(sql, params);
+  }
+}
+
+/**
+ * Add a partner purchase line's units to branch inventory and write the
+ * marker transaction that every reversal/deduction keys off. Locks the
+ * inventory row first (no unique index on product_id+branch_id in the
+ * Dec-3 schema, so no ON CONFLICT upsert).
+ */
+export async function addPurchaseInventory(
+  conn: DbConnection,
+  opts: { lineId: number; productId: number; branchId: number; quantity: number; unitCost: number; userId: number; invoiceNo: string; houseName: string }
+) {
+  const [invRows] = await conn.query<any[]>(
+    `SELECT id FROM inventory WHERE product_id = ? AND branch_id = ? ORDER BY id FOR UPDATE`,
+    [opts.productId, opts.branchId]
+  );
+  if (invRows.length) {
+    await conn.query(
+      `UPDATE inventory SET quantity = quantity + ?, updated_at = NOW() WHERE id = ?`,
+      [opts.quantity, invRows[0].id]
+    );
+  } else {
+    await conn.query(
+      `INSERT INTO inventory (product_id, branch_id, quantity, reserved_qty, min_stock_level) VALUES (?, ?, ?, 0, 5)`,
+      [opts.productId, opts.branchId, opts.quantity]
+    );
+  }
+  await conn.query(
+    `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by)
+     VALUES (?, ?, 'purchase_receipt', ?, 'other_house_purchase', ?, ?, ?, ?)`,
+    [opts.productId, opts.branchId, opts.quantity, opts.lineId, opts.unitCost,
+     `Partner purchase ${opts.invoiceNo} from ${opts.houseName}`, opts.userId]
+  );
+}
+
+/** Units of a purchase line already counted in inventory (marker sum). */
+export async function purchaseInventoryCountedQty(conn: DbConnection, lineId: number): Promise<number> {
+  const [rows] = await conn.query<any[]>(
+    `SELECT COALESCE(SUM(quantity), 0) AS qty FROM inventory_transactions
+     WHERE reference_type = 'other_house_purchase' AND reference_id = ?`,
+    [lineId]
+  );
+  return Number(rows?.[0]?.qty || 0);
+}
+
+async function partnerLinesForSerials(conn: DbConnection, serials: string[], statuses: string[]) {
+  if (!serials.length) return [];
+  const keys = new Set(serials.map(serialKey));
+  const [lines] = await conn.query<any[]>(
+    `SELECT * FROM other_house_purchases WHERE status IN (${statuses.map(() => '?').join(',')}) ORDER BY id FOR UPDATE`,
+    statuses
+  );
+  return (lines || []).filter((l: any) =>
+    expandSerialField(l.serial_number, Number(l.quantity || 1)).some((x) => keys.has(serialKey(x)))
+  );
+}
+
+async function soldSerialKeys(conn: DbConnection, line: any): Promise<Set<string>> {
+  const serials = expandSerialField(line.serial_number, Number(line.quantity || 1));
+  const sold = new Set<string>();
+  if (!serials.length) return sold;
+  const [registry] = await conn.query<any[]>(
+    `SELECT serial_number FROM product_serials
+     WHERE status = 'sold' AND lower(serial_number) IN (${serials.map(() => 'lower(?)').join(',')})`,
+    serials
+  );
+  for (const r of registry || []) sold.add(serialKey(r.serial_number));
+  const lineCreated = new Date(line.created_at).getTime() || 0;
+  const [sales] = await conn.query<any[]>(
+    `SELECT serial_number, quantity, created_at FROM other_house_sales WHERE status = 'completed'`
+  );
+  for (const r of sales || []) {
+    if ((new Date(r.created_at).getTime() || 0) <= lineCreated) continue;
+    for (const x of expandSerialField(r.serial_number, Number(r.quantity || 1))) sold.add(serialKey(x));
+  }
+  return sold;
+}
+
+/**
+ * After serials were sold through any path (POS regular, online delivery),
+ * flip each containing purchase line to 'sold' once its last unit is gone.
+ * Partial sales keep the line 'in_stock'. Payable/money rows are untouched:
+ * the house is still owed the purchase due until settled.
+ */
+export async function markPartnerSerialsSold(conn: DbConnection, serials: string[]) {
+  for (const line of await partnerLinesForSerials(conn, serials, ['in_stock'])) {
+    const lineSerials = expandSerialField(line.serial_number, Number(line.quantity || 1));
+    if (isLineFullySold(lineSerials, await soldSerialKeys(conn, line))) {
+      await conn.query(
+        `UPDATE other_house_purchases SET status = 'sold', updated_at = NOW() WHERE id = ? AND status = 'in_stock'`,
+        [line.id]
+      );
+    }
+  }
+}
+
+/** Reverse of markPartnerSerialsSold when a sale/order is undone. */
+export async function restorePartnerSerials(conn: DbConnection, serials: string[]) {
+  for (const line of await partnerLinesForSerials(conn, serials, ['sold'])) {
+    const lineSerials = expandSerialField(line.serial_number, Number(line.quantity || 1));
+    if (remainingSerials(lineSerials, await soldSerialKeys(conn, line)).length > 0) {
+      await conn.query(
+        `UPDATE other_house_purchases SET status = 'in_stock', updated_at = NOW() WHERE id = ? AND status = 'sold'`,
+        [line.id]
+      );
+    }
   }
 }

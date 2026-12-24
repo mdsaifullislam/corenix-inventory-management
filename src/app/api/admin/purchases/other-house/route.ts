@@ -5,7 +5,7 @@ import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/a
 import {
   normName, deriveStatus, getInvoiceByNo, nextPurchaseInvoiceNo, applyInvoicePayment,
   expandSerialField, registerPurchaseSerials, unregisterPurchaseSerials,
-  validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock, PartnerStockError,
+  validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock, PartnerStockError, addPurchaseInventory,
   PartnerPaymentError,
 } from '@/lib/partner-invoices';
 
@@ -16,11 +16,11 @@ export const dynamic = 'force-dynamic';
 // partner_invoices (type='purchase') is the money record; other_house_purchases
 // rows are its line items (invoice_id). Payments go through applyInvoicePayment.
 //
-// Stock model (see partner-invoices.ts): an 'in_stock' purchase line IS the
-// sellable unit (POS other-house item + partner-sale picker). Purchases do
-// NOT add regular inventory quantity and serials register as 'reserved', so
-// one physical unit can only be sold once. `addToInventory: false` additionally
-// skips serial registration (unit exists only on the invoice line).
+// Stock model (see partner-invoices.ts): a catalogue-linked purchase adds
+// branch inventory quantity + 'available' serials (marker transaction), so
+// stock qty / stock report / inventory-synced status update immediately and
+// the unit sells once as regular stock. `addToInventory: false` or no
+// catalogue product keeps the unit on the invoice line only.
 
 export async function GET() {
   try {
@@ -237,11 +237,17 @@ export async function POST(req: NextRequest) {
         }
         insertedIds.push(insertResult.insertId);
 
-        // Register serials as 'reserved' only — never inventory quantity or
-        // 'available' serials, or the unit becomes sellable a second time as
-        // regular stock (see stock model note at the top).
+        // Inventory-counted purchase: serials 'available' + branch inventory
+        // quantity with the marker transaction (see stock model). The POS
+        // other-house listing skips counted lines, so the unit is listed
+        // once, as the regular product.
         if (addToInventory && it.productId) {
-          await registerPurchaseSerials(it.productId, branchId, it.serials, conn);
+          await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'available');
+          await addPurchaseInventory(conn, {
+            lineId: insertResult.insertId, productId: it.productId, branchId,
+            quantity: it.quantity, unitCost: it.unitCost, userId: user.id,
+            invoiceNo, houseName: canonicalHouse,
+          });
         }
       }
 
@@ -362,7 +368,7 @@ export async function DELETE(req: NextRequest) {
         }
 
         if (line.status === 'in_stock' && line.product_id) {
-          // Legacy lines added regular inventory quantity, marked by an
+          // Inventory-counted lines added branch quantity, marked by an
           // inventory_transactions row. Reverse exactly that, atomically;
           // refuse (rather than clamp to zero) if the quantity is no longer
           // there because units left regular stock another way.

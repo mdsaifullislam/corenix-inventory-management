@@ -6,6 +6,7 @@ import {
   ORDER_STATUSES, PAYMENT_STATUSES, ORDER_TRANSITIONS, isOrderTransitionAllowed,
   stockTransition, planPayment, dueAmountFor, type PaymentStatus,
 } from '@/lib/checkout';
+import { expandSerialField, markPartnerSerialsSold, restorePartnerSerials } from '@/lib/partner-invoices';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -284,6 +285,9 @@ export async function PATCH(req: NextRequest) {
               );
             }
             serialsAssigned += serials.length;
+            // Partner-purchased units delivered online: flip the purchase
+            // line to 'sold' when its last unit goes (payable unchanged).
+            await markPartnerSerialsSold(conn, serials.map((x: any) => x.serial_number));
             await conn.query(
               `UPDATE order_items SET serial_number = ?, barcode = COALESCE(barcode, ?) WHERE id = ?`,
               [
@@ -295,6 +299,10 @@ export async function PATCH(req: NextRequest) {
           }
         } else if (order.order_status === 'delivered') {
           // Leaving delivered: free this order's sold serials.
+          const [orderSerialRows] = await conn.query<any[]>(
+            `SELECT serial_number FROM product_serials WHERE order_id = ? AND status = 'sold'`,
+            [orderId]
+          );
           const backToReserved = !terminal; // delivered -> shipped
           const [freed] = await conn.query<any>(
             backToReserved
@@ -307,6 +315,7 @@ export async function PATCH(req: NextRequest) {
             [orderId]
           );
           serialsFreed = freed?.affectedRows ?? 0;
+          await restorePartnerSerials(conn, (orderSerialRows || []).map((r: any) => r.serial_number));
           if (terminal) {
             await conn.query(
               `UPDATE order_items SET serial_number = NULL WHERE order_id = ?`,

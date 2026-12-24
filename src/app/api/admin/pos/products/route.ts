@@ -121,7 +121,11 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 3. Fetch available Other House items (Lend/Purchased from external dealers)
+    // 3. Fetch available Other House items (Lend/Purchased from external dealers).
+    // Inventory-counted purchase lines are excluded: their units already sit
+    // in regular branch stock above (quantity + available serials), so listing
+    // them again would offer one unit twice. Only unlinked / not-counted
+    // lines remain as separate other-house items.
     let ohSql = `
       SELECT
         oh.id,
@@ -138,6 +142,10 @@ export async function GET(req: NextRequest) {
         oh.status
       FROM other_house_purchases oh
       WHERE oh.branch_id = ? AND oh.status = 'in_stock'
+        AND NOT EXISTS (
+          SELECT 1 FROM inventory_transactions it
+          WHERE it.reference_type = 'other_house_purchase' AND it.reference_id = oh.id
+        )
     `;
     const ohParams: any[] = [branchId];
 

@@ -15,15 +15,12 @@ export const dynamic = 'force-dynamic';
 // partner_invoices (type='sale') is the money record; other_house_sales rows
 // are its line items (invoice_id). Collections go through applyInvoicePayment.
 //
-// Stock model (see partner-invoices.ts): a unit bought from a partner house
-// lives on its 'in_stock' purchase line (serial 'reserved' in the registry,
-// no regular inventory quantity). Selling it here flips the serial to 'sold'
-// and, once every unit on the line is gone, the line to 'sold' — no inventory
-// deduction, because none was ever added. Legacy purchase lines that DID add
-// inventory (marked by an inventory_transactions row) and own-stock units
-// (serial 'available', no purchase line) deduct inventory exactly once, with
-// an inventory_transactions marker so deleting the sale restores exactly what
-// was deducted.
+// Stock model (see partner-invoices.ts): a catalogue-linked partner purchase
+// sits in regular branch inventory (quantity + 'available' serial, marker
+// transaction). Selling it here flips the serial to 'sold', deducts the
+// inventory exactly once (marker row, so deleting the sale restores it), and
+// flips the purchase line to 'sold' once every unit is gone. Not-counted
+// lines (no catalogue product / addToInventory: false) flip status only.
 
 const serialKey = (s: string) => s.trim().toLowerCase();
 
@@ -54,8 +51,8 @@ async function completedSaleSerialTimes(conn: DbConnection, excludeInvoiceId?: n
   return sold;
 }
 
-/** Did this purchase line add regular inventory quantity (legacy model)? */
-async function legacyInventoryAdded(conn: DbConnection, purchaseLineId: number): Promise<boolean> {
+/** Did this purchase line add regular inventory quantity (marker row)? */
+async function inventoryCounted(conn: DbConnection, purchaseLineId: number): Promise<boolean> {
   const [rows] = await conn.query<any[]>(
     `SELECT id FROM inventory_transactions
      WHERE reference_type = 'other_house_purchase' AND reference_id = ? LIMIT 1`,
@@ -310,7 +307,7 @@ export async function POST(req: NextRequest) {
             if (it.productId && source.product_id && Number(source.product_id) !== it.productId) {
               throw new PartnerStockError(400, `Serial number ${serial} belongs to a different product than "${it.productName}".`);
             }
-            // A registry row for a different product is a legacy collision;
+            // A registry row for a different product is a collision;
             // never flip/deduct against another product's serial.
             const ownReg = reg && (!source.product_id || Number(reg.product_id) === Number(source.product_id)) ? reg : null;
             if (ownReg && ownReg.status === 'sold') {
@@ -319,13 +316,13 @@ export async function POST(req: NextRequest) {
             if (ownReg && ownReg.status !== 'reserved' && ownReg.status !== 'available') {
               throw new PartnerStockError(409, `Serial number ${serial} is ${ownReg.status} and cannot be sold.`);
             }
-            const legacyCounted = source.product_id ? await legacyInventoryAdded(conn, source.id) : false;
+            const counted = source.product_id ? await inventoryCounted(conn, source.id) : false;
             units.push({
               serial,
               source,
               registryRow: ownReg,
               productId: it.productId || source.product_id || null,
-              deductProductId: legacyCounted ? Number(source.product_id) : null,
+              deductProductId: counted ? Number(source.product_id) : null,
             });
           } else if (reg) {
             // Own regular stock being sold to the house.
@@ -592,14 +589,14 @@ export async function DELETE(req: NextRequest) {
             `SELECT * FROM product_serials WHERE lower(serial_number) = lower(?) FOR UPDATE`, [serial]
           );
           const reg = regRows[0] || null;
-          const legacyCounted = source?.product_id ? await legacyInventoryAdded(conn, source.id) : false;
+          const counted = source?.product_id ? await inventoryCounted(conn, source.id) : false;
           // Inventory was deducted for this unit if: marker rows exist
-          // (handled per line below), or it was an own-stock unit, or a
-          // legacy-counted partner unit sold under the old code (no marker).
-          const deductedWithoutMarker = txRows.length === 0 && (!source || legacyCounted);
+          // (handled per line below), or it was an own-stock / counted
+          // partner unit sold under code that wrote no sale marker.
+          const deductedWithoutMarker = txRows.length === 0 && (!source || counted);
 
           if (reg && reg.status === 'sold') {
-            const restoreStatus = source && !legacyCounted && txRows.length === 0 ? 'reserved' : 'available';
+            const restoreStatus = source && !counted && txRows.length === 0 ? 'reserved' : 'available';
             await conn.query(
               `UPDATE product_serials SET status = ?, sold_at = NULL, updated_at = NOW() WHERE id = ? AND status = 'sold'`,
               [restoreStatus, reg.id]
