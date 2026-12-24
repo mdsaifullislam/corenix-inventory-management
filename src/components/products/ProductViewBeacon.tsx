@@ -2,15 +2,25 @@
 
 import { useEffect } from 'react';
 import { shouldCountView, VIEW_DEDUPE_MINUTES } from '@/lib/product-views-shared';
+import { saveRecentProduct, type RecentProduct } from '@/lib/recent-products';
 
 /**
  * Counts one product view per browser session per product per
  * VIEW_DEDUPE_MINUTES. Fires after mount (real browser only, so
  * crawlers/prefetch don't count), fire-and-forget.
+ * Also saves the product to Recently Viewed (search dropdown) on
+ * every visit, even when the view count itself is deduped.
  */
-export default function ProductViewBeacon({ productId }: { productId: number }) {
+export default function ProductViewBeacon({
+  productId,
+  recent,
+}: {
+  productId: number;
+  recent?: Omit<RecentProduct, 'id'>;
+}) {
   useEffect(() => {
     if (!productId) return;
+    if (recent?.slug) saveRecentProduct({ id: productId, ...recent });
     const key = `corenix_product_view_${productId}`;
     try {
       const last = Number(sessionStorage.getItem(key) || 0) || null;

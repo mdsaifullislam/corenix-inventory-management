@@ -22,7 +22,12 @@ import {
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
-import { effectivePrice } from '@/lib/pricing';
+import { effectivePrice, formatTaka } from '@/lib/pricing';
+import {
+  readRecentProducts,
+  clearRecentProducts,
+  type RecentProduct,
+} from '@/lib/recent-products';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
@@ -53,6 +58,7 @@ export default function Navbar() {
   const [didYouMean, setDidYouMean] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [recentProducts, setRecentProducts] = useState<RecentProduct[]>([]);
   const [searchFocused, setSearchFocused] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [expandedMobileCat, setExpandedMobileCat] = useState<string | null>(null);
@@ -95,7 +101,37 @@ export default function Navbar() {
       const saved = JSON.parse(localStorage.getItem('bytex_recent_searches') || '[]');
       if (Array.isArray(saved)) setRecentSearches(saved.filter((x) => typeof x === 'string').slice(0, 6));
     } catch {}
+    setRecentProducts(readRecentProducts());
+    const onRecent = () => setRecentProducts(readRecentProducts());
+    window.addEventListener('bytex:recent-products', onRecent);
+    return () => window.removeEventListener('bytex:recent-products', onRecent);
   }, []);
+
+  // Live price + stock status for recently viewed products, refreshed
+  // each time the empty search box is focused. Snapshot is the fallback.
+  useEffect(() => {
+    if (!searchFocused || searchQuery.trim() || recentProducts.length === 0) return;
+    const controller = new AbortController();
+    fetch(`/api/products/recent?ids=${recentProducts.map((p) => p.id).join(',')}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data?.products?.length) return;
+        const live = new Map(data.products.map((p: RecentProduct) => [p.id, p]));
+        setRecentProducts((prev) =>
+          prev
+            .map((p) => {
+              const fresh = live.get(p.id);
+              return fresh ? { ...p, ...fresh } : p;
+            })
+            .filter((p) => live.has(p.id))
+        );
+      })
+      .catch(() => {});
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchFocused]);
 
   const rememberSearch = (term: string) => {
     const clean = term.trim();
@@ -232,28 +268,87 @@ export default function Navbar() {
 
           {/* Autocomplete Suggestions Dropdown */}
           {((showSuggestions && searchQuery.trim().length >= 2) ||
-            (searchFocused && !searchQuery.trim() && recentSearches.length > 0)) && (
+            (searchFocused && !searchQuery.trim() && (recentProducts.length > 0 || recentSearches.length > 0))) && (
             <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg overflow-hidden z-50 animate-fadeIn">
               <div className="p-2.5 px-3.5 border-b border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between bg-slate-50/70 dark:bg-navy-950/50">
                 <span className="flex items-center gap-1.5">
-                  <span>{searchQuery.trim() ? 'Instant Suggestions' : 'Recent Searches'}</span>
+                  <span>{searchQuery.trim() ? 'Instant Suggestions' : recentProducts.length > 0 ? 'Recently Viewed' : 'Recent Searches'}</span>
                 </span>
-                <span className="text-brand-600 dark:text-brand-400 font-semibold text-[10px]">Press Enter for full search</span>
+                {!searchQuery.trim() && recentProducts.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => { clearRecentProducts(); setRecentProducts([]); }}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-semibold text-[10px]"
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <span className="text-brand-600 dark:text-brand-400 font-semibold text-[10px]">Press Enter for full search</span>
+                )}
               </div>
-              {!searchQuery.trim() && recentSearches.length > 0 ? (
-                <ul className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {recentSearches.map((term) => (
-                    <li key={term}>
-                      <button
-                        type="button"
-                        onClick={() => { setSearchQuery(term); router.push(`/search?q=${encodeURIComponent(term)}`); }}
-                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 transition-colors"
-                      >
-                        <Search className="w-3.5 h-3.5 text-slate-400" /> {term}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {!searchQuery.trim() && (recentProducts.length > 0 || recentSearches.length > 0) ? (
+                <div className="max-h-[26rem] overflow-y-auto">
+                  {recentProducts.length > 0 && (
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                      {recentProducts.map((p) => {
+                        const status = p.stockStatus || 'In Stock';
+                        const inStock = status === 'In Stock';
+                        const out = status === 'Out Of Stock' || status === 'Out of Stock';
+                        return (
+                          <li key={p.id}>
+                            <Link
+                              href={`/${p.slug}`}
+                              onClick={() => setShowSuggestions(false)}
+                              className="px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center gap-3 transition-colors"
+                            >
+                              <span className="w-10 h-10 rounded-md bg-white dark:bg-navy-950 border border-slate-200 dark:border-slate-800 p-1 flex-shrink-0 flex items-center justify-center overflow-hidden">
+                                {p.image ? (
+                                  <OptimizedImage src={p.image} alt={p.name} width={40} height={40} sizes="40px" className="w-full h-full object-contain" />
+                                ) : (
+                                  <Search className="w-4 h-4 text-slate-300" />
+                                )}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-xs font-medium text-slate-800 dark:text-slate-200 truncate">{p.name}</span>
+                                <span className="flex items-center gap-2 mt-0.5">
+                                  <span className={`inline-flex items-center gap-1 text-[10px] font-semibold ${inStock ? 'text-brand-700 dark:text-brand-400' : out ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${inStock ? 'bg-brand-600' : out ? 'bg-red-500' : 'bg-amber-500'}`} />
+                                    {out ? 'Out of Stock' : status}
+                                  </span>
+                                  {p.price ? (
+                                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">{formatTaka(p.price)}</span>
+                                  ) : (
+                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Call for Price</span>
+                                  )}
+                                </span>
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {recentSearches.length > 0 && (
+                    <>
+                      {recentProducts.length > 0 && (
+                        <div className="px-3.5 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Recent Searches</div>
+                      )}
+                      <ul className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                        {recentSearches.map((term) => (
+                          <li key={term}>
+                            <button
+                              type="button"
+                              onClick={() => { setSearchQuery(term); router.push(`/search?q=${encodeURIComponent(term)}`); }}
+                              className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 transition-colors"
+                            >
+                              <Search className="w-3.5 h-3.5 text-slate-400" /> {term}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
               ) : suggestions.length === 0 ? (
                 <div className="p-4 space-y-3">
                   <p className="text-xs text-slate-500 dark:text-slate-400">

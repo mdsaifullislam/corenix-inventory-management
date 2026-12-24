@@ -240,7 +240,16 @@ export default async function ProductDetailPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
       <Navbar />
-      <ProductViewBeacon productId={product.id} />
+      <ProductViewBeacon
+        productId={product.id}
+        recent={{
+          name: product.name,
+          slug: product.slug,
+          image: product.primary_image || null,
+          price: currentPrice > 0 ? currentPrice : null,
+          stockStatus: displayStatus,
+        }}
+      />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 lg:py-3 [@media(min-width:1024px)_and_(max-height:920px)]:py-2 w-full">
         {/* Breadcrumb */}
