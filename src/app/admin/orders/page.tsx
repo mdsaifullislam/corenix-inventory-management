@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { showToast } from '@/components/Toast';
+import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import {
   ShoppingCart,
   Search,
@@ -17,7 +18,9 @@ import {
   CreditCard,
   Building2,
   User,
-  Phone
+  Phone,
+  Printer,
+  Download
 } from 'lucide-react';
 
 // Mirror of ORDER_TRANSITIONS in src/lib/checkout.ts (server enforces;
@@ -61,6 +64,40 @@ export default function AdminOrdersPage() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+
+  const handlePrintInvoice = (order: any) => {
+    if (!order?.id) { showToast('Order id missing', 'error'); return; }
+    postPdfInBrowser('/api/pdf/invoice', { orderId: order.id }).catch((e: any) =>
+      showToast(e?.message || 'Could not generate invoice PDF', 'error')
+    );
+  };
+
+  const handleDownloadInvoice = async (order: any) => {
+    if (!order?.id) { showToast('Order id missing', 'error'); return; }
+    try {
+      const res = await fetch('/api/pdf/invoice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: order.id }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({} as any));
+        throw new Error(data?.error || 'Could not generate invoice PDF');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Invoice-${order.order_number || order.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e: any) {
+      showToast(e?.message || 'Could not generate invoice PDF', 'error');
     }
   };
 
@@ -445,6 +482,22 @@ export default function AdminOrdersPage() {
                   <span>Total Invoiced Amount:</span>
                   <span className="text-sky-600 dark:text-cyan-400">৳{Number(selectedOrder.total_amount).toLocaleString()}</span>
                 </div>
+              </div>
+
+              {/* Print / Download */}
+              <div className="flex justify-end gap-2 pt-4 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  onClick={() => handleDownloadInvoice(selectedOrder)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Download className="w-4 h-4" /> Download
+                </button>
+                <button
+                  onClick={() => handlePrintInvoice(selectedOrder)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                >
+                  <Printer className="w-4 h-4" /> Print Invoice
+                </button>
               </div>
             </div>
           </div>
