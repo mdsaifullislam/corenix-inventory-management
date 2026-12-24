@@ -80,7 +80,6 @@ const MUTED = '#4b5563';
 const BORDER = '#9ca3af';
 const HEAD_FILL = '#e5e7eb';
 const CAT_FILL = '#374151';
-const BRAND_FILL = '#f3f4f6';
 const ITEM_FILL = '#d1d5db';
 const MARGIN = 28.35; // 10mm
 const HEADER_H = 130; // full header block height incl. bar + column headings
@@ -159,15 +158,21 @@ const s = StyleSheet.create({
     borderBottomWidth: 0.6,
     borderBottomColor: BORDER,
   },
+  // Brand heading is deliberately NOT a bar (brands are not
+  // categories): plain italic bold text, indented, light underline
+  // only. Category = dark filled bar, item category = medium gray
+  // bar, brand = text — hierarchy readable in B/W print.
   brandBar: {
-    backgroundColor: BRAND_FILL,
     fontStyle: 'italic',
     fontWeight: 'bold',
-    fontSize: 9,
-    paddingVertical: 3.5,
-    paddingHorizontal: 6,
-    borderBottomWidth: 0.6,
-    borderBottomColor: BORDER,
+    fontSize: 8.8,
+    color: MUTED,
+    paddingTop: 5,
+    paddingBottom: 2,
+    paddingLeft: 12,
+    paddingRight: 6,
+    borderBottomWidth: 0.4,
+    borderBottomColor: '#d1d5db',
   },
   subtotal: { backgroundColor: '#f9fafb', fontWeight: 'bold' },
   itemTotal: { backgroundColor: '#eef0f2', fontWeight: 'bold' },

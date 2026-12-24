@@ -163,7 +163,7 @@ assert(p1.includes('SN-ST-40500-001'), 'serial numbers column');
 // across subcategories/brands (incl. a case-variant brand name); the
 // shared grouping must yield ONE Category: Keyboard section, brands
 // alphabetical, items alphabetical, brand subtotals, grand total.
-const { groupStockReportRows } = require(join(outDir, 'lib/stock-report-grouping.js'));
+const { groupStockReportRows, findBrandCategoryIds } = require(join(outDir, 'lib/stock-report-grouping.js'));
 const kbRow = (name, brandName, categoryName, qty, rate) => ({
   name,
   brandName,
@@ -400,5 +400,41 @@ assert(allPages[2].includes('Category Total — Monitor'), 'Monitor category tot
 assert(allPages[2].includes('Grand Total') && allPages[2].includes('Qty: 103'), 'grand total last page');
 assert(!allPages[0].includes('Grand Total') && !allPages[1].includes('Grand Total'), 'grand total only last');
 console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
+
+
+// Brands are not categories: brand nodes in the tree are detected so
+// the dropdown hides them and grouping rolls up to the real category.
+{
+  const cats = [
+    { id: 1, name: 'Accessories', parentId: null },
+    { id: 2, name: 'Keyboard', parentId: 1 },
+    { id: 3, name: 'AJAZZ', parentId: 2 },
+    { id: 4, name: 'Logitech', parentId: 2 },
+    { id: 5, name: 'MCHOSE', parentId: 2 }, // brand missing from brands table
+    { id: 6, name: 'Gaming Keyboard', parentId: 2 },
+    { id: 7, name: 'Monitor', parentId: null },
+    { id: 8, name: 'Xiaomi', parentId: 7 },
+    { id: 9, name: 'Gaming Monitor', parentId: 7 },
+    { id: 10, name: '4K Monitor', parentId: 7 },
+    { id: 11, name: 'Cable', parentId: 1 },
+    { id: 12, name: 'HDMI Cable', parentId: 11 },
+    { id: 13, name: 'Component', parentId: null },
+    { id: 14, name: 'Motherboard', parentId: 13 },
+    { id: 15, name: 'MSI (Intel)', parentId: 14 },
+    { id: 16, name: 'ASUS (AMD)', parentId: 14 },
+    { id: 17, name: 'Graphics Card', parentId: 13 },
+    { id: 18, name: 'ZOTAC', parentId: 17 },
+    { id: 19, name: 'NVIDIA', parentId: 17 },
+    { id: 20, name: 'GIGABYTE', parentId: 17 },
+  ];
+  const brandIds = findBrandCategoryIds(cats, ['AJAZZ', 'Logitech', 'Xiaomi', 'MSI', 'ASUS', 'NVIDIA', 'Gigabyte']);
+  for (const id of [3, 4, 5, 8, 15, 16, 18, 19, 20]) {
+    assert(brandIds.has(id), `category ${id} is a brand node`);
+  }
+  for (const id of [1, 2, 6, 7, 9, 10, 11, 12, 13, 14, 17]) {
+    assert(!brandIds.has(id), `category ${id} is a real category`);
+  }
+  console.log('brand-category detection OK');
+}
 
 console.log('ALL STOCK REPORT TESTS PASS');

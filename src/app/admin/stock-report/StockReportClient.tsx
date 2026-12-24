@@ -451,8 +451,8 @@ export default function StockReportClient() {
                   const itemCount = group.items.filter((i) => i.name).length;
                   return (
                     <React.Fragment key={group.name}>
-                      <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.10))' }}>
-                        <td colSpan={colSpan} className="px-3 py-2 font-bold" style={{ color: 'var(--pa-text)' }}>
+                      <tr style={{ background: '#374151' }}>
+                        <td colSpan={colSpan} className="px-3 py-2 font-bold text-white">
                           Category: {group.name}
                           <span className="font-medium opacity-60">
                             {' '}· {group.totalProducts} products
@@ -464,8 +464,8 @@ export default function StockReportClient() {
                       {group.items.map((itemCat) => (
                         <React.Fragment key={itemCat.name || '(brand-only)'}>
                           {itemCat.name && (
-                            <tr style={{ background: 'var(--pa-surface-2, rgba(0,0,0,0.05))' }}>
-                              <td colSpan={colSpan} className="px-3 py-1.5 font-bold" style={{ color: 'var(--pa-text)' }}>
+                            <tr style={{ background: '#d1d5db' }}>
+                              <td colSpan={colSpan} className="px-3 py-1.5 font-bold" style={{ color: '#111827' }}>
                                 {itemCat.name}
                                 <span className="font-medium opacity-60">
                                   {' '}· {itemCat.totalProducts} products · {itemCat.brands.length} brands
@@ -475,8 +475,9 @@ export default function StockReportClient() {
                           )}
                           {itemCat.brands.map((brand) => (
                             <React.Fragment key={brand.name}>
+                              {/* Brand heading: plain italic text, no bar — brands are not categories */}
                               <tr>
-                                <td colSpan={colSpan} className="px-3 py-1.5 italic font-bold" style={{ color: 'var(--pa-text-muted)' }}>
+                                <td colSpan={colSpan} className="pl-6 pr-3 pt-2 pb-1 text-[13px] italic font-bold underline decoration-gray-300 underline-offset-4" style={{ color: 'var(--pa-text-muted)' }}>
                                   Brand: {brand.name}
                                 </td>
                               </tr>

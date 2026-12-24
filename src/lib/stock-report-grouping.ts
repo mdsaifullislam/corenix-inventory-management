@@ -174,3 +174,76 @@ export function groupStockReportRows<T extends GroupableStockRow>(
   }
   return groups;
 }
+
+/**
+ * Brand nodes hiding in the category tree.
+ *
+ * The catalogue tree is largely Root -> Item -> Brand (e.g.
+ * Accessories > Mouse > AJAZZ, Monitor > Xiaomi): in the Dec-2026
+ * catalogue 667 of 1,170 category rows are named after a brand in the
+ * brands table, plus ~142 more brand rows whose brand is missing from
+ * that table (ZOTAC, MCHOSE, INNO3D...). Brands are not categories
+ * (Saiful), so the Stock Report category dropdown must not offer them
+ * and grouping must roll products in them up to the real category
+ * above. A node counts as a brand node when either:
+ *  1. its name matches a brand name (case/punctuation-insensitive,
+ *     trailing "(Intel)"/"(AMD)" style suffix stripped), or
+ *  2. at least half its siblings match rule 1 (a brand-level parent
+ *     such as Graphics Card) AND its own name carries no generic
+ *     category word / parent / root name — that keeps real categories
+ *     sitting among brands (Gaming Monitor, Feature Phone, Graphics
+ *     Tablet, Mobile Accessories) while catching ZOTAC-style rows.
+ * Roots are never brand nodes.
+ */
+const GENERIC_CATEGORY_WORDS = new Set([
+  'monitor','phone','tablet','accessories','cable','keyboard','mouse',
+  'camera','pc','laptop','speaker','headphone','earphone','watch',
+  'printer','scanner','router','ups','battery','charger','stand','bag',
+  'case','cover','adapter','converter','machine','system','software',
+  'console','chair','desk','pad','arm','pen','holder','cooler','fan',
+  'light','lamp','dryer','oven','cooker','blender',
+]);
+const brandKey = (name: string) =>
+  name.replace(/\(.*?\)/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export function findBrandCategoryIds(
+  categories: { id: number; name: string; parentId: number | null }[],
+  brandNames: string[]
+): Set<number> {
+  const brandKeys = new Set(brandNames.map(brandKey).filter(Boolean));
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const rootNameOf = (c: { parentId: number | null }): string => {
+    let cur: any = c; const seen = new Set<number>();
+    while (cur?.parentId != null && byId.has(cur.parentId) && !seen.has(cur.id)) {
+      seen.add(cur.id); cur = byId.get(cur.parentId);
+    }
+    return (cur?.name || '').toLowerCase();
+  };
+  const siblings = new Map<number, typeof categories>();
+  for (const c of categories) {
+    if (c.parentId == null) continue;
+    const list = siblings.get(c.parentId) || [];
+    list.push(c); siblings.set(c.parentId, list);
+  }
+  const named = new Set<number>();
+  for (const c of categories) {
+    if (c.parentId != null && brandKeys.has(brandKey(c.name))) named.add(c.id);
+  }
+  const result = new Set(named);
+  for (const c of categories) {
+    if (c.parentId == null || result.has(c.id)) continue;
+    const sibs = siblings.get(c.parentId) || [];
+    if (sibs.length < 3) continue;
+    const matched = sibs.filter((s) => named.has(s.id)).length;
+    if (matched / sibs.length < 0.5) continue;
+    const lower = c.name.toLowerCase();
+    const words = lower.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    const parentName = (byId.get(c.parentId)?.name || '').toLowerCase();
+    if (words.some((w) => GENERIC_CATEGORY_WORDS.has(w))) continue;
+    if (parentName && lower.includes(parentName)) continue;
+    const rootName = rootNameOf(c);
+    if (rootName && lower.includes(rootName)) continue;
+    result.add(c.id);
+  }
+  return result;
+}

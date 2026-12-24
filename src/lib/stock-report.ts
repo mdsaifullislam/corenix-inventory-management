@@ -1,9 +1,13 @@
 import { query } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { availableQtySql, minStockLevelSql, RMA_BRANCH_ID } from '@/lib/branch-stock';
-import { sortStockReportRows } from '@/lib/stock-report-grouping';
+import { findBrandCategoryIds, sortStockReportRows } from '@/lib/stock-report-grouping';
 
-export { groupStockReportRows, sortStockReportRows } from '@/lib/stock-report-grouping';
+export {
+  findBrandCategoryIds,
+  groupStockReportRows,
+  sortStockReportRows,
+} from '@/lib/stock-report-grouping';
 export type {
   StockBrandGroup,
   StockCategoryGroup,
@@ -183,7 +187,7 @@ export async function fetchStockReport(
   // - Product directly in a root: item = '' (no invented level).
   // The category tree (~1,170 rows) is cached for 60s and lookups are
   // memoized per category, so repeat prints skip this query entirely.
-  const catById = await fetchCategoryMap();
+  const { map: catById, brandCategoryIds } = await fetchCategoryTree();
   const groupMemo = new Map<number, { group: string; item: string }>();
   const groupingNamesOf = (
     categoryId: number | null,
@@ -205,14 +209,25 @@ export async function fetchStockReport(
       current =
         current.parent_id != null ? catById.get(Number(current.parent_id)) : null;
     }
+    // Brand nodes are not categories: drop them from the path so a
+    // product in Accessories > Keyboard > AJAZZ groups under Keyboard,
+    // and one in Monitor > Xiaomi groups brand-wise under Monitor
+    // (no invented Xiaomi item category).
+    const effPath = path.filter((c) => !brandCategoryIds.has(Number(c.id)));
     let result: { group: string; item: string };
     if (!selected) {
-      result = { group: path[0]?.name || leafName, item: path[1]?.name || '' };
+      result = { group: effPath[0]?.name || leafName, item: effPath[1]?.name || '' };
+    } else if (brandCategoryIds.has(Number(selected.id))) {
+      // Legacy/defensive: a brand node was selected (the dropdown no
+      // longer offers them). Head the report with the real category
+      // above it, brand sections inside.
+      const above = effPath[effPath.length - 1];
+      result = { group: above?.name || selected.name, item: '' };
     } else {
-      const idx = path.findIndex((c) => Number(c.id) === params.categoryId);
+      const idx = effPath.findIndex((c) => Number(c.id) === params.categoryId);
       if (idx === 0) {
         // Selected a root category: item categories inside it.
-        result = { group: selected.name, item: path[1]?.name || '' };
+        result = { group: selected.name, item: effPath[1]?.name || '' };
       } else {
         // Selected an item category or deeper (or, defensively, the
         // selection is not on this path): brand only.
@@ -233,7 +248,21 @@ export async function fetchStockReport(
       name: r.name || '',
       sku: r.sku || '',
       categoryId: r.category_id != null ? Number(r.category_id) : null,
-      categoryName: r.category_name || 'Uncategorized',
+      // A brand-node leaf (Accessories > Keyboard > AJAZZ) is not a
+      // subcategory label; report the real category above it instead
+      // so no "(AJAZZ)" suffix prints under the item.
+      categoryName:
+        r.category_id != null && brandCategoryIds.has(Number(r.category_id))
+          ? (() => {
+              let cur = catById.get(Number(r.category_id));
+              const seen = new Set<number>();
+              while (cur && brandCategoryIds.has(Number(cur.id)) && !seen.has(Number(cur.id))) {
+                seen.add(Number(cur.id));
+                cur = cur.parent_id != null ? catById.get(Number(cur.parent_id)) : null;
+              }
+              return cur?.name || r.category_name || 'Uncategorized';
+            })()
+          : r.category_name || 'Uncategorized',
       ...(() => {
         const g = groupingNamesOf(
           r.category_id != null ? Number(r.category_id) : null,
@@ -306,16 +335,41 @@ export interface StockCategoryOption {
   path: string;
 }
 
-let categoryMapCache: { map: Map<number, any>; loadedAt: number } | null = null;
+let categoryMapCache: {
+  map: Map<number, any>;
+  brandCategoryIds: Set<number>;
+  loadedAt: number;
+} | null = null;
+
+async function fetchCategoryTree(): Promise<{
+  map: Map<number, any>;
+  brandCategoryIds: Set<number>;
+}> {
+  if (categoryMapCache && Date.now() - categoryMapCache.loadedAt < 60_000) {
+    return categoryMapCache;
+  }
+  const [catRows, brandRows] = await Promise.all([
+    query<any[]>('SELECT id, name, parent_id FROM categories'),
+    query<any[]>('SELECT name FROM brands'),
+  ]);
+  const map = new Map<number, any>(catRows.map((c) => [Number(c.id), c]));
+  // Brands are not categories: much of the tree is Root -> Item ->
+  // Brand (Accessories > Mouse > AJAZZ). Those brand nodes are hidden
+  // from the category dropdown and rolled up in grouping.
+  const brandCategoryIds = findBrandCategoryIds(
+    catRows.map((c) => ({
+      id: Number(c.id),
+      name: c.name,
+      parentId: c.parent_id != null ? Number(c.parent_id) : null,
+    })),
+    brandRows.map((b) => b.name || '')
+  );
+  categoryMapCache = { map, brandCategoryIds, loadedAt: Date.now() };
+  return categoryMapCache;
+}
 
 async function fetchCategoryMap(): Promise<Map<number, any>> {
-  if (categoryMapCache && Date.now() - categoryMapCache.loadedAt < 60_000) {
-    return categoryMapCache.map;
-  }
-  const catRows = await query<any[]>('SELECT id, name, parent_id FROM categories');
-  const map = new Map<number, any>(catRows.map((c) => [Number(c.id), c]));
-  categoryMapCache = { map, loadedAt: Date.now() };
-  return map;
+  return (await fetchCategoryTree()).map;
 }
 
 /**
@@ -368,12 +422,24 @@ export async function fetchStockReportMeta(): Promise<{
   categories: StockCategoryOption[];
   branches: { id: number; name: string; code: string }[];
 }> {
-  const [cats, branches] = await Promise.all([
+  const [cats, brandRows, branches] = await Promise.all([
     query<any[]>('SELECT id, name, parent_id FROM categories ORDER BY name ASC'),
+    query<any[]>('SELECT name FROM brands'),
     query<any[]>('SELECT id, name, code FROM branches ORDER BY id ASC'),
   ]);
+  // Brands are not categories — brand nodes in the tree (Accessories >
+  // Mouse > AJAZZ, Monitor > Xiaomi) never appear in the dropdown.
+  const brandCategoryIds = findBrandCategoryIds(
+    cats.map((c) => ({
+      id: Number(c.id),
+      name: c.name,
+      parentId: c.parent_id != null ? Number(c.parent_id) : null,
+    })),
+    brandRows.map((b) => b.name || '')
+  );
+  const realCats = cats.filter((c) => !brandCategoryIds.has(Number(c.id)));
 
-  const byId = new Map<number, any>(cats.map((c) => [Number(c.id), c]));
+  const byId = new Map<number, any>(realCats.map((c) => [Number(c.id), c]));
   const depthOf = (c: any, seen = new Set<number>()): number => {
     const pid = c.parent_id != null ? Number(c.parent_id) : null;
     if (!pid || seen.has(pid) || !byId.has(pid)) return 0;
@@ -387,7 +453,7 @@ export async function fetchStockReportMeta(): Promise<{
     return `${pathOf(byId.get(pid), seen)} › ${c.name}`;
   };
 
-  const categories = cats
+  const categories = realCats
     .map((c) => ({
       id: Number(c.id),
       name: c.name,
