@@ -109,6 +109,7 @@ export default function PurchasesPage() {
 
   // modals
   const [formMode, setFormMode] = useState<'purchase' | 'sale' | null>(null);
+  const [formHouse, setFormHouse] = useState('');
   const [payFor, setPayFor] = useState<Invoice | null>(null);
   const [housePayFor, setHousePayFor] = useState<{ name: string; payable: number; receivable: number } | null>(null);
   const [viewInvoice, setViewInvoice] = useState<{ invoice: Invoice; lines: Line[]; payments: Payment[] } | null>(null);
@@ -284,7 +285,7 @@ export default function PurchasesPage() {
       <div className="flex flex-wrap items-center gap-2">
         {([
           ['purchases', `Purchases (${purchaseInvoices.length})`],
-          ['sales', `Sales (${saleInvoices.length})`],
+          ['sales', `Sales to Houses (${saleInvoices.length})`],
           ['houses', `Partner Houses (${houses.length})`],
           ...(canManage ? [['ledger', 'Ledger']] as const : []),
           ['pos', `Distributor POs (${pos.length})`],
@@ -306,7 +307,7 @@ export default function PurchasesPage() {
           <button onClick={() => setFormMode('purchase')} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Purchase</button>
         )}
         {tab === 'sales' && canBuy && (
-          <button onClick={() => setFormMode('sale')} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Sale</button>
+          <button onClick={() => { setFormHouse(''); setFormMode('sale'); }} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> Sell to House</button>
         )}
         {tab === 'houses' && canManage && (
           <button onClick={() => setHouseForm(true)} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> Add House</button>
@@ -390,6 +391,10 @@ export default function PurchasesPage() {
                   <div className="flex flex-col gap-1.5 shrink-0">
                     <button onClick={() => { setTab('ledger'); setLedgerHouse(h.name); setLedgerData(null); setTimeout(() => loadLedger(h.name), 30); }}
                       className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"><Scale size={13} /> Ledger</button>
+                    {canBuy && (
+                      <button onClick={() => { setFormHouse(h.name); setFormMode('sale'); }} title="Sell our stock to this house (recorded in the ledger as receivable)"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Sell to House</button>
+                    )}
                     {(() => { const d = houseDues(h.name); return d.payable > 0 || d.receivable > 0; })() && (
                       <button onClick={() => openHousePayment(h.name)} title="Record a payment for this house (allocated oldest invoice first)"
                         className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Record Payment</button>
@@ -451,6 +456,10 @@ export default function PurchasesPage() {
             <button onClick={() => loadLedger()} disabled={ledgerLoading} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
               {ledgerLoading ? 'Loading…' : 'Show Ledger'}
             </button>
+            {canBuy && (
+              <button onClick={() => { setFormHouse(ledgerHouse); setFormMode('sale'); }} title="Sell our stock to a house — sale and due appear in this ledger"
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={15} /> Sell to House</button>
+            )}
             {canManage && ledgerHouse && (
               <button onClick={() => openHousePayment(ledgerHouse)} title="Record a payment for this house (allocated oldest invoice first)"
                 className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Record Payment</button>
@@ -542,8 +551,9 @@ export default function PurchasesPage() {
           houses={houses}
           branches={branches}
           stock={stock}
+          initialHouse={formHouse}
           onClose={() => setFormMode(null)}
-          onSaved={() => { setFormMode(null); loadAll(); }}
+          onSaved={() => { setFormMode(null); loadAll(); if (tab === 'ledger') loadLedger(); }}
         />
       )}
       {viewInvoice && (
@@ -921,10 +931,10 @@ function HouseFormModal({ onClose, onSaved }: any) {
 // ---------------------------------------------------------------------------
 // New purchase / sale invoice form
 // ---------------------------------------------------------------------------
-function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: any) {
+function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose, onSaved }: any) {
   const isPurchase = mode === 'purchase';
   const [houseMode, setHouseMode] = useState<'existing' | 'new'>('existing');
-  const [houseName, setHouseName] = useState('');
+  const [houseName, setHouseName] = useState(initialHouse || '');
   const [newHouse, setNewHouse] = useState({ name: '', contactPerson: '', phone: '', address: '' });
   const [contact, setContact] = useState('');
   const [phone, setPhone] = useState('');
@@ -938,6 +948,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const [ownSerials, setOwnSerials] = useState<Record<number, string[]>>({});
   // Product suggestions search the server as you type (staff list mode:
   // purchase_cost prefills unit cost, drafts included — same rows the old
   // whole-catalogue download filtered client-side). One picker is open at
@@ -945,6 +956,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
   // copied into the line itself and survive further searching.
   const picker = useProductSearch({ variant: 'list', pageSize: 20, requireTerm: true });
 
+  useEffect(() => { if (initialHouse) pickHouse(initialHouse); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const pickHouse = (name: string) => {
     setHouseName(name);
     const h = houses.find((x: House) => x.name === name);
@@ -957,11 +969,22 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
   const lineTotal = (l: FormLine) => (isPurchase ? l.unitCost : l.unitPrice) * l.quantity;
   const invoiceTotal = lines.reduce((s, l) => s + lineTotal(l), 0);
 
+  const loadOwnSerials = async (i: number, productId: number, branch: number) => {
+    try {
+      const r = await fetch(`/api/admin/purchases/other-house/sales?product_id=${productId}&branch_id=${branch}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (d.success) setOwnSerials((m) => ({ ...m, [i]: (d.serials || []).map((x: any) => x.serial_number) }));
+    } catch { /* manual serial entry still works */ }
+  };
+
   const pickProduct = (i: number, p: any) => {
     setLine(i, {
       productId: p.id, productName: p.name, brand: p.brand_name || '', category: p.category_name || '',
       model: p.model || '', unitCost: Number(p.purchase_cost || p.selling_price || 0),
+      costPrice: Number(p.purchase_cost || 0),
+      unitPrice: Number(p.selling_price || p.purchase_cost || 0),
     });
+    if (!isPurchase) loadOwnSerials(i, p.id, branchId);
     setPickerFor(null);
     picker.setSearch('');
   };
@@ -1043,7 +1066,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-start justify-center overflow-y-auto p-4 print:hidden">
       <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-4xl my-6 shadow-xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="font-bold text-lg">{isPurchase ? 'New Purchase Invoice' : 'New Sale Invoice'}</div>
+          <div className="font-bold text-lg">{isPurchase ? 'New Purchase Invoice' : 'Sell to House'}</div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-4">
@@ -1083,7 +1106,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
             <div className="md:col-span-2"><span className={labelCls}>Address</span>
               <input value={houseMode === 'new' ? newHouse.address : address} onChange={(e) => houseMode === 'new' ? setNewHouse({ ...newHouse, address: e.target.value }) : setAddress(e.target.value)} className={inputCls} /></div>
             <div><span className={labelCls}>Branch</span>
-              <select value={branchId} onChange={(e) => setBranchId(Number(e.target.value))} className={inputCls}>
+              <select value={branchId} onChange={(e) => { const b = Number(e.target.value); setBranchId(b); if (!isPurchase) lines.forEach((l, i) => { if (l.productId) loadOwnSerials(i, l.productId, b); }); }} className={inputCls}>
                 {branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select></div>
           </div>
@@ -1114,12 +1137,24 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                       <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="p-1.5 rounded-md hover:bg-red-50 dark:bg-red-950/40 text-red-500 ml-auto"><Trash2 size={15} /></button>
                     )}
                   </div>
+                  {!isPurchase && l.productId && (ownSerials[i] || []).length > 0 && (
+                    <select value="" onChange={(e) => {
+                      const sn = e.target.value; if (!sn) return;
+                      const serials = l.serials.filter(Boolean).includes(sn) ? l.serials : [...l.serials.filter(Boolean), sn];
+                      setLine(i, { serials, quantity: serials.length });
+                    }} className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-navy-900">
+                      <option value="">Pick serial from our stock at this branch ({(ownSerials[i] || []).filter((sn) => !usedSerials.has(sn)).length} available)…</option>
+                      {(ownSerials[i] || []).filter((sn) => !usedSerials.has(sn)).map((sn) => (
+                        <option key={sn} value={sn}>SN: {sn}</option>
+                      ))}
+                    </select>
+                  )}
                   <div className="grid md:grid-cols-12 gap-2">
                     <div className="md:col-span-5 relative">
                       <input value={l.productName} placeholder="Product name *"
-                        onChange={(e) => { setLine(i, { productName: e.target.value, productId: null }); if (isPurchase) { setPickerFor(i); picker.setSearch(e.target.value); } }}
-                        onFocus={() => { if (isPurchase) { setPickerFor(i); picker.setSearch(l.productName); } }} className={inputCls} />
-                      {isPurchase && pickerFor === i && l.productName.trim() && (
+                        onChange={(e) => { setLine(i, { productName: e.target.value, productId: null }); setPickerFor(i); picker.setSearch(e.target.value); }}
+                        onFocus={() => { setPickerFor(i); picker.setSearch(l.productName); }} className={inputCls} />
+                      {pickerFor === i && l.productName.trim() && (
                         <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg max-h-56 overflow-auto">
                           {picker.search !== l.productName || (picker.searching && picker.products.length === 0) ? (
                             <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>
@@ -1132,7 +1167,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                               {picker.products.slice(0, 8).map((p: any) => (
                                 <button key={p.id} onClick={() => pickProduct(i, p)} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                   <span className="font-medium">{p.name}</span>
-                                  <span className="block text-xs text-slate-400">{p.brand_name} · {p.category_name} · Cost {tk(p.purchase_cost || p.selling_price)}</span>
+                                  <span className="block text-xs text-slate-400">{p.brand_name} · {p.category_name} · {isPurchase ? `Cost ${tk(p.purchase_cost || p.selling_price)}` : `Price ${tk(p.selling_price)}`}</span>
                                 </button>
                               ))}
                               {picker.searching && <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>}
@@ -1160,15 +1195,15 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                     )}
                     <div className="md:col-span-1 self-center text-right font-semibold text-sm">{tk(lineTotal(l))}</div>
                   </div>
-                  {isPurchase && l.quantity > 1 && (
+                  {l.quantity > 1 && (
                     <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Serial numbers — one per unit ({l.quantity})</span>
-                        <button type="button" onClick={() => {
+{isPurchase && (<button type="button" onClick={() => {
                           const code = (l.productName || 'ITEM').replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).join('-').toUpperCase() || 'ITEM';
                           const serials = Array.from({ length: l.quantity }, (_, k) => `GEN-${code}-${String(k + 1).padStart(3, '0')}`);
                           setLine(i, { serials });
-                        }} className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">Generate serials</button>
+                        }} className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">Generate serials</button>)}
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                         {l.serials.map((s, k) => (
@@ -1214,7 +1249,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
             <div className="flex gap-2">
               <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Cancel</button>
               <button onClick={submit} disabled={saving} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
-                {saving ? 'Saving…' : isPurchase ? 'Record Purchase' : 'Record Sale'}
+                {saving ? 'Saving…' : isPurchase ? 'Record Purchase' : 'Record Sale to House'}
               </button>
             </div>
           </div>

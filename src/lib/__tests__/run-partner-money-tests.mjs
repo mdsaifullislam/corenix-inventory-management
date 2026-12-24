@@ -85,7 +85,7 @@ check('ledger signs: purchase Cr, payment Dr, sale Dr, collection Cr; Ryans-styl
   assert.equal(l.total_credit, 170000);
   assert.equal(l.closing_balance, l.opening_balance + l.total_debit - l.total_credit);
   assert.deepEqual(l.activities.map((a) => a.balance), [-150000, -103309, -83309, -103309]);
-  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'SALE', 'COLLECTION']);
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'SALE TO HOUSE', 'COLLECTION']);
 });
 
 check('ledger closing equals sale dues minus purchase dues when payments = paid', () => {

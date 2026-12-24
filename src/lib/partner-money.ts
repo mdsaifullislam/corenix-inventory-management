@@ -224,7 +224,7 @@ export function buildLedger(
       ts: new Date(inv.created_at).getTime(),
       date: inv.created_at,
       type: isSale ? 'sale_invoice' : 'purchase_invoice',
-      type_display: isSale ? 'SALE' : 'PURCHASE',
+      type_display: isSale ? 'SALE TO HOUSE' : 'PURCHASE',
       doc_no: inv.invoice_no,
       invoice_no: inv.invoice_no,
       house_name: inv.house_name,

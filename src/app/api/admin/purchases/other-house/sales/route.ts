@@ -92,13 +92,26 @@ async function deductInventory(
   );
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     if (!canPurchaseProducts(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
 
     await ensurePartnerInvoiceTables();
+    // Own-stock serial picker: available registry serials for one product
+    // at one branch (selling our own inventory to a house).
+    const productIdParam = Number(new URL(req.url).searchParams.get('product_id'));
+    const branchIdParam = Number(new URL(req.url).searchParams.get('branch_id'));
+    if (productIdParam > 0) {
+      const serials = await query<any[]>(
+        `SELECT serial_number, branch_id FROM product_serials
+         WHERE product_id = ? AND status = 'available' ${branchIdParam > 0 ? 'AND branch_id = ?' : ''}
+         ORDER BY serial_number LIMIT 500`,
+        branchIdParam > 0 ? [productIdParam, branchIdParam] : [productIdParam]
+      );
+      return NextResponse.json({ success: true, serials: serials || [] });
+    }
     const invoices = await query<any[]>(
       `SELECT * FROM partner_invoices WHERE type = 'sale' ORDER BY created_at DESC, id DESC`
     );
