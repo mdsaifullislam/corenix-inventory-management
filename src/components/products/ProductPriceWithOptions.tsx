@@ -19,7 +19,8 @@ interface Props {
   blurPrice?: boolean;
   revealAt?: string | null;
   /** EMI calculator link, shown beside WhatsApp in the price row.
-      Null when EMI is off / below the admin minimum / price blurred. */
+      Null when EMI is off / below the admin minimum / price blurred;
+      also hidden here when out of stock. */
   emiHref?: string | null;
 }
 
@@ -43,13 +44,17 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
 
   const adjustment = variant?.totalAdjustment ?? 0;
   const currentPrice = Math.max(0, basePrice + adjustment);
-  const isCallForPrice = stockStatus === 'Call for Price';
+  // Price area shows the price whenever one is set — even when out of
+  // stock. Stock status lives only in the status row above (single
+  // source); it is never repeated big in place of the price. No price
+  // set = Call for Price.
+  const isCallForPrice = stockStatus === 'Call for Price' || currentPrice <= 0;
   const isOutOfStock = stockStatus === 'Out of Stock';
 
   // WhatsApp enquiry, prefilled with the product being viewed. The price is
-  // only included when it is actually shown (not blurred / call-for-price /
-  // out of stock), so the message never leaks a hidden teaser price.
-  const showPriceInMessage = !priceBlurred && !isCallForPrice && !isOutOfStock && currentPrice > 0;
+  // only included when it is actually shown (not blurred / call-for-price),
+  // so the message never leaks a hidden teaser price.
+  const showPriceInMessage = !priceBlurred && !isCallForPrice && currentPrice > 0;
   const whatsappMessage = [
     `Hello, I'm interested in ${productName || 'this product'}${sku ? ` (SKU: ${sku})` : ''}.`,
     showPriceInMessage ? `Price: ${fmt(currentPrice)}` : null,
@@ -68,8 +73,6 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
       >
         {isCallForPrice ? (
           <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-[#047857] dark:text-[#34D399]">Call for Price</span>
-        ) : isOutOfStock ? (
-          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
           <>
             <span className="text-4xl md:text-[42px] lg:text-[34px] xl:text-[36px] 2xl:text-[37px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[30px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
@@ -92,7 +95,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
       {/* EMI + WhatsApp, right-aligned in the price row; the pair wraps
           below the price as a unit when a long price leaves no room. */}
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
-        {emiHref && !priceBlurred && (
+        {emiHref && !priceBlurred && !isOutOfStock && (
           <Link
             href={emiHref}
             aria-label="View EMI options for this product"

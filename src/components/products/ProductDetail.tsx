@@ -125,9 +125,10 @@ export default async function ProductDetailPage({ params }: Props) {
   // Sellable only: RMA hub (branch 4) units are not for sale.
   const totalAvailableStock = inventory.reduce((acc, curr) => acc + (Number(curr.branch_id) === 4 ? 0 : Math.max(0, curr.quantity - curr.reserved_qty)), 0);
 
-  // One derived status for the Status pill and the price area, so the two
-  // can never disagree: no usable price is Call for Price whatever the
-  // stock status says (same rule as the buy buttons).
+  // Derived status for the price area / buy buttons: no usable price is
+  // Call for Price whatever the stock status says. The status row above
+  // is the single place stock status is shown; the price area shows the
+  // price (or Call for Price), never a repeated Out of Stock.
   // Synced with website: real inventory decides In/Out and the
   // quantity shown. Not synced (default): website shows the manual
   // status + custom stock number when set, even though internal
@@ -345,7 +346,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 productName={product.name}
                 blurPrice={priceBlurred}
                 revealAt={offerCampaign?.starts_at ?? null}
-                emiHref={!priceBlurred && showEmiOptions
+                emiHref={!priceBlurred && showEmiOptions && displayStatus !== 'Out of Stock'
                   ? `/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`
                   : null}
               />
