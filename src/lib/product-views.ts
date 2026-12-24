@@ -1,4 +1,4 @@
-import { query, queryOrThrow, withTransaction } from './db';
+import pool, { queryOrThrow, withTransaction } from './db';
 import {
   clampViewLimit,
   clampViewPage,
@@ -22,26 +22,65 @@ import {
  */
 
 let ensurePromise: Promise<void> | null = null;
+let ensureWarned = false;
+let dailyInsertWarned = false;
 
+const PRODUCT_VIEWS_SCRIPT_HINT =
+  'run .\\scripts\\run-sql.ps1 scripts\\add-product-views.sql as postgres, then restart';
+
+/**
+ * Best-effort schema ensure — never throws.
+ *
+ * On Saiful's laptop the table/index were created by
+ * scripts/add-product-views.sql as postgres, so they are owned by
+ * postgres. CREATE INDEX IF NOT EXISTS still checks table ownership
+ * for the app DB user and throws 42501 ("must be owner of table
+ * product_views_daily") even when the index already exists — that
+ * error spammed the terminal on every start/dashboard load. So check
+ * the catalog first and only run DDL for what is actually missing;
+ * if DDL is refused (42501), warn once with the script hint and carry
+ * on: counting only needs the SELECT/INSERT/UPDATE grants the script
+ * gives PUBLIC, the index is performance-only.
+ */
 export function ensureProductViewsTable(): Promise<void> {
   if (!ensurePromise) {
     ensurePromise = (async () => {
-      await query(
-        `CREATE TABLE IF NOT EXISTS product_views_daily (
-          product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-          view_date DATE NOT NULL DEFAULT CURRENT_DATE,
-          views INTEGER NOT NULL DEFAULT 0,
-          PRIMARY KEY (product_id, view_date)
-        )`
-      );
-      await query(
-        `CREATE INDEX IF NOT EXISTS idx_product_views_daily_date
-         ON product_views_daily (view_date DESC, views DESC)`
-      );
-    })().catch((err) => {
-      ensurePromise = null;
-      throw err;
-    });
+      try {
+        const { rows } = await pool.query(
+          `SELECT to_regclass('public.product_views_daily') AS tbl,
+                  to_regclass('public.idx_product_views_daily_date') AS idx`
+        );
+        if (!rows[0]?.tbl) {
+          await pool.query(
+            `CREATE TABLE product_views_daily (
+              product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+              view_date DATE NOT NULL DEFAULT CURRENT_DATE,
+              views INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY (product_id, view_date)
+            )`
+          );
+        }
+        if (!rows[0]?.idx) {
+          await pool.query(
+            `CREATE INDEX idx_product_views_daily_date
+             ON product_views_daily (view_date DESC, views DESC)`
+          );
+        }
+      } catch (err: any) {
+        if (!ensureWarned) {
+          ensureWarned = true;
+          console.warn(
+            `[product-views] schema ensure skipped (${err?.message || err}) — ` +
+              `counting continues if grants allow; to fix, ${PRODUCT_VIEWS_SCRIPT_HINT}.`
+          );
+        }
+        // Permission refusal will not heal by retrying in this process;
+        // keep the resolved promise so it never re-runs or re-logs.
+        // Anything else (DB briefly down) may heal: allow a retry on
+        // the next call.
+        if (err?.code !== '42501') ensurePromise = null;
+      }
+    })();
   }
   return ensurePromise;
 }
@@ -57,13 +96,28 @@ export async function recordProductView(productId: number): Promise<boolean> {
     );
     // db layer: UPDATE returns { insertId, affectedRows }
     if (!updated || updated.affectedRows === 0) return false;
-    await conn.query(
-      `INSERT INTO product_views_daily (product_id, view_date, views)
-       VALUES (?, CURRENT_DATE, 1)
-       ON CONFLICT (product_id, view_date)
-       DO UPDATE SET views = product_views_daily.views + 1`,
-      [productId]
-    );
+    // Daily rollup is best-effort: if the table is missing or grants
+    // refuse the insert, keep the views_count increment (savepoint
+    // rollback undoes only the failed insert, not the transaction).
+    await conn.query('SAVEPOINT product_views_daily_insert');
+    try {
+      await conn.query(
+        `INSERT INTO product_views_daily (product_id, view_date, views)
+         VALUES (?, CURRENT_DATE, 1)
+         ON CONFLICT (product_id, view_date)
+         DO UPDATE SET views = product_views_daily.views + 1`,
+        [productId]
+      );
+    } catch (err: any) {
+      await conn.query('ROLLBACK TO SAVEPOINT product_views_daily_insert');
+      if (!dailyInsertWarned) {
+        dailyInsertWarned = true;
+        console.warn(
+          `[product-views] daily rollup insert skipped (${err?.message || err}) — ` +
+            `total views still counted; to fix, ${PRODUCT_VIEWS_SCRIPT_HINT}.`
+        );
+      }
+    }
     return true;
   });
 }
