@@ -56,7 +56,6 @@ export interface ProductItem {
   discount_price?: number | null;
   special_price?: number | null;
   total_stock?: number | null;
-  views_count?: number | string | null;
   stock_status?: string | null;
   status?: string | null;
   seo_score?: number | null;
@@ -151,12 +150,11 @@ export default function ProductsManager({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<string>('all');
-  const [sortByViews, setSortByViews] = useState(false);
 
   // Fetch the current page whenever search/filters/page change (or a
   // mutation bumps refreshKey). Typing debounces 300ms; pager/filter
   // clicks fetch immediately; stale responses are aborted.
-  const filterKey = [searchQuery, searchField, highlightFilter, categoryFilter, brandFilter, stockFilter, sortByViews ? 'views' : ''].join('|');
+  const filterKey = [searchQuery, searchField, highlightFilter, categoryFilter, brandFilter, stockFilter].join('|');
   const prevFilterKey = useRef(filterKey);
   const prevSearchQuery = useRef(searchQuery);
   // SSR rendered page 1 unfiltered; remember that request so mount (and
@@ -192,7 +190,6 @@ export default function ProductsManager({
           status: stockFilter,
         });
         if (searchQuery.trim()) params.set('q', searchQuery.trim());
-        if (sortByViews) params.set('sort', 'views');
         const res = await fetch(`/api/products?${params.toString()}`, {
           cache: 'no-store',
           signal: controller.signal,
@@ -1227,14 +1224,13 @@ export default function ProductsManager({
             <table className="w-full text-left text-xs border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '3%' }} />
-                <col style={{ width: highlightFilter === 'missing_details' ? '26%' : '37%' }} />
+                <col style={{ width: highlightFilter === 'missing_details' ? '28%' : '39%' }} />
                 {highlightFilter === 'missing_details' && <col style={{ width: '13%' }} />}
                 <col style={{ width: '11%' }} />
+                <col style={{ width: '10%' }} />
                 <col style={{ width: '8%' }} />
-                <col style={{ width: '7%' }} />
                 <col style={{ width: '9%' }} />
                 <col style={{ width: '6%' }} />
-                <col style={{ width: '5%' }} />
                 <col style={{ width: '8%' }} />
               </colgroup>
               <thead>
@@ -1258,16 +1254,6 @@ export default function ProductsManager({
                   <th className="py-2.5 px-2">Brand</th>
                   <th className="py-2.5 px-2 text-right whitespace-nowrap">Price</th>
                   <th className="py-2.5 px-2 text-center">Stock</th>
-                  <th className="py-2.5 px-2 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setSortByViews((v) => !v)}
-                      className="uppercase tracking-wide font-bold hover:text-slate-900 dark:hover:text-white"
-                      title="Product page views (customer visits, staff excluded). Click to sort most viewed first."
-                    >
-                      Views{sortByViews ? ' ↓' : ''}
-                    </button>
-                  </th>
                   <th className="py-2.5 px-2 text-center">Actions</th>
                 </tr>
               </thead>
@@ -1425,11 +1411,6 @@ export default function ProductsManager({
                         >
                           {p.total_stock || 0} Units
                         </span>
-                      </td>
-
-                      {/* Views: customer product-page visits, staff excluded */}
-                      <td className="py-2.5 px-2 text-center tabular-nums font-semibold text-slate-700 dark:text-slate-200">
-                        {Number(p.views_count || 0).toLocaleString()}
                       </td>
 
                       {/* Actions */}
