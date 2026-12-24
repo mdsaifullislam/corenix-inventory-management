@@ -50,6 +50,14 @@ CREATE INDEX IF NOT EXISTS idx_media_files_folder_active
   ON public.media_files (folder_id, id DESC) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_media_variants_media
   ON public.media_variants (media_id, variant, format);
+-- Image Manager list: live files newest-first / per folder (metadata only,
+-- the list API never selects data_base64).
+CREATE INDEX IF NOT EXISTS idx_media_files_live_created
+  ON public.media_files (created_at DESC, id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_media_files_folder_live_created
+  ON public.media_files (folder_id, created_at DESC, id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_media_folders_parent
+  ON public.media_folders (parent_id, name);
 
 -- Backfill what can be derived for pre-existing rows (only where NULL,
 -- so re-running never overwrites real values). content_hash is left to

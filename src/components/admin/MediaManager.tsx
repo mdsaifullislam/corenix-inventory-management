@@ -257,13 +257,27 @@ const isProcessing = (f: MediaFileItem) =>
   f.status === 'processing' || f.status === 'pending' || f.status === 'queued';
 
 async function apiJson(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: Raw }> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 30_000);
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(url, { ...init, signal: controller.signal });
     let data: Raw = {};
     try { data = await res.json(); } catch { /* non-JSON (legacy 404 page) */ }
+    if (!res.ok && !data.error) data = { ...data, error: `Media API error (HTTP ${res.status})` };
     return { ok: res.ok && data.success !== false, status: res.status, data };
-  } catch {
-    return { ok: false, status: 0, data: { error: 'Could not reach the media API.' } };
+  } catch (err: any) {
+    const timedOut = err?.name === 'AbortError';
+    return {
+      ok: false,
+      status: 0,
+      data: {
+        error: timedOut
+          ? 'Media API timed out after 30s — the server/database is overloaded or stopped. Check the terminal running npm run start, then press Refresh.'
+          : `Could not reach the media API (${err?.message || 'network error'}). Check the server is running, then press Refresh.`,
+      },
+    };
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 const jsonInit = (method: string, body: Raw): RequestInit => ({
@@ -385,6 +399,7 @@ export default function MediaManager() {
     params.set('section', section);
     params.set('page', String(page));
     params.set('sort', sort);
+    params.set('per_page', '48');
     if (folderId) {
       params.set('folderId', String(folderId));
       params.set('folder_id', String(folderId)); // legacy param name

@@ -87,8 +87,10 @@ async function serve(req: NextRequest, params: Promise<{ id: string }>, headOnly
 
   const extraCols = [schema.hashCol, schema.deletedAtCol, schema.trashedFlagCol, schema.statusCol, schema.updatedAtCol]
     .filter((c): c is string => Boolean(c));
+  // Metadata first: ETag/304 and stored-variant hits must not drag the
+  // original base64 (often MBs) out of the DB for every thumbnail.
   const rows = await query<any[]>(
-    `SELECT id, filename, mime_type, size_bytes, width, height, data_base64${
+    `SELECT id, filename, mime_type, size_bytes, width, height${
       extraCols.length ? `, ${[...new Set(extraCols)].join(', ')}` : ''
     } FROM media_files WHERE id = ?`,
     [numericId]
@@ -148,7 +150,17 @@ async function serve(req: NextRequest, params: Promise<{ id: string }>, headOnly
     }
   }
 
-  const original = Buffer.from(file.data_base64, 'base64');
+  const dataRows = await query<any[]>(
+    `SELECT data_base64 FROM media_files WHERE id = ?`,
+    [numericId]
+  );
+  if (!dataRows?.[0]?.data_base64) {
+    return NextResponse.json(
+      { success: false, error: 'Image data missing' },
+      { status: 404, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const original = Buffer.from(dataRows[0].data_base64, 'base64');
 
   // 2) Original bytes (legacy path, SVG, animated GIF at original size).
   if (!wantsTransform) {

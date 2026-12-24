@@ -240,9 +240,13 @@ export async function probeSchema(force = false): Promise<MediaSchema> {
   if (!force && schemaCache && Date.now() - schemaCache.at < SCHEMA_TTL_MS) {
     return schemaCache.schema;
   }
+  const probeTables = [
+    'media_files', 'media_folders', 'media_variants', 'products', 'brands', 'categories',
+    ...REF_CANDIDATES.map((c) => c.table),
+  ];
   const rows = await queryOrThrow<any[]>(
     `SELECT table_name, column_name FROM information_schema.columns
-     WHERE table_schema = 'public'`
+     WHERE table_schema = 'public' AND table_name IN (${[...new Set(probeTables)].map((t) => `'${t}'`).join(',')})`
   );
   const byTable = new Map<string, Set<string>>();
   for (const r of rows || []) {
@@ -298,18 +302,51 @@ export function livePredicate(schema: MediaSchema, alias = 'mf'): string {
 // --- Usage -------------------------------------------------------------------
 
 /**
- * SQL scalar counting storefront references to /api/media/<id> across every
- * known image-URL column that actually exists. The regex requires a
- * non-digit (or end) after the id so media 12 never matches media 123,
- * and also matches variant URLs (/api/media/12?variant=thumb).
+ * Referenced-media counts, computed in ONE pass per reference column
+ * (extract every /api/media/<id> once) and cached 60s. The old shape ran
+ * ~24 regex COUNT subqueries PER FILE ROW: the Unused section / stats
+ * evaluated them for all ~1,800 files (tens of millions of regex scans
+ * over product_images/descriptions/settings), which is what made the
+ * Image Manager hang and the fetch fail. Never reintroduce per-row
+ * usage subqueries in list/count SQL.
  */
-export function usageExpr(schema: MediaSchema, alias = 'mf'): string {
-  if (!schema.refCols.length) return '0';
-  const parts = schema.refCols.map(
-    (c) =>
-      `(SELECT COUNT(*) FROM ${c.table} r WHERE r.${c.column} ~ ('/api/media/' || ${alias}.id || '([^0-9]|$)'))`
-  );
-  return `(${parts.join(' + ')})`;
+let refCountsCache: { at: number; promise: Promise<Map<number, number>> } | null = null;
+const REF_CACHE_TTL_MS = 60_000;
+
+export function referencedMediaCounts(schema: MediaSchema): Promise<Map<number, number>> {
+  if (refCountsCache && Date.now() - refCountsCache.at < REF_CACHE_TTL_MS) {
+    return refCountsCache.promise;
+  }
+  const promise = (async () => {
+    const counts = new Map<number, number>();
+    await Promise.all(
+      schema.refCols.map(async (c) => {
+        // query() swallows errors: one unreadable reference table must
+        // not break the whole library (its refs just don't count).
+        const rows = await query<any[]>(
+          `SELECT (regexp_matches(CAST(${c.column} AS TEXT), '/api/media/([0-9]+)', 'g'))[1]::int AS media_id,
+                  COUNT(*)::int AS c
+             FROM ${c.table}
+            WHERE CAST(${c.column} AS TEXT) LIKE '%/api/media/%'
+            GROUP BY 1`
+        );
+        for (const r of rows || []) {
+          const id = Number(r.media_id);
+          if (Number.isFinite(id)) counts.set(id, (counts.get(id) || 0) + Number(r.c || 0));
+        }
+      })
+    );
+    return counts;
+  })();
+  refCountsCache = { at: Date.now(), promise };
+  promise.catch(() => { if (refCountsCache?.promise === promise) refCountsCache = null; });
+  return promise;
+}
+
+/** Inline int list for IN (...) — ids come from our own DB scan, coerced. */
+export function idListSql(ids: Iterable<number>): string {
+  const list = [...ids].map((n) => Math.trunc(Number(n))).filter((n) => Number.isFinite(n) && n > 0);
+  return list.length ? list.join(',') : 'NULL';
 }
 
 export interface UsageReference {
@@ -324,30 +361,24 @@ export async function usageDetails(
   schema: MediaSchema,
   id: number
 ): Promise<{ count: number; references: UsageReference[] }> {
-  // Prefer the lib counter for the headline number when it exists; the
-  // per-source breakdown below is still computed here for the details UI
-  // and the permanent-delete block message.
-  let libCount: number | null = null;
-  if (typeof media.countMediaUsage === 'function') {
-    try {
-      const raw = await media.countMediaUsage(id);
-      const n = typeof raw === 'number' ? raw : Number(raw?.count ?? raw?.total ?? raw?.usage_count);
-      if (Number.isFinite(n)) libCount = n;
-    } catch {
-      /* fall back to SQL below */
-    }
-  }
+  const [counts, perSource] = await Promise.all([
+    referencedMediaCounts(schema),
+    Promise.all(
+      schema.refCols.map(async (c) => {
+        const hasId = c.hasId !== false; // e.g. site_settings is keyed by `key`, no id
+        const rows = await query<any[]>(
+          `SELECT ${hasId ? 'id' : 'NULL AS id'} FROM ${c.table}
+           WHERE CAST(${c.column} AS TEXT) LIKE '%/api/media/' || ? || '%'
+             AND CAST(${c.column} AS TEXT) ~ ('/api/media/' || ? || '([^0-9]|$)') LIMIT 50`,
+          [id, id]
+        );
+        return { c, rows: rows || [] };
+      })
+    ),
+  ]);
   const references: UsageReference[] = [];
-  let sqlCount = 0;
-  for (const c of schema.refCols) {
-    const hasId = c.hasId !== false; // e.g. site_settings is keyed by `key`, no id
-    const rows = await query<any[]>(
-      `SELECT ${hasId ? 'id' : 'NULL AS id'} FROM ${c.table}
-       WHERE ${c.column} ~ ('/api/media/' || ? || '([^0-9]|$)') LIMIT 50`,
-      [id]
-    );
-    if (rows?.length) {
-      sqlCount += rows.length;
+  for (const { c, rows } of perSource) {
+    if (rows.length) {
       references.push({
         source: c.label,
         table: c.table,
@@ -357,7 +388,7 @@ export async function usageDetails(
       });
     }
   }
-  return { count: libCount ?? sqlCount, references };
+  return { count: counts.get(id) || 0, references };
 }
 
 // --- Folders / sections -------------------------------------------------------
@@ -455,14 +486,16 @@ function sectionCondition(
   section: string,
   folders: FolderRow[],
   pathMap: Map<number, string>,
-  params: any[]
+  params: any[],
+  referencedIds?: Set<number>,
+  productMediaIds?: Set<number>
 ): string | null {
   if (!section || section === 'all' || section === 'recent') {
     return livePredicate(schema);
   }
   if (section === 'trash') return trashedPredicate(schema);
   if (section === 'unused') {
-    return `${livePredicate(schema)} AND ${usageExpr(schema)} = 0`;
+    return `${livePredicate(schema)} AND mf.id NOT IN (${idListSql(referencedIds || [])})`;
   }
   const pattern = SECTION_PATTERNS[section];
   const folderIds = folders
@@ -493,11 +526,7 @@ function sectionCondition(
   }
   if (section === 'product') {
     if (schema.productCol) parts.push(`mf.${schema.productCol} IS NOT NULL`);
-    if (schema.tables.has('product_images')) {
-      parts.push(
-        `EXISTS (SELECT 1 FROM product_images pi WHERE pi.image_url ~ ('/api/media/' || mf.id || '([^0-9]|$)'))`
-      );
-    }
+    if (productMediaIds?.size) parts.push(`mf.id IN (${idListSql(productMediaIds)})`);
   }
   if (section === 'brand' && schema.brandCol) parts.push(`mf.${schema.brandCol} IS NOT NULL`);
   if (section === 'category' && schema.categoryCol) parts.push(`mf.${schema.categoryCol} IS NOT NULL`);
@@ -517,39 +546,84 @@ const OPTIONAL_FILE_COLS = [
   'seo_filename', 'original_filename', 'optimization_status', 'processing_error', 'storage_key',
 ];
 
+/**
+ * Metadata-only select: NEVER data_base64, and no per-row usage/assoc
+ * subqueries (see referencedMediaCounts). usage_count/assoc_* are
+ * placeholders filled by enrichFileRows() for the page being returned.
+ */
 export function fileSelect(schema: MediaSchema, alias = 'mf'): string {
   const base = ['id', 'folder_id', 'filename', 'mime_type', 'size_bytes', 'width', 'height', 'created_at'];
   const cols = [...base, ...OPTIONAL_FILE_COLS.filter((c) => schema.fileCols.has(c))];
   const parts = cols.map((c) => `${alias}.${c}`);
-  parts.push(`${usageExpr(schema, alias)} AS usage_count`);
-  // Associated product / brand / category (via media columns when present,
-  // otherwise via the product_images reference / the product itself).
-  const hasProducts = schema.tables.has('products');
-  if (hasProducts) {
-    const productMatch = schema.productCol
-      ? `p.id = ${alias}.${schema.productCol}`
-      : schema.tables.has('product_images')
-        ? `EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND pi.image_url ~ ('/api/media/' || ${alias}.id || '([^0-9]|$)'))`
-        : 'FALSE';
-    parts.push(`(SELECT p.id FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1) AS assoc_product_id`);
-    parts.push(`(SELECT p.name FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1) AS assoc_product_name`);
-    parts.push(`(SELECT p.sku FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1) AS assoc_product_sku`);
-    if (schema.tables.has('brands')) {
-      const brandMatch = schema.brandCol
-        ? `b.id = ${alias}.${schema.brandCol}`
-        : `b.id = (SELECT p.brand_id FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1)`;
-      parts.push(`(SELECT b.id FROM brands b WHERE ${brandMatch} LIMIT 1) AS assoc_brand_id`);
-      parts.push(`(SELECT b.name FROM brands b WHERE ${brandMatch} LIMIT 1) AS assoc_brand_name`);
+  parts.push(
+    '0 AS usage_count',
+    'NULL AS assoc_product_id', 'NULL AS assoc_product_name', 'NULL AS assoc_product_sku',
+    'NULL AS assoc_brand_id', 'NULL AS assoc_brand_name',
+    'NULL AS assoc_category_id', 'NULL AS assoc_category_name'
+  );
+  return parts.join(', ');
+}
+
+interface AssocInfo {
+  productId: number; productName: string | null; sku: string | null;
+  brandId: number | null; brandName: string | null;
+  categoryId: number | null; categoryName: string | null;
+}
+let assocCache: { at: number; promise: Promise<Map<number, AssocInfo>> } | null = null;
+
+/** media id -> product/brand/category, one product_images scan, cached 60s. */
+export function productAssocMap(schema: MediaSchema): Promise<Map<number, AssocInfo>> {
+  if (assocCache && Date.now() - assocCache.at < REF_CACHE_TTL_MS) return assocCache.promise;
+  const promise = (async () => {
+    const map = new Map<number, AssocInfo>();
+    if (!schema.tables.has('product_images') || !schema.tables.has('products')) return map;
+    const rows = await query<any[]>(
+      `SELECT pi.image_url, p.id AS product_id, p.name AS product_name, p.sku,
+              p.brand_id, b.name AS brand_name, p.category_id, c.name AS category_name
+         FROM product_images pi
+         JOIN products p ON p.id = pi.product_id
+         LEFT JOIN brands b ON b.id = p.brand_id
+         LEFT JOIN categories c ON c.id = p.category_id
+        WHERE pi.image_url LIKE '%/api/media/%'
+        ORDER BY p.id ASC`
+    );
+    for (const r of rows || []) {
+      const m = String(r.image_url || '').match(/\/api\/media\/(\d+)(?:[^0-9]|$)/);
+      if (!m) continue;
+      const mediaId = Number(m[1]);
+      if (map.has(mediaId)) continue;
+      map.set(mediaId, {
+        productId: Number(r.product_id), productName: r.product_name ?? null, sku: r.sku ?? null,
+        brandId: r.brand_id ? Number(r.brand_id) : null, brandName: r.brand_name ?? null,
+        categoryId: r.category_id ? Number(r.category_id) : null, categoryName: r.category_name ?? null,
+      });
     }
-    if (schema.tables.has('categories')) {
-      const catMatch = schema.categoryCol
-        ? `c.id = ${alias}.${schema.categoryCol}`
-        : `c.id = (SELECT p.category_id FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1)`;
-      parts.push(`(SELECT c.id FROM categories c WHERE ${catMatch} LIMIT 1) AS assoc_category_id`);
-      parts.push(`(SELECT c.name FROM categories c WHERE ${catMatch} LIMIT 1) AS assoc_category_name`);
+    return map;
+  })();
+  assocCache = { at: Date.now(), promise };
+  promise.catch(() => { if (assocCache?.promise === promise) assocCache = null; });
+  return promise;
+}
+
+/** Fill usage_count + assoc_* on already-fetched metadata rows (one page). */
+export async function enrichFileRows(schema: MediaSchema, rows: any[]): Promise<any[]> {
+  if (!rows?.length) return rows || [];
+  const [counts, assoc] = await Promise.all([referencedMediaCounts(schema), productAssocMap(schema)]);
+  for (const row of rows) {
+    const id = Number(row.id);
+    row.usage_count = counts.get(id) || 0;
+    const a = assoc.get(id);
+    if (a) {
+      row.assoc_product_id = a.productId;
+      row.assoc_product_name = a.productName;
+      row.assoc_product_sku = a.sku;
+      row.assoc_brand_id = a.brandId;
+      row.assoc_brand_name = a.brandName;
+      row.assoc_category_id = a.categoryId;
+      row.assoc_category_name = a.categoryName;
     }
   }
-  return parts.join(', ');
+  return rows;
 }
 
 export function isTrashedRow(schema: MediaSchema, row: any): boolean {
@@ -561,9 +635,9 @@ export function isTrashedRow(schema: MediaSchema, row: any): boolean {
 
 export function variantUrls(id: number) {
   return {
-    thumb: `/api/media/${id}?variant=thumb`,
-    listing: `/api/media/${id}?variant=listing`,
-    detail: `/api/media/${id}?variant=detail`,
+    thumb: `/api/media/${id}?variant=thumb&format=webp`,
+    listing: `/api/media/${id}?variant=listing&format=webp`,
+    detail: `/api/media/${id}?variant=detail&format=webp`,
     original: `/api/media/${id}`,
   };
 }
@@ -710,7 +784,9 @@ export async function fetchFileRow(schema: MediaSchema, id: number): Promise<any
     `SELECT ${fileSelect(schema)} FROM media_files mf WHERE mf.id = ?`,
     [id]
   );
-  return rows?.[0] || null;
+  if (!rows?.[0]) return null;
+  await enrichFileRows(schema, rows);
+  return rows[0];
 }
 
 export async function fetchFileDetails(schema: MediaSchema, id: number) {
@@ -782,7 +858,7 @@ export function parseListParams(sp: URLSearchParams, defaults: Partial<ListParam
     folderId: num('folder_id', 'folderId'),
     folderPath: (sp.get('folder_path') || sp.get('folder') || '').trim().replace(/^\/+|\/+$/g, ''),
     page: Math.max(1, num('page') || 1),
-    perPage: Math.min(100, Math.max(1, num('per_page', 'perPage', 'limit') || defaults.perPage || 24)),
+    perPage: Math.min(100, Math.max(1, num('per_page', 'perPage', 'limit') || defaults.perPage || 48)),
     sort: (sp.get('sort') || (sectionRaw === 'recent' ? 'newest' : 'newest')).toLowerCase(),
     format: (sp.get('format') || '').toLowerCase().replace(/^\./, ''),
     status: (sp.get('status') || sp.get('processing_status') || '').toLowerCase(),
@@ -826,8 +902,17 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
   const pathMap = folderPathMap(folders);
   const params: any[] = [];
   const where: string[] = [];
+  // One cached reference scan, only when the request needs it.
+  const needsRefs = p.section === 'unused' || p.usage === 'used' || p.usage === 'unused' ||
+    ['usage', 'most_used', 'unused'].includes(p.sort);
+  const refCounts = needsRefs ? await referencedMediaCounts(schema) : null;
+  const referencedIds = refCounts ? new Set(refCounts.keys()) : undefined;
+  const assoc = p.section === 'product' || p.search ? await productAssocMap(schema) : null;
 
-  const sectionSql = sectionCondition(schema, p.section, folders, pathMap, params);
+  const sectionSql = sectionCondition(
+    schema, p.section, folders, pathMap, params, referencedIds,
+    assoc ? new Set(assoc.keys()) : undefined
+  );
   if (sectionSql) where.push(sectionSql);
 
   // Folder navigation scopes the listing only in the plain browse view
@@ -877,30 +962,14 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
         String(f.name).toLowerCase().includes(p.search.toLowerCase()))
       .map((f) => Number(f.id));
     if (folderIds.length) parts.push(`mf.folder_id IN (${folderIds.join(',')})`);
-    if (schema.tables.has('products')) {
-      const productMatch = schema.productCol
-        ? `p.id = mf.${schema.productCol}`
-        : schema.tables.has('product_images')
-          ? `EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id AND pi.image_url ~ ('/api/media/' || mf.id || '([^0-9]|$)'))`
-          : 'FALSE';
-      parts.push(
-        `EXISTS (SELECT 1 FROM products p WHERE (${productMatch}) AND (p.name ILIKE ? OR p.sku ILIKE ?))`
-      );
-      params.push(like, like);
-      if (schema.tables.has('brands')) {
-        const brandMatch = schema.brandCol
-          ? `b.id = mf.${schema.brandCol}`
-          : `b.id = (SELECT p.brand_id FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1)`;
-        parts.push(`EXISTS (SELECT 1 FROM brands b WHERE (${brandMatch}) AND b.name ILIKE ?)`);
-        params.push(like);
-      }
-      if (schema.tables.has('categories')) {
-        const catMatch = schema.categoryCol
-          ? `c.id = mf.${schema.categoryCol}`
-          : `c.id = (SELECT p.category_id FROM products p WHERE ${productMatch} ORDER BY p.id LIMIT 1)`;
-        parts.push(`EXISTS (SELECT 1 FROM categories c WHERE (${catMatch}) AND c.name ILIKE ?)`);
-        params.push(like);
-      }
+    if (assoc?.size) {
+      const q = p.search.toLowerCase();
+      const hitIds = [...assoc.entries()]
+        .filter(([, a]) =>
+          [a.productName, a.sku, a.brandName, a.categoryName]
+            .some((v) => v && String(v).toLowerCase().includes(q)))
+        .map(([id]) => id);
+      if (hitIds.length) parts.push(`mf.id IN (${idListSql(hitIds)})`);
     }
     where.push(`(${parts.join(' OR ')})`);
   }
@@ -915,8 +984,8 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
     where.push(`mf.${schema.statusCol} = ?`);
     params.push(statusValue);
   }
-  if (p.usage === 'used') where.push(`${usageExpr(schema)} > 0`);
-  if (p.usage === 'unused') where.push(`${usageExpr(schema)} = 0`);
+  if (p.usage === 'used') where.push(`mf.id IN (${idListSql(referencedIds || [])})`);
+  if (p.usage === 'unused') where.push(`mf.id NOT IN (${idListSql(referencedIds || [])})`);
   if (p.usage === 'no_alt' && schema.altCol) {
     where.push(`(mf.${schema.altCol} IS NULL OR mf.${schema.altCol} = '')`);
   }
@@ -941,12 +1010,22 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
   const totalBytes = Number(countRows?.[0]?.bytes || 0);
   const pages = Math.max(1, Math.ceil(total / p.perPage));
   const page = Math.min(p.page, pages);
-  const orderBy = SORTS[p.sort] || SORTS.newest;
+  let orderBy = SORTS[p.sort] || SORTS.newest;
+  let usageJoin = '';
+  if (refCounts && ['usage', 'most_used', 'unused'].includes(p.sort) && refCounts.size) {
+    const values = [...refCounts.entries()]
+      .map(([id, c]) => `(${Math.trunc(id)},${Math.trunc(c)})`).join(',');
+    usageJoin = `LEFT JOIN (VALUES ${values}) AS uc(media_id, c) ON uc.media_id = mf.id`;
+    orderBy = p.sort === 'unused'
+      ? 'COALESCE(uc.c, 0) ASC, mf.id DESC'
+      : 'COALESCE(uc.c, 0) DESC, mf.id DESC';
+  }
   const rows = await queryOrThrow<any[]>(
-    `SELECT ${fileSelect(schema)} FROM media_files mf ${whereSql}
+    `SELECT ${fileSelect(schema)} FROM media_files mf ${usageJoin} ${whereSql}
      ORDER BY ${orderBy} LIMIT ${p.perPage} OFFSET ${(page - 1) * p.perPage}`,
     params
   );
+  await enrichFileRows(schema, rows || []);
   const variants = await fetchVariants(schema, (rows || []).map((r) => Number(r.id)));
   const folderById = new Map(folders.map((f) => [Number(f.id), f]));
   const files = (rows || []).map((row) =>
@@ -1070,8 +1149,10 @@ export async function sectionCounts(schema: MediaSchema) {
     });
     counts[section] = (counts[section] || 0) + c;
   }
+  const refCounts = await referencedMediaCounts(schema);
   const unusedRows = await queryOrThrow<any[]>(
-    `SELECT COUNT(*) AS c FROM media_files mf WHERE ${livePredicate(schema)} AND ${usageExpr(schema)} = 0`
+    `SELECT COUNT(*) AS c FROM media_files mf
+      WHERE ${livePredicate(schema)} AND mf.id NOT IN (${idListSql(refCounts.keys())})`
   );
   counts.unused = Number(unusedRows?.[0]?.c || 0);
   return counts;
@@ -1593,7 +1674,7 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
       [hash]
     );
     if (dupRows?.[0]) {
-      const existing = serializeFile(schema, dupRows[0]);
+      const existing = serializeFile(schema, (await enrichFileRows(schema, dupRows))[0]);
       return {
         success: true,
         duplicate: true,
@@ -1740,6 +1821,8 @@ export async function mediaStats(schema: MediaSchema) {
   }
   const live = livePredicate(schema);
   const trashed = trashedPredicate(schema);
+  const refCounts = await referencedMediaCounts(schema);
+  const unusedSql = `mf.id NOT IN (${idListSql(refCounts.keys())})`;
   const [totals, byFormat, byStatus, largest, recent, counts] = await Promise.all([
     queryOrThrow<any[]>(
       `SELECT
@@ -1748,8 +1831,8 @@ export async function mediaStats(schema: MediaSchema) {
          COUNT(*) FILTER (WHERE ${trashed}) AS trash_files,
          COALESCE(SUM(mf.size_bytes) FILTER (WHERE ${trashed}), 0) AS trash_bytes,
          COALESCE(AVG(mf.size_bytes) FILTER (WHERE ${live}), 0) AS avg_bytes,
-         COUNT(*) FILTER (WHERE ${live} AND ${usageExpr(schema)} = 0) AS unused_files,
-         COALESCE(SUM(mf.size_bytes) FILTER (WHERE ${live} AND ${usageExpr(schema)} = 0), 0) AS unused_bytes
+         COUNT(*) FILTER (WHERE ${live} AND ${unusedSql}) AS unused_files,
+         COALESCE(SUM(mf.size_bytes) FILTER (WHERE ${live} AND ${unusedSql}), 0) AS unused_bytes
          ${schema.originalSizeCol ? `, COALESCE(SUM(mf.${schema.originalSizeCol}) FILTER (WHERE ${live}),0) AS original_bytes` : ', 0 AS original_bytes'}
        FROM media_files mf`
     ),
@@ -1863,7 +1946,7 @@ export async function mediaStats(schema: MediaSchema) {
       last_7_days: Number(recent?.[0]?.last_7_days || 0),
       last_30_days: Number(recent?.[0]?.last_30_days || 0),
     },
-    largest_files: (largest || []).map((row) => serializeFile(schema, row)),
+    largest_files: (await enrichFileRows(schema, largest || [])).map((row) => serializeFile(schema, row)),
     largest: (largest || []).map((row) => ({
       id: Number(row.id),
       filename: row.filename,

@@ -64,6 +64,10 @@ export const MEDIA_SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_media_files_deleted_at ON public.media_files (deleted_at)`,
   `CREATE INDEX IF NOT EXISTS idx_media_files_folder_active ON public.media_files (folder_id, id DESC) WHERE deleted_at IS NULL`,
   `CREATE INDEX IF NOT EXISTS idx_media_variants_media ON public.media_variants (media_id, variant, format)`,
+  // List page: live files newest-first without scanning/sorting base64 rows.
+  `CREATE INDEX IF NOT EXISTS idx_media_files_live_created ON public.media_files (created_at DESC, id DESC) WHERE deleted_at IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_media_files_folder_live_created ON public.media_files (folder_id, created_at DESC, id DESC) WHERE deleted_at IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_media_folders_parent ON public.media_folders (parent_id, name)`,
 ];
 
 let ensurePromise: Promise<boolean> | null = null;
