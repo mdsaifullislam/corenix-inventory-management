@@ -1,4 +1,4 @@
-import { query } from '../db';
+import pool, { ensureSchema, query } from '../db';
 import { Product } from '../types';
 import { effectivePrice } from '../pricing';
 import { LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, ensureSpecialPriceTable } from '../special-prices';
@@ -82,16 +82,17 @@ let trgmAvailable: boolean | null = null;
 export function ensureSearchIndexes(): Promise<boolean> {
   if (!ensurePromise) {
     ensurePromise = (async () => {
+      // Catalog-checked best-effort DDL (ensureSchema): trigram indexes
+      // on postgres-owned products/brands/categories no longer throw
+      // 42501 on every search.
+      await ensureSchema('search-extension', [
+        `CREATE EXTENSION IF NOT EXISTS pg_trgm`,
+      ]);
       try {
-        await query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
-      } catch {
-        /* no permission: probe below decides */
-      }
-      try {
-        const rows = await query<any[]>(
+        const res = await pool.query(
           `SELECT 1 AS ok FROM pg_extension WHERE extname = 'pg_trgm'`
         );
-        trgmAvailable = Array.isArray(rows) && rows.length > 0;
+        trgmAvailable = res.rows.length > 0;
       } catch {
         trgmAvailable = false;
       }
@@ -126,13 +127,7 @@ export function ensureSearchIndexes(): Promise<boolean> {
         `ALTER TABLE search_analytics ADD COLUMN IF NOT EXISTS corrected_query VARCHAR(255)`,
         `ALTER TABLE search_analytics ADD COLUMN IF NOT EXISTS was_corrected INTEGER DEFAULT 0`
       );
-      for (const sql of stmts) {
-        try {
-          await query(sql);
-        } catch {
-          /* table may not exist yet on a fresh database */
-        }
-      }
+      await ensureSchema('search-indexes', stmts);
       return trgmAvailable;
     })().catch(() => {
       trgmAvailable = false;

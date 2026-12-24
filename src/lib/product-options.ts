@@ -1,4 +1,4 @@
-import { query, withTransaction } from './db';
+import { ensureSchema, query, withTransaction } from './db';
 
 export interface ProductOptionValueInput {
   label: string;
@@ -23,24 +23,17 @@ export interface ProductOptionGroup extends Omit<ProductOptionGroupInput, 'value
   values: ProductOptionValue[];
 }
 
-let ensurePromise: Promise<void> | null = null;
-
-export function ensureProductOptionsTables(): Promise<void> {
-  // Promise-memoized: the boolean flag was set only after 9 sequential
-  // DDL statements, so concurrent cold callers each ran all of them.
-  if (!ensurePromise) {
-    ensurePromise = (async () => {
-  await query(`
-    CREATE TABLE IF NOT EXISTS product_options (
+export function ensureProductOptionsTables(): Promise<boolean> {
+  return ensureSchema('product-options', [
+    `CREATE TABLE IF NOT EXISTS product_options (
       id SERIAL PRIMARY KEY,
       product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
       name VARCHAR(100) NOT NULL,
       is_required SMALLINT NOT NULL DEFAULT 1,
       display_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`);
-  await query(`
-    CREATE TABLE IF NOT EXISTS product_option_values (
+    )`,
+    `CREATE TABLE IF NOT EXISTS product_option_values (
       id SERIAL PRIMARY KEY,
       option_id INTEGER NOT NULL REFERENCES product_options(id) ON DELETE CASCADE,
       label VARCHAR(100) NOT NULL,
@@ -49,21 +42,20 @@ export function ensureProductOptionsTables(): Promise<void> {
       image_url VARCHAR(500),
       display_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_product_options_product ON product_options(product_id)`);
-  await query(`CREATE INDEX IF NOT EXISTS idx_product_option_values_option ON product_option_values(option_id)`);
-  await query(`ALTER TABLE product_option_values ADD COLUMN IF NOT EXISTS quantity INTEGER`);
-  // image_url holds uploaded images as data URLs, which exceed VARCHAR(500)
-  await query(`ALTER TABLE product_option_values ALTER COLUMN image_url TYPE TEXT`);
-  await query(`
-    CREATE TABLE IF NOT EXISTS option_library_groups (
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_product_options_product ON product_options(product_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_product_option_values_option ON product_option_values(option_id)`,
+    `ALTER TABLE product_option_values ADD COLUMN IF NOT EXISTS quantity INTEGER`,
+    // image_url holds uploaded images as data URLs, which exceed VARCHAR(500);
+    // catalog check skips this when the column is already TEXT.
+    `ALTER TABLE product_option_values ALTER COLUMN image_url TYPE TEXT`,
+    `CREATE TABLE IF NOT EXISTS option_library_groups (
       id SERIAL PRIMARY KEY,
       name VARCHAR(100) NOT NULL UNIQUE,
       display_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`);
-  await query(`
-    CREATE TABLE IF NOT EXISTS option_library_values (
+    )`,
+    `CREATE TABLE IF NOT EXISTS option_library_values (
       id SERIAL PRIMARY KEY,
       group_id INTEGER NOT NULL REFERENCES option_library_groups(id) ON DELETE CASCADE,
       label VARCHAR(100) NOT NULL,
@@ -72,11 +64,9 @@ export function ensureProductOptionsTables(): Promise<void> {
       display_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE (group_id, label)
-    )`);
-  await query(`ALTER TABLE option_library_values ALTER COLUMN image_url TYPE TEXT`);
-    })().catch((error) => { ensurePromise = null; throw error; });
-  }
-  return ensurePromise;
+    )`,
+    `ALTER TABLE option_library_values ALTER COLUMN image_url TYPE TEXT`,
+  ]);
 }
 
 export async function getProductOptions(productId: number): Promise<ProductOptionGroup[]> {

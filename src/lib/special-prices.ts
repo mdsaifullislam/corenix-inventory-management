@@ -1,4 +1,4 @@
-import { query, queryOne } from './db';
+import { ensureSchema, queryOne } from './db';
 
 /**
  * Scheduled special prices per product, edited in Admin → Product → Pricing.
@@ -7,13 +7,9 @@ import { query, queryOne } from './db';
  * is live, the lowest priority number wins (0 is first priority, then 1, 2, 3...); ties go to the lower price.
  */
 
-let ensurePromise: Promise<void> | null = null;
-
-export function ensureSpecialPriceTable(): Promise<void> {
-  if (!ensurePromise) {
-    ensurePromise = (async () => {
-      await query(
-        `CREATE TABLE IF NOT EXISTS product_special_prices (
+export function ensureSpecialPriceTable(): Promise<boolean> {
+  return ensureSchema('special-prices', [
+    `CREATE TABLE IF NOT EXISTS product_special_prices (
           id SERIAL PRIMARY KEY,
           product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
           price NUMERIC(12,2) NOT NULL,
@@ -23,25 +19,15 @@ export function ensureSpecialPriceTable(): Promise<void> {
           is_active INTEGER NOT NULL DEFAULT 1,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )`
-      );
-      await query(
-        `CREATE INDEX IF NOT EXISTS idx_product_special_prices_product
-         ON product_special_prices (product_id)`
-      );
-      // Covering index for the LIVE_SPECIAL lateral join, which probes
-      // per product row on every listing/card query.
-      await query(
-        `CREATE INDEX IF NOT EXISTS idx_product_special_prices_live
+        )`,
+    `CREATE INDEX IF NOT EXISTS idx_product_special_prices_product
+         ON product_special_prices (product_id)`,
+    // Covering index for the LIVE_SPECIAL lateral join, which probes
+    // per product row on every listing/card query.
+    `CREATE INDEX IF NOT EXISTS idx_product_special_prices_live
          ON product_special_prices (product_id, is_active, priority, price, id)
-         INCLUDE (starts_at, ends_at)`
-      );
-    })().catch((error) => {
-      ensurePromise = null;
-      throw error;
-    });
-  }
-  return ensurePromise;
+         INCLUDE (starts_at, ends_at)`,
+  ]);
 }
 
 /**

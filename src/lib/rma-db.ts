@@ -1,4 +1,4 @@
-import pool from '@/lib/db';
+import pool, { ensureSchema } from '@/lib/db';
 import { RMA_STATUSES } from '@/lib/rma-status';
 
 /**
@@ -9,16 +9,18 @@ import { RMA_STATUSES } from '@/lib/rma-status';
  * received_at is stamped on approve/receive).
  *
  * Runs as the app user: ALTER TABLE needs table ownership, so on a
- * postgres-owned table this fails with permission denied. That is
- * logged clearly and reported via the boolean return — the fix is
+ * postgres-owned table this fails with 42501. The catalog is checked
+ * first (already-migrated = no DDL attempted); a refusal warns once,
+ * is cached for the process, and is reported via the boolean return.
+ * The fix is
  * scripts/add-rma-requested-status.sql run as postgres
  * (.\scripts\run-sql.ps1 scripts\add-rma-requested-status.sql).
- * Success is cached for the process; failure is retried on the next
- * call (so running the script + retrying works without a restart,
- * though a restart also clears it).
+ * After running the script, restart. Transient failures (DB down)
+ * retry on the next call.
  */
 
 let ensurePromise: Promise<boolean> | null = null;
+let constraintWarned = false;
 
 export function ensureRmaStatusConstraint(): Promise<boolean> {
   if (!ensurePromise) {
@@ -54,12 +56,18 @@ export function ensureRmaStatusConstraint(): Promise<boolean> {
         console.log('ensureRmaStatusConstraint: rma_cases now allows requested/rejected.');
         return true;
       } catch (err: any) {
-        console.error(
-          'ensureRmaStatusConstraint FAILED — rma_cases may still reject requested/rejected. ' +
-            'Run as postgres: .\\scripts\\run-sql.ps1 scripts\\add-rma-requested-status.sql —',
-          err?.message || err
-        );
-        ensurePromise = null; // retry next call
+        if (!constraintWarned) {
+          constraintWarned = true;
+          console.warn(
+            'ensureRmaStatusConstraint skipped — rma_cases may still reject requested/rejected. ' +
+              'Run as postgres: .\\scripts\\run-sql.ps1 scripts\\add-rma-requested-status.sql, then restart —',
+            err?.message || err
+          );
+        }
+        // 42501 (not table owner) will not heal in this process; keep
+        // the cached false instead of re-running DDL + re-logging on
+        // every RMA request. Anything else may heal: retry next call.
+        if (err?.code !== '42501') ensurePromise = null;
         return false;
       }
     })();
@@ -92,6 +100,22 @@ let receiptEnsurePromise: Promise<boolean> | null = null;
 export function ensureRmaReceiptColumns(): Promise<boolean> {
   if (!receiptEnsurePromise) {
     receiptEnsurePromise = (async () => {
+      await ensureSchema(
+        'rma-receipt-columns',
+        [
+          `ALTER TABLE public.rma_cases
+             ADD COLUMN IF NOT EXISTS received_condition TEXT,
+             ADD COLUMN IF NOT EXISTS accessories_received TEXT,
+             ADD COLUMN IF NOT EXISTS customer_note TEXT,
+             ADD COLUMN IF NOT EXISTS estimated_delivery_date DATE,
+             ADD COLUMN IF NOT EXISTS received_branch_id INTEGER,
+             ADD COLUMN IF NOT EXISTS received_by INTEGER`,
+        ],
+        {
+          scriptHint:
+            'run .\scripts\run-sql.ps1 scripts\add-rma-receipt-fields.sql as postgres, then restart',
+        }
+      );
       try {
         const existing = await pool.query(
           `SELECT column_name FROM information_schema.columns
@@ -99,25 +123,8 @@ export function ensureRmaReceiptColumns(): Promise<boolean> {
               AND column_name = ANY($1::text[])`,
           [[...RMA_RECEIPT_COLUMNS]]
         );
-        if (existing.rows.length === RMA_RECEIPT_COLUMNS.length) return true;
-        await pool.query(
-          `ALTER TABLE public.rma_cases
-             ADD COLUMN IF NOT EXISTS received_condition TEXT,
-             ADD COLUMN IF NOT EXISTS accessories_received TEXT,
-             ADD COLUMN IF NOT EXISTS customer_note TEXT,
-             ADD COLUMN IF NOT EXISTS estimated_delivery_date DATE,
-             ADD COLUMN IF NOT EXISTS received_branch_id INTEGER,
-             ADD COLUMN IF NOT EXISTS received_by INTEGER`
-        );
-        console.log('ensureRmaReceiptColumns: rma_cases receipt columns ready.');
-        return true;
-      } catch (err: any) {
-        console.error(
-          'ensureRmaReceiptColumns FAILED — receipt written fields cannot be saved yet. ' +
-            'Run as postgres: .\\scripts\\run-sql.ps1 scripts\\add-rma-receipt-fields.sql —',
-          err?.message || err
-        );
-        receiptEnsurePromise = null; // retry next call
+        return existing.rows.length === RMA_RECEIPT_COLUMNS.length;
+      } catch {
         return false;
       }
     })();

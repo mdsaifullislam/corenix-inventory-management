@@ -1,4 +1,9 @@
 import { Pool, PoolClient, types } from 'pg';
+import {
+  ddlAlreadySatisfied,
+  ddlCheckForStatement,
+  type SchemaCatalog,
+} from './schema-ensure-shared';
 
 // PostgreSQL returns int8 (COUNT(*), bigint) as string; mysql2 returned numbers.
 types.setTypeParser(20, (v: string) => parseInt(v, 10));
@@ -51,6 +56,143 @@ if (!(global as any)._pgPoolErrorHandler) {
 // Always memoize the pool on the global so warm serverless instances and
 // module reloads share one pool instead of leaking new pools per load.
 global._pgPool = pool;
+
+// ---------------------------------------------------------------------------
+// Best-effort schema ensure (shared by every ensure* helper)
+//
+// Tables restored/created by scripts run as postgres are owned by
+// postgres, and CREATE INDEX IF NOT EXISTS / ALTER TABLE ... ADD COLUMN
+// IF NOT EXISTS throw 42501 ("must be owner of table ...") for the app
+// DB user even when the index/column already exists. Running that DDL
+// through query() also logs a loud "Database query error" before
+// throwing, so one postgres-owned table spammed the terminal on every
+// request. ensureSchema therefore:
+//   1. checks the catalog first and only runs DDL that is missing
+//      (when the app user owns the tables, missing DDL still runs
+//      exactly as before);
+//   2. runs DDL on the raw pool, never throws, and warns ONCE per
+//      label with the fix hint;
+//   3. caches success and 42501 refusals for the process (permission
+//      will not heal until the script is run + restart); other errors
+//      (DB briefly down, referenced table not created yet) clear the
+//      cache so the next call retries silently.
+// Returns true when every statement is satisfied, false otherwise —
+// callers whose feature can degrade (media/RMA columns) check the
+// catalog themselves for what they actually need.
+// ---------------------------------------------------------------------------
+
+declare global {
+  // eslint-disable-next-line no-var
+  var _schemaEnsureCache: Map<string, Promise<boolean>> | undefined;
+  // eslint-disable-next-line no-var
+  var _schemaEnsureWarned: Set<string> | undefined;
+}
+const schemaEnsureCache: Map<string, Promise<boolean>> =
+  global._schemaEnsureCache || (global._schemaEnsureCache = new Map());
+const schemaEnsureWarned: Set<string> =
+  global._schemaEnsureWarned || (global._schemaEnsureWarned = new Set());
+
+export function ensureSchema(
+  label: string,
+  statements: string[],
+  opts: { scriptHint?: string; force?: boolean } = {}
+): Promise<boolean> {
+  if (opts.force) {
+    schemaEnsureCache.delete(label);
+    schemaEnsureWarned.delete(label);
+  }
+  const cached = schemaEnsureCache.get(label);
+  if (cached) return cached;
+
+  const promise = (async (): Promise<boolean> => {
+    const checks = statements.map(ddlCheckForStatement);
+    const relationNames = [
+      ...new Set(checks.flatMap((c) => (c.kind === 'relation' ? [c.name] : []))),
+    ];
+    const tableNames = [
+      ...new Set(
+        checks.flatMap((c) =>
+          c.kind === 'columns' || c.kind === 'columnType' ? [c.table] : []
+        )
+      ),
+    ];
+    const extensionNames = [
+      ...new Set(checks.flatMap((c) => (c.kind === 'extension' ? [c.name] : []))),
+    ];
+
+    let catalog: SchemaCatalog;
+    try {
+      const res = await pool.query(
+        `SELECT 'relation' AS kind, relname AS name, '' AS extra
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
+         UNION ALL
+         SELECT 'column', table_name, column_name || ':' || data_type
+           FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = ANY($2::text[])
+         UNION ALL
+         SELECT 'extension', extname, '' FROM pg_extension
+          WHERE extname = ANY($3::text[])`,
+        [relationNames, tableNames, extensionNames]
+      );
+      catalog = { relations: new Set(), extensions: new Set(), columns: new Map() };
+      for (const row of res.rows) {
+        if (row.kind === 'relation') catalog.relations.add(row.name);
+        else if (row.kind === 'extension') catalog.extensions.add(row.name);
+        else {
+          const sep = String(row.extra).indexOf(':');
+          catalog.columns.set(
+            `${row.name}.${String(row.extra).slice(0, sep)}`,
+            String(row.extra).slice(sep + 1)
+          );
+        }
+      }
+    } catch (err: any) {
+      // Catalog unreachable (DB down): do not attempt DDL blind, do not
+      // cache — the next call retries. Warn once.
+      schemaEnsureCache.delete(label);
+      warnSchemaEnsureOnce(label, err, opts.scriptHint);
+      return false;
+    }
+
+    let allOk = true;
+    let permissionRefused = false;
+    let firstError: any = null;
+    for (let i = 0; i < statements.length; i++) {
+      if (ddlAlreadySatisfied(checks[i], catalog)) continue;
+      try {
+        await pool.query(statements[i]);
+      } catch (err: any) {
+        allOk = false;
+        if (err?.code === '42501') permissionRefused = true;
+        if (!firstError) firstError = err;
+        // Keep going: one refused index must not block creating the
+        // remaining tables/columns the app user can create.
+      }
+    }
+    if (!allOk) {
+      warnSchemaEnsureOnce(label, firstError, opts.scriptHint);
+      // 42501 will not heal in this process; anything else may.
+      if (!permissionRefused) schemaEnsureCache.delete(label);
+    }
+    return allOk;
+  })();
+
+  schemaEnsureCache.set(label, promise);
+  return promise;
+}
+
+function warnSchemaEnsureOnce(label: string, err: any, scriptHint?: string) {
+  if (schemaEnsureWarned.has(label)) return;
+  schemaEnsureWarned.add(label);
+  console.warn(
+    `[schema:${label}] ensure skipped (${err?.message || err}) — ` +
+      `continuing best-effort; to fix, ${
+        scriptHint ||
+        'create the missing schema as postgres (see scripts/*.sql), then restart'
+      }.`
+  );
+}
 
 // One-time performance indexes (safe to re-run; failures ignored so a
 // missing table on a fresh database never blocks startup).

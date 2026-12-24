@@ -1,4 +1,4 @@
-import { query, queryOne } from './db';
+import { ensureSchema, query, queryOne } from './db';
 
 export interface SitePage {
   slug: string;
@@ -128,25 +128,23 @@ let ensured: Promise<void> | null = null;
 export function ensureSitePagesTable(): Promise<void> {
   if (!ensured) {
     ensured = (async () => {
-      await query(
+      const ready = await ensureSchema('site-pages', [
         `CREATE TABLE IF NOT EXISTS site_pages (
            slug VARCHAR(100) PRIMARY KEY,
            title VARCHAR(255) NOT NULL,
            content TEXT NOT NULL DEFAULT '',
            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-         )`
-      );
+         )`,
+      ]);
+      if (!ready) return; // callers fall back to DEFAULTS
       for (const page of DEFAULTS) {
         await query(
           `INSERT INTO site_pages (slug, title, content) VALUES (?, ?, ?)
            ON CONFLICT (slug) DO NOTHING`,
           [page.slug, page.title, page.content]
-        );
+        ).catch(() => undefined);
       }
-    })().catch((err) => {
-      ensured = null;
-      throw err;
-    });
+    })();
   }
   return ensured;
 }

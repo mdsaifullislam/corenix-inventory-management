@@ -1,17 +1,18 @@
-import pool from './db';
+import pool, { ensureSchema } from './db';
 
 /**
  * Media-system schema: SEO/optimization/trash columns on media_files plus
  * the media_variants table (thumb/listing/detail x webp/avif, stored as
  * base64 like the originals).
  *
- * Runs as the app user: ALTER/CREATE need table ownership, so on
- * postgres-owned tables this can fail with permission denied. That is
- * logged clearly and reported via the boolean return — the fix is
+ * DDL is catalog-checked best-effort (ensureSchema in db.ts): an
+ * already-migrated postgres-owned schema never attempts ALTER/CREATE
+ * as the app user, so no 42501 spam. Reported via the boolean return
+ * with one warning — the fix is
  * scripts/add-media-system.sql run as postgres
  * (.\scripts\run-sql.ps1 scripts\add-media-system.sql).
- * Success is cached for the process; failure is retried on the next call
- * (so running the script then retrying works without a restart).
+ * The result is cached for the process; after running the script,
+ * restart so the ensure re-checks.
  * Callers that get `false` must fall back to the legacy column set so
  * uploads/listing keep working before the migration is run.
  */
@@ -70,9 +71,13 @@ let ensurePromise: Promise<boolean> | null = null;
 export function ensureMediaSchema(): Promise<boolean> {
   if (!ensurePromise) {
     ensurePromise = (async () => {
+      await ensureSchema('media', MEDIA_SCHEMA_STATEMENTS, {
+        scriptHint:
+          'run .\scripts\run-sql.ps1 scripts\add-media-system.sql as postgres, then restart',
+      });
+      // Boolean = the columns/table callers actually need; a refused
+      // index alone must not degrade uploads/listing to legacy mode.
       try {
-        // Fast path: one catalog lookup. If everything is already there
-        // (script run as postgres), never attempt DDL as the app user.
         const existing = await pool.query(
           `SELECT column_name FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'media_files'`
@@ -81,33 +86,11 @@ export function ensureMediaSchema(): Promise<boolean> {
         const variants = await pool.query(
           `SELECT to_regclass('public.media_variants') AS reg`
         );
-        const complete =
+        return (
           MEDIA_FILE_NEW_COLUMNS.every((c) => columns.has(c)) &&
-          !!variants.rows[0]?.reg;
-        if (complete) return true;
-
-        const client = await pool.connect();
-        try {
-          await client.query('BEGIN');
-          for (const sql of MEDIA_SCHEMA_STATEMENTS) {
-            await client.query(sql);
-          }
-          await client.query('COMMIT');
-        } catch (e) {
-          await client.query('ROLLBACK').catch(() => {});
-          throw e;
-        } finally {
-          client.release();
-        }
-        console.log('ensureMediaSchema: media_files columns + media_variants ready.');
-        return true;
-      } catch (err: any) {
-        console.error(
-          'ensureMediaSchema FAILED — media SEO/optimization/trash columns may be missing. ' +
-            'Run as postgres: .\\scripts\\run-sql.ps1 scripts\\add-media-system.sql —',
-          err?.message || err
+          !!variants.rows[0]?.reg
         );
-        ensurePromise = null; // retry next call
+      } catch {
         return false;
       }
     })();

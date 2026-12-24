@@ -1,4 +1,4 @@
-import { query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
+import { ensureSchema, query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
 import {
   deriveStatus, invoiceMoney, roundMoney, validatePaymentAmount, PartnerPaymentError,
   allocateHousePaymentFifo, parseLedgerDate,
@@ -402,22 +402,16 @@ export function validateUnitSerials(
   return { serials };
 }
 
-let ensurePromise: Promise<void> | null = null;
-
-/**
- * Create partner_invoices (and the invoice link columns) if a fresh database
- * does not have them yet. Runs as the app user: creating a missing table is
- * fine, but ALTERs on pre-existing postgres-owned tables may be denied — each
- * statement is best-effort so an already-migrated DB (demo script /
- * scripts/fix-partner-invoices-permissions.sql) is unaffected. If the table
- * exists but the app user has no grant, queries still fail and that grants
- * script must be run as postgres; code cannot grant itself access.
- */
-export function ensurePartnerInvoiceTables(): Promise<void> {
-  if (!ensurePromise) {
-    ensurePromise = (async () => {
-      const stmts = [
-        `CREATE TABLE IF NOT EXISTS partner_invoices (
+export function ensurePartnerInvoiceTables(): Promise<boolean> {
+  // Catalog-checked best-effort DDL (ensureSchema): ALTERs on
+  // postgres-owned tables no longer throw/log 42501 per request; one
+  // warning with the grants-script hint instead. If the table exists
+  // but the app user has no grant, queries still fail and that script
+  // must be run as postgres; code cannot grant itself access.
+  return ensureSchema(
+    'partner-invoices',
+    [
+      `CREATE TABLE IF NOT EXISTS partner_invoices (
            id SERIAL PRIMARY KEY,
            invoice_no VARCHAR(50) NOT NULL UNIQUE,
            type VARCHAR(20) NOT NULL DEFAULT 'purchase',
@@ -438,21 +432,16 @@ export function ensurePartnerInvoiceTables(): Promise<void> {
            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
          )`,
-        `ALTER TABLE other_house_purchases ADD COLUMN IF NOT EXISTS invoice_no VARCHAR(50)`,
-        `ALTER TABLE other_house_purchases ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
-        `ALTER TABLE other_house_sales ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
-        `ALTER TABLE partner_house_payments ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
-      ];
-      for (const sql of stmts) {
-        try {
-          await query(sql);
-        } catch (err: any) {
-          console.warn('ensurePartnerInvoiceTables (non-fatal):', err?.message || err);
-        }
-      }
-    })();
-  }
-  return ensurePromise;
+      `ALTER TABLE other_house_purchases ADD COLUMN IF NOT EXISTS invoice_no VARCHAR(50)`,
+      `ALTER TABLE other_house_purchases ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
+      `ALTER TABLE other_house_sales ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
+      `ALTER TABLE partner_house_payments ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
+    ],
+    {
+      scriptHint:
+        'run .\scripts\run-sql.ps1 scripts\fix-partner-invoices-permissions.sql as postgres, then restart',
+    }
+  );
 }
 
 // Register purchased units in the central serial registry (product_serials)

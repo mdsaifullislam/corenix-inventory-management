@@ -1,15 +1,11 @@
-import { query, queryOne } from '@/lib/db';
+import { ensureSchema, query, queryOne } from '@/lib/db';
 
 // Real customer reviews. A review is stored as 'pending' when submitted and
 // only counts publicly (display + AggregateRating schema) once a staff member
 // approves it. AggregateRating is therefore always backed by real reviews —
 // it is never emitted for a product with no approved reviews.
-let ensurePromise: Promise<void> | null = null;
-
-export function ensureReviewsTable(): Promise<void> {
-  if (!ensurePromise) {
-    ensurePromise = (async () => {
-  await query(
+export function ensureReviewsTable(): Promise<boolean> {
+  return ensureSchema('reviews', [
     `CREATE TABLE IF NOT EXISTS product_reviews (
        id SERIAL PRIMARY KEY,
        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
@@ -21,14 +17,9 @@ export function ensureReviewsTable(): Promise<void> {
        status VARCHAR(20) NOT NULL DEFAULT 'pending',
        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
        reviewed_at TIMESTAMP
-     )`
-  );
-  await query(
-    `CREATE INDEX IF NOT EXISTS idx_product_reviews_product ON product_reviews (product_id, status)`
-  ).catch(() => undefined);
-    })().catch((error) => { ensurePromise = null; throw error; });
-  }
-  return ensurePromise;
+     )`,
+    `CREATE INDEX IF NOT EXISTS idx_product_reviews_product ON product_reviews (product_id, status)`,
+  ]);
 }
 
 export interface ReviewSummary {

@@ -1,4 +1,4 @@
-import { query, queryOne } from '@/lib/db';
+import pool, { query, queryOne } from '@/lib/db';
 import { ensureSettingsTable } from '@/lib/site-settings';
 import {
   cloneDefaultEmiConfig,
@@ -35,11 +35,21 @@ function ensureEmiConfigRow(): Promise<void> {
   if (!seedPromise) {
     seedPromise = (async () => {
       await ensureSettingsTable();
-      await query(
-        `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
-        [SETTINGS_KEY, JSON.stringify(cloneDefaultEmiConfig())]
-      );
-    })().catch((error) => { seedPromise = null; throw error; });
+      // Best-effort seed on the raw pool: if site_settings is missing
+      // or grants refuse, warn once and keep the cached promise —
+      // getEmiConfig falls back to defaults, saveEmiConfig upserts.
+      await pool
+        .query(
+          `INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`,
+          [SETTINGS_KEY, JSON.stringify(cloneDefaultEmiConfig())]
+        )
+        .catch((error: any) => {
+          console.warn(
+            '[emi-config] seed row skipped — using defaults until Admin saves EMI config:',
+            error?.message || error
+          );
+        });
+    })();
   }
   return seedPromise;
 }

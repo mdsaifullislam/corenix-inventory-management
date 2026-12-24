@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import React from 'react';
 import { renderToBuffer } from '@react-pdf/renderer';
-import { query, queryOne } from '@/lib/db';
+import { ensureSchema, query, queryOne } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { getSiteName } from '@/lib/site-settings';
@@ -23,12 +23,12 @@ async function nextQuoteNumber(): Promise<string> {
   const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   let seq = 1;
   try {
-    await query(
+    await ensureSchema('quote-counter', [
       `CREATE TABLE IF NOT EXISTS quote_counter (
          day VARCHAR(8) PRIMARY KEY,
          seq INTEGER NOT NULL DEFAULT 0
-       )`
-    );
+       )`,
+    ]);
     const row = await queryOne<{ seq: number }>(
       `INSERT INTO quote_counter (day, seq) VALUES (?, 1)
        ON CONFLICT (day) DO UPDATE SET seq = quote_counter.seq + 1

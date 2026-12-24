@@ -1,23 +1,19 @@
-import { query, queryOne } from '@/lib/db';
+import { ensureSchema, query, queryOne } from '@/lib/db';
 
 // URL redirects for deleted / archived products.
 // When a product goes away, its public URL /<slug> would normally
 // 404. An admin can instead leave a redirect so visitors and search engines
 // land on a chosen page (homepage, the category page, or another product).
 
-let tableEnsured = false;
-
-export async function ensureRedirectsTable() {
-  if (tableEnsured) return;
-  await query(
+export function ensureRedirectsTable(): Promise<boolean> {
+  return ensureSchema('product-redirects', [
     `CREATE TABLE IF NOT EXISTS product_redirects (
       id SERIAL PRIMARY KEY,
       source_slug VARCHAR(255) NOT NULL UNIQUE,
       target_url VARCHAR(500) NOT NULL,
       created_at TIMESTAMPTZ DEFAULT NOW()
-    )`
-  );
-  tableEnsured = true;
+    )`,
+  ]);
 }
 
 export function isValidRedirectTarget(target: unknown, sourceSlug?: string): target is string {
@@ -70,11 +66,8 @@ export async function listRedirects() {
 // A permanently deleted product leaves no row in `products`, so deletions
 // are recorded here to power the admin "Archived & Deleted" list.
 
-let deletedTableEnsured = false;
-
-export async function ensureDeletedLogTable() {
-  if (deletedTableEnsured) return;
-  await query(
+export function ensureDeletedLogTable(): Promise<boolean> {
+  return ensureSchema('deleted-products-log', [
     `CREATE TABLE IF NOT EXISTS deleted_products_log (
       id SERIAL PRIMARY KEY,
       product_id INTEGER,
@@ -83,9 +76,8 @@ export async function ensureDeletedLogTable() {
       slug VARCHAR(255),
       redirect_target VARCHAR(500),
       deleted_at TIMESTAMPTZ DEFAULT NOW()
-    )`
-  );
-  deletedTableEnsured = true;
+    )`,
+  ]);
 }
 
 export async function logDeletedProduct(entry: {

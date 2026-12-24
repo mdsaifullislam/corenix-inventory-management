@@ -1,4 +1,4 @@
-import { query, queryOrThrow, withTransaction } from './db';
+import pool, { ensureSchema, query, queryOrThrow, withTransaction } from './db';
 import {
   ABANDONED_AFTER_MINUTES,
   deriveCartStatus,
@@ -24,8 +24,13 @@ let hasStaffColumn = true;
 export function ensureCartTables(): Promise<void> {
   if (!ensurePromise) {
     ensurePromise = (async () => {
-      await query(
-        `CREATE TABLE IF NOT EXISTS cart_sessions (
+      // Catalog-checked best-effort DDL (ensureSchema): tables/indexes
+      // created by scripts/add-cart-tracking.sql as postgres no longer
+      // throw 42501 ("must be owner") on every cart sync.
+      await ensureSchema(
+        'cart-tracking',
+        [
+          `CREATE TABLE IF NOT EXISTS cart_sessions (
           id SERIAL PRIMARY KEY,
           session_key VARCHAR(64) NOT NULL UNIQUE,
           customer_id INTEGER,
@@ -39,29 +44,10 @@ export function ensureCartTables(): Promise<void> {
           converted_at TIMESTAMP,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )`
-      );
-      // Existing installs predate staff identity on carts.
-      try {
-        await query(
-          `ALTER TABLE cart_sessions ADD COLUMN IF NOT EXISTS staff_user_id INTEGER`
-        );
-      } catch {
-        // Not table owner — check below whether the column exists.
-      }
-      const col = await query<any[]>(
-        `SELECT 1 FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'cart_sessions'
-           AND column_name = 'staff_user_id'`
-      );
-      hasStaffColumn = Array.isArray(col) && col.length > 0;
-      if (!hasStaffColumn) {
-        console.error(
-          '[cart-tracking] cart_sessions.staff_user_id missing — run scripts/add-cart-tracking.sql as postgres; staff carts will show as Guest until then.'
-        );
-      }
-      await query(
-        `CREATE TABLE IF NOT EXISTS cart_session_items (
+        )`,
+          // Existing installs predate staff identity on carts.
+          `ALTER TABLE cart_sessions ADD COLUMN IF NOT EXISTS staff_user_id INTEGER`,
+          `CREATE TABLE IF NOT EXISTS cart_session_items (
           id SERIAL PRIMARY KEY,
           cart_session_id INTEGER NOT NULL REFERENCES cart_sessions(id) ON DELETE CASCADE,
           item_key VARCHAR(120) NOT NULL,
@@ -74,24 +60,33 @@ export function ensureCartTables(): Promise<void> {
           added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (cart_session_id, item_key)
-        )`
+        )`,
+          `CREATE INDEX IF NOT EXISTS idx_cart_sessions_activity
+           ON cart_sessions (last_activity_at DESC)`,
+          `CREATE INDEX IF NOT EXISTS idx_cart_sessions_status_activity
+           ON cart_sessions (status, last_activity_at DESC)`,
+          `CREATE INDEX IF NOT EXISTS idx_cart_session_items_session
+           ON cart_session_items (cart_session_id)`,
+        ],
+        {
+          scriptHint:
+            'run .\scripts\run-sql.ps1 scripts\add-cart-tracking.sql as postgres, then restart',
+        }
       );
-      await query(
-        `CREATE INDEX IF NOT EXISTS idx_cart_sessions_activity
-         ON cart_sessions (last_activity_at DESC)`
-      );
-      await query(
-        `CREATE INDEX IF NOT EXISTS idx_cart_sessions_status_activity
-         ON cart_sessions (status, last_activity_at DESC)`
-      );
-      await query(
-        `CREATE INDEX IF NOT EXISTS idx_cart_session_items_session
-         ON cart_session_items (cart_session_id)`
-      );
-    })().catch((error) => {
-      ensurePromise = null;
-      throw error;
-    });
+      const col = await pool
+        .query(
+          `SELECT 1 FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'cart_sessions'
+             AND column_name = 'staff_user_id'`
+        )
+        .catch(() => ({ rows: [] as any[] }));
+      hasStaffColumn = col.rows.length > 0;
+      if (!hasStaffColumn) {
+        console.warn(
+          '[cart-tracking] cart_sessions.staff_user_id missing — run scripts/add-cart-tracking.sql as postgres, then restart; staff carts will show as Guest until then.'
+        );
+      }
+    })();
   }
   return ensurePromise;
 }

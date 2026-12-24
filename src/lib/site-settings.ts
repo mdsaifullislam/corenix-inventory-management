@@ -1,4 +1,4 @@
-import { query, queryOne } from '@/lib/db';
+import { ensureSchema, query, queryOne } from '@/lib/db';
 
 // Central site settings (site_settings key/value table). The company name
 // lives here exactly once — change it in Admin → Site Settings and the whole
@@ -8,22 +8,23 @@ export const DEFAULT_SITE_NAME = 'CORENIX';
 
 let ensurePromise: Promise<void> | null = null;
 export function ensureSettingsTable(): Promise<void> {
-  // Promise-memoized: concurrent cold callers share one DDL run instead
-  // of each racing the CREATE/INSERT (flag was set only after awaits).
+  // Promise-memoized; DDL itself is catalog-checked best-effort
+  // (ensureSchema) so a postgres-owned site_settings never throws 42501.
   if (!ensurePromise) {
     ensurePromise = (async () => {
-  await query(
-    `CREATE TABLE IF NOT EXISTS site_settings (
-       key VARCHAR(80) PRIMARY KEY,
-       value TEXT,
-       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
-     )`
-  );
-  await query(
-    `INSERT INTO site_settings (key, value) VALUES ('site_name', ?) ON CONFLICT (key) DO NOTHING`,
-    [DEFAULT_SITE_NAME]
-  ).catch(() => undefined);
-    })().catch((error) => { ensurePromise = null; throw error; });
+      const ready = await ensureSchema('site-settings', [
+        `CREATE TABLE IF NOT EXISTS site_settings (
+           key VARCHAR(80) PRIMARY KEY,
+           value TEXT,
+           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+         )`,
+      ]);
+      if (!ready) return;
+      await query(
+        `INSERT INTO site_settings (key, value) VALUES ('site_name', ?) ON CONFLICT (key) DO NOTHING`,
+        [DEFAULT_SITE_NAME]
+      ).catch(() => undefined);
+    })();
   }
   return ensurePromise;
 }
