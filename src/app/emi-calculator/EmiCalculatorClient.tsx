@@ -163,22 +163,22 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
         .emi-bar { animation: emi-bar .7s cubic-bezier(.22,1,.36,1) both; }
       `}</style>
       <Navbar />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:py-12">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-4 sm:py-6">
         {/* Header */}
-        <div className="emi-rise relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700 px-6 py-7 text-white shadow-lg shadow-emerald-600/20 sm:px-8">
+        <div className="emi-rise relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700 px-6 py-4 text-white shadow-lg shadow-emerald-600/20 sm:px-8">
           <div className="pointer-events-none absolute -right-10 -top-14 h-44 w-44 rounded-full bg-white/10" />
           <div className="pointer-events-none absolute -bottom-16 right-24 h-36 w-36 rounded-full bg-white/10" />
           <div className="relative flex items-start gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
               <Calculator className="h-6 w-6" />
             </span>
             <div className="min-w-0">
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">EMI Calculator</h1>
+              <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">EMI Calculator</h1>
               <p className="mt-1 text-sm text-emerald-50/90">
                 Enter an amount, pick your bank, and see every monthly plan instantly.
               </p>
               {productTitle && (
-                <span className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold backdrop-blur">
+                <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold backdrop-blur">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{productTitle}</span>
                 </span>
@@ -193,7 +193,7 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
           </div>
         ) : (
           <div
-            className="emi-rise mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-7"
+            className="emi-rise mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5"
             style={{ animationDelay: '60ms' }}
           >
             {/* Amount */}
@@ -204,7 +204,7 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
               <Wallet className="h-4 w-4 text-emerald-600" /> Amount
             </label>
             <div className="mt-2 flex items-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 transition-colors focus-within:border-emerald-500 focus-within:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:focus-within:border-emerald-500 dark:focus-within:bg-slate-900">
-              <span className="text-2xl font-extrabold text-emerald-600">৳</span>
+              <span className="text-xl font-extrabold text-emerald-600">৳</span>
               <input
                 id="emi-amount"
                 type="number"
@@ -219,10 +219,10 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleCalculate();
                 }}
-                className="w-full bg-transparent py-3.5 text-2xl font-extrabold tabular-nums text-slate-900 outline-none placeholder:text-slate-300 dark:text-white dark:placeholder:text-slate-600"
+                className="w-full bg-transparent py-2.5 text-xl font-extrabold tabular-nums text-slate-900 outline-none placeholder:text-slate-300 dark:text-white dark:placeholder:text-slate-600"
               />
             </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {QUICK_AMOUNTS.map((value) => (
                 <button
                   key={value}
@@ -231,7 +231,7 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
                     setAmount(String(value));
                     clearResult();
                   }}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold transition-colors ${
                     Number(amount) === value
                       ? 'bg-emerald-600 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-emerald-900/40 dark:hover:text-emerald-300'
@@ -246,10 +246,10 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
             </div>
 
             {/* Bank cards */}
-            <p className="mt-6 flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
+            <p className="mt-4 flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
               <Landmark className="h-4 w-4 text-emerald-600" /> Bank / Card
             </p>
-            <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Bank">
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Bank">
               {banks.map((b, index) => {
                 const selected = b.id === selectedBank;
                 return (
@@ -262,14 +262,14 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
                       setSelectedBank(b.id);
                       clearResult();
                     }}
-                    className={`relative flex flex-col items-start gap-2 rounded-2xl border-2 p-3 text-left transition-all ${
+                    className={`relative flex flex-row items-center gap-2 rounded-2xl border-2 p-2.5 text-left transition-all ${
                       selected
                         ? 'border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-500/10 dark:bg-emerald-900/20'
                         : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-extrabold text-white ${BANK_GRADIENTS[index % BANK_GRADIENTS.length]}`}
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-extrabold text-white ${BANK_GRADIENTS[index % BANK_GRADIENTS.length]}`}
                     >
                       {b.shortName.charAt(0)}
                     </span>
@@ -294,7 +294,7 @@ function EmiCalculatorContent({ config }: { config: EmiConfig }) {
             <button
               type="button"
               onClick={handleCalculate}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 py-4 text-lg font-extrabold text-white shadow-lg shadow-emerald-500/30 transition-all hover:from-emerald-400 hover:to-teal-500 hover:shadow-emerald-500/40 active:scale-[0.99] sm:w-auto sm:px-14"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 py-3 text-base font-extrabold text-white shadow-lg shadow-emerald-500/30 transition-all hover:from-emerald-400 hover:to-teal-500 hover:shadow-emerald-500/40 active:scale-[0.99] sm:w-auto sm:px-14"
             >
               <CreditCard className="h-5 w-5" />
               Calculate
