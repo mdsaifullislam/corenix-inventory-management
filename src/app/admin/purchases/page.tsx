@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Plus, Search, X, Printer, Eye, Trash2, Building2, RefreshCw,
-  ArrowDownLeft, ArrowUpRight, Scale, FileText, Truck, CheckCircle2,
+  Plus, Search, X, Printer, Eye, Trash2, RefreshCw,
+  Scale, Truck, CheckCircle2,
 } from 'lucide-react';
 import { showToast, confirmDialog } from '@/components/Toast';
 import { useSiteName } from '@/components/SiteNameProvider';
@@ -88,9 +88,9 @@ const blankLine = (): FormLine => ({
 
 function StatusPill({ inv }: { inv: Invoice }) {
   const due = Number(inv.due_amount);
-  if (due <= 0) return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>;
-  if (Number(inv.paid_amount) > 0) return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>;
-  return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Lend / Due</span>;
+  if (due <= 0) return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>;
+  if (Number(inv.paid_amount) > 0) return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>;
+  return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Lend / Due</span>;
 }
 
 export default function PurchasesPage() {
@@ -256,33 +256,17 @@ export default function PurchasesPage() {
   }
 
   return (
-    <div id="pp-page-root" className="p-4 md:p-6 space-y-5 text-slate-900 dark:text-slate-100">
+    <div id="pp-page-root" className="p-4 md:p-5 space-y-3 text-slate-900 dark:text-slate-100">
       {/* Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
-          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><ArrowDownLeft size={14} /> We Owe (Payable)</div>
-          <div className="text-2xl font-bold text-red-600 dark:text-red-400 mt-1">{tk(totalPayable)}</div>
-          <div className="text-xs text-slate-400">{purchaseInvoices.filter((i) => Number(i.due_amount) > 0).length} purchase invoices open</div>
-        </div>
-        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
-          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><ArrowUpRight size={14} /> Houses Owe Us (Receivable)</div>
-          <div className="text-2xl font-bold text-emerald-600 mt-1">{tk(totalReceivable)}</div>
-          <div className="text-xs text-slate-400">{saleInvoices.filter((i) => Number(i.due_amount) > 0).length} sale invoices open</div>
-        </div>
-        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
-          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><Building2 size={14} /> Partner Houses</div>
-          <div className="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{houses.length}</div>
-          <div className="text-xs text-slate-400">{stock.length} products in partner stock</div>
-        </div>
-        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
-          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><FileText size={14} /> Total Invoices</div>
-          <div className="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{purchaseInvoices.length + saleInvoices.length}</div>
-          <div className="text-xs text-slate-400">{purchaseInvoices.length} purchases · {saleInvoices.length} sales</div>
-        </div>
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
+        <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({purchaseInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
+        <span>Houses owe us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({saleInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
+        <span className="text-slate-500 dark:text-slate-400">{houses.length} partner houses · {stock.length} products in partner stock</span>
+        <span className="text-slate-500 dark:text-slate-400">{purchaseInvoices.length + saleInvoices.length} invoices ({purchaseInvoices.length} purchases · {saleInvoices.length} sales)</span>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-slate-200 dark:border-slate-800">
         {([
           ['purchases', `Purchases (${purchaseInvoices.length})`],
           ['sales', `Sales to Houses (${saleInvoices.length})`],
@@ -291,7 +275,7 @@ export default function PurchasesPage() {
           ['pos', `Distributor POs (${pos.length})`],
         ] as const).map(([key, label]) => (
           <button key={key} onClick={() => setTab(key)}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === key ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+            className={`px-3 py-2 -mb-px border-b-2 text-sm whitespace-nowrap ${tab === key ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 font-semibold' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'}`}>
             {label}
           </button>
         ))}
@@ -300,56 +284,57 @@ export default function PurchasesPage() {
           <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tab === 'houses' ? 'Search house, contact, phone…' : tab === 'pos' ? 'Search PO, supplier, status…' : 'Search invoice, house, product, serial…'}
-              className="pl-9 pr-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-sm w-64 bg-white dark:bg-navy-900" />
+              className="pl-9 pr-3 py-1.5 mb-1.5 border border-slate-200 dark:border-slate-800 rounded-md text-sm w-56 xl:w-72 bg-white dark:bg-navy-900" />
           </div>
         )}
         {tab === 'purchases' && canBuy && (
-          <button onClick={() => setFormMode('purchase')} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Purchase</button>
+          <button onClick={() => setFormMode('purchase')} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> New Purchase</button>
         )}
         {tab === 'sales' && canBuy && (
-          <button onClick={() => { setFormHouse(''); setFormMode('sale'); }} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> Sell to House</button>
+          <button onClick={() => { setFormHouse(''); setFormMode('sale'); }} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> Sell to House</button>
         )}
         {tab === 'houses' && canManage && (
-          <button onClick={() => setHouseForm(true)} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> Add House</button>
+          <button onClick={() => setHouseForm(true)} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> Add House</button>
         )}
       </div>
 
       {/* Invoice tables */}
       {(tab === 'purchases' || tab === 'sales') && (
-        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[1020px] table-fixed text-sm">
+              <colgroup><col className="w-[92px]" /><col className="w-[168px]" /><col className="w-[190px]" /><col /><col className="w-[118px]" /><col className="w-[104px]" /><col className="w-[118px]" /><col className="w-[104px]" /><col className="w-[118px]" /></colgroup>
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <th className="px-4 py-3 font-semibold">Date</th>
-                  <th className="px-4 py-3 font-semibold">Invoice</th>
-                  <th className="px-4 py-3 font-semibold">House</th>
-                  <th className="px-4 py-3 font-semibold">Products</th>
-                  <th className="px-4 py-3 font-semibold text-right">Total</th>
-                  <th className="px-4 py-3 font-semibold text-right">Paid</th>
-                  <th className="px-4 py-3 font-semibold text-right">Due</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                  <th className="px-3 py-2 font-semibold">Date</th>
+                  <th className="px-3 py-2 font-semibold">Invoice</th>
+                  <th className="px-3 py-2 font-semibold">House</th>
+                  <th className="px-3 py-2 font-semibold">Products</th>
+                  <th className="px-3 py-2 font-semibold text-right">Total</th>
+                  <th className="px-3 py-2 font-semibold text-right">Paid</th>
+                  <th className="px-3 py-2 font-semibold text-right">Due</th>
+                  <th className="px-3 py-2 font-semibold">Status</th>
+                  <th className="px-3 py-2 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {(tab === 'purchases' ? purchaseInvoices : saleInvoices).filter(matchSearch).map((inv) => (
                   <tr key={inv.id} className="border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800">
-                    <td className="px-4 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{fmtDate(inv.created_at)}</td>
-                    <td className="px-4 py-3">
-                      <button onClick={() => openInvoice(inv)} className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">{inv.invoice_no}</button>
-                      <div className="text-xs text-slate-400">{branchName(inv.branch_id)}</div>
+                    <td className="px-3 py-2 whitespace-nowrap text-slate-500 dark:text-slate-400">{fmtDate(inv.created_at)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <button onClick={() => openInvoice(inv)} title={inv.invoice_no} className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap">{inv.invoice_no}</button>
+                      <div className="text-xs text-slate-400 truncate" title={branchName(inv.branch_id)}>{branchName(inv.branch_id)}</div>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{inv.house_name}</td>
-                    <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
+                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 truncate" title={inv.house_name}>{inv.house_name}</td>
+                    <td className="px-3 py-2 text-slate-500 dark:text-slate-400">
                       {inv.line_count} product{inv.line_count === 1 ? '' : 's'}
-                      <div className="text-xs text-slate-400 truncate max-w-[240px]">{[...new Set((inv.lines || []).map((l) => l.product_name))].join(', ')}</div>
+                      <div className="text-xs text-slate-400 truncate" title={[...new Set((inv.lines || []).map((l) => l.product_name))].join(', ')}>{[...new Set((inv.lines || []).map((l) => l.product_name))].join(', ')}</div>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold">{tk(inv.total_amount)}</td>
-                    <td className="px-4 py-3 text-right text-emerald-600">{tk(inv.paid_amount)}</td>
-                    <td className="px-4 py-3 text-right text-red-600 dark:text-red-400 font-semibold">{tk(inv.due_amount)}</td>
-                    <td className="px-4 py-3"><StatusPill inv={inv} /></td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums">{tk(inv.total_amount)}</td>
+                    <td className="px-3 py-2 text-right text-emerald-600 whitespace-nowrap tabular-nums">{tk(inv.paid_amount)}</td>
+                    <td className="px-3 py-2 text-right text-red-600 dark:text-red-400 font-semibold whitespace-nowrap tabular-nums">{tk(inv.due_amount)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap"><StatusPill inv={inv} /></td>
+                    <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         <button onClick={() => openInvoice(inv)} title="View invoice" className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Eye size={16} /></button>
                         {Number(inv.due_amount) > 0 && canManage && (
@@ -366,7 +351,7 @@ export default function PurchasesPage() {
                   </tr>
                 ))}
                 {(tab === 'purchases' ? purchaseInvoices : saleInvoices).filter(matchSearch).length === 0 && (
-                  <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-400">{q ? `No invoices match “${search.trim()}”.` : `No ${tab === 'purchases' ? 'purchase' : 'sale'} invoices yet.`}</td></tr>
+                  <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-400">{q ? `No invoices match “${search.trim()}”.` : `No ${tab === 'purchases' ? 'purchase' : 'sale'} invoices yet.`}</td></tr>
                 )}
               </tbody>
             </table>
@@ -458,7 +443,7 @@ export default function PurchasesPage() {
             </button>
             {canBuy && (
               <button onClick={() => { setFormHouse(ledgerHouse); setFormMode('sale'); }} title="Sell our stock to a house — sale and due appear in this ledger"
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={15} /> Sell to House</button>
+                className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={15} /> Sell to House</button>
             )}
             {canManage && ledgerHouse && (
               <button onClick={() => openHousePayment(ledgerHouse)} title="Record a payment for this house (allocated oldest invoice first)"
@@ -472,7 +457,7 @@ export default function PurchasesPage() {
 
           {ledgerData && (
             <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-              <div className="px-4 py-3 flex flex-wrap gap-4 text-sm border-b border-slate-100 dark:border-slate-800">
+              <div className="px-3 py-2 flex flex-wrap gap-4 text-sm border-b border-slate-100 dark:border-slate-800">
                 <span>Opening Balance: <b>{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
                 <span>Total Debit: <b>{tk2(ledgerData.total_debit)}</b></span>
                 <span>Total Credit: <b>{tk2(ledgerData.total_credit)}</b></span>
@@ -1242,7 +1227,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
           <div><span className={labelCls}>Notes</span>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></div>
 
-          <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-3">
+          <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3 py-2">
             <div className="text-sm">Invoice Total: <b className="text-lg">{tk(invoiceTotal)}</b>
               {isLend && <span className="text-slate-500 dark:text-slate-400"> · Due after this payment: <b className="text-red-600 dark:text-red-400">{tk(Math.max(0, invoiceTotal - (Number(paidAmount) || 0)))}</b></span>}
             </div>
@@ -1436,14 +1421,14 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <th className="px-4 py-3 font-semibold">PO No</th>
-                <th className="px-4 py-3 font-semibold">Supplier</th>
-                <th className="px-4 py-3 font-semibold">Branch</th>
-                <th className="px-4 py-3 font-semibold text-right">Total</th>
-                <th className="px-4 py-3 font-semibold text-right">Paid</th>
-                <th className="px-4 py-3 font-semibold text-right">Due</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-3 py-2 font-semibold">PO No</th>
+                <th className="px-3 py-2 font-semibold">Supplier</th>
+                <th className="px-3 py-2 font-semibold">Branch</th>
+                <th className="px-3 py-2 font-semibold text-right">Total</th>
+                <th className="px-3 py-2 font-semibold text-right">Paid</th>
+                <th className="px-3 py-2 font-semibold text-right">Due</th>
+                <th className="px-3 py-2 font-semibold">Status</th>
+                <th className="px-3 py-2 font-semibold">Date</th>
               </tr>
             </thead>
             <tbody>
@@ -1452,30 +1437,30 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                 const next = NEXT[st] || [];
                 return (
                 <tr key={po.id} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">
                     <div className="font-semibold">{po.po_number}</div>
                     {Number(po.item_count || 0) > 0 && (
                       <div className="text-xs text-slate-400">{po.item_count} item{Number(po.item_count) === 1 ? '' : 's'} · {po.received_qty}/{po.ordered_qty} units received</div>
                     )}
                   </td>
-                  <td className="px-4 py-3">{po.supplier_name}</td>
-                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{po.branch_name}</td>
-                  <td className="px-4 py-3 text-right font-semibold">{tk(po.total_amount)}</td>
-                  <td className="px-4 py-3 text-right text-emerald-600">{tk(po.paid_amount)}</td>
-                  <td className="px-4 py-3 text-right text-red-600 dark:text-red-400 font-semibold">{tk(poDue(po))}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-2">{po.supplier_name}</td>
+                  <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{po.branch_name}</td>
+                  <td className="px-3 py-2 text-right font-semibold">{tk(po.total_amount)}</td>
+                  <td className="px-3 py-2 text-right text-emerald-600">{tk(po.paid_amount)}</td>
+                  <td className="px-3 py-2 text-right text-red-600 dark:text-red-400 font-semibold">{tk(poDue(po))}</td>
+                  <td className="px-3 py-2">
                     {canManage && next.length > 0 ? (
                       <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
                         <option value={st}>{LABEL[st] || st}</option>
                         {next.map((n) => <option key={n} value={n}>{LABEL[n]}</option>)}
                       </select>
                     ) : (
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${st === 'received' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : st === 'cancelled' ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' : st === 'partial' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-blue-100 text-blue-700'}`}>
+                      <span className={`px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap ${st === 'received' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : st === 'cancelled' ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' : st === 'partial' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-blue-100 text-blue-700'}`}>
                         {LABEL[st] || st}
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{fmtDate(po.created_at)}</td>
+                  <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{fmtDate(po.created_at)}</td>
                 </tr>
                 );
               })}
