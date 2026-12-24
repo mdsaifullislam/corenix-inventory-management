@@ -2,7 +2,11 @@ import React from 'react';
 import Link from 'next/link';
 import PageHeader from '@/components/layout/PageHeader';
 import { getProductHistory, searchHistoryProducts } from '@/lib/product-history';
-import { HISTORY_EVENT_TYPES, type HistoryEvent } from '@/lib/product-history-shared';
+import {
+  HISTORY_EVENT_TYPES,
+  eventsForSerial,
+  type HistoryEvent,
+} from '@/lib/product-history-shared';
 import { formatTaka } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -84,6 +88,63 @@ function EventRow({ e }: { e: HistoryEvent }) {
   );
 }
 
+const REFERENCE_LABEL: Record<string, string> = {
+  house_purchase: 'Invoice',
+  house_sale: 'Invoice',
+  pos_sale: 'Order',
+  online_order: 'Order',
+  po_receipt: 'PO',
+  transfer: 'Transfer',
+  rma: 'RMA',
+  adjustment: 'Reference',
+};
+
+/** Simplified one-unit timeline: only events containing this exact serial. */
+function SerialTimeline({ events }: { events: HistoryEvent[] }) {
+  if (events.length === 0) {
+    return (
+      <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+        No purchase, sale, transfer or RMA record found for this serial yet.
+      </div>
+    );
+  }
+  return (
+    <ol className="divide-y divide-slate-100 dark:divide-slate-800/60">
+      {events.map((e) => (
+        <li key={e.id} className="px-4 py-3 flex gap-4 flex-wrap sm:flex-nowrap">
+          <div className="w-40 shrink-0 text-[13px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            {fmtDate(e.date)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-sm text-slate-900 dark:text-white">{e.title}</div>
+            <div className="text-[13px] text-slate-600 dark:text-slate-300">
+              {[
+                e.party ? `${e.party}${e.partyPhone ? ` · ${e.partyPhone}` : ''}` : null,
+                e.branchName ? `${e.branchName}${e.toBranchName ? ` → ${e.toBranchName}` : ''}` : null,
+                e.unitPrice !== null ? formatTaka(e.unitPrice) : null,
+                e.dueAmount !== null && e.dueAmount > 0 ? `Due ${formatTaka(e.dueAmount)}` : null,
+                e.status || null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+            {e.notes && <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{e.notes}</div>}
+          </div>
+          <div className="shrink-0 text-[13px] whitespace-nowrap">
+            {e.reference && e.href ? (
+              <Link href={e.href} className="text-brand-600 dark:text-brand-400 font-semibold hover:underline">
+                {REFERENCE_LABEL[e.type] || 'Reference'}: {e.reference}
+              </Link>
+            ) : (
+              e.reference || ''
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default async function ProductHistoryPage({
   searchParams,
 }: {
@@ -97,6 +158,16 @@ export default async function ProductHistoryPage({
   // Exact serial / single match: open its history directly.
   const autoId = !productId && matches.length === 1 ? matches[0].id : 0;
   const detailId = productId || autoId;
+  // Serial candidate for the simplified one-unit view: an exact serial
+  // search, or a serial picked from the product's serial units.
+  const exactSearchSerial =
+    autoId && matches[0].matchedSerial && matches[0].matchedSerial.toLowerCase() === q.toLowerCase()
+      ? matches[0].matchedSerial
+      : '';
+  const serialCandidate = (sp.serial || exactSearchSerial).trim();
+  const hasOtherFilters = Boolean(
+    (sp.type && sp.type !== 'all') || sp.from || sp.to || sp.branchId || sp.party
+  );
   const detail = detailId
     ? await getProductHistory(detailId, {
         type: sp.type,
@@ -104,13 +175,25 @@ export default async function ProductHistoryPage({
         to: sp.to,
         branchId: sp.branchId,
         party: sp.party,
-        serial: sp.serial || (autoId && matches[0].matchedSerial ? '' : ''),
+        serial: serialCandidate,
       }).catch(() => null)
     : null;
   if (detail) matches = [];
 
   const p = detail?.product;
   const s = detail?.summary;
+
+  // Simplified serial view only when the candidate is a real exact unit
+  // of this product (registered serial or an event carrying it exactly).
+  const serialUnit =
+    detail && serialCandidate
+      ? detail.serials.find((u) => u.serial.toLowerCase() === serialCandidate.toLowerCase()) || null
+      : null;
+  const serialEvents = detail && serialCandidate ? eventsForSerial(detail.events, serialCandidate) : [];
+  const serialView =
+    Boolean(detail && p && serialCandidate && !hasOtherFilters) &&
+    (serialUnit !== null || serialEvents.length > 0);
+  const displaySerial = serialUnit?.serial || serialCandidate;
 
   return (
     <div className="space-y-5">
@@ -177,7 +260,9 @@ export default async function ProductHistoryPage({
                         href={`/admin/product-history?productId=${m.id}${m.matchedSerial ? `&serial=${encodeURIComponent(m.matchedSerial)}` : ''}`}
                         className="text-brand-600 dark:text-brand-400 font-semibold hover:underline"
                       >
-                        View history
+                        {m.matchedSerial && m.matchedSerial.toLowerCase() === q.toLowerCase()
+                          ? 'View serial history'
+                          : 'View history'}
                       </Link>
                     </td>
                   </tr>
@@ -188,7 +273,41 @@ export default async function ProductHistoryPage({
         </div>
       )}
 
-      {detail && p && s && (
+      {serialView && detail && p && (
+        <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex gap-4 flex-wrap items-start">
+            {p.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={p.image} alt="" className="h-14 w-14 object-contain rounded border border-slate-100 dark:border-slate-800 bg-white" />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-slate-900 dark:text-white">{p.name}</div>
+              <div className="text-[13px] text-slate-600 dark:text-slate-300 mt-0.5">
+                Serial: <b className="font-mono">{displaySerial}</b>
+                {' · '}Status: <b>{serialUnit?.status || 'not in serial registry'}</b>
+                {serialUnit?.branchName ? ` · Branch: ${serialUnit.branchName}` : ''}
+                {serialUnit?.soldAt ? ` · Sold ${fmtDate(serialUnit.soldAt)}` : ''}
+              </div>
+              <div className="text-[13px] mt-1">
+                <Link
+                  href={`/admin/product-history?productId=${p.id}`}
+                  className="text-brand-600 dark:text-brand-400 font-semibold hover:underline"
+                >
+                  View full product history
+                </Link>
+              </div>
+            </div>
+          </div>
+          <SerialTimeline events={serialEvents} />
+          {detail.warnings.length > 0 && (
+            <p className="px-4 pb-3 text-xs text-amber-700 dark:text-amber-300">
+              Some sources unavailable: {detail.warnings.join('; ')}
+            </p>
+          )}
+        </div>
+      )}
+
+      {detail && p && s && !serialView && (
         <>
           <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
             <div className="flex gap-4 flex-wrap">

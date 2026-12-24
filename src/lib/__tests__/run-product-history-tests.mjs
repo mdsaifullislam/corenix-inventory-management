@@ -18,7 +18,7 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { splitSerials, serialMatches, sortEvents, filterEvents, summarizeEvents, saleProfit } =
+const { splitSerials, serialMatches, hasExactSerial, eventsForSerial, sortEvents, filterEvents, summarizeEvents, saleProfit } =
   require(join(outDir, 'product-history-shared.js'));
 
 let passed = 0;
@@ -36,12 +36,25 @@ check('splitSerials comma/space/json-array', () => {
   assert.deepEqual(splitSerials('SN-1, SN-2 SN-3'), ['SN-1', 'SN-2', 'SN-3']);
   assert.deepEqual(splitSerials(['SN-1', ' SN-2 ']), ['SN-1', 'SN-2']);
   assert.deepEqual(splitSerials(null), []);
+  assert.deepEqual(splitSerials('["SN-1","SN-2"]'), ['SN-1', 'SN-2']);
 });
 
 check('serialMatches partial case-insensitive', () => {
   assert.equal(serialMatches(['GEN-MSI-004'], 'msi-004'), true);
   assert.equal(serialMatches(['GEN-MSI-004'], 'xyz'), false);
   assert.equal(serialMatches([], ''), true);
+});
+
+check('eventsForSerial exact unit only', () => {
+  const events = [
+    ev({ id: 'hp', serials: ['SN-1', 'SN-2'] }),
+    ev({ id: 'pos', serials: ['sn-1'] }),
+    ev({ id: 'partial', serials: ['SN-10'] }),
+    ev({ id: 'none', serials: [] }),
+  ];
+  assert.equal(hasExactSerial(['SN-1'], 'sn-1'), true);
+  assert.equal(hasExactSerial(['SN-10'], 'SN-1'), false);
+  assert.deepEqual(eventsForSerial(events, 'SN-1').map((e) => e.id), ['hp', 'pos']);
 });
 
 check('sortEvents newest first, undated last', () => {

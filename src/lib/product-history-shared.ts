@@ -70,13 +70,20 @@ export interface HistoryFilters {
   serial?: string | null;
 }
 
-/** Split a stored serial field (comma / space / newline separated). */
+/** Split a stored serial field (comma / space / newline / JSON array). */
 export function splitSerials(value: unknown): string[] {
   if (!value) return [];
   if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
-  return String(value)
+  const raw = String(value).trim();
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map((v) => String(v).trim()).filter(Boolean);
+    } catch { /* fall through to plain splitting */ }
+  }
+  return raw
     .split(/[\s,;|]+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/^["'[\]]+|["'[\]]+$/g, '').trim())
     .filter(Boolean);
 }
 
@@ -84,6 +91,18 @@ export function serialMatches(serials: string[], needle: string): boolean {
   const n = needle.trim().toLowerCase();
   if (!n) return true;
   return serials.some((s) => s.toLowerCase().includes(n));
+}
+
+/** True when a serial list contains this exact serial (case-insensitive). */
+export function hasExactSerial(serials: string[], serial: string): boolean {
+  const n = serial.trim().toLowerCase();
+  if (!n) return false;
+  return serials.some((s) => s.trim().toLowerCase() === n);
+}
+
+/** Timeline for one unit only: events whose serial list contains it exactly. */
+export function eventsForSerial(events: HistoryEvent[], serial: string): HistoryEvent[] {
+  return events.filter((e) => hasExactSerial(e.serials, serial));
 }
 
 function eventTime(e: HistoryEvent): number {
