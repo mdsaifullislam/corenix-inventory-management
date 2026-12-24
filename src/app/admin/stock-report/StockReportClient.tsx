@@ -218,7 +218,7 @@ export default function StockReportClient() {
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
             {selectedCategory
               ? `${selectedCategory.name} — brand wise: every ${selectedCategory.name} brand with its items, quantity, rate and stock value. Subcategories are included.`
-              : 'Stock Report (Category & Brand Wise) — quantity, rate and stock value. Selecting a category (e.g. Keyboard) shows that item brand wise, subcategories included.'}
+              : 'All Categories — prints category wise, then brand wise inside each category: every category starts a fresh page in the PDF, brands and items alphabetical, brand subtotal, category total, grand total last. Selecting a category (e.g. Keyboard) shows that item brand wise, subcategories included.'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -520,6 +520,33 @@ export default function StockReportClient() {
                   );
                 })}
               </tbody>
+              {summary && (
+                <tfoot>
+                  <tr
+                    className="border-t-2 font-bold text-sm"
+                    style={{ borderColor: 'var(--pa-text)', color: 'var(--pa-text)' }}
+                  >
+                    <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2.5 text-right">
+                      Grand Total
+                      {previewCapped && (
+                        <span className="font-medium opacity-60">
+                          {' '}(all {totalRows.toLocaleString('en-IN')} products)
+                        </span>
+                      )}
+                    </td>
+                    <td />
+                    <td className="px-3 py-2.5 text-right paces-tabular">
+                      {summary.totalQty.toLocaleString('en-IN')}
+                    </td>
+                    {includePrices && <td />}
+                    {includePrices && (
+                      <td className="px-3 py-2.5 text-right paces-tabular">
+                        {formatTaka(summary.totalValue)}
+                      </td>
+                    )}
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}

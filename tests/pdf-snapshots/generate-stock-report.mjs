@@ -226,4 +226,110 @@ assert(kbText.includes('Category Total — Keyboard'), 'keyboard category total'
 assert(kbText.includes('Grand Total') && kbText.includes('Qty: 56'), 'grand total qty');
 console.log(`wrote ${kbFile} (${(kbBuffer.length / 1024).toFixed(0)} KB)`);
 
+// --- All categories: category wise, then brand wise ------------------
+// Saiful: select All -> print category wise, then brand wise inside
+// each category. Rows arrive shuffled; groupCategoryName is the ROOT
+// category resolved in stock-report.ts (leaf subcategories like
+// '4K Monitor' / 'Keyboard' never become their own sections), and the
+// same brand in two categories (ASUS, Logitech) must stay separate
+// per category, never merged across categories.
+const allRow = (name, brandName, categoryName, groupCategoryName, qty, rate) => ({
+  name,
+  brandName,
+  categoryName, // leaf subcategory — context only, not a section
+  groupCategoryName, // root category
+  qty,
+  value: qty * rate,
+  rate,
+});
+const allGroups = groupStockReportRows([
+  allRow('ASUS ROG Strix XG27ACS Monitor', 'ASUS', 'Gaming Monitor', 'Monitor', 6, 32000),
+  allRow('Logitech K120 Wired Keyboard', 'Logitech', 'Keyboard', 'Accessories', 13, 950),
+  allRow('ASUS Prime B760M Motherboard', 'ASUS', 'Motherboard', 'Component', 8, 18500),
+  allRow('Fantech Shikari K515 Gaming Keyboard', 'Fantech', 'Keyboard', 'Accessories', 21, 1045),
+  allRow('LG UltraGear 27GP850 Monitor', 'LG', '4K Monitor', 'Monitor', 4, 42000),
+  allRow('MSI B760 Tomahawk Motherboard', 'MSI', 'Motherboard', 'Component', 5, 21000),
+  allRow('ASUS TUF VG249Q Monitor', 'asus', 'Gaming Monitor', 'Monitor', 3, 24000),
+  allRow('Logitech G213 Prodigy Keyboard', 'logitech', 'Keyboard', 'Accessories', 6, 5900),
+  allRow('Corsair Vengeance 16GB RAM', 'Corsair', 'RAM (Desktop)', 'Component', 20, 6500),
+]);
+assert.deepStrictEqual(
+  allGroups.map((g) => g.name),
+  ['Accessories', 'Component', 'Monitor'],
+  'root categories alphabetical, subcategories not sections'
+);
+assert.deepStrictEqual(
+  allGroups.map((g) => g.brands.map((b) => b.name)),
+  [
+    ['Fantech', 'Logitech'],
+    ['ASUS', 'Corsair', 'MSI'],
+    ['ASUS', 'LG'],
+  ],
+  'brands alphabetical inside each category, same brand kept per category'
+);
+assert.deepStrictEqual(
+  allGroups[2].brands[0].rows.map((r) => r.name),
+  ['ASUS ROG Strix XG27ACS Monitor', 'ASUS TUF VG249Q Monitor'],
+  'items alphabetical, brand case variants merged within category'
+);
+assert.strictEqual(allGroups[0].brands[1].totalQty, 19, 'Accessories Logitech subtotal qty');
+assert.strictEqual(allGroups[1].totalQty, 33, 'Component category total qty');
+assert.strictEqual(
+  allGroups.reduce((a, g) => a + g.totalQty, 0),
+  86,
+  'grand total qty across categories'
+);
+
+let allSl = 0;
+const allData = {
+  categories: allGroups.map((g) => ({
+    name: g.name,
+    brands: g.brands.map((b) => ({
+      name: b.name,
+      items: b.rows.map((r) => ({
+        sl: ++allSl,
+        code: `ALL-${allSl}`,
+        // All-mode keeps leaf category as item context, as the route does.
+        name: r.categoryName !== r.groupCategoryName ? `${r.name} (${r.categoryName})` : r.name,
+        unit: 'Pcs',
+        qty: r.qty,
+        rate: r.rate,
+        value: r.value,
+      })),
+    })),
+  })),
+  asOnLabel: '24 Dec 2026',
+  branchLabel: 'All Branches',
+  filterLabel: 'All products',
+  printedAt: '24 Dec 2026, 12:50',
+  includeSerials: false,
+  includePrices: true,
+  notes: [],
+};
+const allBuffer = await renderToBuffer(
+  React.createElement(StockReportDocument, { data: allData, config })
+);
+const allFile = join(here, 'stock-report-all-category-brand-wise.pdf');
+writeFileSync(allFile, allBuffer);
+const allPages = execSync(`pdftotext -layout ${allFile} -`, { encoding: 'utf8' })
+  .split('\f')
+  .filter((p) => p.trim().length > 0);
+assert.strictEqual(allPages.length, 3, 'each category starts a fresh page');
+assert(allPages[0].includes('Category: Accessories'), 'page 1 Accessories');
+assert(allPages[0].includes('Brand: Fantech') && allPages[0].includes('Brand: Logitech'), 'page 1 brands');
+assert(allPages[0].includes('Category Total — Accessories'), 'page 1 category total');
+assert(!allPages[0].includes('Category: Component'), 'no next category on page 1');
+assert(allPages[1].includes('Category: Component'), 'page 2 Component');
+assert(
+  allPages[1].indexOf('Brand: ASUS') < allPages[1].indexOf('Brand: Corsair') &&
+    allPages[1].indexOf('Brand: Corsair') < allPages[1].indexOf('Brand: MSI'),
+  'Component brands alphabetical'
+);
+assert(allPages[2].includes('Category: Monitor'), 'page 3 Monitor');
+assert(allPages[2].includes('Brand Subtotal — ASUS'), 'Monitor ASUS subtotal separate from Component ASUS');
+assert(allPages[2].includes('Category Total — Monitor'), 'Monitor category total');
+assert(allPages[2].includes('Grand Total') && allPages[2].includes('Qty: 86'), 'grand total last page');
+assert(!allPages[0].includes('Grand Total') && !allPages[1].includes('Grand Total'), 'grand total only last');
+console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
+
 console.log('ALL STOCK REPORT TESTS PASS');
