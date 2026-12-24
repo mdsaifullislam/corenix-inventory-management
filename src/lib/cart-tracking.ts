@@ -16,6 +16,10 @@ import {
  */
 
 let ensurePromise: Promise<void> | null = null;
+// False only on an existing install where the app DB user could not
+// add staff_user_id (table owned by postgres): tracking keeps working
+// without staff identity until scripts/add-cart-tracking.sql is run.
+let hasStaffColumn = true;
 
 export function ensureCartTables(): Promise<void> {
   if (!ensurePromise) {
@@ -25,6 +29,7 @@ export function ensureCartTables(): Promise<void> {
           id SERIAL PRIMARY KEY,
           session_key VARCHAR(64) NOT NULL UNIQUE,
           customer_id INTEGER,
+          staff_user_id INTEGER,
           status VARCHAR(20) NOT NULL DEFAULT 'active',
           converted_order_id INTEGER,
           item_count INTEGER NOT NULL DEFAULT 0,
@@ -36,6 +41,25 @@ export function ensureCartTables(): Promise<void> {
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`
       );
+      // Existing installs predate staff identity on carts.
+      try {
+        await query(
+          `ALTER TABLE cart_sessions ADD COLUMN IF NOT EXISTS staff_user_id INTEGER`
+        );
+      } catch {
+        // Not table owner — check below whether the column exists.
+      }
+      const col = await query<any[]>(
+        `SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'cart_sessions'
+           AND column_name = 'staff_user_id'`
+      );
+      hasStaffColumn = Array.isArray(col) && col.length > 0;
+      if (!hasStaffColumn) {
+        console.error(
+          '[cart-tracking] cart_sessions.staff_user_id missing — run scripts/add-cart-tracking.sql as postgres; staff carts will show as Guest until then.'
+        );
+      }
       await query(
         `CREATE TABLE IF NOT EXISTS cart_session_items (
           id SERIAL PRIMARY KEY,
@@ -80,6 +104,7 @@ export function ensureCartTables(): Promise<void> {
 export async function syncCartSession(input: {
   sessionKey: string;
   customerId: number | null;
+  staffUserId?: number | null;
   items: CartTrackItemInput[];
   totalValue: number;
   itemCount: number;
@@ -98,17 +123,25 @@ export async function syncCartSession(input: {
       sessionId = Number(existing[0].id);
       await conn.query(
         `UPDATE cart_sessions
-         SET customer_id = COALESCE(?, customer_id), status = ?,
+         SET customer_id = COALESCE(?, customer_id),
+             ${hasStaffColumn ? 'staff_user_id = COALESCE(?, staff_user_id),' : ''} status = ?,
              item_count = ?, total_value = ?,
              last_activity_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [input.customerId, status, input.itemCount, input.totalValue, sessionId]
+        hasStaffColumn
+          ? [input.customerId, input.staffUserId ?? null, status, input.itemCount, input.totalValue, sessionId]
+          : [input.customerId, status, input.itemCount, input.totalValue, sessionId]
       );
     } else {
       const [res] = await conn.query<any>(
-        `INSERT INTO cart_sessions (session_key, customer_id, status, item_count, total_value)
-         VALUES (?, ?, ?, ?, ?)`,
-        [input.sessionKey, input.customerId, status, input.itemCount, input.totalValue]
+        hasStaffColumn
+          ? `INSERT INTO cart_sessions (session_key, customer_id, staff_user_id, status, item_count, total_value)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          : `INSERT INTO cart_sessions (session_key, customer_id, status, item_count, total_value)
+             VALUES (?, ?, ?, ?, ?)`,
+        hasStaffColumn
+          ? [input.sessionKey, input.customerId, input.staffUserId ?? null, status, input.itemCount, input.totalValue]
+          : [input.sessionKey, input.customerId, status, input.itemCount, input.totalValue]
       );
       sessionId = Number(res.insertId);
     }
@@ -138,17 +171,26 @@ export async function syncCartSession(input: {
 export async function markCartConverted(
   sessionKey: string,
   orderId: number,
-  customerId: number | null
+  customerId: number | null,
+  staffUserId: number | null = null
 ): Promise<void> {
   await ensureCartTables();
   await query(
-    `INSERT INTO cart_sessions (session_key, customer_id, status, converted_order_id, converted_at)
-     VALUES (?, ?, 'converted', ?, CURRENT_TIMESTAMP)
-     ON CONFLICT (session_key) DO UPDATE
-       SET status = 'converted', converted_order_id = EXCLUDED.converted_order_id,
-           customer_id = COALESCE(EXCLUDED.customer_id, cart_sessions.customer_id),
-           converted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP`,
-    [sessionKey, customerId, orderId]
+    hasStaffColumn
+      ? `INSERT INTO cart_sessions (session_key, customer_id, staff_user_id, status, converted_order_id, converted_at)
+         VALUES (?, ?, ?, 'converted', ?, CURRENT_TIMESTAMP)
+         ON CONFLICT (session_key) DO UPDATE
+           SET status = 'converted', converted_order_id = EXCLUDED.converted_order_id,
+               customer_id = COALESCE(EXCLUDED.customer_id, cart_sessions.customer_id),
+               staff_user_id = COALESCE(EXCLUDED.staff_user_id, cart_sessions.staff_user_id),
+               converted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP`
+      : `INSERT INTO cart_sessions (session_key, customer_id, status, converted_order_id, converted_at)
+         VALUES (?, ?, 'converted', ?, CURRENT_TIMESTAMP)
+         ON CONFLICT (session_key) DO UPDATE
+           SET status = 'converted', converted_order_id = EXCLUDED.converted_order_id,
+               customer_id = COALESCE(EXCLUDED.customer_id, cart_sessions.customer_id),
+               converted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP`,
+    hasStaffColumn ? [sessionKey, customerId, staffUserId, orderId] : [sessionKey, customerId, orderId]
   );
 }
 
@@ -156,6 +198,9 @@ export interface CartSessionRow {
   id: number;
   sessionKey: string;
   customerId: number | null;
+  staffUserId: number | null;
+  /** 'customer' | 'staff' | null (guest) — whose name is shown. */
+  identityType: 'customer' | 'staff' | null;
   customerName: string | null;
   customerPhone: string | null;
   customerEmail: string | null;
@@ -181,6 +226,8 @@ function mapRow(r: any): CartSessionRow {
     id: Number(r.id),
     sessionKey: r.session_key,
     customerId: r.customer_id ? Number(r.customer_id) : null,
+    staffUserId: r.staff_user_id ? Number(r.staff_user_id) : null,
+    identityType: r.customer_id ? 'customer' : r.staff_user_id ? 'staff' : null,
     customerName: r.customer_name || null,
     customerPhone: r.customer_phone || null,
     customerEmail: r.customer_email || null,
@@ -206,11 +253,13 @@ function mapRow(r: any): CartSessionRow {
   };
 }
 
-const SESSION_SELECT = `
-  SELECT cs.id, cs.session_key, cs.customer_id, cs.status,
+const sessionSelect = () => `
+  SELECT cs.id, cs.session_key, cs.customer_id, ${hasStaffColumn ? 'cs.staff_user_id,' : 'NULL AS staff_user_id,'} cs.status,
          cs.converted_order_id, cs.item_count, cs.total_value,
          cs.first_seen_at, cs.last_activity_at,
-         c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+         COALESCE(c.name${hasStaffColumn ? ', u.name' : ''}) AS customer_name,
+         COALESCE(c.phone${hasStaffColumn ? ', u.phone' : ''}) AS customer_phone,
+         COALESCE(c.email${hasStaffColumn ? ', u.email' : ''}) AS customer_email,
          COALESCE(
            (SELECT json_agg(json_build_object(
               'product_id', i.product_id, 'product_name', i.product_name,
@@ -219,7 +268,8 @@ const SESSION_SELECT = `
             FROM cart_session_items i WHERE i.cart_session_id = cs.id),
            '[]'::json) AS items
   FROM cart_sessions cs
-  LEFT JOIN customers c ON c.id = cs.customer_id`;
+  LEFT JOIN customers c ON c.id = cs.customer_id
+  ${hasStaffColumn ? 'LEFT JOIN users u ON u.id = cs.staff_user_id' : ''}`;
 
 export async function listCartSessions(opts: {
   status?: CartSessionStatus | 'all';
@@ -228,7 +278,7 @@ export async function listCartSessions(opts: {
   await ensureCartTables();
   const limit = Math.min(200, Math.max(1, opts.limit ?? 100));
   const rows = await queryOrThrow<any[]>(
-    `${SESSION_SELECT} ORDER BY cs.last_activity_at DESC LIMIT ?`,
+    `${sessionSelect()} ORDER BY cs.last_activity_at DESC LIMIT ?`,
     [limit * 2]
   );
   const mapped = rows.map(mapRow);
@@ -267,7 +317,7 @@ export async function getAbandonedCartSummary(): Promise<AbandonedCartSummary> {
   );
   const r = rows[0] || {};
   const recentRows = await queryOrThrow<any[]>(
-    `${SESSION_SELECT}
+    `${sessionSelect()}
      WHERE cs.status <> 'converted' AND cs.item_count > 0
      ORDER BY cs.last_activity_at DESC LIMIT 5`
   );

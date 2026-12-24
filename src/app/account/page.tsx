@@ -218,6 +218,9 @@ function AccountPageContent() {
         );
       } catch {}
 
+      // Attach this identity to any cart filled as a guest (Admin
+      // abandoned-carts must not keep showing it as Guest).
+      window.dispatchEvent(new Event('corenix:auth-changed'));
       setLoginSuccessMessage(data.message || 'Welcome back!');
       // Instant client-side redirect (destinations prefetched on mount).
       router.replace(data.redirect || (data.userType === 'staff' ? '/admin' : '/'));
@@ -279,6 +282,7 @@ function AccountPageContent() {
         return;
       }
 
+      window.dispatchEvent(new Event('corenix:auth-changed'));
       setRegSuccessMessage(data.message);
 
       // Auto-redirect to homepage as logged-in customer

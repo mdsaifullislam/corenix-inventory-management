@@ -91,6 +91,33 @@ export function validateCartSyncPayload(body: any): {
   };
 }
 
+export interface CartIdentity {
+  customerId: number | null;
+  staffUserId: number | null;
+}
+
+/**
+ * Map verified auth-token payloads to a cart identity. Staff/admin
+ * logins carry type 'staff' (users table) and customer logins type
+ * 'customer' (customers table) — both are logged-in people whose
+ * cart must not show as Guest in Admin. The two id spaces are kept
+ * separate: a staff id must never be stored as customer_id, or the
+ * admin join would name a different person.
+ */
+export function cartIdentityFromDecoded(
+  decodedList: Array<{ type?: string; userId?: unknown } | null | undefined>
+): CartIdentity {
+  let customerId: number | null = null;
+  let staffUserId: number | null = null;
+  for (const decoded of decodedList) {
+    const id = Number(decoded?.userId);
+    if (!Number.isFinite(id) || id <= 0) continue;
+    if (decoded?.type === 'customer' && customerId === null) customerId = Math.floor(id);
+    if (decoded?.type === 'staff' && staffUserId === null) staffUserId = Math.floor(id);
+  }
+  return { customerId, staffUserId };
+}
+
 export function cartStatusLabel(status: CartSessionStatus): string {
   switch (status) {
     case 'abandoned':

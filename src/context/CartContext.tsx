@@ -281,6 +281,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     void repriceCart();
   }, [commit, repriceCart, scheduleCartSync]);
 
+  // Login/register happens without a page reload (SPA redirect), so a
+  // cart filled as a guest would keep showing as Guest in Admin until
+  // the next cart touch. The account page fires this event on sign-in;
+  // re-sync the current cart so the identity attaches right away.
+  useEffect(() => {
+    const onAuthChanged = () => {
+      if (itemsRef.current.length) {
+        cartTouchedRef.current = true;
+        scheduleCartSync();
+      }
+    };
+    window.addEventListener('corenix:auth-changed', onAuthChanged);
+    return () => window.removeEventListener('corenix:auth-changed', onAuthChanged);
+  }, [scheduleCartSync]);
+
   // A special price can expire while the tab sits open: reprice on focus
   // and once a minute while visible (no-op for an empty cart).
   useEffect(() => {

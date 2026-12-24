@@ -24,6 +24,7 @@ const {
   deriveCartStatus,
   isValidCartSessionKey,
   validateCartSyncPayload,
+  cartIdentityFromDecoded,
 } = require(join(outDir, 'cart-tracking-shared.js'));
 
 let passed = 0;
@@ -129,6 +130,39 @@ check('duplicate item keys deduped', () => {
   });
   assert.equal(payload.items.length, 1);
   assert.equal(payload.itemCount, 1);
+});
+
+check('staff token maps to staffUserId, never customerId (Guest bug)', () => {
+  assert.deepEqual(cartIdentityFromDecoded([null, { type: 'staff', userId: 1 }]), {
+    customerId: null,
+    staffUserId: 1,
+  });
+});
+
+check('customer token maps to customerId from either cookie', () => {
+  assert.deepEqual(cartIdentityFromDecoded([{ type: 'customer', userId: 7 }, null]), {
+    customerId: 7,
+    staffUserId: null,
+  });
+  // Register sets the customer token in both cookies — same id, once.
+  assert.deepEqual(
+    cartIdentityFromDecoded([
+      { type: 'customer', userId: 7 },
+      { type: 'customer', userId: 7 },
+    ]),
+    { customerId: 7, staffUserId: null }
+  );
+});
+
+check('guest / invalid tokens map to no identity', () => {
+  assert.deepEqual(cartIdentityFromDecoded([null, undefined]), {
+    customerId: null,
+    staffUserId: null,
+  });
+  assert.deepEqual(
+    cartIdentityFromDecoded([{ type: 'staff', userId: 'x' }, { type: 'other', userId: 3 }]),
+    { customerId: null, staffUserId: null }
+  );
 });
 
 console.log(`\nALL CART TRACKING TESTS PASS (${passed})`);

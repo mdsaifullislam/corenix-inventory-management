@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS public.cart_sessions (
   id SERIAL PRIMARY KEY,
   session_key VARCHAR(64) NOT NULL UNIQUE,
   customer_id INTEGER,
+  staff_user_id INTEGER,
   status VARCHAR(20) NOT NULL DEFAULT 'active',
   converted_order_id INTEGER,
   item_count INTEGER NOT NULL DEFAULT 0,
@@ -41,6 +42,10 @@ CREATE TABLE IF NOT EXISTS public.cart_session_items (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (cart_session_id, item_key)
 );
+
+-- Existing installs: staff/admin identity on carts (added later).
+ALTER TABLE public.cart_sessions
+  ADD COLUMN IF NOT EXISTS staff_user_id INTEGER;
 
 CREATE INDEX IF NOT EXISTS idx_cart_sessions_activity
   ON public.cart_sessions (last_activity_at DESC);

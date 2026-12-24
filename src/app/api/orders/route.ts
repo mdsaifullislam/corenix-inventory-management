@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentCustomer } from '@/lib/auth';
+import { getCurrentCustomer, getCartIdentity } from '@/lib/auth';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { validateCheckoutInput, priceOrder } from '@/lib/checkout';
 import { createHash } from 'crypto';
@@ -272,7 +272,13 @@ export async function POST(req: NextRequest) {
     // came from. Best-effort — never fail a placed order over tracking.
     if (isValidCartSessionKey(body.cartSessionKey)) {
       try {
-        await markCartConverted(body.cartSessionKey, result!.orderId, customerId);
+        const identity = await getCartIdentity().catch(() => null);
+        await markCartConverted(
+          body.cartSessionKey,
+          result!.orderId,
+          customerId ?? identity?.customerId ?? null,
+          identity?.staffUserId ?? null
+        );
       } catch (e) {
         console.error('Cart conversion mark failed:', e);
       }

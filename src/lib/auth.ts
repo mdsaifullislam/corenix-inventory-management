@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { queryOne } from './db';
 import { User } from './types';
 import { isSuperAdmin } from './permissions';
+import { cartIdentityFromDecoded, type CartIdentity } from './cart-tracking-shared';
 
 /**
  * No fallback secret: this repo is public, so a hardcoded fallback would
@@ -124,6 +125,38 @@ export async function getCurrentCustomer(): Promise<any | null> {
     [decoded.userId]
   );
   return customer || null;
+}
+
+/**
+ * Who is attached to a cart sync: a logged-in customer, a logged-in
+ * staff/admin user, or neither (guest). Staff login clears the
+ * customer cookie and issues a type 'staff' token, which
+ * getCurrentCustomer() rightly rejects — so cart tracking must check
+ * both cookies or a staff member's own cart shows as Guest in Admin.
+ * Ids are re-checked against the DB (active accounts only).
+ */
+export async function getCartIdentity(): Promise<CartIdentity> {
+  const cookieStore = await cookies();
+  const decodedList = [
+    cookieStore.get('corenix_cust_token')?.value,
+    cookieStore.get('corenix_token')?.value,
+  ].map((token) => (token ? verifyToken(token) : null));
+  const identity = cartIdentityFromDecoded(decodedList);
+  if (identity.customerId) {
+    const customer = await queryOne<any>(
+      `SELECT id FROM customers WHERE id = ? AND status = 'active'`,
+      [identity.customerId]
+    );
+    if (!customer) identity.customerId = null;
+  }
+  if (identity.staffUserId) {
+    const staff = await queryOne<any>(
+      `SELECT id FROM users WHERE id = ? AND status = 'active'`,
+      [identity.staffUserId]
+    );
+    if (!staff) identity.staffUserId = null;
+  }
+  return identity;
 }
 
 interface CachedSession {

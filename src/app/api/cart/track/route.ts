@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentCustomer } from '@/lib/auth';
+import { getCartIdentity } from '@/lib/auth';
 import { syncCartSession } from '@/lib/cart-tracking';
 import { validateCartSyncPayload } from '@/lib/cart-tracking-shared';
 import { clientIp } from '@/lib/rate-limit';
@@ -36,14 +36,15 @@ export async function POST(req: NextRequest) {
     if (throttled(`${payload.sessionKey}:${clientIp(req)}`)) {
       return NextResponse.json({ success: false, error: 'Too many cart updates.' }, { status: 429 });
     }
-    let customerId: number | null = null;
+    // Customer OR staff/admin identity — a staff login has no customer
+    // token, and their cart must not show as Guest in Admin.
+    let identity = { customerId: null as number | null, staffUserId: null as number | null };
     try {
-      const customer = await getCurrentCustomer();
-      if (customer?.id) customerId = Number(customer.id);
+      identity = await getCartIdentity();
     } catch {
-      customerId = null;
+      identity = { customerId: null, staffUserId: null };
     }
-    await syncCartSession({ ...payload, customerId });
+    await syncCartSession({ ...payload, ...identity });
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Cart track error:', error?.message || error);

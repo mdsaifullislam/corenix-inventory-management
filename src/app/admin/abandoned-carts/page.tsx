@@ -152,6 +152,9 @@ export default async function AbandonedCartsPage({
                         {cart.customerEmail && (
                           <div className="text-xs text-slate-500 dark:text-slate-400">{cart.customerEmail}</div>
                         )}
+                        {cart.identityType === 'staff' && (
+                          <div className="text-[11px] text-slate-400">Staff account</div>
+                        )}
                         {!cart.customerName && (
                           <div className="text-[11px] text-slate-400">Not logged in</div>
                         )}
