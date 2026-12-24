@@ -6,7 +6,7 @@ import { ensureOfferTables } from './offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from './special-prices';
 import { ensureInventorySyncColumn } from './inventory-sync';
 import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-product';
-import { EFFECTIVE_STOCK_STATUS_SQL, SELLABLE_STOCK_SQL } from './inventory-sync-shared';
+import { EFFECTIVE_STOCK_STATUS_SQL } from './inventory-sync-shared';
 
 // Server-side data cache for the storefront's heaviest read queries.
 // Repeat visits within the TTL are served from the cache instead of
@@ -133,8 +133,11 @@ export const getCategoryAvailability = unstable_cache(
   async (treeRootId: number) => {
     await ensureInventorySyncColumn();
     return query<any[]>(
+      // GROUP BY 1 (the effective-status expression), never GROUP BY
+      // stock_status: Postgres resolves that name to the raw input
+      // column p.stock_status, leaving p.sync_with_inventory in the
+      // CASE ungrouped -> "must appear in the GROUP BY clause".
       `SELECT ${EFFECTIVE_STOCK_STATUS_SQL} as stock_status,
-              ${SELLABLE_STOCK_SQL} as stock,
               COUNT(*) as n
        FROM products p
        WHERE p.status = 'published' AND p.category_id IN (
@@ -145,7 +148,7 @@ export const getCategoryAvailability = unstable_cache(
          )
          SELECT id FROM cat_tree
        )
-       GROUP BY stock_status, stock`,
+       GROUP BY 1`,
       [treeRootId]
     );
   },
