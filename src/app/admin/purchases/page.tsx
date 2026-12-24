@@ -268,9 +268,9 @@ export default function PurchasesPage() {
   }
 
   return (
-    <div id="pp-page-root" className="p-4 md:p-5 space-y-3 text-slate-900 dark:text-slate-100">
+    <div id="pp-page-root" className={`${tab === 'ledger' ? 'p-0 space-y-2' : 'p-4 md:p-5 space-y-3'} text-slate-900 dark:text-slate-100`}>
       {/* Summary */}
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
+      <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
         <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({purchaseInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
         <span>Houses owe us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({saleInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
         <span className="text-slate-500 dark:text-slate-400">{houses.length} partner houses · {stock.length} products in partner stock</span>
@@ -433,78 +433,78 @@ export default function PurchasesPage() {
 
       {/* Ledger */}
       {tab === 'ledger' && (
-        <div className="space-y-3">
-          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-end gap-3">
-            <label className="text-sm">
-              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Partner House</span>
-              <select value={ledgerHouse} onChange={(e) => setLedgerHouse(e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm min-w-[220px]">
+        <div className="space-y-2">
+          <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm flex-1 min-w-[260px] max-w-md">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Partner House</span>
+              <select value={ledgerHouse} onChange={(e) => setLedgerHouse(e.target.value)} className="h-9 w-full min-w-0 border border-slate-200 dark:border-slate-800 rounded-md px-2.5 text-sm bg-white dark:bg-navy-900">
                 <option value="">All Houses</option>
                 {houses.map((h) => <option key={h.id} value={h.name}>{h.name}</option>)}
               </select>
             </label>
-            <label className="text-sm">
-              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">From</span>
-              <input type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
+            <label className="flex items-center gap-1.5 text-sm">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">From</span>
+              <input type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} className="h-9 w-[150px] border border-slate-200 dark:border-slate-800 rounded-md px-2.5 text-sm bg-white dark:bg-navy-900" />
             </label>
-            <label className="text-sm">
-              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">To</span>
-              <input type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
+            <label className="flex items-center gap-1.5 text-sm">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">To</span>
+              <input type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} className="h-9 w-[150px] border border-slate-200 dark:border-slate-800 rounded-md px-2.5 text-sm bg-white dark:bg-navy-900" />
             </label>
-            <button onClick={() => loadLedger()} disabled={ledgerLoading} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
+            <button onClick={() => loadLedger()} disabled={ledgerLoading} className="h-9 px-3 rounded-md bg-emerald-600 text-white text-sm font-semibold whitespace-nowrap disabled:opacity-50">
               {ledgerLoading ? 'Loading…' : 'Show Ledger'}
             </button>
             {canBuy && (
               <button onClick={() => { setFormHouse(ledgerHouse); setFormMode('sale'); }} title="Sell our stock to a house — sale and due appear in this ledger"
-                className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={15} /> Sell to House</button>
+                className="h-9 px-3 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={15} /> Sell to House</button>
             )}
             {canManage && ledgerHouse && (
               <button onClick={() => openHousePayment(ledgerHouse)} title="Record a payment for this house (allocated oldest invoice first)"
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Record Payment</button>
+                className="h-9 px-3 rounded-md bg-emerald-600 text-white text-sm font-semibold whitespace-nowrap">Record Payment</button>
             )}
             {ledgerData && (
               <button onClick={() => doPrint({ kind: 'ledger', data: ledgerData, houseName: ledgerHouse, from: ledgerFrom, to: ledgerTo })}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold flex items-center gap-1.5"><Printer size={15} /> Print Statement</button>
+                className="h-9 px-3 rounded-md bg-slate-800 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Printer size={15} /> Print Statement</button>
             )}
           </div>
 
           {ledgerData && (
-            <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-              <div className="px-3 py-2 flex flex-wrap gap-4 text-sm border-b border-slate-100 dark:border-slate-800">
+            <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="px-3 py-1.5 flex flex-nowrap items-center gap-4 overflow-x-auto whitespace-nowrap text-[13px] border-b border-slate-100 dark:border-slate-800">
                 <span>Opening Balance: <b>{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
                 <span>Total Debit: <b>{tk2(ledgerData.total_debit)}</b></span>
                 <span>Total Credit: <b>{tk2(ledgerData.total_credit)}</b></span>
                 <span>Closing Balance: <b>{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
                 <span className="text-slate-400 text-xs self-center">First to last · Dr = house owes {siteName} · Cr = {siteName} owes the house</span>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="overflow-auto h-[calc(100dvh-318px)] min-h-[220px]">
+                <table className="w-full min-w-[820px] text-sm">
                   <thead>
                     <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <th className="px-4 py-2.5 font-semibold">Type</th>
-                      <th className="px-4 py-2.5 font-semibold">Date</th>
-                      <th className="px-4 py-2.5 font-semibold">Voucher No</th>
-                      {(!ledgerHouse) && <th className="px-4 py-2.5 font-semibold">House</th>}
-                      <th className="px-4 py-2.5 font-semibold text-right">Debit (৳)</th>
-                      <th className="px-4 py-2.5 font-semibold text-right">Credit (৳)</th>
-                      <th className="px-4 py-2.5 font-semibold text-right">Balance</th>
+                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">Type</th>
+                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">Date</th>
+                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">Voucher No</th>
+                      {(!ledgerHouse) && <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">House</th>}
+                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold text-right">Debit (৳)</th>
+                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold text-right">Credit (৳)</th>
+                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold text-right">Balance</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60">
-                      <td className="px-4 py-2 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
-                      <td className="px-4 py-2 text-right text-slate-400">—</td>
-                      <td className="px-4 py-2 text-right text-slate-400">—</td>
-                      <td className="px-4 py-2 text-right font-semibold">{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</td>
+                      <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
+                      <td className="px-3 py-1.5 text-right text-slate-400">—</td>
+                      <td className="px-3 py-1.5 text-right text-slate-400">—</td>
+                      <td className="px-3 py-1.5 text-right font-semibold">{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</td>
                     </tr>
                     {(ledgerData.activities || []).map((a: any, i: number) => (
                       <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="px-4 py-2 font-medium">{a.type_display}
+                        <td className="px-3 py-1.5 font-medium">{a.type_display}
                           {(a.payment_method || a.payment_reference || a.notes) && (
                             <div className="text-xs font-normal text-slate-400">{[a.payment_method, a.payment_reference, a.notes].filter(Boolean).join(' · ')}</div>
                           )}
                         </td>
-                        <td className="px-4 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtStmtDate(a.date)}</td>
-                        <td className="px-4 py-2">
+                        <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtStmtDate(a.date)}</td>
+                        <td className="px-3 py-1.5">
                           {(a.invoice_no || a.type === 'sale_invoice' || a.type === 'purchase_invoice') ? (
                             <button
                               type="button"
@@ -514,20 +514,20 @@ export default function PurchasesPage() {
                             >{a.doc_no}</button>
                           ) : <span className="text-slate-600 dark:text-slate-300">{a.doc_no}</span>}
                         </td>
-                        {(!ledgerHouse) && <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{a.house_name}</td>}
-                        <td className="px-4 py-2 text-right">{a.debit ? tk2(a.debit) : '—'}</td>
-                        <td className="px-4 py-2 text-right">{a.credit ? tk2(a.credit) : '—'}</td>
-                        <td className="px-4 py-2 text-right font-medium">{tk2(Math.abs(a.balance))} {a.balance >= 0 ? 'Dr' : 'Cr'}</td>
+                        {(!ledgerHouse) && <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400">{a.house_name}</td>}
+                        <td className="px-3 py-1.5 text-right">{a.debit ? tk2(a.debit) : '—'}</td>
+                        <td className="px-3 py-1.5 text-right">{a.credit ? tk2(a.credit) : '—'}</td>
+                        <td className="px-3 py-1.5 text-right font-medium">{tk2(Math.abs(a.balance))} {a.balance >= 0 ? 'Dr' : 'Cr'}</td>
                       </tr>
                     ))}
                     {(ledgerData.activities || []).length === 0 && (
-                      <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No transactions recorded for the selected house and date period</td></tr>
+                      <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400">No transactions recorded for the selected house and date period</td></tr>
                     )}
-                    <tr ref={ledgerEndRef} className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-bold">
-                      <td className="px-4 py-2.5 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Closing Balance</td>
-                      <td className="px-4 py-2.5 text-right">{tk2(ledgerData.total_debit)}</td>
-                      <td className="px-4 py-2.5 text-right">{tk2(ledgerData.total_credit)}</td>
-                      <td className="px-4 py-2.5 text-right">{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</td>
+                    <tr ref={ledgerEndRef} className="sticky bottom-0 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 font-bold">
+                      <td className="px-3 py-2 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Closing Balance</td>
+                      <td className="px-3 py-2 text-right">{tk2(ledgerData.total_debit)}</td>
+                      <td className="px-3 py-2 text-right">{tk2(ledgerData.total_credit)}</td>
+                      <td className="px-3 py-2 text-right">{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -535,7 +535,7 @@ export default function PurchasesPage() {
             </div>
           )}
           {!ledgerData && !ledgerLoading && (
-            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-slate-400">Choose a house and press “Show Ledger”.</div>
+            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 text-center text-slate-400">Choose a house and press “Show Ledger”.</div>
           )}
         </div>
       )}
