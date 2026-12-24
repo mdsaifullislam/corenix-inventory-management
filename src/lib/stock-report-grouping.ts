@@ -188,21 +188,49 @@ export function groupStockReportRows<T extends GroupableStockRow>(
  * above. A node counts as a brand node when either:
  *  1. its name matches a brand name (case/punctuation-insensitive,
  *     trailing "(Intel)"/"(AMD)" style suffix stripped), or
- *  2. at least half its siblings match rule 1 (a brand-level parent
- *     such as Graphics Card) AND its own name carries no generic
- *     category word / parent / root name — that keeps real categories
- *     sitting among brands (Gaming Monitor, Feature Phone, Graphics
- *     Tablet, Mobile Accessories) while catching ZOTAC-style rows.
+ *  2. at least 30% of its siblings (and at least 2 of them) match
+ *     rule 1 — a brand-level parent such as Graphics Card, or
+ *     Bluetooth Speakers where only 6 of 16 brand children exist in
+ *     the brands table (Ikarao, LDNIO, QCY... do not) — AND its own
+ *     name carries no generic category word / parent word / root
+ *     name. That keeps real categories sitting among brands (Gaming
+ *     Monitor, Feature Phone, Graphics Tablet, Mobile Accessories,
+ *     Portable Speaker) while catching ZOTAC-style rows. Validated
+ *     against the full Dec-2026 tree: the 30% line hides exactly the
+ *     Bluetooth Speakers / IP Phone / PABX / Feature Phone brand
+ *     children and no real category; the next parent below it
+ *     (Drones, 1 of 6) holds real subcategories.
  * Roots are never brand nodes.
  */
 const GENERIC_CATEGORY_WORDS = new Set([
-  'monitor','phone','tablet','accessories','cable','keyboard','mouse',
-  'camera','pc','laptop','speaker','headphone','earphone','watch',
-  'printer','scanner','router','ups','battery','charger','stand','bag',
-  'case','cover','adapter','converter','machine','system','software',
-  'console','chair','desk','pad','arm','pen','holder','cooler','fan',
-  'light','lamp','dryer','oven','cooker','blender',
+  'monitor','phone','tablet','accessory','cable','keyboard','mouse',
+  'camera','pc','laptop','speaker','headphone','earphone','earbud',
+  'neckband','microphone','webcam','watch','printer','scanner',
+  'router','ups','battery','charger','stand','bag','case','cover',
+  'adapter','converter','machine','system','software','console',
+  'chair','desk','pad','arm','pen','holder','cooler','fan','light',
+  'lamp','dryer','oven','cooker','blender','drone','gamepad',
+  'controller','hub','dock','enclosure','casing','motherboard',
+  'processor','ram','ssd','hdd','storage','memory','card','bank',
+  'organizer','filter','flash','trigger','cabinet','softbox',
+  'grinder','blower','drill','sander','saw','screwdriver','switcher',
+  'interface','caddy','display','lens','studio','gaming','wireless',
+  'wired','portable','curved','touch','feature','mobile','graphic',
 ]);
+/** Lowercase words, singularized ("Speakers" -> "speaker"). */
+const categoryWords = (name: string): string[] =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z ]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) =>
+      w.endsWith('ies') && w.length > 3
+        ? `${w.slice(0, -3)}y`
+        : w.endsWith('s') && w.length > 3
+          ? w.slice(0, -1)
+          : w
+    );
 const brandKey = (name: string) =>
   name.replace(/\(.*?\)/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -235,12 +263,16 @@ export function findBrandCategoryIds(
     const sibs = siblings.get(c.parentId) || [];
     if (sibs.length < 3) continue;
     const matched = sibs.filter((s) => named.has(s.id)).length;
-    if (matched / sibs.length < 0.5) continue;
+    if (matched < 2 || matched / sibs.length < 0.3) continue;
     const lower = c.name.toLowerCase();
-    const words = lower.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    const words = categoryWords(c.name);
     const parentName = (byId.get(c.parentId)?.name || '').toLowerCase();
     if (words.some((w) => GENERIC_CATEGORY_WORDS.has(w))) continue;
     if (parentName && lower.includes(parentName)) continue;
+    // Any parent word in the child name ("Portable Speaker" under
+    // Bluetooth Speakers) marks a real subcategory, not a brand.
+    const parentWords = categoryWords(parentName).filter((w) => w.length > 2);
+    if (words.some((w) => parentWords.includes(w))) continue;
     const rootName = rootNameOf(c);
     if (rootName && lower.includes(rootName)) continue;
     result.add(c.id);

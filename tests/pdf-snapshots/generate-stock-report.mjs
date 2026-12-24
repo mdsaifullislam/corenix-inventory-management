@@ -437,4 +437,40 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
   console.log('brand-category detection OK');
 }
 
+// Bluetooth Speakers leak (Saiful screenshot): only 6 of its 16 brand
+// children exist in the brands table, so a 50% sibling rule missed
+// Ikarao/LDNIO/Monster/QCY/RECCI/SteelSeries/Thonet & Vander/TOZO.
+// The 30% rule must hide every brand child while keeping the parent
+// and a real subcategory sitting among the brands.
+{
+  const inBrandsTable = ['BWOO', 'Jiayou', 'Onikuma', 'Sony', 'Unikyy', 'Yison'];
+  const missingFromBrandsTable = [
+    'Ikarao', 'LDNIO', 'Monster', 'QCY', 'RECCI', 'SteelSeries',
+    'Thonet & Vander', 'TOZO', 'Tribit', 'Weofly',
+  ];
+  const cats = [
+    { id: 1, name: 'Accessories', parentId: null },
+    { id: 2, name: 'Bluetooth Speakers', parentId: 1 },
+    ...inBrandsTable.map((name, i) => ({ id: 10 + i, name, parentId: 2 })),
+    ...missingFromBrandsTable.map((name, i) => ({ id: 20 + i, name, parentId: 2 })),
+    { id: 40, name: 'Portable Speaker', parentId: 2 },
+    { id: 41, name: 'Feature Phone', parentId: 1 },
+    { id: 42, name: 'Nokia', parentId: 41 },
+    { id: 43, name: 'Motorola', parentId: 41 },
+    { id: 44, name: 'Symphony', parentId: 41 },
+    { id: 45, name: 'XTRA', parentId: 41 },
+  ];
+  const brandIds = findBrandCategoryIds(cats, [...inBrandsTable, 'Symphony', 'XTRA']);
+  for (const c of cats) {
+    if (c.parentId === 2 && c.id !== 40) {
+      assert(brandIds.has(c.id), `${c.name} under Bluetooth Speakers is a brand node`);
+    }
+  }
+  for (const id of [42, 43]) assert(brandIds.has(id), `category ${id} is a brand node`);
+  for (const id of [1, 2, 40, 41]) {
+    assert(!brandIds.has(id), `category ${id} is a real category`);
+  }
+  console.log('bluetooth speakers brand detection OK');
+}
+
 console.log('ALL STOCK REPORT TESTS PASS');
