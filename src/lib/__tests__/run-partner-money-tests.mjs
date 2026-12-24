@@ -192,35 +192,48 @@ check('payment history row carries method/reference/notes for ledger display', (
   assert.equal(row.balance, -30000);
 });
 
-check('ledger sequence uses actual timestamps; date-only noon payment recorded last closes the day', () => {
-  // Screenshot case: the 800 payment was recorded after the day's purchases,
-  // but the date picker stored it at exactly noon. It must not sit in the
-  // middle merely because the purchases have afternoon created_at times.
+check('ledger strict input-time sequence: latest input last, no end-of-day hack', () => {
+  // created_at is input time. A legacy noon-stamped payment sorts at noon,
+  // before afternoon purchases — never pushed to end of day.
   const l = buildLedger(
     [
       { ...inv('OHP-1', 'purchase', 6300000, '2026-12-24T15:10:00'), id: 41 },
       { ...inv('OHP-2', 'purchase', 124000, '2026-12-24T16:20:00'), id: 42 },
       { ...inv('OHS-1', 'sale', 480000, '2026-12-24T17:05:00'), id: 43 },
-      { ...inv('OHP-3', 'purchase', 200000, '2026-12-24T18:15:00'), id: 44 },
     ],
     [
       { ...pay('purchase_payment', 800, '2026-12-24T12:00:00', 'DEMO-PUR-203'), payment_id: 99 },
+      { ...pay('sale_collection', 200000, '2026-12-24T18:30:00', 'OHS-1'), payment_id: 100 },
+      { ...pay('purchase_payment', 10000, '2026-12-24T19:00:00', 'OHP-1'), payment_id: 101 },
     ]
   );
-  assert.deepEqual(l.activities.map((a) => a.doc_no), ['OHP-1', 'OHP-2', 'OHS-1', 'OHP-3', 'DEMO-PUR-203']);
-  assert.equal(l.activities.at(-1).type_display, 'PAYMENT');
+  assert.deepEqual(l.activities.map((a) => a.doc_no),
+    ['DEMO-PUR-203', 'OHP-1', 'OHP-2', 'OHS-1', 'OHS-1', 'OHP-1']);
+  assert.deepEqual(l.activities.map((a) => a.type_display),
+    ['PAYMENT', 'PURCHASE', 'PURCHASE', 'SALE TO HOUSE', 'COLLECTION', 'PAYMENT']);
   assert.equal(l.activities.at(-1).balance, l.closing_balance);
+});
 
-  // A payment with a real timestamp keeps that exact place in sequence.
-  const timed = buildLedger(
-    [
-      { ...inv('P-AFTER', 'purchase', 1000, '2026-12-24T18:00:00'), id: 2 },
-      { ...inv('P-BEFORE', 'purchase', 1000, '2026-12-24T10:00:00'), id: 1 },
-    ],
-    [{ ...pay('purchase_payment', 500, '2026-12-24T12:30:00', 'P-BEFORE'), payment_id: 5 }]
+check('backdated payment entered last appears last; display/filter use payment_date', () => {
+  const l = buildLedger(
+    [{ ...inv('P1', 'purchase', 50000, '2026-12-20T10:00:00'), id: 1 }],
+    [{ ...pay('purchase_payment', 20000, '2026-12-24T19:35:00', 'P1'),
+       payment_id: 5, payment_date: '2026-12-10' }]
   );
-  assert.deepEqual(timed.activities.map((a) => a.doc_no), ['P-BEFORE', 'P-BEFORE', 'P-AFTER']);
-  assert.deepEqual(timed.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'PURCHASE']);
+  // Input order wins over activity date: payment is last, shows 10 Dec.
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT']);
+  assert.equal(l.activities.at(-1).date, '2026-12-10');
+  assert.equal(l.activities.at(-1).balance, -30000);
+  // Period filter keys off the activity date.
+  const dec = buildLedger(
+    [{ ...inv('P1', 'purchase', 50000, '2026-12-20T10:00:00'), id: 1 }],
+    [{ ...pay('purchase_payment', 20000, '2026-12-24T19:35:00', 'P1'),
+       payment_id: 5, payment_date: '2026-11-10' }],
+    { fromDate: '2026-12-01', toDate: '2026-12-31' }
+  );
+  assert.equal(dec.opening_balance, 20000); // November payment is opening
+  assert.deepEqual(dec.activities.map((a) => a.type_display), ['PURCHASE']);
+  assert.equal(dec.closing_balance, -30000);
 });
 
 check('ledger same-instant ties use invoice-before-payment then database id', () => {

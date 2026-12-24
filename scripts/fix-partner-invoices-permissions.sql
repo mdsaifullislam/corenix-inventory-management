@@ -49,3 +49,9 @@ WHERE table_schema = 'public'
   )
   AND grantee = 'PUBLIC'
 ORDER BY table_name, privilege_type;
+
+-- Ledger input-time sequence: payment_date holds the activity/display date
+-- chosen in Record Payment; created_at stays the actual input timestamp
+-- and alone drives ledger order (latest input last).
+ALTER TABLE IF EXISTS public.partner_house_payments
+  ADD COLUMN IF NOT EXISTS payment_date DATE;

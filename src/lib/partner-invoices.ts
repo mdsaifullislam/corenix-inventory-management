@@ -76,6 +76,22 @@ export async function allocateToLines(
   return allocated;
 }
 
+/** partner_house_payments.payment_date (activity/display date) may not
+ *  exist yet on a postgres-owned table the app cannot ALTER; probe the
+ *  catalog so inserts/selects degrade instead of failing. created_at is
+ *  always the input timestamp and drives ledger sequence. */
+export async function hasPaymentDateColumn(conn?: DbConnection): Promise<boolean> {
+  const sql = `SELECT 1 AS ok FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'partner_house_payments'
+                 AND column_name = 'payment_date' LIMIT 1`;
+  try {
+    const rows = conn ? (await conn.query<any[]>(sql))[0] : await query<any[]>(sql);
+    return !!(rows && rows.length);
+  } catch {
+    return false;
+  }
+}
+
 // Apply one allocated amount to one locked invoice header + lines + log on
 // the caller's transaction connection. `invoice` must already be locked
 // (SELECT ... FOR UPDATE) and re-read inside that transaction; `amount`
@@ -109,12 +125,18 @@ async function applyPaymentToLockedInvoice(
     amount,
     conn
   );
+  // created_at is ALWAYS the input timestamp (NOW()) — the ledger sorts
+  // strictly by input time, latest input last. The chosen calendar date
+  // is stored separately in payment_date (display/filter only); without
+  // that column a backdated date cannot be kept without corrupting the
+  // input sequence, so it is dropped rather than stamped into created_at.
+  const withPaymentDate = await hasPaymentDateColumn(conn);
   const [inserted] = await conn.query<any>(
     `INSERT INTO partner_house_payments (
        house_name, branch_id, type, purchase_id, sale_id, invoice_id, reference_no,
        product_name, serial_number, amount, payment_method, payment_reference,
-       notes, received_by_name, recorded_by, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?::timestamp, NOW()))`,
+       notes, received_by_name, recorded_by${withPaymentDate ? ', payment_date' : ''}, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${withPaymentDate ? ', ?::date' : ''}, NOW())`,
     [
       invoice.house_name,
       invoice.branch_id,
@@ -131,9 +153,7 @@ async function applyPaymentToLockedInvoice(
       opts.notes || null,
       opts.actorName || null,
       opts.actorId,
-      // Midday stamp: a backdated payment stays on its calendar date in the
-      // ledger whatever timezone renders it.
-      opts.paymentDate ? `${opts.paymentDate} 12:00:00` : null,
+      ...(withPaymentDate ? [opts.paymentDate || null] : []),
     ]
   );
   return {
@@ -226,19 +246,10 @@ export async function applyHousePayment(opts: {
     if (dt.getTime() > today.getTime()) {
       throw new PartnerPaymentError('Payment date cannot be in the future.', 400, 'invalid_date');
     }
+    // Activity/display date only. created_at stays NOW() (input time) in
+    // applyPaymentToLockedInvoice, so sequence is strict input order even
+    // for a backdated payment entered last.
     paymentDate = String(opts.paymentDate);
-    // The modal defaults the date picker to today. That is not a backdated
-    // payment, so keep the real recording timestamp (NOW()) instead of
-    // stamping noon; otherwise a payment recorded in the evening sorts
-    // before purchases created that afternoon. Only a genuinely earlier
-    // calendar date uses the date-only noon stamp.
-    const dhakaToday = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Dhaka',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-    if (paymentDate === dhakaToday) paymentDate = null;
   }
   const type = opts.direction === 'pay' ? 'purchase' : 'sale';
   const kind = opts.direction === 'pay' ? 'purchase_payment' : 'sale_collection';
@@ -455,6 +466,7 @@ export function ensurePartnerInvoiceTables(): Promise<boolean> {
       `ALTER TABLE other_house_purchases ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
       `ALTER TABLE other_house_sales ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
       `ALTER TABLE partner_house_payments ADD COLUMN IF NOT EXISTS invoice_id INTEGER`,
+      `ALTER TABLE partner_house_payments ADD COLUMN IF NOT EXISTS payment_date DATE`,
     ],
     {
       scriptHint:

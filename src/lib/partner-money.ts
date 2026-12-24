@@ -171,6 +171,8 @@ export interface LedgerPaymentRow {
   payment_reference?: string | null;
   notes?: string | null;
   payment_id?: number | null;
+  /** Activity (display) date chosen by the user; created_at is input time. */
+  payment_date?: any;
 }
 export interface LedgerActivity {
   ts: number;
@@ -226,6 +228,7 @@ export function buildLedger(
     order: number;
     seq: number;
     sort_ts: number;
+    activity_ts: number;
     source_id: number;
   };
   const all: Act[] = [];
@@ -247,6 +250,7 @@ export function buildLedger(
       order: 0,
       seq: seq++,
       sort_ts: new Date(inv.created_at).getTime(),
+      activity_ts: new Date(inv.created_at).getTime(),
       source_id: Number(inv.id) || 0,
     });
   }
@@ -256,25 +260,14 @@ export function buildLedger(
     if (pay.type !== 'purchase_payment' && pay.type !== 'sale_collection') continue;
     const isCollection = pay.type === 'sale_collection';
     const amount = roundMoney(Number(pay.amount) || 0);
-    const paymentDate = new Date(pay.created_at);
-    const paymentTs = paymentDate.getTime();
-    // House payments chosen by calendar date were historically stamped at
-    // exactly noon (and some legacy rows at midnight), losing the actual
-    // recording time. Treat those date-only stamps as end-of-day for
-    // sequencing: a payment recorded after that day's purchases belongs
-    // after them, not in the middle of the statement. Payments with a real
-    // time keep that exact timestamp.
-    const isDateOnlyStamp =
-      (paymentDate.getHours() === 12 || paymentDate.getHours() === 0) &&
-      paymentDate.getMinutes() === 0 &&
-      paymentDate.getSeconds() === 0 &&
-      paymentDate.getMilliseconds() === 0;
-    const sortTs = isDateOnlyStamp
-      ? new Date(paymentDate.getFullYear(), paymentDate.getMonth(), paymentDate.getDate(), 23, 59, 59, 999).getTime()
-      : paymentTs;
+    // Strict input-time sequence: created_at is when the payment was
+    // entered (always NOW() at insert); payment_date is only the activity
+    // date shown/filtered. A backdated payment entered last therefore
+    // appears last, whatever date it displays. No end-of-day adjustment.
+    const paymentTs = new Date(pay.created_at).getTime();
     all.push({
       ts: paymentTs,
-      date: pay.created_at,
+      date: pay.payment_date || pay.created_at,
       type: pay.type,
       type_display: isCollection ? 'COLLECTION' : 'PAYMENT',
       doc_no: pay.reference_no || pay.invoice_no || '',
@@ -288,13 +281,15 @@ export function buildLedger(
       payment_id: pay.payment_id ?? null,
       order: 1,
       seq: seq++,
-      sort_ts: sortTs,
+      sort_ts: paymentTs,
+      activity_ts: new Date(pay.payment_date || pay.created_at).getTime(),
       source_id: Number(pay.payment_id) || 0,
     });
   }
-  // Actual chronological sequence. At the same instant an invoice precedes
-  // its payment; within each type the database id is the insertion order.
-  // This sorted order is also the running-balance order for screen + PDF.
+  // Strict input-time sequence (created_at = when entered; latest input
+  // last), for screen + PDF and the running balance. NOW() is the
+  // transaction timestamp, so an invoice and its initial payment share an
+  // instant: invoice first, then database id (insertion order).
   all.sort((a, b) =>
     a.sort_ts - b.sort_ts ||
     a.order - b.order ||
@@ -305,11 +300,11 @@ export function buildLedger(
   let opening = 0;
   const period: Act[] = [];
   for (const act of all) {
-    if (fromTs != null && act.ts < fromTs) {
+    if (fromTs != null && act.activity_ts < fromTs) {
       opening = roundMoney(opening + act.debit - act.credit);
       continue;
     }
-    if (toExclusiveTs != null && act.ts >= toExclusiveTs) continue;
+    if (toExclusiveTs != null && act.activity_ts >= toExclusiveTs) continue;
     period.push(act);
   }
 
@@ -320,7 +315,7 @@ export function buildLedger(
     running = roundMoney(running + act.debit - act.credit);
     totalDebit = roundMoney(totalDebit + act.debit);
     totalCredit = roundMoney(totalCredit + act.credit);
-    const { order, seq: _seq, sort_ts: _sortTs, source_id: _sourceId, ...rest } = act;
+    const { order, seq: _seq, sort_ts: _sortTs, activity_ts: _activityTs, source_id: _sourceId, ...rest } = act;
     return { ...rest, balance: running };
   });
 

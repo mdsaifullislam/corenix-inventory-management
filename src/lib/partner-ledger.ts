@@ -1,5 +1,5 @@
 import { query, queryOne } from './db';
-import { normName } from './partner-invoices';
+import { normName, ensurePartnerInvoiceTables, hasPaymentDateColumn } from './partner-invoices';
 import { buildLedger, PartnerPaymentError } from './partner-money';
 
 /**
@@ -48,10 +48,14 @@ export async function getPartnerLedger(opts: {
      ORDER BY created_at ASC, id ASC`,
     invParams
   );
+  // payment_date = activity/display date; created_at = input time and the
+  // strict ledger sequence (latest input last) in buildLedger.
+  await ensurePartnerInvoiceTables();
+  const paymentDateCol = (await hasPaymentDateColumn()) ? 'pay.payment_date' : 'NULL';
   const payments = await query<any[]>(
     `SELECT pay.id AS payment_id, pay.reference_no, pay.type, pay.payment_method, pay.payment_reference, pay.notes,
             COALESCE(inv.house_name, pay.house_name) AS house_name,
-            pay.amount, pay.created_at, inv.invoice_no AS invoice_no
+            pay.amount, pay.created_at, ${paymentDateCol} AS payment_date, inv.invoice_no AS invoice_no
      FROM partner_house_payments pay
      LEFT JOIN partner_invoices inv ON inv.id = pay.invoice_id
      WHERE ${payWhere.join(' AND ')}

@@ -40,7 +40,7 @@ type Invoice = {
 type Payment = {
   id: number; type: string; reference_no?: string; amount: number | string;
   payment_method?: string; payment_reference?: string; notes?: string;
-  created_at: string; received_by_name?: string; product_name?: string;
+  created_at: string; payment_date?: string | null; received_by_name?: string; product_name?: string;
 };
 type StockItem = {
   id: number; invoice_no: string; product_id?: number | null; product_name: string;
@@ -664,7 +664,7 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
               <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
                 {payments.map((p) => (
                   <div key={p.id} className="px-3 py-2 text-sm flex justify-between gap-3">
-                    <span className="text-slate-500 dark:text-slate-400">{fmtDate(p.created_at)} · {p.type === 'sale_collection' ? 'Collection' : 'Payment'} · {p.payment_method || 'Cash'}{p.payment_reference ? ` · ${p.payment_reference}` : ''}</span>
+                    <span className="text-slate-500 dark:text-slate-400">{fmtDate(p.payment_date || p.created_at)} · {p.type === 'sale_collection' ? 'Collection' : 'Payment'} · {p.payment_method || 'Cash'}{p.payment_reference ? ` · ${p.payment_reference}` : ''}</span>
                     <b>{tk2(p.amount)}</b>
                   </div>
                 ))}
