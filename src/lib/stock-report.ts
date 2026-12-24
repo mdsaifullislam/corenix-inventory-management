@@ -1,6 +1,10 @@
 import { query } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { availableQtySql, minStockLevelSql, RMA_BRANCH_ID } from '@/lib/branch-stock';
+import { sortStockReportRows } from '@/lib/stock-report-grouping';
+
+export { groupStockReportRows, sortStockReportRows } from '@/lib/stock-report-grouping';
+export type { StockBrandGroup, StockCategoryGroup } from '@/lib/stock-report-grouping';
 
 /**
  * Stock Report data layer — shared by the on-screen preview
@@ -14,6 +18,12 @@ import { availableQtySql, minStockLevelSql, RMA_BRANCH_ID } from '@/lib/branch-s
  *   RMA hub is excluded from all-branch totals, since its units are
  *   not sellable; selecting it explicitly still reports it).
  * - Category selection includes all subcategories (recursive tree).
+ * - Grouping is item-wise, brand-wise (see stock-report-grouping.ts):
+ *   selecting e.g. Keyboard gives ONE "Category: Keyboard" section
+ *   with a brand section per keyboard brand (items alphabetical,
+ *   brand subtotal), never subcategory sections and never rolled up
+ *   to Keyboard's root ancestor. All-categories mode keeps
+ *   root Category -> Brand.
  * - Low stock = qty > 0 and qty <= min_stock_level (default 5),
  *   same rule as the dashboard low-stock count.
  * - Unit price = effectivePrice(selling, discount) — the store-wide
@@ -204,12 +214,9 @@ export async function fetchStockReport(
     };
   });
 
-  rows.sort(
-    (a, b) =>
-      a.groupCategoryName.localeCompare(b.groupCategoryName) ||
-      a.brandName.localeCompare(b.brandName) ||
-      a.name.localeCompare(b.name)
-  );
+  const sortedRows = sortStockReportRows(rows);
+  rows.length = 0;
+  rows.push(...sortedRows);
 
   if (opts.includeSerials && rows.length) {
     // One query for every serial (array parameter), instead of chunked

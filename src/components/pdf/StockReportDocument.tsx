@@ -22,8 +22,12 @@ import type { PdfConfig } from './PdfShell';
  *   the first page an in-flow spacer of FULL_EXTRA height pushes rows
  *   below the full header. Being fixed, the category bar can never be
  *   orphaned at a page bottom.
- * - Brand sub-header is wrapped with its first item row (wrap={false}),
- *   item/total rows never split (wrap={false}).
+ * - Brand sub-header is wrapped with its first item row (wrap={false})
+ *   so it is never orphaned at a page bottom; the brand subtotal is
+ *   wrapped with the brand's last item row so it never sits alone at
+ *   a page top; item/total rows never split (wrap={false}). Brand
+ *   sections otherwise flow across pages under the fixed
+ *   "Category: X (continued)" bar + column headings.
  */
 
 export interface StockPdfItem {
@@ -389,47 +393,63 @@ export function StockReportDocument({
                 height the full report header needs beyond the compact
                 bar+headings already reserved by page paddingTop. */}
             <View style={{ height: FULL_EXTRA }} wrap={false} />
-            {category.brands.map((brand, brandIndex) => (
-              <React.Fragment key={brandIndex}>
-                {/* Brand header kept with its first item row */}
-                <View wrap={false}>
-                  <Text style={s.brandBar}>Brand: {brand.name}</Text>
-                  {brand.items[0] ? (
-                    <Row cells={itemCells(brand.items[0], data)} cols={cols} />
-                  ) : null}
-                </View>
-                {brand.items.slice(1).map((item) => (
-                  <Row key={item.sl} cells={itemCells(item, data)} cols={cols} />
-                ))}
+            {category.brands.map((brand, brandIndex) => {
+              const subtotal = (
                 <Row
                   cells={totalCells(`Brand Subtotal — ${brand.name}`, brand.items, data)}
                   cols={cols}
                   style={s.subtotal}
                 />
-              </React.Fragment>
-            ))}
-            <Row
-              cells={totalCells(`Category Total — ${category.name}`, catItems, data)}
-              cols={cols}
-              style={s.categoryTotal}
-            />
-            {isLast ? (
-              <>
-                <View style={s.grandTotal} wrap={false}>
+              );
+              const lastItem = brand.items[brand.items.length - 1];
+              return (
+                <React.Fragment key={brandIndex}>
+                  {/* Brand header kept with its first item row (and with
+                      the subtotal too when the brand has a single item) */}
+                  <View wrap={false}>
+                    <Text style={s.brandBar}>Brand: {brand.name}</Text>
+                    {brand.items[0] ? (
+                      <Row cells={itemCells(brand.items[0], data)} cols={cols} />
+                    ) : null}
+                    {brand.items.length <= 1 ? subtotal : null}
+                  </View>
+                  {brand.items.slice(1, -1).map((item) => (
+                    <Row key={item.sl} cells={itemCells(item, data)} cols={cols} />
+                  ))}
+                  {brand.items.length > 1 && lastItem ? (
+                    /* Subtotal kept with the brand's last item row */
+                    <View wrap={false}>
+                      <Row cells={itemCells(lastItem, data)} cols={cols} />
+                      {subtotal}
+                    </View>
+                  ) : null}
+                </React.Fragment>
+              );
+            })}
+            {/* Category total kept with the grand total on the last
+                category so neither orphans alone at a page top */}
+            <View wrap={false}>
+              <Row
+                cells={totalCells(`Category Total — ${category.name}`, catItems, data)}
+                cols={cols}
+                style={s.categoryTotal}
+              />
+              {isLast ? (
+                <View style={s.grandTotal}>
                   <Text>Grand Total</Text>
                   <Text>
                     Qty: {num(grandQty)}
                     {data.includePrices ? `    Stock Value: ${formatTaka(grandValue)}` : ''}
                   </Text>
                 </View>
-                {data.notes?.length ? (
-                  <View style={s.notes}>
-                    {data.notes.map((n, i) => (
-                      <Text key={i}>• {n}</Text>
-                    ))}
-                  </View>
-                ) : null}
-              </>
+              ) : null}
+            </View>
+            {isLast && data.notes?.length ? (
+              <View style={s.notes}>
+                {data.notes.map((n, i) => (
+                  <Text key={i}>• {n}</Text>
+                ))}
+              </View>
             ) : null}
             <View style={s.footer} fixed>
               <Text>Printed: {data.printedAt}</Text>

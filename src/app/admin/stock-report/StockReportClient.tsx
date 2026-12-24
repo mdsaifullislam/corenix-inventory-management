@@ -22,6 +22,7 @@ import type {
   StockReportRow,
   StockReportSummary,
 } from '@/lib/stock-report';
+import { groupStockReportRows } from '@/lib/stock-report-grouping';
 
 interface BranchOption {
   id: number;
@@ -137,23 +138,10 @@ export default function StockReportClient() {
     return categories.filter((c) => c.path.toLowerCase().includes(q));
   }, [categories, catSearch]);
 
-  const groupedRows = useMemo(() => {
-    const groups: { name: string; brands: { name: string; rows: StockReportRow[] }[] }[] = [];
-    for (const row of rows) {
-      let group = groups[groups.length - 1];
-      if (!group || group.name !== row.groupCategoryName) {
-        group = { name: row.groupCategoryName, brands: [] };
-        groups.push(group);
-      }
-      let brand = group.brands[group.brands.length - 1];
-      if (!brand || brand.name !== row.brandName) {
-        brand = { name: row.brandName, rows: [] };
-        group.brands.push(brand);
-      }
-      brand.rows.push(row);
-    }
-    return groups;
-  }, [rows]);
+  // Item-wise, brand-wise: selected category (e.g. Keyboard) is one
+  // section split by brand; all-categories is root Category -> Brand.
+  // Same shared grouping as the PDF.
+  const groupedRows = useMemo(() => groupStockReportRows(rows), [rows]);
 
   const handlePrint = async () => {
     if (!totalRows) {
@@ -228,8 +216,9 @@ export default function StockReportClient() {
             Stock Report
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
-            Stock Report (Category & Brand Wise) — quantity, rate and stock value.
-            Selecting a category includes all its subcategories.
+            {selectedCategory
+              ? `${selectedCategory.name} — brand wise: every ${selectedCategory.name} brand with its items, quantity, rate and stock value. Subcategories are included.`
+              : 'Stock Report (Category & Brand Wise) — quantity, rate and stock value. Selecting a category (e.g. Keyboard) shows that item brand wise, subcategories included.'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -456,14 +445,13 @@ export default function StockReportClient() {
               </thead>
               <tbody>
                 {groupedRows.map((group) => {
-                  const groupRows = group.brands.flatMap((b) => b.rows);
                   return (
                     <React.Fragment key={group.name}>
                       <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.10))' }}>
                         <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-bold" style={{ color: 'var(--pa-text)' }}>
                           Category: {group.name}
                           <span className="font-medium opacity-60">
-                            {' '}· {groupRows.length} products
+                            {' '}· {group.totalProducts} products · {group.brands.length} brands
                           </span>
                         </td>
                       </tr>
@@ -486,7 +474,7 @@ export default function StockReportClient() {
                                   {row.sku && (
                                     <div className="text-[11px] opacity-60">{row.sku}</div>
                                   )}
-                                  {row.categoryName && row.categoryName !== group.name && (
+                                  {!categoryId && row.categoryName && row.categoryName !== group.name && (
                                     <div className="text-[11px] opacity-60">{row.categoryName}</div>
                                   )}
                                 </td>
@@ -511,10 +499,10 @@ export default function StockReportClient() {
                           <tr className="border-t font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
                             <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Brand Subtotal — {brand.name}</td>
                             <td />
-                            <td className="px-3 py-2 text-right paces-tabular">{brand.rows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>
+                            <td className="px-3 py-2 text-right paces-tabular">{brand.totalQty.toLocaleString('en-IN')}</td>
                             {includePrices && <td />}
                             {includePrices && (
-                              <td className="px-3 py-2 text-right paces-tabular">{formatTaka(brand.rows.reduce((a, r) => a + r.value, 0))}</td>
+                              <td className="px-3 py-2 text-right paces-tabular">{formatTaka(brand.totalValue)}</td>
                             )}
                           </tr>
                         </React.Fragment>
@@ -522,10 +510,10 @@ export default function StockReportClient() {
                       <tr className="border-t-2 font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
                         <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
                         <td />
-                        <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-2 text-right paces-tabular">{group.totalQty.toLocaleString('en-IN')}</td>
                         {includePrices && <td />}
                         {includePrices && (
-                          <td className="px-3 py-2 text-right paces-tabular">{formatTaka(groupRows.reduce((a, r) => a + r.value, 0))}</td>
+                          <td className="px-3 py-2 text-right paces-tabular">{formatTaka(group.totalValue)}</td>
                         )}
                       </tr>
                     </React.Fragment>

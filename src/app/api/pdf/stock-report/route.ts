@@ -5,6 +5,7 @@ import type { StockPdfCategory, StockReportPdfData } from '@/components/pdf/Stoc
 import {
   fetchStockReport,
   fetchStockReportLabels,
+  groupStockReportRows,
   parseStockReportParams,
   STOCK_FILTER_LABELS,
   STOCK_REPORT_MAX_ROWS,
@@ -127,35 +128,39 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       return shown.join(', ') + (extra > 0 ? `, +${extra} more` : '');
     };
 
-    // Group Category -> Brand; rows arrive sorted that way already.
-    const categories: StockPdfCategory[] = [];
+    // Item-wise, brand-wise grouping, shared with the preview:
+    // selected category (e.g. Keyboard) = one section split by brand;
+    // all-categories = root Category -> Brand.
     let sl = 0;
-    for (const row of report.rows) {
-      let category = categories[categories.length - 1];
-      if (!category || category.name !== row.groupCategoryName) {
-        category = { name: row.groupCategoryName, brands: [] };
-        categories.push(category);
-      }
-      let brand = category.brands[category.brands.length - 1];
-      if (!brand || brand.name !== row.brandName) {
-        brand = { name: row.brandName, items: [] };
-        category.brands.push(brand);
-      }
-      sl += 1;
-      brand.items.push({
-        sl,
-        code: row.sku,
-        name:
-          row.categoryName && row.categoryName !== row.groupCategoryName
-            ? `${row.name} (${row.categoryName})`
-            : row.name,
-        serials: includeSerials ? serialCell(row) : undefined,
-        unit: row.unit,
-        qty: row.qty,
-        rate: row.unitPrice,
-        value: row.value,
-      });
-    }
+    const categories: StockPdfCategory[] = groupStockReportRows(report.rows).map(
+      (group) => ({
+        name: group.name,
+        brands: group.brands.map((brand) => ({
+          name: brand.name,
+          items: brand.rows.map((row) => {
+            sl += 1;
+            return {
+              sl,
+              code: row.sku,
+              // Single-item report is purely brand-wise: no subcategory
+              // label on item names. All-categories keeps the leaf
+              // category as context under its root group.
+              name:
+                !params.categoryId &&
+                row.categoryName &&
+                row.categoryName !== row.groupCategoryName
+                  ? `${row.name} (${row.categoryName})`
+                  : row.name,
+              serials: includeSerials ? serialCell(row) : undefined,
+              unit: row.unit,
+              qty: row.qty,
+              rate: row.unitPrice,
+              value: row.value,
+            };
+          }),
+        })),
+      })
+    );
 
     const notes = [
       'Qty is available stock (on-hand minus reserved), published products only. Rate is the current selling price; Stock Value = Qty x Rate.',
