@@ -39,6 +39,8 @@ export interface AdminProductListParams {
    * (published/draft/archived).
    */
   status?: string;
+  /** Sort: 'views' = most viewed first (default: newest id first). */
+  sort?: string;
 }
 
 export interface AdminProductListCounts {
@@ -90,6 +92,7 @@ const LIST_COLUMNS = `
   p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
   p.discount_price, sp.special_price, p.stock_status, p.status, p.is_featured,
   p.is_hot, p.is_new, p.is_sale, p.is_pc_builder, p.created_at,
+  COALESCE(p.views_count, 0) as views_count,
   b.name as brand_name, c.name as category_name,
   (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
   (SELECT SUM(quantity) FROM inventory WHERE product_id = p.id) as total_stock,
@@ -233,7 +236,7 @@ export async function fetchAdminProductList(
      ${DETAIL_JOINS}
      ${LIVE_SPECIAL_PRICE_JOIN}
      WHERE ${where}
-     ORDER BY p.id DESC
+     ORDER BY ${params.sort === 'views' ? 'COALESCE(p.views_count, 0) DESC, p.id DESC' : 'p.id DESC'}
      LIMIT ${limit} OFFSET ${offset}`,
     values
   );

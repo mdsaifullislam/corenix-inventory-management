@@ -188,6 +188,7 @@ export async function GET(req: NextRequest) {
           category: searchParams.get('category') || undefined,
           brand: searchParams.get('brand') || undefined,
           status: searchParams.get('status') || undefined,
+          sort: searchParams.get('sort') || undefined,
         },
         { withMeta: paginated }
       );

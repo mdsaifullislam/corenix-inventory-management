@@ -50,6 +50,15 @@ export default function EditProductPage() {
     category_id: 0,
   });
   const [categories, setCategories] = useState<any[]>([]);
+  const [viewStats, setViewStats] = useState<{ total: number; today: number; last7d: number; last30d: number } | null>(null);
+
+  useEffect(() => {
+    if (!productId) return;
+    fetch(`/api/admin/product-views/${productId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.stats) setViewStats(d.stats); })
+      .catch(() => {});
+  }, [productId]);
 
   // Delete modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -488,6 +497,15 @@ export default function EditProductPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {viewStats && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-navy-900 px-4 py-3 text-[13px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-6 gap-y-1">
+          <span><strong className="text-slate-900 dark:text-white">{viewStats.total.toLocaleString()}</strong> total views</span>
+          <span><strong className="text-slate-900 dark:text-white">{viewStats.today.toLocaleString()}</strong> today</span>
+          <span><strong className="text-slate-900 dark:text-white">{viewStats.last7d.toLocaleString()}</strong> last 7 days</span>
+          <span><strong className="text-slate-900 dark:text-white">{viewStats.last30d.toLocaleString()}</strong> last 30 days</span>
+          <span className="text-slate-400">Customer visits only, staff views excluded.</span>
         </div>
       )}
       <ProductForm

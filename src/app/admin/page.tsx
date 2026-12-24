@@ -12,6 +12,7 @@ import {
 } from '@/components/dashboard';
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { getAbandonedCartSummary } from '@/lib/cart-tracking';
+import { getTopViewedProducts } from '@/lib/product-views';
 import { ABANDONED_AFTER_MINUTES } from '@/lib/cart-tracking-shared';
 import { formatTaka } from '@/lib/pricing';
 import {
@@ -175,6 +176,7 @@ export default async function AdminDashboardPage() {
   // Abandoned carts: filled carts with no order, idle over the
   // threshold. Never let tracking break the dashboard.
   const cartSummary = await getAbandonedCartSummary().catch(() => null);
+  const topViewed = await getTopViewedProducts(7, 5).catch(() => []);
 
   const stats = {
     revenue: Number(salesStats[0]?.total_revenue || 0),
@@ -328,6 +330,40 @@ export default async function AdminDashboardPage() {
         ) : (
           <p className="text-[13px] text-slate-500 dark:text-slate-400">
             No carts tracked yet. When a visitor adds a product to the cart, it appears here.
+          </p>
+        )}
+      </div>
+
+      {/* Top viewed products: customer product-page visits, staff excluded */}
+      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-3">
+        <div>
+          <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
+            Top viewed products
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Customer visits to the product page, last 7 days. Staff views are not counted.
+          </p>
+        </div>
+        {topViewed.length > 0 ? (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {topViewed.map((p) => (
+              <li key={p.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
+                <Link
+                  href={`/admin/products/${p.id}/edit`}
+                  className="font-semibold text-slate-800 dark:text-slate-100 hover:underline min-w-0 truncate"
+                >
+                  {p.name}
+                </Link>
+                <span className="flex items-center gap-4 flex-shrink-0 tabular-nums">
+                  <span><strong className="text-slate-900 dark:text-white">{p.views7d.toLocaleString()}</strong> <span className="text-slate-500 dark:text-slate-400">views (7d)</span></span>
+                  <span className="text-slate-500 dark:text-slate-400">{p.viewsTotal.toLocaleString()} total</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">
+            No product views counted yet. When a customer opens a product page, it appears here.
           </p>
         )}
       </div>
