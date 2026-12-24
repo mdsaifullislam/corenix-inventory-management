@@ -319,20 +319,24 @@ export function expandSerialField(serialField: string | null | undefined, quanti
 // ---------------------------------------------------------------------------
 // Stock / serial model (one physical unit, sellable once)
 //
-// A catalogue-linked partner purchase IS regular branch stock: it adds
-// inventory quantity at the branch and registers its serials 'available',
-// marked by an inventory_transactions row (reference_type=
-// 'other_house_purchase', reference_id = purchase line id, quantity = units
-// counted). Stock report, storefront quantity and inventory-synced status
-// therefore reflect the purchase immediately. The unit is listed once — as
-// the regular product (POS other-house listing skips inventory-counted
-// lines) — and every sale path deducts the inventory exactly once, flips
-// the serial to 'sold' and flips the purchase line to 'sold' when its last
-// unit goes (markPartnerSerialsSold). Deleting the purchase reverses the
-// marker quantity; deleting a sale restores what it deducted. Lines with
-// no catalogue product, or created with addToInventory: false, exist only
-// on the invoice line (serial 'reserved' when linked) and sell through the
-// POS other-house / partner-sale pickers as before.
+// Purchasing a product SYNCED with inventory automatically changes the
+// inventory number: branch quantity added, serials 'available', marked by
+// an inventory_transactions row (reference_type='other_house_purchase',
+// reference_id = purchase line id, quantity = units counted). Stock
+// report, storefront quantity and synced status reflect it immediately.
+// The unit is listed once — as the regular product (POS other-house
+// listing skips inventory-counted lines) — and every sale path deducts
+// the inventory exactly once, flips the serial to 'sold' and flips the
+// purchase line to 'sold' when its last unit goes (markPartnerSerialsSold).
+// Deleting the purchase reverses the marker quantity; deleting a sale
+// restores what it deducted.
+//
+// A NOT-synced product's stock number is custom (set manually per
+// branch), so its purchase does NOT change inventory: serials stay
+// 'reserved' on the invoice line and the unit sells through the POS
+// other-house / partner-sale pickers, with no inventory deduction.
+// Same for lines with no catalogue product or addToInventory: false.
+// Payable/ledger tracking is identical in both cases.
 // ---------------------------------------------------------------------------
 
 /** Error with an HTTP status, thrown inside stock transactions. */

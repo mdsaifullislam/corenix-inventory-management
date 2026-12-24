@@ -1,23 +1,32 @@
 -- Reconcile partner-house purchases into branch inventory (Bytex local DB)
 -- Run:  .\scripts\run-sql.ps1 scripts\reconcile-partner-purchase-inventory.sql
 --
--- Why: partner purchases used to sit only on the invoice line (serial
--- 'reserved', no inventory quantity), so stock qty stayed 0 and an
--- inventory-synced product showed Out of Stock after buying from a house.
--- New purchases now add inventory directly; this script fixes purchases
--- already created the old way (including demo invoices).
+-- Rule: purchasing a product SYNCED with inventory automatically changes
+-- the inventory number; a NOT-synced product's stock number is custom
+-- (set manually per branch) and a purchase must not change it.
 --
--- What it does, per in-stock purchase line linked to a catalogue product:
+-- Why: partner purchases used to sit only on the invoice line (serial
+-- 'reserved', no inventory quantity), so a synced product showed stock 0
+-- / Out of Stock after buying from a house. New purchases of synced
+-- products now add inventory directly; this script fixes synced
+-- purchases already created the old way (including demo invoices).
+-- Not-synced lines are listed separately and left completely untouched.
+--
+-- What it does, per in-stock SYNCED purchase line linked to a product:
 --   add_qty = unsold units - units already counted (marker transaction)
 --   * inventory quantity at the line's branch += add_qty
 --   * marker inventory_transactions row (other_house_purchase / line id)
 --   * unsold serials become 'available' in product_serials
 -- Idempotent: re-running adds 0 (the marker is the counted record).
 -- Preview: the first SELECT prints exactly what will be added, then the
--- transaction applies it. Lines with no catalogue product cannot enter
--- inventory and are listed in the second SELECT for manual linking.
+-- transaction applies it. Not-synced lines and lines with no catalogue
+-- product are listed separately and never counted.
 
 BEGIN;
+
+-- Sync flag (default FALSE = not synced = custom stock number).
+ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS sync_with_inventory BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Preview ------------------------------------------------------------------
 WITH line_serials AS (
@@ -47,14 +56,22 @@ plan AS (
          GREATEST(0, l.quantity - COALESCE(s.sold_units, 0)
                       - COALESCE(c.counted_qty, 0)) AS add_qty
   FROM other_house_purchases l
+  JOIN products p ON p.id = l.product_id AND p.sync_with_inventory
   LEFT JOIN sold s ON s.line_id = l.id
   LEFT JOIN counted c ON c.line_id = l.id
   WHERE l.status = 'in_stock' AND l.product_id IS NOT NULL
 )
-SELECT 'WILL ADD' AS action, invoice_no, house_name, branch_id,
+SELECT 'WILL ADD (synced)' AS action, invoice_no, house_name, branch_id,
        product_name, quantity AS line_qty, add_qty
 FROM plan WHERE add_qty > 0
 ORDER BY invoice_no, line_id;
+
+SELECT 'NOT SYNCED - custom stock number, untouched' AS action,
+       l.invoice_no, l.house_name, l.branch_id, l.product_name, l.quantity
+FROM other_house_purchases l
+JOIN products p ON p.id = l.product_id AND NOT p.sync_with_inventory
+WHERE l.status = 'in_stock'
+ORDER BY l.invoice_no, l.id;
 
 SELECT 'NO CATALOGUE PRODUCT - link it first, not counted' AS action,
        invoice_no, house_name, branch_id, product_name, quantity
@@ -88,14 +105,17 @@ SELECT l.id AS line_id, l.invoice_no, l.house_name, l.branch_id,
        GREATEST(0, l.quantity - COALESCE(s.sold_units, 0)
                     - COALESCE(c.counted_qty, 0)) AS add_qty
 FROM other_house_purchases l
+JOIN products p ON p.id = l.product_id AND p.sync_with_inventory
 LEFT JOIN sold s ON s.line_id = l.id
 LEFT JOIN counted c ON c.line_id = l.id
 WHERE l.status = 'in_stock' AND l.product_id IS NOT NULL;
 
--- Serials: unsold units become available (insert missing registry rows).
+-- Serials (synced only): unsold units become available (insert missing
+-- registry rows). Not-synced serials stay 'reserved' on their line.
 INSERT INTO product_serials (product_id, branch_id, serial_number, status)
 SELECT l.product_id, l.branch_id, TRIM(s), 'available'
 FROM other_house_purchases l
+JOIN products p ON p.id = l.product_id AND p.sync_with_inventory
 CROSS JOIN LATERAL unnest(string_to_array(COALESCE(l.serial_number, ''), ',')) AS s
 WHERE l.status = 'in_stock' AND l.product_id IS NOT NULL AND TRIM(s) <> ''
 ON CONFLICT (serial_number) DO UPDATE
@@ -157,8 +177,8 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO PUBLIC;
 
 COMMIT;
 
--- After: stock qty for reconciled products (synced products flip In Stock).
-SELECT p.name, i.branch_id, i.quantity, i.reserved_qty
+-- After: stock qty for reconciled synced products (they flip In Stock).
+SELECT p.name, p.sync_with_inventory, i.branch_id, i.quantity, i.reserved_qty
 FROM inventory i
 JOIN products p ON p.id = i.product_id
 WHERE EXISTS (

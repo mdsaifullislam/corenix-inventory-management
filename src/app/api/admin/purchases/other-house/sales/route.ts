@@ -15,12 +15,14 @@ export const dynamic = 'force-dynamic';
 // partner_invoices (type='sale') is the money record; other_house_sales rows
 // are its line items (invoice_id). Collections go through applyInvoicePayment.
 //
-// Stock model (see partner-invoices.ts): a catalogue-linked partner purchase
-// sits in regular branch inventory (quantity + 'available' serial, marker
-// transaction). Selling it here flips the serial to 'sold', deducts the
-// inventory exactly once (marker row, so deleting the sale restores it), and
-// flips the purchase line to 'sold' once every unit is gone. Not-counted
-// lines (no catalogue product / addToInventory: false) flip status only.
+// Stock model (see partner-invoices.ts): a partner purchase of a SYNCED
+// product sits in regular branch inventory (quantity + 'available'
+// serial, marker transaction). Selling it here flips the serial to
+// 'sold', deducts the inventory exactly once (marker row, so deleting
+// the sale restores it), and flips the purchase line to 'sold' once
+// every unit is gone. Not-counted lines (not-synced custom-stock
+// product / no catalogue product / addToInventory: false) flip status
+// only — their stock number is manual and stays untouched.
 
 const serialKey = (s: string) => s.trim().toLowerCase();
 

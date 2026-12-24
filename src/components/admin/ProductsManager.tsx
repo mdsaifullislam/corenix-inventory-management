@@ -390,9 +390,9 @@ export default function ProductsManager({
       showToast(
         ids.length === 1
           ? sync
-            ? 'Synced with inventory — status now follows stock quantity'
-            : 'Not synced — manual stock status governs again'
-          : `${ids.length} products ${sync ? 'synced with inventory' : 'unsynced (manual status)'}`
+            ? 'Synced — purchase auto-updates inventory, status follows stock quantity'
+            : 'Not synced — custom stock number, purchase will not change it'
+          : `${ids.length} products ${sync ? 'synced with inventory' : 'not synced (custom stock number)'}`
       );
       if (stockFilter !== 'all') setRefreshKey(k => k + 1);
     } catch (err: any) {
@@ -948,7 +948,7 @@ export default function ProductsManager({
                 onClick={() => handleToggleInventorySync(selectedIds, true)}
                 disabled={bulkWorking}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
-                title="Status follows inventory quantity (0 = Out of Stock)"
+                title="Synced: purchase automatically changes the inventory number; status follows quantity (0 = Out of Stock)"
               >
                 Sync with inventory
               </button>
@@ -957,7 +957,7 @@ export default function ProductsManager({
                 onClick={() => handleToggleInventorySync(selectedIds, false)}
                 disabled={bulkWorking}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
-                title="Manual stock status governs (default)"
+                title="Not synced (default): custom stock number set manually; purchase does not change it"
               >
                 Not synced
               </button>
@@ -1080,7 +1080,7 @@ export default function ProductsManager({
                   <th className="py-2 px-2">Brand</th>
                   <th className="py-2 px-2 text-right whitespace-nowrap">Price</th>
                   <th className="py-2 px-2 text-center">Stock</th>
-                  <th className="py-2 px-2 text-center" title="Synced: status follows inventory quantity. Not synced (default): manual status governs.">Inventory Sync</th>
+                  <th className="py-2 px-2 text-center" title="Synced: purchase auto-updates inventory and status follows quantity. Not synced (default): custom stock number, purchase does not change it.">Inventory Sync</th>
                   <th className="py-2 px-2 text-center">Actions</th>
                 </tr>
               </thead>
@@ -1221,8 +1221,8 @@ export default function ProductsManager({
                           onClick={() => handleToggleInventorySync([p.id], !isInventorySynced(p.sync_with_inventory))}
                           disabled={updatingSyncId === p.id}
                           title={isInventorySynced(p.sync_with_inventory)
-                            ? 'Synced: 0 inventory = Out of Stock, above 0 = In Stock. Click to unsync (manual status returns).'
-                            : 'Not synced: manual status governs even at 0 inventory. Click to sync with inventory.'}
+                            ? 'Synced: purchase automatically changes the inventory number; 0 = Out of Stock, above 0 = In Stock. Click to unsync (custom stock number).'
+                            : 'Not synced: custom stock number — purchase does not change it; set it manually in product edit. Click to sync with inventory.'}
                           className={`whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
                             isInventorySynced(p.sync_with_inventory)
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'

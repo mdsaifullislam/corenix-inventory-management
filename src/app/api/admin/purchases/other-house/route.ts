@@ -8,6 +8,8 @@ import {
   validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock, PartnerStockError, addPurchaseInventory,
   PartnerPaymentError,
 } from '@/lib/partner-invoices';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { purchaseUpdatesInventory } from '@/lib/inventory-sync-shared';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
 export const dynamic = 'force-dynamic';
@@ -16,11 +18,15 @@ export const dynamic = 'force-dynamic';
 // partner_invoices (type='purchase') is the money record; other_house_purchases
 // rows are its line items (invoice_id). Payments go through applyInvoicePayment.
 //
-// Stock model (see partner-invoices.ts): a catalogue-linked purchase adds
-// branch inventory quantity + 'available' serials (marker transaction), so
-// stock qty / stock report / inventory-synced status update immediately and
-// the unit sells once as regular stock. `addToInventory: false` or no
-// catalogue product keeps the unit on the invoice line only.
+// Stock model (see partner-invoices.ts): purchasing a product SYNCED with
+// inventory automatically changes the inventory number — branch quantity
+// + 'available' serials (marker transaction), so stock qty / stock report
+// / synced status update immediately and the unit sells once as regular
+// stock. A NOT-synced product's stock number is custom (set manually per
+// branch), so its purchase does not touch inventory: serials stay
+// 'reserved' on the invoice line and sell through the other-house path.
+// `addToInventory: false` or no catalogue product also keeps the unit on
+// the invoice line only. Payable/ledger tracking is identical either way.
 
 export async function GET() {
   try {
@@ -121,6 +127,10 @@ export async function POST(req: NextRequest) {
     const initialPaid = isLend ? Math.min(paidInput, invoiceTotal) : invoiceTotal;
 
     await ensurePartnerInvoiceTables();
+    // If the sync column cannot be created yet, every product counts as
+    // not synced (custom stock) — a purchase must not auto-change a
+    // stock number we cannot verify is synced.
+    const syncColumnReady = await ensureInventorySyncColumn();
     const result = await withTransaction(async (conn) => {
       // Serialise stock mutations: invoice numbering, duplicate-serial checks
       // and inserts below cannot interleave with another purchase/sale/delete.
@@ -146,13 +156,18 @@ export async function POST(req: NextRequest) {
       const canonicalHouse = houseRows[0].name;
 
       const productIds = [...new Set(items.map((it: any) => it.productId).filter(Boolean))];
+      const syncedByProduct = new Map<number, boolean>();
       if (productIds.length) {
         const [found] = await conn.query<any[]>(
-          `SELECT id FROM products WHERE id IN (${productIds.map(() => '?').join(',')})`, productIds
+          syncColumnReady
+            ? `SELECT id, sync_with_inventory FROM products WHERE id IN (${productIds.map(() => '?').join(',')})`
+            : `SELECT id, FALSE AS sync_with_inventory FROM products WHERE id IN (${productIds.map(() => '?').join(',')})`,
+          productIds
         );
         if (found.length !== productIds.length) {
           throw new PartnerStockError(400, 'One of the selected products no longer exists. Pick the product again.');
         }
+        for (const p of found) syncedByProduct.set(Number(p.id), purchaseUpdatesInventory(p.sync_with_inventory));
       }
 
       // Duplicate serials against live stock: registry rows not yet sold, and
@@ -202,6 +217,8 @@ export async function POST(req: NextRequest) {
       // invoice number for single-line invoices, suffixed otherwise).
       let remainingPaid = initialPaid;
       const insertedIds: number[] = [];
+      let inventoryAddedUnits = 0;
+      let customStockUnits = 0;
       for (let idx = 0; idx < items.length; idx++) {
         const it = items[idx];
         const lineTotal = it.unitCost * it.quantity;
@@ -237,17 +254,24 @@ export async function POST(req: NextRequest) {
         }
         insertedIds.push(insertResult.insertId);
 
-        // Inventory-counted purchase: serials 'available' + branch inventory
-        // quantity with the marker transaction (see stock model). The POS
-        // other-house listing skips counted lines, so the unit is listed
-        // once, as the regular product.
-        if (addToInventory && it.productId) {
+        // Synced product: purchase automatically changes the inventory
+        // number — serials 'available' + branch quantity with the marker
+        // transaction. The POS other-house listing skips counted lines,
+        // so the unit is listed once, as the regular product.
+        // Not-synced product: stock number is custom/manual, so the
+        // purchase leaves inventory untouched; serials are 'reserved'
+        // on the line and the unit sells via the other-house path.
+        if (it.productId && addToInventory && syncedByProduct.get(it.productId)) {
           await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'available');
           await addPurchaseInventory(conn, {
             lineId: insertResult.insertId, productId: it.productId, branchId,
             quantity: it.quantity, unitCost: it.unitCost, userId: user.id,
             invoiceNo, houseName: canonicalHouse,
           });
+          inventoryAddedUnits += it.quantity;
+        } else if (it.productId) {
+          await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'reserved');
+          customStockUnits += it.quantity;
         }
       }
 
@@ -264,14 +288,19 @@ export async function POST(req: NextRequest) {
           ]
         );
       }
-      return { invoiceId, invoiceNo, canonicalHouse };
+      return { invoiceId, invoiceNo, canonicalHouse, inventoryAddedUnits, customStockUnits };
     });
 
-    await logAudit({ module: 'purchases', action: 'other_house_purchase_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalCost: invoiceTotal } });
+    await logAudit({ module: 'purchases', action: 'other_house_purchase_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalCost: invoiceTotal, inventoryAddedUnits: result.inventoryAddedUnits, customStockUnits: result.customStockUnits } });
+    const stockNote = [
+      result.inventoryAddedUnits > 0 ? `${result.inventoryAddedUnits} unit(s) added to inventory (synced)` : '',
+      result.customStockUnits > 0 ? `${result.customStockUnits} unit(s) not synced — custom stock number unchanged` : '',
+    ].filter(Boolean).join('; ');
     return NextResponse.json({
       success: true,
-      message: items.length > 1 ? `Purchase invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Purchase recorded successfully',
+      message: `${items.length > 1 ? `Purchase invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Purchase recorded successfully'}${stockNote ? ` — ${stockNote}` : ''}`,
       id: result.invoiceId, invoiceNo: result.invoiceNo, trackingNumber: result.invoiceNo,
+      inventoryAddedUnits: result.inventoryAddedUnits, customStockUnits: result.customStockUnits,
     });
   } catch (error: any) {
     if (error instanceof PartnerStockError) {

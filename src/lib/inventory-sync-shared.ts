@@ -11,12 +11,28 @@
  * RMA hub excluded): 0 (or less) -> Out Of Stock, > 0 -> In Stock.
  * The manual stock_status is never overwritten, so turning sync off
  * restores exactly the manual status.
+ *
+ * Purchase rule (Saiful, 2026-12-24): buying a SYNCED product
+ * automatically changes the inventory number (partner purchase and
+ * distributor PO receiving add branch quantity). Buying a NOT-synced
+ * product never auto-changes the inventory number — the stock number
+ * is custom, set manually per branch in the product edit Inventory
+ * tab, and that manual number is what shows.
  */
 
 export type SyncFlag = boolean | number | string | null | undefined;
 
 export function isInventorySynced(value: SyncFlag): boolean {
   return value === true || value === 1 || value === '1' || value === 't' || value === 'true';
+}
+
+/**
+ * Does a purchase of this product automatically change the inventory
+ * number? Only when synced. Not synced = custom stock number, set
+ * manually; a purchase must not touch it.
+ */
+export function purchaseUpdatesInventory(value: SyncFlag): boolean {
+  return isInventorySynced(value);
 }
 
 export interface StockStatusInput {

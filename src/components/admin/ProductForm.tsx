@@ -952,8 +952,8 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     <span className="font-semibold">Sync with inventory</span>
                     <span className="block text-xs text-slate-500 mt-0.5">
                       {formData.sync_with_inventory
-                        ? 'Synced: status follows inventory — 0 units = Out of Stock, above 0 = In Stock. The manual status above is kept and returns when sync is turned off.'
-                        : 'Not synced (default): the manual status above governs, even when inventory is 0.'}
+                        ? 'Synced: purchasing this product automatically changes the inventory number, and status follows inventory — 0 units = Out of Stock, above 0 = In Stock. The manual status above is kept and returns when sync is turned off.'
+                        : 'Not synced (default): custom stock number — purchasing does not change it. Set the stock number yourself per branch in the Inventory tab, and the manual status above governs, even when inventory is 0.'}
                     </span>
                   </span>
                 </label>
@@ -1310,8 +1310,13 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         {activeTab === 5 && (
           <div className="space-y-4 text-xs">
             <h3 className="text-base font-bold text-slate-900 dark:text-white border-b border-slate-800 pb-3">
-              5. Multi-Branch Location Stock (Requirement 14)
+              5. Multi-Branch Location Stock
             </h3>
+            <p className="text-slate-400">
+              {formData.sync_with_inventory
+                ? 'Synced with inventory: purchasing this product automatically changes these numbers. Edit here only to correct them.'
+                : 'Not synced: this is your custom stock number. Purchasing does not change it — set the quantity for each branch yourself, and this number is what shows.'}
+            </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">

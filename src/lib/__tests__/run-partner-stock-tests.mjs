@@ -55,4 +55,14 @@ check('reconcile excludes already-sold units', () => {
   assert.equal(reconcileAddQty(5, 9, 0), 0);
 });
 
+check('reconcile synced product adds unsold uncounted units', () => {
+  assert.equal(reconcileAddQty(5, 1, 0, true), 4);
+  assert.equal(reconcileAddQty(5, 1, 4, true), 0);
+});
+
+check('reconcile not-synced product untouched (custom stock number)', () => {
+  assert.equal(reconcileAddQty(5, 0, 0, false), 0);
+  assert.equal(reconcileAddQty(1, 0, 0, false), 0);
+});
+
 console.log(`\n${passed} partner-stock tests passed`);

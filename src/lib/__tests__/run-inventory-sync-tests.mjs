@@ -18,7 +18,7 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { isInventorySynced, effectiveStockStatus, EFFECTIVE_STOCK_STATUS_SQL, SELLABLE_STOCK_SQL } =
+const { isInventorySynced, purchaseUpdatesInventory, effectiveStockStatus, EFFECTIVE_STOCK_STATUS_SQL, SELLABLE_STOCK_SQL } =
   require(join(outDir, 'inventory-sync-shared.js'));
 
 let passed = 0;
@@ -52,6 +52,14 @@ check('turning sync off restores manual status', () => {
   const p = { stock_status: 'Pre-Order', total_stock: 0 };
   assert.equal(effectiveStockStatus({ ...p, sync_with_inventory: true }), 'Out Of Stock');
   assert.equal(effectiveStockStatus({ ...p, sync_with_inventory: false }), 'Pre-Order');
+});
+check('purchase auto-updates inventory only when synced', () => {
+  assert.equal(purchaseUpdatesInventory(true), true);
+  assert.equal(purchaseUpdatesInventory(1), true);
+  assert.equal(purchaseUpdatesInventory('t'), true);
+});
+check('not synced: purchase leaves custom stock number untouched', () => {
+  for (const v of [undefined, null, false, 0, '0', 'f']) assert.equal(purchaseUpdatesInventory(v), false);
 });
 check('SQL mirror references sync flag, sellable stock, RMA exclusion', () => {
   assert.ok(EFFECTIVE_STOCK_STATUS_SQL.includes('p.sync_with_inventory'));

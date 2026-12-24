@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
+import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
+import { purchaseUpdatesInventory } from '@/lib/inventory-sync-shared';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
 export const dynamic = 'force-dynamic';
@@ -9,7 +11,12 @@ export const dynamic = 'force-dynamic';
 // Distributor purchase orders. Permission intent (src/lib/permissions.ts):
 // canPurchaseProducts (incl. Store/Shop Managers, branch-locked) may view
 // and create POs; canManagePurchases (Accounts/Admin/HR/Purchase Mgr) owns
-// status changes — including receiving, which moves stock.
+// status changes — including receiving.
+//
+// Receiving follows the inventory-sync rule: a SYNCED product's inventory
+// number changes automatically (branch quantity added); a NOT-synced
+// product's stock number is custom/manual, so receiving records the
+// received quantity on the PO line only and leaves inventory untouched.
 //
 // Status values are the DB check constraint's (Dec-3 dump):
 // draft, requested, approved, ordered, received, partial, cancelled.
@@ -234,6 +241,13 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Received quantities only apply when marking a PO partial or received.' }, { status: 400 });
     }
 
+    // Column missing/uncreatable => treat every product as not synced
+    // (custom stock): receiving must not auto-change a stock number we
+    // cannot verify is synced.
+    const syncColumnReady = (status === 'partial' || status === 'received')
+      ? await ensureInventorySyncColumn()
+      : false;
+
     const outcome = await withTransaction(async (conn) => {
       const [rows]: any = await conn.query(`SELECT * FROM purchase_orders WHERE id = ? FOR UPDATE`, [id]);
       const po = rows?.[0];
@@ -245,9 +259,16 @@ export async function PATCH(req: NextRequest) {
       }
 
       let unitsReceived = 0;
+      let customStockUnits = 0;
       if (status === 'partial' || status === 'received') {
         const [items]: any = await conn.query(
-          `SELECT * FROM purchase_order_items WHERE purchase_order_id = ? ORDER BY id ASC FOR UPDATE`, [id]
+          syncColumnReady
+            ? `SELECT poi.*, p.sync_with_inventory FROM purchase_order_items poi
+               LEFT JOIN products p ON p.id = poi.product_id
+               WHERE poi.purchase_order_id = ? ORDER BY poi.id ASC FOR UPDATE OF poi`
+            : `SELECT poi.*, FALSE AS sync_with_inventory FROM purchase_order_items poi
+               WHERE poi.purchase_order_id = ? ORDER BY poi.id ASC FOR UPDATE OF poi`,
+          [id]
         );
         const known = new Set((items || []).map((it: any) => it.id));
         for (const itemId of receipts.keys()) {
@@ -266,7 +287,7 @@ export async function PATCH(req: NextRequest) {
             return { error: `Received quantity exceeds the ordered quantity on PO item ${it.id}.`, code: 400 };
           }
           if (target < already) {
-            return { error: 'Received quantity cannot go down — that stock is already in inventory.', code: 400 };
+            return { error: 'Received quantity cannot go down — those units were already received.', code: 400 };
           }
           plan.push({ it, target, delta: target - already });
         }
@@ -276,11 +297,31 @@ export async function PATCH(req: NextRequest) {
         for (const { it, target, delta } of plan) {
           if (delta <= 0) continue;
           await conn.query(`UPDATE purchase_order_items SET received_qty = ? WHERE id = ?`, [target, it.id]);
-          await conn.query(
-            `INSERT INTO inventory (product_id, branch_id, quantity) VALUES (?, ?, ?)
-             ON CONFLICT (product_id, branch_id) DO UPDATE SET quantity = inventory.quantity + EXCLUDED.quantity`,
-            [it.product_id, po.branch_id, delta]
+          if (!purchaseUpdatesInventory(it.sync_with_inventory)) {
+            // Not synced: custom stock number — receiving records the
+            // quantity on the PO line only, inventory stays as set
+            // manually in the product edit Inventory tab.
+            customStockUnits += delta;
+            continue;
+          }
+          // Synced: inventory number changes automatically. Lock +
+          // update/insert (no unique index on product_id+branch_id in
+          // this schema, so no ON CONFLICT upsert).
+          const [invRows]: any = await conn.query(
+            `SELECT id FROM inventory WHERE product_id = ? AND branch_id = ? ORDER BY id FOR UPDATE`,
+            [it.product_id, po.branch_id]
           );
+          if (invRows.length) {
+            await conn.query(
+              `UPDATE inventory SET quantity = quantity + ?, updated_at = NOW() WHERE id = ?`,
+              [delta, invRows[0].id]
+            );
+          } else {
+            await conn.query(
+              `INSERT INTO inventory (product_id, branch_id, quantity, reserved_qty, min_stock_level) VALUES (?, ?, ?, 0, 5)`,
+              [it.product_id, po.branch_id, delta]
+            );
+          }
           await conn.query(
             `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by)
              VALUES (?, ?, 'purchase_receipt', ?, 'purchase_order', ?, ?, ?, ?)`,
@@ -293,7 +334,7 @@ export async function PATCH(req: NextRequest) {
       await conn.query(
         `UPDATE purchase_orders SET status = ?, updated_at = NOW() WHERE id = ?`, [status, id]
       );
-      return { from, unitsReceived };
+      return { from, unitsReceived, customStockUnits };
     });
 
     if ('error' in outcome) {
@@ -302,15 +343,18 @@ export async function PATCH(req: NextRequest) {
 
     await logAudit({
       module: 'purchases', action: 'update_po_status', recordId: id,
-      newData: { from: outcome.from, status, unitsReceived: outcome.unitsReceived, updatedBy: user.id },
+      newData: { from: outcome.from, status, unitsReceived: outcome.unitsReceived, customStockUnits: outcome.customStockUnits, updatedBy: user.id },
     });
 
+    const stockNote = [
+      outcome.unitsReceived ? `${outcome.unitsReceived} unit(s) added to inventory (synced)` : '',
+      outcome.customStockUnits ? `${outcome.customStockUnits} unit(s) received, custom stock number unchanged (not synced)` : '',
+    ].filter(Boolean).join('; ');
     return NextResponse.json({
       success: true,
-      message: outcome.unitsReceived
-        ? `PO marked ${status} — ${outcome.unitsReceived} unit(s) added to stock`
-        : 'PO status updated',
+      message: stockNote ? `PO marked ${status} — ${stockNote}` : 'PO status updated',
       unitsReceived: outcome.unitsReceived,
+      customStockUnits: outcome.customStockUnits,
     });
   } catch (error: any) {
     console.error('Update purchase error:', error);
