@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Check, Lock } from 'lucide-react';
+import Link from 'next/link';
+import { Check, CreditCard, Lock } from 'lucide-react';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useProductVariant } from './ProductVariantContext';
 import OptimizedImage from '@/components/OptimizedImage';
@@ -17,6 +18,9 @@ interface Props {
   /** Upcoming campaign teaser: blur the price until revealAt. */
   blurPrice?: boolean;
   revealAt?: string | null;
+  /** EMI calculator link, shown beside WhatsApp in the price row.
+      Null when EMI is off / below the admin minimum / price blurred. */
+  emiHref?: string | null;
 }
 
 function fmt(n: number): string {
@@ -28,7 +32,7 @@ function adjustmentLabel(adj: number): string | null {
   return adj > 0 ? `+${fmt(adj)}` : `−${fmt(Math.abs(adj))}`;
 }
 
-export default function ProductPriceWithOptions({ sellingPrice, discountPrice, stockStatus, model, sku, productName, blurPrice = false, revealAt = null }: Props) {
+export default function ProductPriceWithOptions({ sellingPrice, discountPrice, stockStatus, model, sku, productName, blurPrice = false, revealAt = null, emiHref = null }: Props) {
   const variant = useProductVariant();
   const priceBlurred = usePriceBlur(blurPrice, revealAt);
 
@@ -54,8 +58,9 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
 
   return (
     <div className="flex flex-col gap-4 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
-      {/* Price row + WhatsApp button aligned on the right, vertically
-          centred with the price; wraps cleanly when the column is narrow. */}
+      {/* Price row + View EMI Options / WhatsApp buttons aligned on the
+          right, vertically centred with the price; wraps cleanly when
+          the column is narrow. */}
       <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
       <div
         aria-hidden={priceBlurred || undefined}
@@ -84,12 +89,25 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           </>
         )}
       </div>
+      {/* EMI + WhatsApp, right-aligned in the price row; the pair wraps
+          below the price as a unit when a long price leaves no room. */}
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
+        {emiHref && !priceBlurred && (
+          <Link
+            href={emiHref}
+            aria-label="View EMI options for this product"
+            className="inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-full border border-purple-300 bg-purple-50 px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-purple-700 shadow-sm transition-all duration-200 hover:-translate-y-px hover:border-purple-400 hover:bg-purple-100 hover:shadow active:translate-y-0 dark:border-purple-500/40 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
+          >
+            <CreditCard className="h-5 w-5 [@media(min-width:1024px)_and_(max-height:920px)]:h-4 [@media(min-width:1024px)_and_(max-height:920px)]:w-4" aria-hidden="true" />
+            <span>View EMI Options</span>
+          </Link>
+        )}
         <a
           href={whatsappHref}
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Ask about this product on WhatsApp"
-          className="group relative ml-auto inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
+          className="group relative inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
         >
           {/* Glossy shine across the top half */}
           <span
@@ -101,6 +119,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           </svg>
           <span className="relative drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">WhatsApp</span>
         </a>
+      </div>
       </div>
 
       {priceBlurred && (

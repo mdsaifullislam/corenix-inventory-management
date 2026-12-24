@@ -33,8 +33,7 @@ import {
   Package,
   Layers,
   HelpCircle,
-  Truck,
-  CreditCard
+  Truck
 } from 'lucide-react';
 import type { Metadata } from 'next';
 
@@ -276,7 +275,8 @@ export default async function ProductDetailPage({ params }: Props) {
                 {product.name}
               </h1>
 
-              {/* Quick-action buttons row above price: Brand Store, EMI, Status, SKU, Model */}
+              {/* Plain-text row above price: Brand Store, Status, SKU, Model
+                  (View EMI Options sits in the price row beside WhatsApp) */}
               <div className="flex items-center gap-x-4 gap-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:gap-x-3 flex-wrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
@@ -285,16 +285,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   <ArrowRight className="w-3.5 h-3.5 rotate-180" />
                   <span>{product.brand_name} Store</span>
                 </Link>
-                {!priceBlurred && showEmiOptions && (
-                <Link
-                  href={`/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`}
-                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 hover:text-purple-600 dark:hover:text-purple-400 hover:underline underline-offset-2 transition-colors"
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  <span>View EMI Options</span>
-                </Link>
-                )}
-                {/* Status + SKU pills beside the quick actions. The Status
+                {/* Status + SKU beside the quick actions. The Status
                     pill is hidden when the price area already shows the same
                     words big — "Call for Price" or "Out of Stock" — so it is
                     not repeated; only In Stock / Pre-Order keep the pill
@@ -334,6 +325,9 @@ export default async function ProductDetailPage({ params }: Props) {
                 productName={product.name}
                 blurPrice={priceBlurred}
                 revealAt={offerCampaign?.starts_at ?? null}
+                emiHref={!priceBlurred && showEmiOptions
+                  ? `/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`
+                  : null}
               />
               <OfferRevealRefresh startsAt={offerCampaign?.starts_at ?? null} />
 
