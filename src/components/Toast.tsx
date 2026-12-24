@@ -70,8 +70,8 @@ const TOAST_STYLES: Record<ToastType, { bar: string; icon: React.ReactNode }> = 
     icon: <AlertTriangle className="w-5 h-5 text-amber-500 flex-shrink-0" />,
   },
   info: {
-    bar: 'border-sky-500',
-    icon: <Info className="w-5 h-5 text-sky-500 flex-shrink-0" />,
+    bar: 'border-slate-400',
+    icon: <Info className="w-5 h-5 text-slate-500 flex-shrink-0" />,
   },
 };
 
@@ -126,7 +126,7 @@ export default function ToastProvider() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border-l-4 ${TOAST_STYLES[t.type].bar} bg-white dark:bg-navy-900 shadow-2xl border border-slate-200 dark:border-slate-700 px-3.5 py-3`}
+            className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border-l-4 ${TOAST_STYLES[t.type].bar} bg-white dark:bg-navy-900 shadow-lg border border-slate-200 dark:border-slate-700 px-3.5 py-3`}
             style={{ animation: 'bytex-toast-in .25s ease-out' }}
             role="status"
           >
@@ -152,7 +152,7 @@ export default function ToastProvider() {
           <div className="fixed inset-0 z-[130] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/50" onClick={() => settleDialog(dialog.kind === 'confirm' ? false : null)} />
             <div
-              className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-navy-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-5"
+              className="relative w-full max-w-sm rounded-xl bg-white dark:bg-navy-900 shadow-xl border border-slate-200 dark:border-slate-700 p-5"
               style={{ animation: 'bytex-dialog-in .18s ease-out' }}
               role="dialog"
               aria-modal="true"
@@ -169,7 +169,7 @@ export default function ToastProvider() {
                     if (e.key === 'Enter') settleDialog(promptValue);
                     if (e.key === 'Escape') settleDialog(null);
                   }}
-                  className="mt-3 w-full h-10 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-950 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-sky-500"
+                  className="mt-3 w-full h-10 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-950 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-600"
                 />
               )}
               <div className="mt-4 flex justify-end gap-2">
@@ -183,7 +183,7 @@ export default function ToastProvider() {
                 <button
                   type="button"
                   onClick={() => settleDialog(dialog.kind === 'confirm' ? true : promptValue)}
-                  className="px-4 h-9 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] text-white text-sm font-bold cursor-pointer"
+                  className="px-4 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
                 >
                   OK
                 </button>

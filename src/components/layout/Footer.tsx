@@ -37,8 +37,8 @@ export default function Footer() {
   return (
     <footer className="mt-24 px-3 pb-3 sm:px-5 sm:pb-5">
       {/* Newsletter card overlapping the footer top */}
-      <div className="relative z-10 mx-auto -mb-24 max-w-4xl rounded-3xl bg-white px-6 py-10 text-center shadow-[0_20px_60px_rgba(0,0,0,0.18)] dark:bg-slate-900 sm:px-12">
-        <h3 className="text-xl font-black uppercase tracking-wide text-slate-900 dark:text-white sm:text-2xl">
+      <div className="relative z-10 mx-auto -mb-24 max-w-4xl rounded-lg border border-slate-200 bg-white px-6 py-10 text-center shadow-md dark:border-slate-700 dark:bg-slate-900 sm:px-12">
+        <h3 className="text-xl font-black text-slate-900 dark:text-white sm:text-2xl">
           Subscribe to our newsletter
         </h3>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
@@ -46,7 +46,7 @@ export default function Footer() {
         </p>
         <form
           onSubmit={subscribe}
-          className="mx-auto mt-6 flex max-w-xl items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-800"
+          className="mx-auto mt-6 flex max-w-xl items-center gap-2 rounded-md border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-800"
         >
           <Mail className="ml-3 h-5 w-5 shrink-0 text-slate-400" />
           <input
@@ -60,7 +60,7 @@ export default function Footer() {
           <button
             type="submit"
             disabled={state === 'saving'}
-            className="shrink-0 rounded-xl px-5 py-2.5 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-white dark:hover:bg-slate-700"
+            className="shrink-0 rounded-md bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-500 disabled:opacity-50"
           >
             {state === 'saving' ? 'Subscribing…' : 'Subscribe'}
           </button>
@@ -73,7 +73,7 @@ export default function Footer() {
       </div>
 
       {/* Dark footer body */}
-      <div className="overflow-hidden rounded-[2rem] bg-[#15181d] text-sm text-slate-300">
+      <div className="overflow-hidden rounded-lg bg-[#15181d] text-sm text-slate-300">
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 pb-14 pt-36 sm:px-10 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.3fr]">
           {/* Brand */}
           <div>
@@ -95,7 +95,7 @@ export default function Footer() {
                   key={label}
                   href="#"
                   aria-label={label}
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-amber-100/80 transition-colors hover:bg-white/10 hover:text-white"
+                  className="flex h-11 w-11 items-center justify-center rounded-md bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
                 >
                   <Icon className="h-5 w-5" />
                 </a>
@@ -168,7 +168,7 @@ export default function Footer() {
               <p>
                 <strong className="text-white">RMA &amp; Service Hub:</strong> Level 4, IT Plaza, Agargaon, Dhaka.
               </p>
-              <Link href="/stores" className="inline-block font-semibold text-white underline underline-offset-4 hover:text-amber-100">
+              <Link href="/stores" className="inline-block font-semibold text-white underline underline-offset-4 hover:text-brand-300">
                 See more
               </Link>
             </div>
@@ -177,15 +177,15 @@ export default function Footer() {
 
         {/* Bottom bar */}
         <div className="px-6 pb-8 sm:px-10">
-          <div className="mx-auto max-w-4xl rounded-t-[2rem] border border-b-0 border-white/10 px-6 pb-2 pt-6 text-center">
+          <div className="mx-auto max-w-4xl border-t border-white/10 px-6 pb-2 pt-6 text-center">
             <p className="text-slate-300">
               © {new Date().getFullYear()} Thanks From {siteName} Ltd. | All rights reserved
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold">
-              <span className="rounded-md border border-pink-400/30 bg-pink-400/10 px-2 py-0.5 text-pink-300">bKash</span>
-              <span className="rounded-md border border-orange-400/30 bg-orange-400/10 px-2 py-0.5 text-orange-300">Nagad</span>
-              <span className="rounded-md border border-blue-400/30 bg-blue-400/10 px-2 py-0.5 text-blue-300">Visa / Master</span>
-              <span className="rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-300">Cash on Delivery</span>
+              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">bKash</span>
+              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">Nagad</span>
+              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">Visa / Master</span>
+              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">Cash on Delivery</span>
             </div>
           </div>
         </div>

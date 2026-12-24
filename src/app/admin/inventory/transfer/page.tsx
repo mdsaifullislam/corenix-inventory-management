@@ -481,7 +481,7 @@ export default function StockTransferPage() {
             <ChevronRight className="w-3.5 h-3.5" />
             <span className="text-sky-600 dark:text-cyan-400 font-bold">Stock & Serial Transfer</span>
           </div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <ArrowRightLeft className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Multi-Location Stock & Serial Transfer</span>
           </h1>
@@ -520,13 +520,13 @@ export default function StockTransferPage() {
 
       {/* Success Notification Banner if just completed */}
       {successTransfer && (
-        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/50 flex items-center justify-between gap-4 animate-in fade-in-50">
+        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/50 flex items-center justify-between gap-4 animate-in fade-in-50">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-black text-slate-900 dark:text-white text-sm">
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">
                 Transfer Created: <span className="font-mono text-emerald-600 dark:text-emerald-400">{successTransfer.number}</span>
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
@@ -566,8 +566,8 @@ export default function StockTransferPage() {
       {activeTab === 'create' && (
         <div className="space-y-6">
           {/* Location Routing Selector Card */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold text-sky-700 dark:text-cyan-400 uppercase tracking-wider">
+          <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-700 dark:text-cyan-400 uppercase tracking-wide">
               <Building2 className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
               <span>1. Select Origin & Destination Branches</span>
             </div>
@@ -575,7 +575,7 @@ export default function StockTransferPage() {
             <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
               {/* Source Branch (From) */}
               <div className="md:col-span-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide block">
                   Origin Location (Dispatched From)
                 </label>
                 <select
@@ -596,7 +596,7 @@ export default function StockTransferPage() {
 
               {/* Arrow Indicator */}
               <div className="md:col-span-1 flex justify-center">
-                <div className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 flex items-center justify-center text-sky-600 dark:text-cyan-400 shadow-xs">
+                <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shadow-xs">
                   <ArrowRight className="w-5 h-5 hidden md:block" />
                   <ArrowRightLeft className="w-5 h-5 md:hidden" />
                 </div>
@@ -604,7 +604,7 @@ export default function StockTransferPage() {
 
               {/* Destination Branch (To) */}
               <div className="md:col-span-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide block">
                   Destination Location (Receiving At)
                 </label>
                 <select
@@ -641,9 +641,9 @@ export default function StockTransferPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Column: Product Search & Inventory Catalog (6 Cols) */}
             <div className="lg:col-span-6 space-y-4">
-              <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+              <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
                     <Package className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
                     <span>2. Available Products at {fromBranchObj?.name}</span>
                   </div>
@@ -726,7 +726,7 @@ export default function StockTransferPage() {
 
                           <div className="flex items-center gap-3 shrink-0">
                             <div className="text-right">
-                              <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 block font-mono">
+                              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block font-mono">
                                 {p.available_stock} Avail
                               </span>
                               <span className="text-[10px] text-slate-400 font-mono">
@@ -771,9 +771,9 @@ export default function StockTransferPage() {
 
             {/* Right Column: Transfer Manifest Summary (6 Cols) */}
             <div className="lg:col-span-6 space-y-4">
-              <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+              <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">
                     <FileText className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
                     <span>3. Transfer Manifest ({manifest.length} Items)</span>
                   </div>
@@ -805,7 +805,7 @@ export default function StockTransferPage() {
                       return (
                         <div
                           key={item.product.id}
-                          className={`p-3.5 rounded-2xl border space-y-3 transition-all ${
+                          className={`p-3.5 rounded-xl border space-y-3 transition-all ${
                             hasSerialMismatch
                               ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-500/50'
                               : 'bg-slate-50 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800'
@@ -900,7 +900,7 @@ export default function StockTransferPage() {
                 {/* Transfer Mode & Execution */}
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide block">
                       Transfer Mode & Fulfillment
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -914,7 +914,7 @@ export default function StockTransferPage() {
                         }`}
                       >
                         <span className="font-bold text-xs block text-slate-900 dark:text-white flex items-center gap-1">
-                          <span>⚡ Direct Transfer</span>
+                          <span>Direct Transfer</span>
                         </span>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 block leading-tight">
                           Immediate stock & serial update at destination
@@ -931,7 +931,7 @@ export default function StockTransferPage() {
                         }`}
                       >
                         <span className="font-bold text-xs block text-slate-900 dark:text-white flex items-center gap-1">
-                          <span>🚚 In-Transit Shipment</span>
+                          <span>In-Transit Shipment</span>
                         </span>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 block leading-tight">
                           Dispatch now, destination shop marks as received
@@ -960,14 +960,14 @@ export default function StockTransferPage() {
                       <span className="text-slate-700 dark:text-slate-300 font-bold block">Total Batch Units:</span>
                       <span className="text-[10px] text-sky-700 dark:text-sky-400">{totalManifestSerials} Serial Numbers Attached</span>
                     </div>
-                    <span className="text-sky-700 dark:text-cyan-400 font-black text-sm">{totalManifestUnits} Items</span>
+                    <span className="text-sky-700 dark:text-cyan-400 font-bold text-sm">{totalManifestUnits} Items</span>
                   </div>
 
                   {/* Submit Button */}
                   <button
                     onClick={handleSubmitTransfer}
                     disabled={submitting || manifest.length === 0 || fromBranchId === toBranchId}
-                    className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md hover:shadow-lg active:scale-98 transition-all"
+                    className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-600 text-white font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-sm active:scale-98 transition-all"
                   >
                     {submitting ? (
                       <>
@@ -993,15 +993,15 @@ export default function StockTransferPage() {
       {/* ======================================================== */}
       {serialModalProduct && (
         <div className="fixed inset-0 bg-black/70 dark:bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-xl w-full p-6 space-y-5 shadow-2xl relative my-auto animate-in zoom-in-95">
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-xl w-full p-6 space-y-5 shadow-2xl relative my-auto animate-in zoom-in-95">
             {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-500/40 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
                   <QrCode className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white line-clamp-1">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1">
                     Select Serials for {serialModalProduct.name}
                   </h3>
                   <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
@@ -1021,7 +1021,7 @@ export default function StockTransferPage() {
 
             {/* Live Search Serial Numbers within Modal */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide block">
                 Search & Filter Serial Numbers
               </label>
               <div className="relative">
@@ -1069,7 +1069,7 @@ export default function StockTransferPage() {
             </div>
 
             {/* Serials Interactive Grid */}
-            <div className="max-h-64 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-1.5">
+            <div className="max-h-64 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-950/80 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
               {filteredModalSerials.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 text-xs">
                   No serial numbers match "{modalSerialSearch}".
@@ -1142,7 +1142,7 @@ export default function StockTransferPage() {
       {activeTab === 'history' && (
         <div className="space-y-4">
           {/* Filter & Search Bar */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -1179,7 +1179,7 @@ export default function StockTransferPage() {
           </div>
 
           {/* Transfers Table */}
-          <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             {loadingHistory ? (
               <div className="py-16 text-center text-slate-500 text-xs flex items-center justify-center gap-2">
                 <RefreshCw className="w-4 h-4 animate-spin text-sky-600 dark:text-cyan-400" />
@@ -1197,7 +1197,7 @@ export default function StockTransferPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wide">
                       <th className="py-3 px-4">Transfer Number</th>
                       <th className="py-3 px-4">Origin &rarr; Destination</th>
                       <th className="py-3 px-4 text-center">Items & Serials</th>
@@ -1237,7 +1237,7 @@ export default function StockTransferPage() {
 
                         <td className="py-3 px-4 text-center">
                           <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 ${
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide inline-flex items-center gap-1 ${
                               t.status === 'received'
                                 ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/80'
                                 : t.status === 'in_transit'
@@ -1378,15 +1378,15 @@ export default function StockTransferPage() {
             }}
           />
 
-          <div className="challan-modal-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl relative my-auto animate-in zoom-in-95 print:p-0 print:m-0 print:border-none print:shadow-none print:max-w-full print:static print:block print:space-y-0">
+          <div className="challan-modal-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl relative my-auto animate-in zoom-in-95 print:p-0 print:m-0 print:border-none print:shadow-none print:max-w-full print:static print:block print:space-y-0">
             {/* Modal Actions */}
             <div className="flex items-center justify-between no-print border-b border-slate-200 dark:border-slate-800 pb-4">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-500/20 text-sky-600 dark:text-cyan-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
                   <FileText className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
                     Stock Transfer Delivery Challan
                   </h3>
                   <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -1424,11 +1424,11 @@ export default function StockTransferPage() {
             </div>
 
             {/* Printable A4 Challan Body */}
-            <div id="transfer-challan-printable" className="challan-printable-body p-6 bg-white text-slate-900 rounded-2xl font-sans space-y-4 print:p-0 print:border-none print:space-y-3">
+            <div id="transfer-challan-printable" className="challan-printable-body p-6 bg-white text-slate-900 rounded-xl font-sans space-y-4 print:p-0 print:border-none print:space-y-3">
               {/* Top Branding & Transfer Code */}
               <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
                 <div>
-                  <h2 className="text-xl font-black text-slate-950 tracking-tight print:text-lg">CORENIX IT LOGISTICS</h2>
+                  <h2 className="text-xl font-bold text-slate-950 tracking-tight print:text-lg">CORENIX IT LOGISTICS</h2>
                   <p className="text-[11px] text-slate-600 print:text-[10px]">Internal Multi-Branch Stock Movement Challan</p>
                   <p className="text-[10px] text-slate-500 font-mono mt-0.5 print:text-[9px]">
                     Central Warehouse: Tejgaon I/A, Dhaka • Tel: +880 1800-000000
@@ -1437,11 +1437,11 @@ export default function StockTransferPage() {
 
                 <div className="text-right">
                   <span className="text-[10px] uppercase font-bold text-slate-500 block print:text-[9px]">Transfer Tracking #</span>
-                  <span className="font-mono font-black text-sm text-slate-900 block print:text-xs">
+                  <span className="font-mono font-bold text-sm text-slate-900 block print:text-xs">
                     {selectedTransferDetail.transfer_number}
                   </span>
                   <span
-                    className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider print:text-[9px] ${
+                    className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide print:text-[9px] ${
                       selectedTransferDetail.status === 'received'
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                         : selectedTransferDetail.status === 'in_transit'
@@ -1457,10 +1457,10 @@ export default function StockTransferPage() {
               {/* Origin & Destination Information */}
               <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-300 text-xs print:p-2.5 print:text-[10px] page-break-avoid">
                 <div>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block print:text-[9px]">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block print:text-[9px]">
                     Dispatched From (Origin):
                   </span>
-                  <p className="font-black text-slate-900 text-sm mt-0.5 print:text-xs">
+                  <p className="font-bold text-slate-900 text-sm mt-0.5 print:text-xs">
                     {selectedTransferDetail.from_branch_name}
                   </p>
                   <p className="text-[11px] text-slate-600 font-mono print:text-[9.5px]">Code: {selectedTransferDetail.from_branch_code}</p>
@@ -1468,10 +1468,10 @@ export default function StockTransferPage() {
                 </div>
 
                 <div className="border-l border-slate-300 pl-3">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block print:text-[9px]">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block print:text-[9px]">
                     Delivered To (Destination / Receiving Branch):
                   </span>
-                  <p className="font-black text-slate-900 text-sm mt-0.5 print:text-xs">
+                  <p className="font-bold text-slate-900 text-sm mt-0.5 print:text-xs">
                     {selectedTransferDetail.to_branch_name}
                   </p>
                   <p className="text-[11px] text-slate-600 font-mono print:text-[9.5px]">Code: {selectedTransferDetail.to_branch_code}</p>

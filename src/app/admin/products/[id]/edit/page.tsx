@@ -296,7 +296,7 @@ export default function EditProductPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
         <Loader2 className="w-10 h-10 text-brand-500 animate-spin" />
-        <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+        <p className="text-xs font-bold text-slate-500 uppercase tracking-wide">
           Loading Product Specifications &amp; Inventory...
         </p>
       </div>
@@ -323,13 +323,13 @@ export default function EditProductPage() {
       {/* Delete Product Confirmation Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
+          <div className="w-full max-w-md rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">Delete this product?</h3>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Delete this product?</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   <span className="font-bold text-slate-700 dark:text-slate-200">{productInfo.name || 'This product'}</span>
                   {productInfo.sku ? <span className="font-mono"> ({productInfo.sku})</span> : null}

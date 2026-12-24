@@ -53,7 +53,7 @@ export default function SitePagesManager() {
 
   return (
     <div className="p-6">
-      <h1 className="text-2xl font-black flex items-center gap-2 mb-1">
+      <h1 className="text-2xl font-bold flex items-center gap-2 mb-1">
         <FileText className="w-6 h-6" /> Site Pages
       </h1>
       <p className="text-sm text-slate-500 mb-6">
@@ -78,7 +78,7 @@ export default function SitePagesManager() {
       </div>
 
       {activeSlug && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <label className="text-sm font-bold">
               Title

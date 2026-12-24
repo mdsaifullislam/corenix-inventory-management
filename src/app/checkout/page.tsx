@@ -12,7 +12,6 @@ import {
   MapPin,
   CheckCircle2,
   ShieldCheck,
-  ArrowRight,
   Phone,
   Mail,
   User,
@@ -35,6 +34,14 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bkash' | 'nagad' | 'card' | 'emi'>('bkash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderConfirmed, setOrderConfirmed] = useState<any | null>(null);
+
+  // Delivery choice made on the cart page (?delivery=shop1|inside_dhaka|...)
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get('delivery');
+    if (param === 'shop1' || param === 'shop2' || param === 'inside_dhaka' || param === 'outside_dhaka') {
+      setDeliveryType(param);
+    }
+  }, []);
 
   // Auto-fill customer profile details if logged in
   useEffect(() => {
@@ -128,30 +135,30 @@ export default function CheckoutPage() {
       <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
         {orderConfirmed ? (
           /* ORDER CONFIRMATION SCREEN */
-          <div className="max-w-2xl mx-auto p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-6 shadow-xl">
+          <div className="max-w-2xl mx-auto p-8 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-6 shadow-sm">
             <div className="w-16 h-16 rounded-full bg-emerald-50 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Order Confirmed</span>
+              <span className="text-xs font-bold uppercase text-emerald-600 dark:text-emerald-400">Order Confirmed</span>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
                 Thank you for your order!
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Your order has been recorded into the CORENIX database. Inventory is reserved and live tracking is available.
+                Your order has been recorded. Our team will confirm it with you before dispatch or pickup.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-left space-y-2 text-xs">
+            <div className="p-4 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-left space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Order Reference:</span>
-                <span className="font-mono font-bold text-sky-600 dark:text-brand-400 text-sm">{orderConfirmed.orderNumber}</span>
+                <span className="font-mono font-bold text-green-700 dark:text-green-400 text-sm">{orderConfirmed.orderNumber}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Pickup / Location:</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {deliveryType === 'shop1' ? 'Shop 1 (Uttara Flagship)' : deliveryType === 'shop2' ? 'Shop 2 (Dhanmondi Branch)' : 'Home Express Delivery'}
+                  {deliveryType === 'shop1' ? 'Shop 1 (Uttara)' : deliveryType === 'shop2' ? 'Shop 2 (Dhanmondi Branch)' : 'Home Delivery'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -160,14 +167,14 @@ export default function CheckoutPage() {
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-800 text-sm">
                 <span className="font-bold text-slate-900 dark:text-white">Total Amount:</span>
-                <span className="font-black text-sky-600 dark:text-brand-400">৳{orderConfirmed.totalAmount.toLocaleString()}</span>
+                <span className="font-black text-green-700 dark:text-green-400">৳{orderConfirmed.totalAmount.toLocaleString()}</span>
               </div>
             </div>
 
             <div className="flex items-center justify-center gap-3 pt-4 flex-wrap">
               <Link
                 href="/account"
-                className="px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs transition-colors shadow-sm flex items-center gap-1.5"
+                className="px-6 py-3 rounded-md bg-green-700 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-400 text-white dark:text-navy-950 font-bold text-xs transition-colors shadow-sm flex items-center gap-1.5"
               >
                 <Package className="w-4 h-4" />
                 <span>View My Orders & Track Status</span>
@@ -181,13 +188,13 @@ export default function CheckoutPage() {
                     showToast(e.message || 'Could not generate the invoice PDF.', 'error')
                   )
                 }
-                className="px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
+                className="px-6 py-3 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
               >
                 Print Invoice
               </button>
               <Link
                 href="/products"
-                className="px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
+                className="px-6 py-3 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-colors"
               >
                 Continue Shopping
               </Link>
@@ -195,7 +202,7 @@ export default function CheckoutPage() {
           </div>
         ) : isLoaded && !hasCartItems ? (
           /* EMPTY CART — nothing to check out */
-          <div className="max-w-xl mx-auto p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-4 shadow-xl">
+          <div className="max-w-xl mx-auto p-8 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-4 shadow-sm">
             <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 mx-auto flex items-center justify-center">
               <ShoppingBag className="w-8 h-8" />
             </div>
@@ -205,10 +212,9 @@ export default function CheckoutPage() {
             </p>
             <Link
               href="/products"
-              className="inline-flex px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs transition-colors shadow-sm items-center gap-1.5"
+              className="inline-flex px-6 py-3 rounded-md bg-green-700 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-400 text-white dark:text-navy-950 font-bold text-xs transition-colors shadow-sm items-center gap-1.5"
             >
               <span>Browse Products</span>
-              <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         ) : (
@@ -218,9 +224,9 @@ export default function CheckoutPage() {
               {/* Left Column: Details, Delivery & Payment */}
               <div className="lg:col-span-8 space-y-6">
                 {/* 1. Customer Information */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
+                <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <User className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+                    <User className="w-5 h-5 text-green-700 dark:text-green-400" />
                     <span>1. Customer Information</span>
                   </h2>
 
@@ -233,7 +239,7 @@ export default function CheckoutPage() {
                         placeholder="Your full name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-green-500 dark:focus:border-green-500"
                       />
                     </div>
 
@@ -245,7 +251,7 @@ export default function CheckoutPage() {
                         placeholder="01XXXXXXXXX"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-green-500 dark:focus:border-green-500"
                       />
                     </div>
 
@@ -256,90 +262,90 @@ export default function CheckoutPage() {
                         placeholder="you@example.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-green-500 dark:focus:border-green-500"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* 2. Delivery or Branch Pickup Selection */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
+                <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Truck className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+                    <Truck className="w-5 h-5 text-green-700 dark:text-green-400" />
                     <span>2. Delivery or Branch Pickup</span>
                   </h2>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <label className={`p-4 rounded-xl border cursor-pointer flex flex-col justify-between transition-colors ${
-                      deliveryType === 'shop1' ? 'bg-sky-50/80 dark:bg-cyan-950/40 border-sky-500 dark:border-brand-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    <label className={`p-4 rounded-md border cursor-pointer flex flex-col justify-between transition-colors ${
+                      deliveryType === 'shop1' ? 'bg-green-50/80 dark:bg-green-950/40 border-green-500 dark:border-green-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-bold flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-sky-600 dark:text-brand-400" /> Shop 1: Uttara Flagship
+                          <MapPin className="w-4 h-4 text-green-700 dark:text-green-400" /> Shop 1: Uttara
                         </span>
                         <input
                           type="radio"
                           name="deliveryType"
                           checked={deliveryType === 'shop1'}
                           onChange={() => setDeliveryType('shop1')}
-                          className="text-sky-600 dark:text-brand-500"
+                          className="text-green-700 dark:text-green-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Sector 3, Uttara. Instant cash/card pickup.</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Sector 3, Uttara. Pay at pickup.</p>
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-2">FREE Pickup</span>
                     </label>
 
-                    <label className={`p-4 rounded-xl border cursor-pointer flex flex-col justify-between transition-colors ${
-                      deliveryType === 'shop2' ? 'bg-sky-50/80 dark:bg-cyan-950/40 border-sky-500 dark:border-brand-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    <label className={`p-4 rounded-md border cursor-pointer flex flex-col justify-between transition-colors ${
+                      deliveryType === 'shop2' ? 'bg-green-50/80 dark:bg-green-950/40 border-green-500 dark:border-green-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-bold flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-sky-600 dark:text-brand-400" /> Shop 2: Dhanmondi
+                          <MapPin className="w-4 h-4 text-green-700 dark:text-green-400" /> Shop 2: Dhanmondi
                         </span>
                         <input
                           type="radio"
                           name="deliveryType"
                           checked={deliveryType === 'shop2'}
                           onChange={() => setDeliveryType('shop2')}
-                          className="text-sky-600 dark:text-brand-500"
+                          className="text-green-700 dark:text-green-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Road 27, Dhanmondi. Instant pickup.</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Road 27, Dhanmondi. Pay at pickup.</p>
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-2">FREE Pickup</span>
                     </label>
 
-                    <label className={`p-4 rounded-xl border cursor-pointer flex flex-col justify-between transition-colors ${
-                      deliveryType === 'inside_dhaka' ? 'bg-sky-50/80 dark:bg-cyan-950/40 border-sky-500 dark:border-brand-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    <label className={`p-4 rounded-md border cursor-pointer flex flex-col justify-between transition-colors ${
+                      deliveryType === 'inside_dhaka' ? 'bg-green-50/80 dark:bg-green-950/40 border-green-500 dark:border-green-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <div className="flex items-center justify-between mb-2">
-                        <span className="font-bold">Inside Dhaka Express</span>
+                        <span className="font-bold">Inside Dhaka Delivery</span>
                         <input
                           type="radio"
                           name="deliveryType"
                           checked={deliveryType === 'inside_dhaka'}
                           onChange={() => setDeliveryType('inside_dhaka')}
-                          className="text-sky-600 dark:text-brand-500"
+                          className="text-green-700 dark:text-green-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Delivered within 24 hours.</p>
-                      <span className="text-sky-600 dark:text-brand-400 font-bold mt-2">৳70 Fee</span>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Home delivery inside Dhaka.</p>
+                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${SHIPPING_FEES.inside_dhaka} Fee`}</span>
                     </label>
 
-                    <label className={`p-4 rounded-xl border cursor-pointer flex flex-col justify-between transition-colors ${
-                      deliveryType === 'outside_dhaka' ? 'bg-sky-50/80 dark:bg-cyan-950/40 border-sky-500 dark:border-brand-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    <label className={`p-4 rounded-md border cursor-pointer flex flex-col justify-between transition-colors ${
+                      deliveryType === 'outside_dhaka' ? 'bg-green-50/80 dark:bg-green-950/40 border-green-500 dark:border-green-500 text-slate-900 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <div className="flex items-center justify-between mb-2">
-                        <span className="font-bold">Nationwide Courier</span>
+                        <span className="font-bold">Outside Dhaka Courier</span>
                         <input
                           type="radio"
                           name="deliveryType"
                           checked={deliveryType === 'outside_dhaka'}
                           onChange={() => setDeliveryType('outside_dhaka')}
-                          className="text-sky-600 dark:text-brand-500"
+                          className="text-green-700 dark:text-green-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Sundarban / Steadfast 48-72h.</p>
-                      <span className="text-sky-600 dark:text-brand-400 font-bold mt-2">৳130 Fee</span>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Courier delivery outside Dhaka.</p>
+                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${SHIPPING_FEES.outside_dhaka} Fee`}</span>
                     </label>
                   </div>
 
@@ -351,20 +357,20 @@ export default function CheckoutPage() {
                       placeholder="House, road, area, city"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 dark:focus:border-brand-500"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-3.5 py-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-green-500 dark:focus:border-green-500"
                     />
                   </div>
                 </div>
 
                 {/* 3. Payment Method */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
+                <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 shadow-xs">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <CreditCard className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+                    <CreditCard className="w-5 h-5 text-green-700 dark:text-green-400" />
                     <span>3. Payment Method</span>
                   </h2>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
+                    <label className={`p-3.5 rounded-md border cursor-pointer text-center space-y-1 transition-colors ${
                       paymentMethod === 'bkash' ? 'bg-pink-50 dark:bg-pink-950/50 border-pink-500 text-pink-950 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <input
@@ -378,7 +384,7 @@ export default function CheckoutPage() {
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">Pay after confirmation</span>
                     </label>
 
-                    <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
+                    <label className={`p-3.5 rounded-md border cursor-pointer text-center space-y-1 transition-colors ${
                       paymentMethod === 'nagad' ? 'bg-orange-50 dark:bg-orange-950/50 border-orange-500 text-orange-950 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <input
@@ -392,7 +398,7 @@ export default function CheckoutPage() {
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">Pay after confirmation</span>
                     </label>
 
-                    <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
+                    <label className={`p-3.5 rounded-md border cursor-pointer text-center space-y-1 transition-colors ${
                       paymentMethod === 'cod' ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-950 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <input
@@ -407,8 +413,8 @@ export default function CheckoutPage() {
                     </label>
 
                     {emiOffered && (
-                    <label className={`p-3.5 rounded-xl border cursor-pointer text-center space-y-1 transition-colors ${
-                      paymentMethod === 'emi' ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 text-purple-950 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    <label className={`p-3.5 rounded-md border cursor-pointer text-center space-y-1 transition-colors ${
+                      paymentMethod === 'emi' ? 'bg-green-50 dark:bg-green-950/50 border-green-500 text-green-950 dark:text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}>
                       <input
                         type="radio"
@@ -417,7 +423,7 @@ export default function CheckoutPage() {
                         onChange={() => setPaymentMethod('emi')}
                         className="hidden"
                       />
-                      <span className="font-black text-purple-600 dark:text-purple-400 block">{emiLabel}</span>
+                      <span className="font-black text-green-700 dark:text-green-400 block">{emiLabel}</span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">Credit Card</span>
                     </label>
                     )}
@@ -433,7 +439,7 @@ export default function CheckoutPage() {
                       <Link
                         href={`/emi-calculator?amount=${Math.round(total)}`}
                         target="_blank"
-                        className="font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+                        className="font-semibold text-green-700 dark:text-green-400 hover:underline"
                       >
                         check the EMI calculator
                       </Link>
@@ -445,9 +451,9 @@ export default function CheckoutPage() {
 
               {/* Right Column: Order Review */}
               <div className="lg:col-span-4 space-y-4">
-                <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 sticky top-24 shadow-xs">
+                <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 sticky top-24 shadow-xs">
                   <h3 className="text-base font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                    <ShoppingBag className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+                    <ShoppingBag className="w-5 h-5 text-green-700 dark:text-green-400" />
                     <span>Review Order</span>
                   </h3>
 
@@ -474,7 +480,7 @@ export default function CheckoutPage() {
                       </div>
                       <div className="flex justify-between text-sm pt-2 border-t border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-white">
                         <span>Payable Total:</span>
-                        <span className="text-xl font-black text-sky-600 dark:text-brand-400">৳{total.toLocaleString()}</span>
+                        <span className="text-xl font-black text-green-700 dark:text-green-400">৳{total.toLocaleString()}</span>
                       </div>
                     </div>
                   </div>
@@ -482,15 +488,14 @@ export default function CheckoutPage() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-600/20 dark:shadow-cyan-500/20 transition-all hover:scale-102 disabled:opacity-50"
+                    className="w-full py-3.5 rounded-md bg-green-700 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-400 text-white dark:text-navy-950 font-black text-sm flex items-center justify-center gap-2 shadow-sm dark: transition-all disabled:opacity-50"
                   >
                     {isSubmitting ? 'Placing Order...' : 'Confirm & Place Order'}
-                    <ArrowRight className="w-4 h-4" />
                   </button>
 
                   <div className="pt-2 text-[11px] text-slate-500 text-center flex items-center justify-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>Official Warranty & 100% Data Security</span>
+                    <span>Warranty terms are stated on each product page.</span>
                   </div>
                 </div>
               </div>

@@ -198,10 +198,10 @@ export default function AdminUsersPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
             Enterprise Security & Access Control
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Users className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Staff Management & RBAC Roles</span>
           </h1>
@@ -215,7 +215,7 @@ export default function AdminUsersPage() {
             <>
               <button
                 onClick={() => setIsAddRoleModalOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Add New Role</span>
@@ -223,7 +223,7 @@ export default function AdminUsersPage() {
 
               <button
                 onClick={() => setIsModalOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-sky-500/20 transition-all"
+                className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Staff Account</span>
@@ -240,32 +240,32 @@ export default function AdminUsersPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Total Personnel</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{users.length}</span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Active accounts</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{users.length}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Active accounts</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">RBAC Role Profiles</span>
-          <span className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 block">{roles.length} Roles</span>
-          <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">Granular permissions</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{roles.length} Roles</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Granular permissions</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Branch Managers</span>
-          <span className="text-2xl font-black text-sky-600 dark:text-cyan-400 mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
             {users.filter((u) => u.role_slug === 'shop-manager').length} Managers
           </span>
-          <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold">Uttara & Dhanmondi</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Uttara & Dhanmondi</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">RMA & Technical</span>
-          <span className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">
+          <span className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 block">
             {users.filter((u) => u.role_slug === 'rma-manager' || u.role_slug === 'technician').length} Specialists
           </span>
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Agargaon service hub</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Agargaon service hub</span>
         </div>
       </div>
 
@@ -296,7 +296,7 @@ export default function AdminUsersPage() {
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === 'staff' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex items-center justify-between gap-3">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex items-center justify-between gap-3">
             <div className="relative max-w-sm w-full">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
               <input
@@ -316,10 +316,10 @@ export default function AdminUsersPage() {
             </button>
           </div>
 
-          <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+                <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wide">
                   <tr>
                     <th className="py-3.5 px-4">Staff Member</th>
                     <th className="py-3.5 px-4">Contact</th>
@@ -334,7 +334,7 @@ export default function AdminUsersPage() {
                     <tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-navy-800/50 transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-500 flex items-center justify-center font-bold text-white text-xs shadow-xs">
+                          <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white text-xs shadow-xs">
                             {u.name.charAt(0)}
                           </div>
                           <div>
@@ -350,7 +350,7 @@ export default function AdminUsersPage() {
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-sky-50 text-sky-800 dark:bg-cyan-950/80 dark:text-cyan-300 border border-sky-200 dark:border-cyan-800/80 shadow-2xs whitespace-nowrap">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide bg-sky-50 text-sky-800 dark:bg-cyan-950/80 dark:text-cyan-300 border border-sky-200 dark:border-cyan-800/80 shadow-2xs whitespace-nowrap">
                           {u.role_name}
                         </span>
                       </td>
@@ -383,7 +383,7 @@ export default function AdminUsersPage() {
                           </select>
                         ) : (
                           <span
-                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border ${
+                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border ${
                               u.status === 'active'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300'
                                 : 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950 dark:text-rose-300'
@@ -418,7 +418,7 @@ export default function AdminUsersPage() {
               <button
                 type="button"
                 onClick={() => setIsAddRoleModalOpen(true)}
-                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add New Role</span>
@@ -430,7 +430,7 @@ export default function AdminUsersPage() {
             {roles.map((r) => (
               <div
                 key={r.id}
-                className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm"
+                className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm"
               >
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div>
@@ -452,7 +452,7 @@ export default function AdminUsersPage() {
               <button
                 type="button"
                 onClick={() => setIsAddRoleModalOpen(true)}
-                className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 p-5 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:border-purple-300 dark:hover:border-purple-800 transition-all min-h-[120px]"
+                className="rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 p-5 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800 transition-all min-h-[120px]"
               >
                 <Plus className="w-6 h-6" />
                 <span className="text-xs font-bold">Create Custom Role</span>
@@ -466,7 +466,7 @@ export default function AdminUsersPage() {
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Plus className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
@@ -625,10 +625,10 @@ export default function AdminUsersPage() {
       {/* Create New Role Modal */}
       {isAddRoleModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-slate-200" />
                 <span>Create New RBAC Role</span>
               </h3>
               <button
@@ -656,7 +656,7 @@ export default function AdminUsersPage() {
                   value={newRoleName}
                   onChange={(e) => handleRoleNameChange(e.target.value)}
                   placeholder="e.g. Warehouse Supervisor, Inventory Auditor"
-                  className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
+                  className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -698,7 +698,7 @@ export default function AdminUsersPage() {
                 <button
                   type="submit"
                   disabled={newRoleSubmitting}
-                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold shadow-sm disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {newRoleSubmitting ? 'Creating...' : 'Save & Select Role'}
                 </button>

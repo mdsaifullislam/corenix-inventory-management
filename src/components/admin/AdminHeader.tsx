@@ -57,8 +57,9 @@ export default function AdminHeader() {
           className={`p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-200 transition-colors items-center justify-center shrink-0 ${
             isCollapsed ? 'flex' : 'flex lg:hidden'
           }`}
-          title={isCollapsed ? 'Open Sidebar' : 'Toggle Navigation Menu'}
-          aria-label="Toggle Navigation Menu"
+          title={isCollapsed ? 'Open sidebar' : 'Toggle navigation menu'}
+          aria-label="Toggle navigation menu"
+          aria-expanded={!isCollapsed}
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -140,7 +141,7 @@ export default function AdminHeader() {
 
         {/* User status & Logout */}
         <div className="flex items-center gap-2 pl-2 sm:pl-3 border-l border-slate-100 dark:border-slate-800 text-[13px]">
-          <div className="w-9 h-9 rounded-full bg-brand-50 dark:bg-brand-500/15 flex items-center justify-center font-bold text-brand-700 dark:text-brand-300 shrink-0">
+          <div className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold text-slate-600 dark:text-slate-300 shrink-0">
             {staffUser?.name?.charAt(0) || 'A'}
           </div>
           <div className="hidden xl:block text-left">
@@ -155,7 +156,7 @@ export default function AdminHeader() {
 
           <button
             onClick={handleLogout}
-            className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/60 text-slate-400 hover:text-rose-600 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-red-600 transition-colors"
             title="Log Out"
           >
             <LogOut className="w-4 h-4" />

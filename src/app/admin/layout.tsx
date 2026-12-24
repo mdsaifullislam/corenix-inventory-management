@@ -83,7 +83,7 @@ export default function AdminLayout({
       <div className="min-h-screen bg-[#f5f6f8] dark:bg-navy-950 flex flex-col items-center justify-center p-4 text-slate-700 dark:text-white">
         <div className="flex flex-col items-center gap-3 p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
           <RefreshCw className="w-6 h-6 text-brand-600 animate-spin" />
-          <p className="text-[13px] font-medium text-slate-500 dark:text-slate-300">Verifying Admin Access Privileges...</p>
+          <p className="text-[13px] font-medium text-slate-500 dark:text-slate-300">Checking admin access…</p>
         </div>
       </div>
     );
@@ -92,10 +92,10 @@ export default function AdminLayout({
   if (!isStaff) {
     return (
       <div className="min-h-screen bg-[#f5f6f8] dark:bg-navy-950 flex flex-col items-center justify-center p-4 text-slate-700 dark:text-white">
-        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-rose-950/40 border border-rose-900 max-w-sm text-center">
-          <ShieldAlert className="w-8 h-8 text-rose-500" />
-          <h2 className="text-sm font-bold text-rose-200">Access Restricted</h2>
-          <p className="text-xs text-rose-300">
+        <div className="flex flex-col items-center gap-3 p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 max-w-sm text-center">
+          <ShieldAlert className="w-8 h-8 text-red-600 dark:text-red-400" aria-hidden="true" />
+          <h2 className="text-sm font-bold text-slate-800 dark:text-white">Access restricted</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             This administration portal is strictly restricted to authorized CORENIX staff members. Redirecting to login...
           </p>
         </div>

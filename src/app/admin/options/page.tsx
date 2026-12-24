@@ -158,7 +158,7 @@ export default function AdminOptionsPage() {
     <div className="space-y-6">
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
       <div>
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white">Product Options</h1>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Product Options</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
           The master option lists (Color, Switch, Type…). Create each option and its values here once —
           then, on any product's edit page, tick the values that product offers. Ticked Color values become
@@ -172,12 +172,12 @@ export default function AdminOptionsPage() {
       ) : (
         <>
           {groups.map((g) => (
-            <div key={g.key} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-navy-900 shadow-xs overflow-hidden">
+            <div key={g.key} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-navy-900 shadow-xs overflow-hidden">
               <div className="flex flex-wrap items-center gap-2 bg-slate-50 dark:bg-slate-800/60 px-4 py-3">
                 <input
                   value={g.name}
                   onChange={(e) => updateGroup(g.key, { name: e.target.value })}
-                  className="h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0] w-56"
+                  className="h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857] w-56"
                 />
                 <span className="text-xs text-slate-500">{g.values.length} values</span>
                 <button
@@ -202,7 +202,7 @@ export default function AdminOptionsPage() {
                       value={v.image_url.startsWith('data:') ? '' : v.image_url}
                       onChange={(e) => updateValue(g.key, v.key, { image_url: e.target.value })}
                       placeholder={v.image_url.startsWith('data:') ? 'Uploaded swatch' : 'Swatch / image URL (optional)'}
-                      className="h-9 w-56 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0]"
+                      className="h-9 w-56 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
                     />
                     <button
                       type="button"
@@ -227,7 +227,7 @@ export default function AdminOptionsPage() {
                     <button
                       type="button"
                       onClick={() => updateValue(g.key, v.key, { is_visible: !v.is_visible })}
-                      className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${v.is_visible ? 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-[#2340D0]' : 'border-slate-200 dark:border-slate-700 text-slate-400 bg-slate-50 dark:bg-slate-800'}`}
+                      className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${v.is_visible ? 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-[#047857]' : 'border-slate-200 dark:border-slate-700 text-slate-400 bg-slate-50 dark:bg-slate-800'}`}
                       title={v.is_visible ? 'Visible — click to hide' : 'Hidden — click to show'}
                     >
                       {v.is_visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
@@ -248,12 +248,12 @@ export default function AdminOptionsPage() {
                     onChange={(e) => updateGroup(g.key, { newValue: e.target.value })}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addValue(g); } }}
                     placeholder="Add option value — exact spelling, e.g. Strawberry Milk"
-                    className="h-9 flex-1 min-w-[220px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0]"
+                    className="h-9 flex-1 min-w-[220px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
                   />
                   <button
                     type="button"
                     onClick={() => addValue(g)}
-                    className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[#2340D0] hover:text-[#2340D0]"
+                    className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[#047857] hover:text-[#047857]"
                   >
                     <Plus className="w-4 h-4" /> Add Option Value
                   </button>
@@ -268,12 +268,12 @@ export default function AdminOptionsPage() {
               onChange={(e) => setNewGroupName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addGroup(); } }}
               placeholder="New option group — e.g. Size"
-              className="h-10 w-64 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-3 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0]"
+              className="h-10 w-64 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-3 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
             />
             <button
               type="button"
               onClick={addGroup}
-              className="flex items-center gap-1.5 h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[#2340D0] hover:text-[#2340D0]"
+              className="flex items-center gap-1.5 h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[#047857] hover:text-[#047857]"
             >
               <Plus className="w-4 h-4" /> Add Option Group
             </button>
@@ -281,7 +281,7 @@ export default function AdminOptionsPage() {
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="flex items-center gap-1.5 h-10 px-5 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] disabled:opacity-60 text-white text-sm font-bold"
+              className="flex items-center gap-1.5 h-10 px-5 rounded-lg bg-[#047857] hover:bg-[#1B32A8] disabled:opacity-60 text-white text-sm font-bold"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Save Library

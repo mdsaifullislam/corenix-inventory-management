@@ -107,12 +107,12 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   return (
     <article
       style={{ fontFamily: "'Lato', sans-serif" }}
-      className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl sm:rounded-[20px] border border-slate-200/90 bg-white font-['Inter',_'Interfallback',_sans-serif] shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_14px_30px_rgba(37,99,235,0.13)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-[0_2px_10px_rgba(0,0,0,0.2)] dark:hover:border-brand-500/60 dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.4)]"
+      className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
     >
       {/* EMI Badge (admin-configured) */}
       {isEmiEligible && !priceBlurred && (
         <div className="absolute top-3 left-3 z-10 pointer-events-none">
-          <span className="rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-300">
+          <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {emiBadgeLabel}
           </span>
         </div>
@@ -123,7 +123,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
         <button
           type="button"
           onClick={handleWishlistToggle}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 shadow-sm transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800/95 ${
+          className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white transition-colors focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800 ${
             isWishlisted
               ? 'border-rose-200 bg-rose-50 text-rose-500 dark:border-rose-900/50 dark:bg-rose-950/40'
               : 'text-slate-500 hover:border-slate-400 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -136,7 +136,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
         <button
           type="button"
           onClick={handleCompareToggle}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 shadow-sm transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800/95 ${
+          className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white transition-colors focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800 ${
             isCompared
               ? 'border-slate-400 bg-slate-100 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white'
               : 'text-slate-500 hover:border-slate-400 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -156,7 +156,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
         >
           {(() => {
             const src = product.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80';
-            const cls = `max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105 ${
+            const cls = `max-h-full max-w-full object-contain ${
               isOutOfStock ? 'opacity-60 grayscale-[30%]' : ''
             }`;
             // OptimizedImage: resized WebP, plain img for data:/SVG sources.
@@ -179,7 +179,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
       {/* Product Information - Evenly distributed flex layout */}
       <div className="flex flex-1 flex-col justify-between p-4 sm:p-5 lg:p-4">
         {product.brand_name && (
-          <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-blue-600 dark:text-brand-400">
+          <div className="mb-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
             {product.brand_name}
           </div>
         )}
@@ -211,24 +211,26 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
           ) : (
             <div className="flex flex-col items-start gap-1 w-full">
               {/* Main Price */}
-              <div className="text-xl sm:text-[22px] font-extrabold tracking-tight text-blue-700 dark:text-brand-300">
+              <div className="text-xl sm:text-[22px] font-extrabold tracking-tight font-price tabular-nums text-[#047857] dark:text-[#34D399]">
                 ৳{currentPrice.toLocaleString('en-US')}
               </div>
 
               {/* Sub-row: Strikethrough price + discount pill (min-height keeps height consistent) */}
-              <div className="min-h-[24px] flex items-center">
+              <div className="min-h-[24px] flex items-center justify-between gap-2">
                 {hasDiscount ? (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <span className="text-sm font-normal text-slate-400 line-through dark:text-slate-500 tabular-nums">
                       ৳{regularPrice.toLocaleString('en-US')}
                     </span>
-                    <span className="inline-flex items-center rounded-full bg-[#dcfce7] px-2.5 py-0.5 text-xs font-semibold text-[#16a34a] dark:bg-emerald-950/70 dark:text-emerald-400">
-                      ৳ {savingsAmount.toLocaleString('en-US')} OFF
-                    </span>
-                    <span className="inline-flex items-center rounded-full bg-[#EE5F12] px-2.5 py-0.5 text-xs font-bold text-white">
+                    <span className="inline-flex items-center rounded-md bg-[#EE5F12] px-2 py-0.5 text-xs font-bold text-white">
                       -{Math.round((savingsAmount / regularPrice) * 100)}%
                     </span>
                   </div>
+                ) : <span />}
+                {isOutOfStock ? (
+                  <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">Out of Stock</span>
+                ) : product.total_stock !== undefined && product.total_stock !== null && Number(product.total_stock) > 0 ? (
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">In Stock</span>
                 ) : null}
               </div>
             </div>
@@ -237,7 +239,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
           {priceBlurred && (
             <>
               <span className="sr-only">Price revealed when the offer starts</span>
-              <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+              <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#047857] dark:text-[#34D399]">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 Price reveals at launch
               </span>

@@ -20,7 +20,7 @@ export const DropdownMenuContent = React.forwardRef<
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
-      className={`z-50 min-w-48 overflow-hidden rounded-xl border border-slate-200/80 bg-white p-1.5 text-slate-700 shadow-[0_8px_24px_rgba(16,24,40,0.10)] dark:border-slate-700 dark:bg-navy-900 dark:text-slate-100 ${className}`}
+      className={`z-50 min-w-48 overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 shadow-md dark:border-slate-700 dark:bg-navy-900 dark:text-slate-100 ${className}`}
       {...props}
     />
   </DropdownMenuPrimitive.Portal>
@@ -33,7 +33,7 @@ export const DropdownMenuItem = React.forwardRef<
 >(({ className = '', ...props }, ref) => (
   <DropdownMenuPrimitive.Item
     ref={ref}
-    className={`relative flex cursor-default select-none items-center rounded-lg px-3 py-2 text-[13px] outline-none transition-colors focus:bg-brand-50 focus:text-brand-700 dark:focus:bg-slate-800 dark:focus:text-white ${className}`}
+    className={`relative flex cursor-default select-none items-center rounded-md px-3 py-2 text-[13px] outline-none transition-colors focus:bg-brand-50 focus:text-brand-700 dark:focus:bg-slate-800 dark:focus:text-white ${className}`}
     {...props}
   />
 ));
@@ -51,7 +51,7 @@ export const TooltipContent = React.forwardRef<
     <TooltipPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
-      className={`z-50 border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white shadow-lg ${className}`}
+      className={`z-50 border border-slate-700 rounded-md bg-slate-950 px-2.5 py-1.5 text-[11px] text-white shadow-md ${className}`}
       {...props}
     />
   </TooltipPrimitive.Portal>

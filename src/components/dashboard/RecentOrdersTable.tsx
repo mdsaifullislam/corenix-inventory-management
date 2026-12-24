@@ -107,7 +107,7 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
       <button
         type="button"
         onClick={() => toggleSort(key)}
-        className={`paces-focus inline-flex items-center gap-1 uppercase tracking-wider ${
+        className={`paces-focus inline-flex items-center gap-1 ${
           alignRight ? 'flex-row-reverse' : ''
         }`}
         style={{ color: active ? 'var(--pa-primary)' : undefined }}
@@ -135,11 +135,8 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-5">
         <div className="flex items-center gap-2">
           <h3 className="paces-card-title">Recent Orders</h3>
-          <span
-            className="paces-badge paces-tabular"
-            style={{ background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }}
-          >
-            {orders.length}
+          <span className="paces-tabular text-xs" style={{ color: 'var(--pa-text-muted)' }}>
+            {orders.length} shown
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -198,10 +195,10 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
                   <th className={thClass} style={thStyle} aria-sort={sortKey === 'date' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}>
                     {sortHeader('Order', 'date')}
                   </th>
-                  <th className={`${thClass} uppercase tracking-wider`} style={thStyle}>
+                  <th className={thClass} style={thStyle}>
                     Customer
                   </th>
-                  <th className={`${thClass} uppercase tracking-wider`} style={thStyle}>
+                  <th className={thClass} style={thStyle}>
                     Payment
                   </th>
                   <th className={thClass} style={thStyle} aria-sort={sortKey === 'status' ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}>
@@ -243,7 +240,7 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
                           <span
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[11px] font-bold"
                             style={{ background: tint.bg, color: tint.fg }}
                             aria-hidden="true"
                           >
@@ -269,13 +266,7 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className="paces-badge uppercase"
-                          style={{
-                            background: 'var(--pa-surface-2)',
-                            color: 'var(--pa-text-2)',
-                          }}
-                        >
+                        <span className="text-xs font-medium" style={{ color: 'var(--pa-text-2)' }}>
                           {order.payment_method || '—'}
                         </span>
                         {order.payment_status ? (
@@ -289,7 +280,7 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className="paces-badge"
+                          className="inline-block rounded px-2 py-0.5 text-[11px] font-semibold"
                           style={{ background: pill.bg, color: pill.fg }}
                         >
                           {prettyStatus(order.order_status)}
@@ -305,7 +296,7 @@ export default function RecentOrdersTable({ orders }: { orders: RecentOrder[] })
                         <Link
                           href="/admin/orders"
                           aria-label={`Open order ${order.order_number} in orders`}
-                          className="paces-focus inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-[var(--pa-primary-soft)]"
+                          className="paces-focus inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--pa-surface-2)]"
                           style={{ color: 'var(--pa-text-muted)' }}
                         >
                           <ArrowUpRight className="h-4 w-4" />

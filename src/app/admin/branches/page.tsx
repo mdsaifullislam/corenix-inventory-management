@@ -89,7 +89,7 @@ export default function AdminBranchesPage() {
   const getBranchIcon = (branchType: string) => {
     switch (branchType) {
       case 'warehouse':
-        return <Warehouse className="w-5 h-5 text-purple-600 dark:text-purple-400" />;
+        return <Warehouse className="w-5 h-5 text-slate-500 dark:text-slate-400" />;
       case 'rma_center':
         return <Wrench className="w-5 h-5 text-amber-600 dark:text-amber-400" />;
       default:
@@ -105,10 +105,10 @@ export default function AdminBranchesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
             Enterprise Infrastructure
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Building2 className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Branches & Physical Showroom Locations</span>
           </h1>
@@ -119,7 +119,7 @@ export default function AdminBranchesPage() {
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-sky-500/20 transition-all self-start sm:self-auto"
+          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Location</span>
@@ -128,31 +128,31 @@ export default function AdminBranchesPage() {
 
       {/* Overview Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Total Facilities</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{branches.length}</span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">100% operational</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{branches.length}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Locations on record</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Total Stock Distribution</span>
-          <span className="text-2xl font-black text-sky-600 dark:text-cyan-400 mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
             {totalStock.toLocaleString()} units
           </span>
           <span className="text-[10px] text-slate-500 dark:text-slate-400">Tracked in live inventory</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Active Field Personnel</span>
-          <span className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
             {totalStaff} Staff
           </span>
-          <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">Assigned by RBAC</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Assigned by RBAC</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Physical Showrooms</span>
-          <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
+          <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
             {branches.filter((b) => b.type === 'shop').length} Retail Hubs
           </span>
           <span className="text-[10px] text-slate-500 dark:text-slate-400">With live POS terminal</span>
@@ -164,13 +164,13 @@ export default function AdminBranchesPage() {
         {branches.map((b) => (
           <div
             key={b.id}
-            className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between"
+            className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between"
           >
             <div>
               {/* Top Row: Icon, Title & Status */}
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-navy-800 flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-navy-800 flex items-center justify-center">
                     {getBranchIcon(b.type)}
                   </div>
                   <div>
@@ -192,22 +192,22 @@ export default function AdminBranchesPage() {
               </div>
 
               {/* Metrics Strip */}
-              <div className="grid grid-cols-3 gap-3 my-4 p-3 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-100 dark:border-slate-800 text-center">
+              <div className="grid grid-cols-3 gap-3 my-4 p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-100 dark:border-slate-800 text-center">
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Inventory</span>
-                  <span className="text-sm font-black text-slate-900 dark:text-white mt-0.5 block">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Inventory</span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
                     {Number(b.total_units || 0).toLocaleString()} <span className="text-[10px] font-normal text-slate-400">units</span>
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Personnel</span>
-                  <span className="text-sm font-black text-slate-900 dark:text-white mt-0.5 block">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Personnel</span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
                     {b.staff_count || 0} <span className="text-[10px] font-normal text-slate-400">staff</span>
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Active Orders</span>
-                  <span className="text-sm font-black text-sky-600 dark:text-cyan-400 mt-0.5 block">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Active Orders</span>
+                  <span className="text-sm font-bold text-sky-600 dark:text-cyan-400 mt-0.5 block">
                     {b.active_orders || 0}
                   </span>
                 </div>
@@ -259,7 +259,7 @@ export default function AdminBranchesPage() {
       {/* Add Location Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Plus className="w-4 h-4 text-sky-600 dark:text-cyan-400" />

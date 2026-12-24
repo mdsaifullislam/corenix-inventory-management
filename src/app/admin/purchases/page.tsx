@@ -88,9 +88,9 @@ const blankLine = (): FormLine => ({
 
 function StatusPill({ inv }: { inv: Invoice }) {
   const due = Number(inv.due_amount);
-  if (due <= 0) return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">Paid</span>;
-  if (Number(inv.paid_amount) > 0) return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">Partial</span>;
-  return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Lend / Due</span>;
+  if (due <= 0) return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>;
+  if (Number(inv.paid_amount) > 0) return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>;
+  return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Lend / Due</span>;
 }
 
 export default function PurchasesPage() {
@@ -251,31 +251,31 @@ export default function PurchasesPage() {
   const openHousePayment = (name: string) => setHousePayFor({ name, ...houseDues(name) });
 
   if (loading) {
-    return <div className="p-8 text-slate-500 flex items-center gap-2"><RefreshCw className="animate-spin" size={18} /> Loading Purchases & Procurement…</div>;
+    return <div className="p-8 text-slate-500 dark:text-slate-400 flex items-center gap-2"><RefreshCw className="animate-spin" size={18} /> Loading Purchases & Procurement…</div>;
   }
 
   return (
-    <div id="pp-page-root" className="p-4 md:p-6 space-y-5">
+    <div id="pp-page-root" className="p-4 md:p-6 space-y-5 text-slate-900 dark:text-slate-100">
       {/* Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide"><ArrowDownLeft size={14} /> We Owe (Payable)</div>
-          <div className="text-2xl font-bold text-red-600 mt-1">{tk(totalPayable)}</div>
+        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><ArrowDownLeft size={14} /> We Owe (Payable)</div>
+          <div className="text-2xl font-bold text-red-600 dark:text-red-400 mt-1">{tk(totalPayable)}</div>
           <div className="text-xs text-slate-400">{purchaseInvoices.filter((i) => Number(i.due_amount) > 0).length} purchase invoices open</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide"><ArrowUpRight size={14} /> Houses Owe Us (Receivable)</div>
+        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><ArrowUpRight size={14} /> Houses Owe Us (Receivable)</div>
           <div className="text-2xl font-bold text-emerald-600 mt-1">{tk(totalReceivable)}</div>
           <div className="text-xs text-slate-400">{saleInvoices.filter((i) => Number(i.due_amount) > 0).length} sale invoices open</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide"><Building2 size={14} /> Partner Houses</div>
-          <div className="text-2xl font-bold text-slate-800 mt-1">{houses.length}</div>
+        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><Building2 size={14} /> Partner Houses</div>
+          <div className="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{houses.length}</div>
           <div className="text-xs text-slate-400">{stock.length} products in partner stock</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide"><FileText size={14} /> Total Invoices</div>
-          <div className="text-2xl font-bold text-slate-800 mt-1">{purchaseInvoices.length + saleInvoices.length}</div>
+        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wide"><FileText size={14} /> Total Invoices</div>
+          <div className="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{purchaseInvoices.length + saleInvoices.length}</div>
           <div className="text-xs text-slate-400">{purchaseInvoices.length} purchases · {saleInvoices.length} sales</div>
         </div>
       </div>
@@ -290,7 +290,7 @@ export default function PurchasesPage() {
           ['pos', `Distributor POs (${pos.length})`],
         ] as const).map(([key, label]) => (
           <button key={key} onClick={() => setTab(key)}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === key ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+            className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === key ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
             {label}
           </button>
         ))}
@@ -299,27 +299,27 @@ export default function PurchasesPage() {
           <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tab === 'houses' ? 'Search house, contact, phone…' : tab === 'pos' ? 'Search PO, supplier, status…' : 'Search invoice, house, product, serial…'}
-              className="pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm w-64 bg-white" />
+              className="pl-9 pr-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-sm w-64 bg-white dark:bg-navy-900" />
           </div>
         )}
         {tab === 'purchases' && canBuy && (
-          <button onClick={() => setFormMode('purchase')} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Purchase</button>
+          <button onClick={() => setFormMode('purchase')} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Purchase</button>
         )}
         {tab === 'sales' && canBuy && (
-          <button onClick={() => setFormMode('sale')} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Sale</button>
+          <button onClick={() => setFormMode('sale')} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> New Sale</button>
         )}
         {tab === 'houses' && canManage && (
-          <button onClick={() => setHouseForm(true)} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> Add House</button>
+          <button onClick={() => setHouseForm(true)} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5"><Plus size={16} /> Add House</button>
         )}
       </div>
 
       {/* Invoice tables */}
       {(tab === 'purchases' || tab === 'sales') && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <th className="px-4 py-3 font-semibold">Date</th>
                   <th className="px-4 py-3 font-semibold">Invoice</th>
                   <th className="px-4 py-3 font-semibold">House</th>
@@ -333,24 +333,24 @@ export default function PurchasesPage() {
               </thead>
               <tbody>
                 {(tab === 'purchases' ? purchaseInvoices : saleInvoices).filter(matchSearch).map((inv) => (
-                  <tr key={inv.id} className="border-t border-slate-100 hover:bg-slate-50">
-                    <td className="px-4 py-3 whitespace-nowrap text-slate-500">{fmtDate(inv.created_at)}</td>
+                  <tr key={inv.id} className="border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <td className="px-4 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{fmtDate(inv.created_at)}</td>
                     <td className="px-4 py-3">
-                      <button onClick={() => openInvoice(inv)} className="font-semibold text-blue-600 hover:underline">{inv.invoice_no}</button>
+                      <button onClick={() => openInvoice(inv)} className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">{inv.invoice_no}</button>
                       <div className="text-xs text-slate-400">{branchName(inv.branch_id)}</div>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-700">{inv.house_name}</td>
-                    <td className="px-4 py-3 text-slate-500">
+                    <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{inv.house_name}</td>
+                    <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
                       {inv.line_count} product{inv.line_count === 1 ? '' : 's'}
                       <div className="text-xs text-slate-400 truncate max-w-[240px]">{[...new Set((inv.lines || []).map((l) => l.product_name))].join(', ')}</div>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold">{tk(inv.total_amount)}</td>
                     <td className="px-4 py-3 text-right text-emerald-600">{tk(inv.paid_amount)}</td>
-                    <td className="px-4 py-3 text-right text-red-600 font-semibold">{tk(inv.due_amount)}</td>
+                    <td className="px-4 py-3 text-right text-red-600 dark:text-red-400 font-semibold">{tk(inv.due_amount)}</td>
                     <td className="px-4 py-3"><StatusPill inv={inv} /></td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
-                        <button onClick={() => openInvoice(inv)} title="View invoice" className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500"><Eye size={16} /></button>
+                        <button onClick={() => openInvoice(inv)} title="View invoice" className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Eye size={16} /></button>
                         {Number(inv.due_amount) > 0 && canManage && (
                           <button onClick={() => setPayFor(inv)} title={inv.type === 'purchase' ? 'Settle payment' : 'Collect payment'}
                             className="px-2 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold">
@@ -358,7 +358,7 @@ export default function PurchasesPage() {
                           </button>
                         )}
                         {canManage && (
-                          <button onClick={() => deleteInvoice(inv)} disabled={!!busyAction} title="Delete invoice" className="p-1.5 rounded-md hover:bg-red-50 text-red-500 disabled:opacity-40"><Trash2 size={16} /></button>
+                          <button onClick={() => deleteInvoice(inv)} disabled={!!busyAction} title="Delete invoice" className="p-1.5 rounded-md hover:bg-red-50 dark:bg-red-950/40 text-red-500 disabled:opacity-40"><Trash2 size={16} /></button>
                         )}
                       </div>
                     </td>
@@ -377,11 +377,11 @@ export default function PurchasesPage() {
       {tab === 'houses' && (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
           {filteredHouses.map((h) => (
-            <div key={h.id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+            <div key={h.id} className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="font-bold text-slate-800">{h.name}
-                    {h.unregistered && <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold align-middle">Not in directory</span>}
+                  <div className="font-bold text-slate-800 dark:text-slate-100">{h.name}
+                    {h.unregistered && <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-semibold align-middle">Not in directory</span>}
                   </div>
                   <div className="text-xs text-slate-400">{h.contact_person || '—'} · {h.phone || '—'}</div>
                   <div className="text-xs text-slate-400">{h.address || ''}</div>
@@ -398,15 +398,15 @@ export default function PurchasesPage() {
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="bg-slate-50 rounded-lg p-2">
+                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2">
                   <div className="text-[11px] uppercase tracking-wide text-slate-400">Purchases ({h.total_purchase_invoices || 0})</div>
                   <div className="font-semibold">{tk(h.total_purchase_amount)}</div>
-                  <div className="text-xs text-red-600">Due {tk(h.total_lend_due)}</div>
+                  <div className="text-xs text-red-600 dark:text-red-400">Due {tk(h.total_lend_due)}</div>
                 </div>
-                <div className="bg-slate-50 rounded-lg p-2">
+                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2">
                   <div className="text-[11px] uppercase tracking-wide text-slate-400">Sales ({h.total_sales_invoices || 0})</div>
                   <div className="font-semibold">{tk(h.total_sales_amount)}</div>
-                  <div className="text-xs text-red-600">Due {tk(h.total_sales_due)}</div>
+                  <div className="text-xs text-red-600 dark:text-red-400">Due {tk(h.total_sales_due)}</div>
                 </div>
               </div>
               {canManage && !h.unregistered && (
@@ -425,30 +425,30 @@ export default function PurchasesPage() {
               )}
             </div>
           ))}
-          {filteredHouses.length === 0 && <div className="text-slate-400 bg-white border border-slate-200 rounded-xl p-8 text-center col-span-full">{q ? `No partner houses match “${search.trim()}”.` : 'No partner houses yet.'}</div>}
+          {filteredHouses.length === 0 && <div className="text-slate-400 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center col-span-full">{q ? `No partner houses match “${search.trim()}”.` : 'No partner houses yet.'}</div>}
         </div>
       )}
 
       {/* Ledger */}
       {tab === 'ledger' && (
         <div className="space-y-3">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-end gap-3">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-end gap-3">
             <label className="text-sm">
-              <span className="block text-xs font-semibold text-slate-500 mb-1">Partner House</span>
-              <select value={ledgerHouse} onChange={(e) => setLedgerHouse(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm min-w-[220px]">
+              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Partner House</span>
+              <select value={ledgerHouse} onChange={(e) => setLedgerHouse(e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm min-w-[220px]">
                 <option value="">All Houses</option>
                 {houses.map((h) => <option key={h.id} value={h.name}>{h.name}</option>)}
               </select>
             </label>
             <label className="text-sm">
-              <span className="block text-xs font-semibold text-slate-500 mb-1">From</span>
-              <input type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">From</span>
+              <input type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
             </label>
             <label className="text-sm">
-              <span className="block text-xs font-semibold text-slate-500 mb-1">To</span>
-              <input type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">To</span>
+              <input type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
             </label>
-            <button onClick={() => loadLedger()} disabled={ledgerLoading} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50">
+            <button onClick={() => loadLedger()} disabled={ledgerLoading} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
               {ledgerLoading ? 'Loading…' : 'Show Ledger'}
             </button>
             {canManage && ledgerHouse && (
@@ -462,8 +462,8 @@ export default function PurchasesPage() {
           </div>
 
           {ledgerData && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3 flex flex-wrap gap-4 text-sm border-b border-slate-100">
+            <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="px-4 py-3 flex flex-wrap gap-4 text-sm border-b border-slate-100 dark:border-slate-800">
                 <span>Opening Balance: <b>{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
                 <span>Total Debit: <b>{tk2(ledgerData.total_debit)}</b></span>
                 <span>Total Credit: <b>{tk2(ledgerData.total_credit)}</b></span>
@@ -473,7 +473,7 @@ export default function PurchasesPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                    <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       <th className="px-4 py-2.5 font-semibold">Type</th>
                       <th className="px-4 py-2.5 font-semibold">Date</th>
                       <th className="px-4 py-2.5 font-semibold">Voucher No</th>
@@ -484,27 +484,27 @@ export default function PurchasesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr className="border-t border-slate-100 bg-slate-50/60">
-                      <td className="px-4 py-2 text-slate-500" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
+                    <tr className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60">
+                      <td className="px-4 py-2 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
                       <td className="px-4 py-2 text-right text-slate-400">—</td>
                       <td className="px-4 py-2 text-right text-slate-400">—</td>
                       <td className="px-4 py-2 text-right font-semibold">{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</td>
                     </tr>
                     {(ledgerData.activities || []).map((a: any, i: number) => (
-                      <tr key={i} className="border-t border-slate-100">
+                      <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                         <td className="px-4 py-2 font-medium">{a.type_display}</td>
-                        <td className="px-4 py-2 text-slate-500 whitespace-nowrap">{fmtStmtDate(a.date)}</td>
+                        <td className="px-4 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtStmtDate(a.date)}</td>
                         <td className="px-4 py-2">
                           {(a.invoice_no || a.type === 'sale_invoice' || a.type === 'purchase_invoice') ? (
                             <button
                               type="button"
                               title="View invoice"
-                              className="text-blue-600 hover:underline font-medium cursor-pointer"
+                              className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium cursor-pointer"
                               onClick={() => openInvoiceByNo(a.invoice_no || a.doc_no)}
                             >{a.doc_no}</button>
-                          ) : <span className="text-slate-600">{a.doc_no}</span>}
+                          ) : <span className="text-slate-600 dark:text-slate-300">{a.doc_no}</span>}
                         </td>
-                        {(!ledgerHouse) && <td className="px-4 py-2 text-slate-500">{a.house_name}</td>}
+                        {(!ledgerHouse) && <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{a.house_name}</td>}
                         <td className="px-4 py-2 text-right">{a.debit ? tk2(a.debit) : '—'}</td>
                         <td className="px-4 py-2 text-right">{a.credit ? tk2(a.credit) : '—'}</td>
                         <td className="px-4 py-2 text-right font-medium">{tk2(Math.abs(a.balance))} {a.balance >= 0 ? 'Dr' : 'Cr'}</td>
@@ -513,7 +513,7 @@ export default function PurchasesPage() {
                     {(ledgerData.activities || []).length === 0 && (
                       <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No transactions recorded for the selected house and date period</td></tr>
                     )}
-                    <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+                    <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-bold">
                       <td className="px-4 py-2.5 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Total</td>
                       <td className="px-4 py-2.5 text-right">{tk2(ledgerData.total_debit)}</td>
                       <td className="px-4 py-2.5 text-right">{tk2(ledgerData.total_credit)}</td>
@@ -525,7 +525,7 @@ export default function PurchasesPage() {
             </div>
           )}
           {!ledgerData && !ledgerLoading && (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-400">Choose a house and press “Show Ledger”.</div>
+            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-slate-400">Choose a house and press “Show Ledger”.</div>
           )}
         </div>
       )}
@@ -588,13 +588,13 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
   const payments: Payment[] = data.payments || [];
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-start justify-center overflow-y-auto p-4 print:hidden">
-      <div className="bg-white rounded-2xl w-full max-w-3xl my-6 shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+      <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-3xl my-6 shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div>
             <div className="font-bold text-lg">{inv.type === 'purchase' ? 'Purchase' : 'Sale'} Invoice {inv.invoice_no}</div>
             <div className="text-xs text-slate-400">{fmtDate(inv.created_at)} · {inv.house_name}</div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
@@ -603,10 +603,10 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
             <div><div className="text-xs text-slate-400">Status</div><StatusPill inv={inv} /></div>
             <div><div className="text-xs text-slate-400">Type</div><div>{Number(inv.is_lend) === 1 ? 'Lend (Credit)' : 'Cash'}</div></div>
           </div>
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <th className="px-3 py-2 font-semibold">Product</th>
                   <th className="px-3 py-2 font-semibold text-right">Qty</th>
                   <th className="px-3 py-2 font-semibold text-right">Unit</th>
@@ -619,14 +619,14 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
                   const unit = Number(l.unit_cost != null ? l.unit_cost : l.unit_price || 0);
                   const amount = Number(l.total_cost != null ? l.total_cost : l.total_amount || 0);
                   return (
-                    <tr key={l.id} className="border-t border-slate-100 align-top">
+                    <tr key={l.id} className="border-t border-slate-100 dark:border-slate-800 align-top">
                       <td className="px-3 py-2">
                         <div className="font-medium">{l.product_name}</div>
                         <div className="text-xs text-slate-400">{[l.product_brand, l.product_category, l.product_model].filter(Boolean).join(' · ')}</div>
                         {serials.length > 0 && (
                           <div className="mt-1 space-y-0.5">
                             {serials.map((s, si) => (
-                              <div key={si} className="text-xs text-slate-500">Serial {si + 1}: <span className="font-mono">{s}</span></div>
+                              <div key={si} className="text-xs text-slate-500 dark:text-slate-400">Serial {si + 1}: <span className="font-mono">{s}</span></div>
                             ))}
                           </div>
                         )}
@@ -642,18 +642,18 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
           </div>
           <div className="flex justify-end">
             <div className="w-64 space-y-1 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Total</span><b>{tk2(inv.total_amount)}</b></div>
-              <div className="flex justify-between"><span className="text-slate-500">Paid</span><span className="text-emerald-600 font-semibold">{tk2(inv.paid_amount)}</span></div>
-              <div className="flex justify-between border-t border-slate-200 pt-1"><span className="text-slate-500">Due</span><span className="text-red-600 font-bold">{tk2(inv.due_amount)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Total</span><b>{tk2(inv.total_amount)}</b></div>
+              <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Paid</span><span className="text-emerald-600 font-semibold">{tk2(inv.paid_amount)}</span></div>
+              <div className="flex justify-between border-t border-slate-200 dark:border-slate-800 pt-1"><span className="text-slate-500 dark:text-slate-400">Due</span><span className="text-red-600 dark:text-red-400 font-bold">{tk2(inv.due_amount)}</span></div>
             </div>
           </div>
           {payments.length > 0 && (
             <div>
               <div className="text-sm font-semibold mb-1.5">Payment History</div>
-              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
                 {payments.map((p) => (
                   <div key={p.id} className="px-3 py-2 text-sm flex justify-between gap-3">
-                    <span className="text-slate-500">{fmtDate(p.created_at)} · {p.type === 'sale_collection' ? 'Collection' : 'Payment'} · {p.payment_method || 'Cash'}{p.payment_reference ? ` · ${p.payment_reference}` : ''}</span>
+                    <span className="text-slate-500 dark:text-slate-400">{fmtDate(p.created_at)} · {p.type === 'sale_collection' ? 'Collection' : 'Payment'} · {p.payment_method || 'Cash'}{p.payment_reference ? ` · ${p.payment_reference}` : ''}</span>
                     <b>{tk2(p.amount)}</b>
                   </div>
                 ))}
@@ -661,15 +661,15 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
             </div>
           )}
         </div>
-        <div className="px-5 py-4 border-t border-slate-100 flex flex-wrap justify-end gap-2">
-          {canManage && <button onClick={onDelete} className="px-3.5 py-2 rounded-lg border border-red-200 text-red-600 text-sm font-semibold mr-auto">Delete Invoice</button>}
+        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-end gap-2">
+          {canManage && <button onClick={onDelete} className="px-3.5 py-2 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm font-semibold mr-auto">Delete Invoice</button>}
           <button onClick={onPrint} className="px-3.5 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold flex items-center gap-1.5"><Printer size={15} /> Print Invoice</button>
           {Number(inv.due_amount) > 0 && canManage && (
             <button onClick={onPay} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">
               {inv.type === 'purchase' ? 'Settle Payment' : 'Collect Payment'}
             </button>
           )}
-          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Close</button>
+          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Close</button>
         </div>
       </div>
     </div>
@@ -714,39 +714,39 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
   return (
     // z-[70]: above InvoiceViewModal (z-50) — Settle is opened from inside it
     <div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+      <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-md shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="font-bold">{isPurchase ? 'Settle Payment' : 'Collect Payment'} — {inv.invoice_no}</div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-3 text-sm">
-          <div className="bg-slate-50 rounded-lg p-3 flex justify-between">
-            <span className="text-slate-500">{inv.house_name}</span>
-            <span>Due: <b className="text-red-600">{tk2(inv.due_amount)}</b></span>
+          <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-3 flex justify-between">
+            <span className="text-slate-500 dark:text-slate-400">{inv.house_name}</span>
+            <span>Due: <b className="text-red-600 dark:text-red-400">{tk2(inv.due_amount)}</b></span>
           </div>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">Amount (৳)</span>
-            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount (৳)</span>
+            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-xs font-semibold text-slate-500">Method</span>
-              <select value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Method</span>
+              <select value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2">
                 <option>Cash</option><option>Bank Transfer</option><option>bKash</option><option>Nagad</option><option>Cheque</option><option>Card</option>
               </select>
             </label>
             <label className="block">
-              <span className="text-xs font-semibold text-slate-500">Reference</span>
-              <input value={reference} onChange={(e) => setReference(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" placeholder="Txn / cheque no" />
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Reference</span>
+              <input value={reference} onChange={(e) => setReference(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" placeholder="Txn / cheque no" />
             </label>
           </div>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">Notes</span>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Notes</span>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
           </label>
         </div>
-        <div className="px-5 py-4 border-t border-slate-100 flex justify-end gap-2">
-          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Cancel</button>
+        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Cancel</button>
           <button onClick={submit} disabled={saving} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
             {saving ? 'Saving…' : isPurchase ? 'Record Payment' : 'Record Collection'}
           </button>
@@ -811,57 +811,57 @@ function HousePaymentModal({ house, onClose, onSaved }: any) {
   return (
     // z-[70]: above the invoice/house modals (z-50), same as PaymentModal
     <div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+      <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-md shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="font-bold">Record Payment — {house.name}</div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-3 text-sm">
           {bothOpen ? (
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => pickDirection('pay')}
-                className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'pay' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600'}`}>
+                className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'pay' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}>
                 Pay House<div className="text-xs font-normal opacity-80">We owe {tk2(payable)}</div>
               </button>
               <button onClick={() => pickDirection('collect')}
-                className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'collect' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600'}`}>
+                className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'collect' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}>
                 Collect from House<div className="text-xs font-normal opacity-80">Owes us {tk2(receivable)}</div>
               </button>
             </div>
           ) : (
-            <div className="bg-slate-50 rounded-lg p-3 flex justify-between">
-              <span className="text-slate-500">{direction === 'pay' ? 'We owe this house' : 'This house owes us'}</span>
-              <span>Total due: <b className="text-red-600">{tk2(due)}</b></span>
+            <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-3 flex justify-between">
+              <span className="text-slate-500 dark:text-slate-400">{direction === 'pay' ? 'We owe this house' : 'This house owes us'}</span>
+              <span>Total due: <b className="text-red-600 dark:text-red-400">{tk2(due)}</b></span>
             </div>
           )}
           <p className="text-xs text-slate-400">Allocated to the oldest open {direction === 'pay' ? 'purchase' : 'sale'} invoices first.</p>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">Amount (৳)</span>
-            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount (৳)</span>
+            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-xs font-semibold text-slate-500">Method</span>
-              <select value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Method</span>
+              <select value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2">
                 <option>Cash</option><option>Bank Transfer</option><option>bKash</option><option>Nagad</option><option>Cheque</option><option>Card</option>
               </select>
             </label>
             <label className="block">
-              <span className="text-xs font-semibold text-slate-500">Date</span>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Date</span>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
             </label>
           </div>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">Reference</span>
-            <input value={reference} onChange={(e) => setReference(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" placeholder="Txn / cheque no" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Reference</span>
+            <input value={reference} onChange={(e) => setReference(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" placeholder="Txn / cheque no" />
           </label>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">Notes</span>
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Notes</span>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
           </label>
         </div>
-        <div className="px-5 py-4 border-t border-slate-100 flex justify-end gap-2">
-          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Cancel</button>
+        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Cancel</button>
           <button onClick={submit} disabled={saving || due <= 0} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
             {saving ? 'Saving…' : direction === 'pay' ? 'Record Payment' : 'Record Collection'}
           </button>
@@ -891,16 +891,16 @@ function HouseFormModal({ onClose, onSaved }: any) {
   };
   const field = (key: keyof typeof f, label: string, ph = '') => (
     <label className="block">
-      <span className="text-xs font-semibold text-slate-500">{label}</span>
-      <input value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} placeholder={ph} className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</span>
+      <input value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} placeholder={ph} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
     </label>
   );
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+      <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-md shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="font-bold">Add Partner House</div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-3">
           {field('name', 'House Name *', 'e.g. Ryans Computers Ltd (IDB Bhaban)')}
@@ -909,9 +909,9 @@ function HouseFormModal({ onClose, onSaved }: any) {
           {field('address', 'Address')}
           {field('notes', 'Notes')}
         </div>
-        <div className="px-5 py-4 border-t border-slate-100 flex justify-end gap-2">
-          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Cancel</button>
-          <button onClick={submit} disabled={saving} className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Add House'}</button>
+        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+          <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Cancel</button>
+          <button onClick={submit} disabled={saving} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Add House'}</button>
         </div>
       </div>
     </div>
@@ -1036,15 +1036,15 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
     setSaving(false);
   };
 
-  const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm';
-  const labelCls = 'block text-xs font-semibold text-slate-500 mb-1';
+  const inputCls = 'w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-sm';
+  const labelCls = 'block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-start justify-center overflow-y-auto p-4 print:hidden">
-      <div className="bg-white rounded-2xl w-full max-w-4xl my-6 shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+      <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-4xl my-6 shadow-xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="font-bold text-lg">{isPurchase ? 'New Purchase Invoice' : 'New Sale Invoice'}</div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-4">
           {/* House + branch */}
@@ -1063,7 +1063,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
               ) : (
                 <div className="space-y-2">
                   <input value={newHouse.name} onChange={(e) => setNewHouse({ ...newHouse, name: e.target.value })} placeholder="New house name *" className={inputCls} />
-                  <button onClick={() => setHouseMode('existing')} className="text-xs text-blue-600 hover:underline">← Back to registered houses</button>
+                  <button onClick={() => setHouseMode('existing')} className="text-xs text-emerald-700 dark:text-emerald-400 hover:underline">← Back to registered houses</button>
                 </div>
               )}
             </div>
@@ -1092,18 +1092,18 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm font-bold">Products on this Invoice</span>
-              <button onClick={() => setLines([...lines, blankLine()])} className="text-sm text-blue-600 font-semibold flex items-center gap-1"><Plus size={15} /> Add Another Product</button>
+              <button onClick={() => setLines([...lines, blankLine()])} className="text-sm text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1"><Plus size={15} /> Add Another Product</button>
             </div>
             <div className="space-y-3">
               {lines.map((l, i) => (
-                <div key={i} className="border border-slate-200 rounded-xl p-3 space-y-2 bg-slate-50/50">
+                <div key={i} className="border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2 bg-slate-50/50">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-400">#{i + 1}</span>
                     {!isPurchase && (
                       <select value="" onChange={(e) => {
                         const s = stock.find((x: StockItem) => String(x.id) === e.target.value);
                         if (s) pickStock(i, s);
-                      }} className="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-white">
+                      }} className="flex-1 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-navy-900">
                         <option value="">Pick from partner stock (in-stock serials)…</option>
                         {stock.filter((s: StockItem) => !usedSerials.has(s.serial_number) || s.serial_number === l.serials[0]).map((s: StockItem) => (
                           <option key={s.id} value={s.id}>{s.product_name} — SN: {s.serial_number} (from {s.house_name})</option>
@@ -1111,7 +1111,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                       </select>
                     )}
                     {lines.length > 1 && (
-                      <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="p-1.5 rounded-md hover:bg-red-50 text-red-500 ml-auto"><Trash2 size={15} /></button>
+                      <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="p-1.5 rounded-md hover:bg-red-50 dark:bg-red-950/40 text-red-500 ml-auto"><Trash2 size={15} /></button>
                     )}
                   </div>
                   <div className="grid md:grid-cols-12 gap-2">
@@ -1120,7 +1120,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                         onChange={(e) => { setLine(i, { productName: e.target.value, productId: null }); if (isPurchase) { setPickerFor(i); picker.setSearch(e.target.value); } }}
                         onFocus={() => { if (isPurchase) { setPickerFor(i); picker.setSearch(l.productName); } }} className={inputCls} />
                       {isPurchase && pickerFor === i && l.productName.trim() && (
-                        <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                        <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg max-h-56 overflow-auto">
                           {picker.search !== l.productName || (picker.searching && picker.products.length === 0) ? (
                             <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>
                           ) : picker.searchError ? (
@@ -1130,7 +1130,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                           ) : (
                             <>
                               {picker.products.slice(0, 8).map((p: any) => (
-                                <button key={p.id} onClick={() => pickProduct(i, p)} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50">
+                                <button key={p.id} onClick={() => pickProduct(i, p)} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                                   <span className="font-medium">{p.name}</span>
                                   <span className="block text-xs text-slate-400">{p.brand_name} · {p.category_name} · Cost {tk(p.purchase_cost || p.selling_price)}</span>
                                 </button>
@@ -1144,45 +1144,45 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
                     {isPurchase ? (
                       <input value={l.serials[0] || ''} placeholder={l.quantity > 1 ? 'Serial 1 *' : 'Serial number *'} onChange={(e) => {
                         const serials = [...l.serials]; serials[0] = e.target.value; setLine(i, { serials });
-                      }} className="md:col-span-3 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                      }} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     ) : (
-                      <input value={l.serials[0] || ''} placeholder="Serial number *" onChange={(e) => setLine(i, { serials: [e.target.value] })} className="md:col-span-3 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                      <input value={l.serials[0] || ''} placeholder="Serial number *" onChange={(e) => setLine(i, { serials: [e.target.value] })} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     )}
                     <input type="number" min={1} value={l.quantity} onChange={(e) => {
                       const q = Math.max(1, Number(e.target.value) || 1);
                       const serials = Array.from({ length: q }, (_, k) => l.serials[k] || '');
                       setLine(i, { quantity: q, serials });
-                    }} className="md:col-span-1 border border-slate-200 rounded-lg px-3 py-2 text-sm" title="Quantity" />
+                    }} className="md:col-span-1 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" title="Quantity" />
                     {isPurchase ? (
-                      <input type="number" min={0} value={l.unitCost || ''} placeholder="Unit cost" onChange={(e) => setLine(i, { unitCost: Number(e.target.value) || 0 })} className="md:col-span-2 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                      <input type="number" min={0} value={l.unitCost || ''} placeholder="Unit cost" onChange={(e) => setLine(i, { unitCost: Number(e.target.value) || 0 })} className="md:col-span-2 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     ) : (
-                      <input type="number" min={0} value={l.unitPrice || ''} placeholder="Sale price" onChange={(e) => setLine(i, { unitPrice: Number(e.target.value) || 0 })} className="md:col-span-2 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                      <input type="number" min={0} value={l.unitPrice || ''} placeholder="Sale price" onChange={(e) => setLine(i, { unitPrice: Number(e.target.value) || 0 })} className="md:col-span-2 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     )}
                     <div className="md:col-span-1 self-center text-right font-semibold text-sm">{tk(lineTotal(l))}</div>
                   </div>
                   {isPurchase && l.quantity > 1 && (
-                    <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                    <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-semibold text-slate-500">Serial numbers — one per unit ({l.quantity})</span>
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Serial numbers — one per unit ({l.quantity})</span>
                         <button type="button" onClick={() => {
                           const code = (l.productName || 'ITEM').replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).join('-').toUpperCase() || 'ITEM';
                           const serials = Array.from({ length: l.quantity }, (_, k) => `GEN-${code}-${String(k + 1).padStart(3, '0')}`);
                           setLine(i, { serials });
-                        }} className="text-xs font-semibold text-blue-600 hover:underline">Generate serials</button>
+                        }} className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">Generate serials</button>
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                         {l.serials.map((s, k) => (
                           <input key={k} value={s} placeholder={`Serial ${k + 1} *`} onChange={(e) => {
                             const serials = [...l.serials]; serials[k] = e.target.value; setLine(i, { serials });
-                          }} className="border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                          }} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs font-mono" />
                         ))}
                       </div>
                     </div>
                   )}
                   <div className="grid md:grid-cols-3 gap-2">
-                    <input value={l.brand} placeholder="Brand" onChange={(e) => setLine(i, { brand: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs" />
-                    <input value={l.category} placeholder="Category" onChange={(e) => setLine(i, { category: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs" />
-                    <input value={l.warranty} placeholder="Warranty" onChange={(e) => setLine(i, { warranty: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs" />
+                    <input value={l.brand} placeholder="Brand" onChange={(e) => setLine(i, { brand: e.target.value })} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 text-xs" />
+                    <input value={l.category} placeholder="Category" onChange={(e) => setLine(i, { category: e.target.value })} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 text-xs" />
+                    <input value={l.warranty} placeholder="Warranty" onChange={(e) => setLine(i, { warranty: e.target.value })} className="border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 text-xs" />
                   </div>
                 </div>
               ))}
@@ -1207,13 +1207,13 @@ function InvoiceFormModal({ mode, houses, branches, stock, onClose, onSaved }: a
           <div><span className={labelCls}>Notes</span>
             <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></div>
 
-          <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3">
+          <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-3">
             <div className="text-sm">Invoice Total: <b className="text-lg">{tk(invoiceTotal)}</b>
-              {isLend && <span className="text-slate-500"> · Due after this payment: <b className="text-red-600">{tk(Math.max(0, invoiceTotal - (Number(paidAmount) || 0)))}</b></span>}
+              {isLend && <span className="text-slate-500 dark:text-slate-400"> · Due after this payment: <b className="text-red-600 dark:text-red-400">{tk(Math.max(0, invoiceTotal - (Number(paidAmount) || 0)))}</b></span>}
             </div>
             <div className="flex gap-2">
-              <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Cancel</button>
-              <button onClick={submit} disabled={saving} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50">
+              <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Cancel</button>
+              <button onClick={submit} disabled={saving} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
                 {saving ? 'Saving…' : isPurchase ? 'Record Purchase' : 'Record Sale'}
               </button>
             </div>
@@ -1324,11 +1324,11 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
   const poDue = (po: any) => Math.max(0,
     Number(po.total_amount || 0) + Number(po.transport_cost || 0) + Number(po.other_cost || 0) - Number(po.paid_amount || 0));
 
-  const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm';
+  const inputCls = 'w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-sm';
   return (
     <div className="space-y-3">
       {canBuy && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
+        <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
           <div className="font-bold mb-3 flex items-center gap-2"><Truck size={16} /> New Distributor Purchase Order</div>
           <div className="grid md:grid-cols-6 gap-3">
             <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })} className={inputCls}>
@@ -1342,7 +1342,7 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
             <input type="number" min={0} placeholder={items.length ? `Total ${tk(itemsTotal)} (from items)` : 'Total amount'} value={items.length ? '' : form.totalAmount} disabled={items.length > 0} onChange={(e) => setForm({ ...form, totalAmount: e.target.value })} className={inputCls} />
             <input type="number" min={0} placeholder="Paid amount" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} className={inputCls} />
             <input type="number" min={0} placeholder="Transport cost" value={form.transportCost} onChange={(e) => setForm({ ...form, transportCost: e.target.value })} className={inputCls} />
-            <button onClick={create} disabled={saving} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Create PO'}</button>
+            <button onClick={create} disabled={saving} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Create PO'}</button>
           </div>
 
           {/* Optional line items: with items, the total is computed
@@ -1358,7 +1358,7 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                     }}
                     onFocus={() => { setPickerFor(i); picker.setSearch(it.productName); }} className={inputCls} />
                   {pickerFor === i && it.productName.trim() && !it.productId && (
-                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg max-h-56 overflow-auto">
                       {picker.search !== it.productName || (picker.searching && picker.products.length === 0) ? (
                         <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>
                       ) : picker.searchError ? (
@@ -1369,7 +1369,7 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                         <button key={prod.id} onClick={() => {
                           setItems(items.map((x, j) => (j === i ? { ...x, productId: prod.id, productName: prod.name, unitCost: x.unitCost || Number(prod.purchase_cost || 0) } : x)));
                           setPickerFor(null); picker.setSearch('');
-                        }} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50">
+                        }} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
                           <span className="font-medium">{prod.name}</span>
                           <span className="block text-xs text-slate-400">{prod.brand_name} · {prod.category_name} · Cost {tk(prod.purchase_cost || prod.selling_price)}</span>
                         </button>
@@ -1379,16 +1379,16 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                 </div>
                 <input type="number" min={1} value={it.quantity} title="Quantity"
                   onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : x)))}
-                  className="md:col-span-2 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                  className="md:col-span-2 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                 <input type="number" min={0} value={it.unitCost || ''} placeholder="Unit cost"
                   onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, unitCost: Number(e.target.value) || 0 } : x)))}
-                  className="md:col-span-2 border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                  className="md:col-span-2 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                 <div className="md:col-span-1 text-right font-semibold text-sm">{tk(it.quantity * it.unitCost)}</div>
-                <button onClick={() => setItems(items.filter((_, j) => j !== i))} title="Remove item" className="md:col-span-1 p-1.5 rounded-md hover:bg-red-50 text-red-500 justify-self-end"><Trash2 size={15} /></button>
+                <button onClick={() => setItems(items.filter((_, j) => j !== i))} title="Remove item" className="md:col-span-1 p-1.5 rounded-md hover:bg-red-50 dark:bg-red-950/40 text-red-500 justify-self-end"><Trash2 size={15} /></button>
               </div>
             ))}
             <button onClick={() => setItems([...items, { productId: null, productName: '', quantity: 1, unitCost: 0 }])}
-              className="text-sm text-blue-600 font-semibold flex items-center gap-1"><Plus size={15} /> Add Item</button>
+              className="text-sm text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1"><Plus size={15} /> Add Item</button>
             {items.length > 0 && <span className="text-xs text-slate-400 ml-2">Total {tk(itemsTotal)} computed from items; stock is added when the PO is marked Received.</span>}
           </div>
 
@@ -1396,11 +1396,11 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
           {suppliers.length === 0 && <div className="text-xs text-amber-600 mt-2">No active suppliers — add one under Suppliers before creating a PO.</div>}
         </div>
       )}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <th className="px-4 py-3 font-semibold">PO No</th>
                 <th className="px-4 py-3 font-semibold">Supplier</th>
                 <th className="px-4 py-3 font-semibold">Branch</th>
@@ -1416,7 +1416,7 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                 const st = normStatus(po.status);
                 const next = NEXT[st] || [];
                 return (
-                <tr key={po.id} className="border-t border-slate-100">
+                <tr key={po.id} className="border-t border-slate-100 dark:border-slate-800">
                   <td className="px-4 py-3">
                     <div className="font-semibold">{po.po_number}</div>
                     {Number(po.item_count || 0) > 0 && (
@@ -1424,23 +1424,23 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                     )}
                   </td>
                   <td className="px-4 py-3">{po.supplier_name}</td>
-                  <td className="px-4 py-3 text-slate-500">{po.branch_name}</td>
+                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{po.branch_name}</td>
                   <td className="px-4 py-3 text-right font-semibold">{tk(po.total_amount)}</td>
                   <td className="px-4 py-3 text-right text-emerald-600">{tk(po.paid_amount)}</td>
-                  <td className="px-4 py-3 text-right text-red-600 font-semibold">{tk(poDue(po))}</td>
+                  <td className="px-4 py-3 text-right text-red-600 dark:text-red-400 font-semibold">{tk(poDue(po))}</td>
                   <td className="px-4 py-3">
                     {canManage && next.length > 0 ? (
-                      <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
+                      <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
                         <option value={st}>{LABEL[st] || st}</option>
                         {next.map((n) => <option key={n} value={n}>{LABEL[n]}</option>)}
                       </select>
                     ) : (
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${st === 'received' ? 'bg-emerald-100 text-emerald-700' : st === 'cancelled' ? 'bg-slate-100 text-slate-500' : st === 'partial' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${st === 'received' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : st === 'cancelled' ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' : st === 'partial' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-blue-100 text-blue-700'}`}>
                         {LABEL[st] || st}
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-slate-500">{fmtDate(po.created_at)}</td>
+                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{fmtDate(po.created_at)}</td>
                 </tr>
                 );
               })}

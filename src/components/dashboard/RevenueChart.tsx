@@ -126,8 +126,8 @@ export default function RevenueChart({
 
   return (
     <ChartCard
-      title="Revenue Overview"
-      subtitle="Trend scaled to total revenue"
+      title="How is revenue trending?"
+      subtitle="Sample curve only — daily sales history is not wired up yet. Scaled to the real total below."
       className="h-full"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -139,14 +139,14 @@ export default function RevenueChart({
             {formatBDT(rangeTotal)}
           </span>
           <span
-            className="paces-badge"
+            className="rounded border px-2 py-0.5 text-[11px] font-semibold"
             style={{
-              background: 'var(--pa-warning-soft)',
+              borderColor: 'var(--pa-warning)',
               color: 'var(--pa-warning)',
             }}
             title="Daily history is not wired up yet — the curve is sample data scaled to real totals"
           >
-            Sample data
+            Sample — not real daily sales
           </span>
         </div>
 
@@ -196,10 +196,7 @@ export default function RevenueChart({
           colors: [...CHART_COLORS],
           dataLabels: { enabled: false },
           stroke: { curve: 'smooth', width: 2 },
-          fill: {
-            type: 'gradient',
-            gradient: { opacityFrom: 0.35, opacityTo: 0.03, stops: [0, 100] },
-          },
+          fill: { type: 'solid', opacity: 0.12 },
           legend: {
             show: series.length > 1,
             position: 'top',
@@ -232,13 +229,13 @@ export default function RevenueChart({
         style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text-muted)' }}
       >
         <span>
-          Peak / {RANGES[range].unit}:{' '}
+          Sample peak / {RANGES[range].unit}:{' '}
           <strong className="paces-tabular" style={{ color: 'var(--pa-text)' }}>
             {formatBDT(peak)}
           </strong>
         </span>
         <span>
-          Average / {RANGES[range].unit}:{' '}
+          Sample average / {RANGES[range].unit}:{' '}
           <strong className="paces-tabular" style={{ color: 'var(--pa-text)' }}>
             {formatBDT(average)}
           </strong>

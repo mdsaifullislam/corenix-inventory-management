@@ -22,7 +22,7 @@ export function ProductGridSkeleton({ count = 10, cols = 'grid-cols-2 sm:grid-co
 
 export function HomeSkeleton() {
   return (
-    <div className="animate-pulse" aria-label="Loading">
+    <div className="animate-pulse motion-reduce:animate-none" aria-label="Loading">
       <div className="mx-auto max-w-7xl px-4 pt-4">
         <div className={`aspect-[21/9] w-full ${bar}`} />
       </div>
@@ -40,7 +40,7 @@ export function HomeSkeleton() {
 
 export function ListingSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl animate-pulse px-4 py-6" aria-label="Loading">
+    <div className="mx-auto max-w-7xl animate-pulse motion-reduce:animate-none px-4 py-6" aria-label="Loading">
       <div className={`h-4 w-72 ${bar}`} />
       <div className={`mt-3 h-8 w-80 ${bar}`} />
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -60,7 +60,7 @@ export function ListingSkeleton() {
 
 export function ProductDetailSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl animate-pulse px-4 py-6" aria-label="Loading">
+    <div className="mx-auto max-w-7xl animate-pulse motion-reduce:animate-none px-4 py-6" aria-label="Loading">
       <div className={`h-4 w-96 max-w-full ${bar}`} />
       <div className="mt-5 grid grid-cols-1 gap-8 lg:grid-cols-2">
         <div>
@@ -98,7 +98,7 @@ export function ProductDetailSkeleton() {
 
 export function OfferListSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl animate-pulse px-4 py-6" aria-label="Loading">
+    <div className="mx-auto max-w-7xl animate-pulse motion-reduce:animate-none px-4 py-6" aria-label="Loading">
       <div className={`h-4 w-40 ${bar}`} />
       <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
@@ -123,7 +123,7 @@ export function OfferListSkeleton() {
 
 export function OfferDetailSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl animate-pulse px-4 py-6" aria-label="Loading">
+    <div className="mx-auto max-w-7xl animate-pulse motion-reduce:animate-none px-4 py-6" aria-label="Loading">
       <div className={`h-4 w-56 ${bar}`} />
       <div className={`mt-4 aspect-[21/9] w-full ${bar}`} />
       <div className={`mx-auto mt-6 h-8 w-72 ${bar}`} />
@@ -142,7 +142,7 @@ export function OfferDetailSkeleton() {
 
 export function CartSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl animate-pulse px-4 py-6" aria-label="Loading">
+    <div className="mx-auto max-w-7xl animate-pulse motion-reduce:animate-none px-4 py-6" aria-label="Loading">
       <div className={`h-8 w-48 ${bar}`} />
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
@@ -176,7 +176,7 @@ export function CartSkeleton() {
 
 export function FormSkeleton() {
   return (
-    <div className="mx-auto max-w-md animate-pulse px-4 py-10" aria-label="Loading">
+    <div className="mx-auto max-w-md animate-pulse motion-reduce:animate-none px-4 py-10" aria-label="Loading">
       <div className={`mx-auto h-8 w-48 ${bar}`} />
       <div className="mt-8 space-y-4">
         {Array.from({ length: 3 }).map((_, i) => (
@@ -199,7 +199,7 @@ export function FormSkeleton() {
  *  max-w-3xl, py-12, one rounded-3xl article card. */
 export function ArticleSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-3xl animate-pulse px-4 py-12" aria-label="Loading">
+    <div className="mx-auto w-full max-w-3xl animate-pulse motion-reduce:animate-none px-4 py-12" aria-label="Loading">
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
         <div className={`h-9 w-64 max-w-full ${bar}`} />
         <div className="mt-6 space-y-4">
@@ -225,7 +225,7 @@ export function ArticleSkeleton() {
  *  lg 7/5 auth card + side panel grid shown to signed-out visitors. */
 export function AccountSkeleton() {
   return (
-    <div className="animate-pulse px-4 py-10 sm:px-6 lg:px-8" aria-label="Loading">
+    <div className="animate-pulse motion-reduce:animate-none px-4 py-10 sm:px-6 lg:px-8" aria-label="Loading">
       <div className="mx-auto max-w-5xl">
         <div className={`h-4 w-40 ${bar}`} />
         <div className={`mt-2 h-10 w-96 max-w-full ${bar}`} />
@@ -261,7 +261,7 @@ export function AccountSkeleton() {
  *  sm 2-col fields, textarea, submit. */
 export function ComplaintSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-3xl animate-pulse px-4 py-12" aria-label="Loading">
+    <div className="mx-auto w-full max-w-3xl animate-pulse motion-reduce:animate-none px-4 py-12" aria-label="Loading">
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
         <div className="flex items-start gap-4">
           <div className={`h-12 w-12 shrink-0 rounded-2xl ${bar}`} />
@@ -297,7 +297,7 @@ export function ComplaintSkeleton() {
  *  with sm 2-col amount/bank fields and the Calculate button. */
 export function EmiCalculatorSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-2xl animate-pulse px-4 py-12 sm:py-16" aria-label="Loading">
+    <div className="mx-auto w-full max-w-2xl animate-pulse motion-reduce:animate-none px-4 py-12 sm:py-16" aria-label="Loading">
       <div className={`h-7 w-44 ${bar}`} />
       <div className="mt-8 rounded-2xl border border-slate-200 p-6 dark:border-slate-800 sm:p-8">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -318,7 +318,7 @@ export function EmiCalculatorSkeleton() {
  *  then the lg 12-col device-picker / summary grid. */
 export function UpsCalculatorSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-7xl animate-pulse space-y-10 px-4 py-8 lg:py-12" aria-label="Loading">
+    <div className="mx-auto w-full max-w-7xl animate-pulse motion-reduce:animate-none space-y-10 px-4 py-8 lg:py-12" aria-label="Loading">
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-10">
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
           <div className="w-full max-w-2xl space-y-4">
@@ -361,7 +361,7 @@ export function UpsCalculatorSkeleton() {
  *  search row, then the max-w-2xl service-request form card. */
 export function RmaSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-7xl animate-pulse space-y-12 px-4 py-8" aria-label="Loading">
+    <div className="mx-auto w-full max-w-7xl animate-pulse motion-reduce:animate-none space-y-12 px-4 py-8" aria-label="Loading">
       <div className="mx-auto max-w-3xl space-y-4 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-10">
         <div className={`mx-auto h-12 w-12 rounded-2xl ${bar}`} />
         <div className={`mx-auto h-9 w-80 max-w-full ${bar}`} />
@@ -391,7 +391,7 @@ export function RmaSkeleton() {
 /** Stores: max-w-7xl, py-12, centred header, md 2-col branch cards. */
 export function StoresSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-7xl animate-pulse space-y-12 px-4 py-12" aria-label="Loading">
+    <div className="mx-auto w-full max-w-7xl animate-pulse motion-reduce:animate-none space-y-12 px-4 py-12" aria-label="Loading">
       <div className="mx-auto max-w-2xl space-y-3">
         <div className={`mx-auto h-4 w-44 ${bar}`} />
         <div className={`mx-auto h-10 w-full max-w-lg ${bar}`} />

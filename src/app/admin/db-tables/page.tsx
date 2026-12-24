@@ -12,10 +12,10 @@ export default function AdminDbTablesPage() {
   return (
     <div className="space-y-4 min-w-0">
       <div>
-        <span className="text-xs font-bold uppercase tracking-wider text-brand-400">
+        <span className="text-xs font-bold uppercase tracking-wide text-brand-400">
           System
         </span>
-        <h1 className="text-2xl font-black" style={{ color: 'var(--pa-text)' }}>
+        <h1 className="text-2xl font-bold" style={{ color: 'var(--pa-text)' }}>
           Database Tables
         </h1>
         <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>

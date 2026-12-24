@@ -67,7 +67,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
         className={`flex flex-1 min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred ? 'pointer-events-none select-none blur-[6px]' : ''}`}
       >
         {isCallForPrice ? (
-          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-[#2340D0] dark:text-[#4F6BEA]">Call for Price</span>
+          <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-[#047857] dark:text-[#34D399]">Call for Price</span>
         ) : isOutOfStock ? (
           <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-rose-500">Out of Stock</span>
         ) : (
@@ -82,7 +82,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
               </span>
             )}
             {adjustment !== 0 && (
-              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${adjustment > 0 ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'}`}>
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${adjustment > 0 ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'}`}>
                 {adjustment > 0 ? `+${fmt(adjustment)}` : `−${fmt(Math.abs(adjustment))}`} for selected options
               </span>
             )}
@@ -96,7 +96,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           <Link
             href={emiHref}
             aria-label="View EMI options for this product"
-            className="inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-full border border-purple-300 bg-purple-50 px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-purple-700 shadow-sm transition-all duration-200 hover:-translate-y-px hover:border-purple-400 hover:bg-purple-100 hover:shadow active:translate-y-0 dark:border-purple-500/40 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
+            className="inline-flex h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-full border border-purple-300 bg-purple-50 px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-purple-700 transition-colors hover:border-purple-400 hover:bg-purple-100 dark:border-purple-500/40 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
           >
             <CreditCard className="h-5 w-5 [@media(min-width:1024px)_and_(max-height:920px)]:h-4 [@media(min-width:1024px)_and_(max-height:920px)]:w-4" aria-hidden="true" />
             <span>View EMI Options</span>
@@ -125,7 +125,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
       {priceBlurred && (
         <>
           <span className="sr-only">Price revealed when the offer starts</span>
-          <span className="-mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-300">
+          <span className="-mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] dark:text-[#34D399]">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
             Price reveals at launch
           </span>
@@ -155,7 +155,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
                       onClick={() => variant.select(group.id, null)}
                       className={`px-3 h-9 rounded-lg border text-sm font-medium transition-all ${
                         selectedId == null
-                          ? 'border-[#2340D0] bg-[#2340D0]/5 text-[#2340D0] dark:border-[#4F6BEA] dark:text-[#4F6BEA]'
+                          ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
                           : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-400'
                       }`}
                     >
@@ -189,8 +189,8 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
                         onClick={() => variant.select(group.id, group.is_required ? v.id : isActive ? null : v.id)}
                         className={`flex items-center gap-1.5 pl-3 pr-3 h-9 rounded-lg border text-sm font-medium transition-all ${
                           isActive
-                            ? 'border-[#2340D0] bg-[#2340D0] text-white shadow-sm dark:border-[#4F6BEA] dark:bg-[#4F6BEA]'
-                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 hover:border-[#2340D0] hover:text-[#2340D0] dark:hover:border-[#4F6BEA]'
+                            ? 'border-[#047857] bg-[#047857] text-white dark:border-[#34D399] dark:bg-[#34D399]'
+                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 hover:border-[#047857] hover:text-[#047857] dark:hover:border-[#34D399]'
                         }`}
                       >
                         {v.image_url && (

@@ -79,13 +79,6 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
         className="relative w-full aspect-square lg:aspect-auto lg:h-[420px] xl:h-[470px] 2xl:aspect-square 2xl:h-auto [@media(min-width:1024px)_and_(max-height:920px)]:aspect-auto [@media(min-width:1024px)_and_(max-height:920px)]:h-[350px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
         onClick={() => setIsZoomed(true)}
       >
-        {/* Earn Points ribbon */}
-        <div className="absolute -left-8 top-6 w-32 flex items-center justify-center z-10 pointer-events-none" style={{ transform: 'rotate(-45deg)' }}>
-          <div className="bg-[#B8400A] text-white font-bold text-[9px] tracking-wider uppercase py-1 px-6 shadow-md whitespace-nowrap">
-            EARN 200 POINTS
-          </div>
-        </div>
-
         <OptimizedImage
           src={displayImage || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80'}
           alt={product.name}
@@ -93,13 +86,13 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
           height={800}
           sizes="(max-width: 1024px) 80vw, (max-width: 1536px) 500px, 560px"
           priority
-          className="w-4/5 h-4/5 lg:w-[88%] lg:h-[88%] object-contain group-hover:scale-105 transition-transform duration-300"
+          className="w-4/5 h-4/5 lg:w-[88%] lg:h-[88%] object-contain"
         />
 
         {/* Zoom button */}
         <button
           type="button"
-          className="absolute bottom-3 right-3 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white shadow-sm"
+          className="absolute bottom-3 right-3 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white"
           onClick={(e) => { e.stopPropagation(); setIsZoomed(true); }}
         >
           <Maximize2 className="w-4 h-4" />
@@ -116,7 +109,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
               onClick={() => setSelectedImage(img.image_url)}
               className={`w-[72px] h-[72px] lg:w-16 lg:h-16 xl:w-[68px] xl:h-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:w-12 [@media(min-width:1024px)_and_(max-height:920px)]:h-12 rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center transition-all ${
                 displayImage === img.image_url
-                  ? 'border-[#2340D0] dark:border-[#4F6BEA]'
+                  ? 'border-[#047857] dark:border-[#34D399]'
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
               }`}
             >
@@ -159,7 +152,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
             type="button"
             aria-label="Close"
             onClick={() => setIsZoomed(false)}
-            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/25"
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
           >
             <X className="h-6 w-6" />
           </button>
@@ -170,7 +163,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
                 type="button"
                 aria-label="Previous photo"
                 onClick={(e) => { e.stopPropagation(); stepZoom(-1); }}
-                className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/25 sm:left-5"
+                className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70 sm:left-5"
               >
                 <ChevronLeft className="h-6 w-6" />
               </button>
@@ -178,12 +171,12 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
                 type="button"
                 aria-label="Next photo"
                 onClick={(e) => { e.stopPropagation(); stepZoom(1); }}
-                className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/25 sm:right-5"
+                className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70 sm:right-5"
               >
                 <ChevronRight className="h-6 w-6" />
               </button>
               {zoomIndex !== -1 && (
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md bg-black/50 px-2.5 py-1 text-xs font-semibold text-white">
                   {zoomIndex + 1} / {images.length}
                 </div>
               )}

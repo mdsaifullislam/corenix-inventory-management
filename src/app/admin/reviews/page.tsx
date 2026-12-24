@@ -64,7 +64,7 @@ export default function AdminReviewsPage() {
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${tab === t ? 'bg-[#2340D0] text-white' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700'}`}
+            className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${tab === t ? 'bg-[#047857] text-white' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700'}`}
           >
             {t}
           </button>

@@ -73,7 +73,7 @@ export default function ProductSpecialPrices({ productId, sellingPrice }: { prod
 
   if (!productId) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-4 text-xs text-slate-400">
+      <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900 p-4 text-xs text-slate-400">
         <span className="font-bold text-slate-200">Scheduled Special Prices</span> — save the product
         first, then reopen it to add special prices with a schedule and priority.
       </div>
@@ -223,7 +223,7 @@ export default function ProductSpecialPrices({ productId, sellingPrice }: { prod
         </div>
         {entry && (
           <div className="mt-2 flex items-center gap-2">
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${statusStyles[entry.status]}`}>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${statusStyles[entry.status]}`}>
               {entry.status}
             </span>
             {entry.id === liveWinnerId && (
@@ -243,10 +243,10 @@ export default function ProductSpecialPrices({ productId, sellingPrice }: { prod
   };
 
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
+    <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
       <div>
         <h4 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-          <BadgePercent className="h-4 w-4 text-orange-500" /> Scheduled Special Prices
+          <BadgePercent className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Scheduled Special Prices
         </h4>
         <p className="mt-1 text-[11px] text-slate-500">
           Add special prices with their own schedule. Empty start = starts now, empty end = no end.

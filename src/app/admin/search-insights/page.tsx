@@ -53,10 +53,10 @@ export default async function AdminSearchInsightsPage({
   return (
     <div className="space-y-6">
       <div>
-        <span className="text-xs font-bold uppercase tracking-wider text-brand-400">
+        <span className="text-xs font-bold uppercase tracking-wide text-brand-400">
           Search Quality
         </span>
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
           Search Insights
         </h1>
         <p className="text-xs text-slate-400 mt-1">
@@ -69,7 +69,7 @@ export default async function AdminSearchInsightsPage({
 
       <SearchDebugForm initialQuery={debugQuery} />
 
-      <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
+      <div className="p-6 rounded-xl bg-navy-900 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-400" />
@@ -85,7 +85,7 @@ export default async function AdminSearchInsightsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wider">
+                <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wide">
                   <th className="py-3 px-4">Query</th>
                   <th className="py-3 px-4 text-center">Searches</th>
                   <th className="py-3 px-4">Last Searched</th>
@@ -119,7 +119,7 @@ export default async function AdminSearchInsightsPage({
         )}
       </div>
 
-      <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
+      <div className="p-6 rounded-xl bg-navy-900 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <SpellCheck className="w-4 h-4 text-emerald-400" />
@@ -135,7 +135,7 @@ export default async function AdminSearchInsightsPage({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wider">
+                <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wide">
                   <th className="py-3 px-4">Typed</th>
                   <th className="py-3 px-4">Corrected To</th>
                   <th className="py-3 px-4 text-center">Searches</th>

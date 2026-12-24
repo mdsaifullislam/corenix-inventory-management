@@ -102,7 +102,7 @@ function OptionGroup<T extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="paces-label pb-2">{title}</legend>
+      <legend className="pb-2 text-[11px] font-semibold" style={{ color: 'var(--pa-text-muted)' }}>{title}</legend>
       <div
         className="grid gap-2"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -118,7 +118,7 @@ function OptionGroup<T extends string>({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(opt.value)}
-              className="paces-focus relative rounded-xl p-1.5 text-center transition-all duration-200 hover:-translate-y-0.5"
+              className="paces-focus relative rounded-lg p-1.5 text-center"
               style={{
                 border: `2px solid ${selected ? 'var(--pa-primary)' : 'var(--pa-border)'}`,
                 background: selected ? 'var(--pa-primary-soft)' : 'var(--pa-surface)',
@@ -133,7 +133,7 @@ function OptionGroup<T extends string>({
               </span>
               {selected && (
                 <span
-                  className="absolute -end-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-white shadow"
+                  className="absolute -end-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-white"
                   style={{ background: 'var(--pa-primary)' }}
                   aria-hidden="true"
                 >
@@ -217,7 +217,7 @@ export default function ThemeCustomizer() {
         onClick={() => setOpen(true)}
         aria-label="Open theme customizer"
         title="Theme customizer"
-        className="paces-focus fixed end-5 top-1/2 z-40 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white shadow-lg transition-transform duration-200 hover:rotate-45 print:hidden"
+        className="paces-focus fixed end-5 top-1/2 z-40 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-white shadow-sm print:hidden"
         style={{ background: 'var(--pa-primary)' }}
       >
         <Settings2 className="h-5 w-5" aria-hidden="true" />
@@ -225,7 +225,7 @@ export default function ThemeCustomizer() {
 
       {open && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[60] bg-slate-900/45"
           onClick={() => setOpen(false)}
           aria-hidden="true"
         />
@@ -363,7 +363,7 @@ export default function ThemeCustomizer() {
             ]}
           />
           <fieldset>
-            <legend className="paces-label pb-1">Sidebar Extras</legend>
+            <legend className="pb-1 text-[11px] font-semibold" style={{ color: 'var(--pa-text-muted)' }}>Sidebar Extras</legend>
             <Toggle
               label="Show sidebar user info"
               checked={showSidebarUser}

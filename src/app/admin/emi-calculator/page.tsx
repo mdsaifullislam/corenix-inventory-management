@@ -178,7 +178,7 @@ export default function AdminEmiCalculatorPage() {
       </p>
 
       {/* Global settings */}
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-navy-900">
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-navy-900">
         <label className="flex items-center justify-between gap-4">
           <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             Calculator enabled
@@ -247,7 +247,7 @@ export default function AdminEmiCalculatorPage() {
         {banks.map((bank, index) => (
           <section
             key={bank._key}
-            className={`rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-navy-900 ${
+            className={`rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-navy-900 ${
               bank.enabled ? '' : 'opacity-60'
             }`}
           >
@@ -337,7 +337,7 @@ export default function AdminEmiCalculatorPage() {
           </section>
         ))}
         {banks.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400 dark:border-slate-700">
+          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400 dark:border-slate-700">
             No banks yet — add one above.
           </p>
         )}
@@ -348,7 +348,7 @@ export default function AdminEmiCalculatorPage() {
       <button
         type="submit"
         disabled={saving}
-        className="mt-6 flex items-center gap-2 rounded-lg bg-[#2340D0] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+        className="mt-6 flex items-center gap-2 rounded-lg bg-[#047857] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
       >
         <Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save EMI Settings'}
       </button>

@@ -77,12 +77,12 @@
   --text-subtle: #64748b;
   --text-inverse: #FFFFFF;
   --text-disabled: #959FAF;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-active: #1e40af;
-  --primary-soft: #e3edfd;
+  --primary: #059669;
+  --primary-hover: #047857;
+  --primary-active: #065f46;
+  --primary-soft: #ecfdf5;
   --primary-on: #FFFFFF;
-  --link: #1d4ed8;
+  --link: #047857;
   --accent: #ea580c;
   --accent-hover: #c2410c;
   --accent-soft: #ffedd5;
@@ -138,10 +138,10 @@
   --text-subtle: #7b8aa3;
   --text-inverse: #0a1120;
   --text-disabled: #5b6a84;
-  --primary: #6ea8fe;
-  --primary-hover: #93bfff;
-  --primary-active: #4f8ef7;
-  --primary-soft: rgba(110, 168, 254, 0.14);
+  --primary: #34d399;
+  --primary-hover: #6ee7b7;
+  --primary-active: #10b981;
+  --primary-soft: rgba(52, 211, 153, 0.14);
   --primary-on: #FFFFFF;
   --link: #93bfff;
   --accent: #fb923c;
@@ -198,10 +198,10 @@
   --text-subtle: #687284;
   --text-inverse: #FFFFFF;
   --text-disabled: #959FAF;
-  --primary: #2340D0;
-  --primary-hover: #1B32A8;
-  --primary-active: #172A85;
-  --primary-soft: #EEF1FD;
+  --primary: #047857;
+  --primary-hover: #065f46;
+  --primary-active: #064e3b;
+  --primary-soft: #ecfdf5;
   --primary-on: #FFFFFF;
   --link: #2340D0;
   --accent: #B8400A;
@@ -1938,25 +1938,6 @@ html:not(.dark) .product-manager textarea::placeholder {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-subtle);
-}
-
-/* Glassmorphism helpers */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-}
-.dark .glass-panel {
-  background: rgba(21, 28, 49, 0.85);
-  border: 1px solid var(--border);
-}
-
-.glow-brand {
-  box-shadow: 0 0 25px -5px rgba(35, 64, 208, 0.25);
-}
-.dark .glow-brand {
-  box-shadow: 0 0 25px -5px rgba(79, 107, 234, 0.3);
 }
 
 /* Reduced Motion */

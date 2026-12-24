@@ -28,6 +28,7 @@ import {
   Cpu,
   FileText,
   Users,
+  Check,
 } from 'lucide-react';
 import NotificationDropdown from '@/components/admin/NotificationDropdown';
 import { useAdminTheme, type ColorScheme } from '@/lib/theme-store';
@@ -47,6 +48,8 @@ export interface TopbarUser {
 interface TopbarProps {
   user: TopbarUser | null;
   onToggleSidebar: () => void;
+  /** Whether the sidebar is currently expanded/open (for aria-expanded). */
+  sidebarExpanded?: boolean;
 }
 
 const BRANCHES: Array<[string, string]> = [
@@ -98,16 +101,9 @@ const APPS = [
   { name: 'Staff', desc: 'Users & RBAC', href: '/admin/users', icon: Users },
 ];
 
-const SHORTCUTS = [
-  { name: 'Google', href: 'https://www.google.com', letter: 'G', color: '#4285f4' },
-  { name: 'Figma', href: 'https://www.figma.com', letter: 'F', color: '#a259ff' },
-  { name: 'Slack', href: 'https://slack.com', letter: 'S', color: '#611f69' },
-  { name: 'Dropbox', href: 'https://www.dropbox.com', letter: 'D', color: '#0061ff' },
-];
-
 const LANGUAGES = [
-  { code: 'en', label: 'English', flag: '🇬🇧' },
-  { code: 'bn', label: 'বাংলা', flag: '🇧🇩' },
+  { code: 'en', label: 'English' },
+  { code: 'bn', label: 'বাংলা' },
 ];
 
 function useDismiss(open: boolean, close: () => void) {
@@ -130,7 +126,7 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
+export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: TopbarProps) {
   const router = useRouter();
   const scheme = useAdminTheme((s) => s.scheme);
   const setTheme = useAdminTheme((s) => s.set);
@@ -180,6 +176,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
           className={iconBtn}
           title="Toggle sidebar"
           aria-label="Toggle sidebar"
+          aria-expanded={sidebarExpanded}
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -220,7 +217,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
             >
               {MEGA_MENU.map((col) => (
                 <div key={col.heading}>
-                  <p className="paces-label pb-2">{col.heading}</p>
+                  <p className="pb-2 text-[11px] font-semibold" style={{ color: 'var(--pa-text-muted)' }}>{col.heading}</p>
                   <ul className="space-y-1">
                     {col.links.map(([label, href]) => (
                       <li key={href}>
@@ -284,24 +281,6 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-1 2xl:gap-2">
-        {/* Quick shortcuts */}
-        <div className="me-1 hidden items-center gap-1 2xl:flex" aria-label="Quick shortcuts">
-          {SHORTCUTS.map((s) => (
-            <a
-              key={s.name}
-              href={s.href}
-              target="_blank"
-              rel="noreferrer"
-              title={s.name}
-              aria-label={s.name}
-              className="paces-focus flex h-8 w-8 items-center justify-center rounded-lg text-xs font-black text-white transition-transform hover:scale-105"
-              style={{ background: s.color }}
-            >
-              {s.letter}
-            </a>
-          ))}
-        </div>
-
         <Link
           href="/"
           className="paces-focus hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10 md:flex 2xl:px-2.5"
@@ -350,12 +329,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
                   onClick={() => setOpenPanel(null)}
                   className="paces-focus flex items-start gap-2.5 rounded-xl p-2.5 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
                 >
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-                    style={{ background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }}
-                  >
-                    <app.icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                  </span>
+                  <app.icon className="mt-0.5 h-[18px] w-[18px] shrink-0" style={{ color: 'var(--pa-text-muted)' }} aria-hidden="true" />
                   <span className="min-w-0">
                     <span className="block text-[13px] font-semibold" style={{ color: 'var(--pa-text)' }}>
                       {app.name}
@@ -403,9 +377,9 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
                   className="paces-focus flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[13px] font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10"
                   style={{ color: 'var(--pa-text)' }}
                 >
-                  <span aria-hidden="true">{lang.flag}</span> {lang.label}
+                  {lang.label}
                   {language === lang.code && (
-                    <span className="ms-auto h-2 w-2 rounded-full" style={{ background: 'var(--pa-success)' }} />
+                    <Check className="ms-auto h-4 w-4" style={{ color: 'var(--pa-primary)' }} aria-hidden="true" />
                   )}
                 </button>
               ))}
@@ -437,7 +411,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
             onClick={() => setOpenPanel(openPanel === 'user' ? null : 'user')}
           >
             <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-bold"
               style={{ background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }}
               aria-hidden="true"
             >
@@ -462,9 +436,7 @@ export default function Topbar({ user, onToggleSidebar }: TopbarProps) {
               style={{ boxShadow: 'var(--pa-shadow-pop)' }}
             >
               <div className="px-4 py-3" style={{ borderBottom: 'var(--pa-border-width) solid var(--pa-border)' }}>
-                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--pa-text-muted)' }}>
-                  Welcome back
-                </p>
+                <p className="text-[11px]" style={{ color: 'var(--pa-text-muted)' }}>Signed in as</p>
                 <p className="truncate text-sm font-bold" style={{ color: 'var(--pa-text)' }}>
                   {user?.name || 'Admin User'}
                 </p>

@@ -49,21 +49,21 @@ export interface ChartPalette {
 
 /** Matches tokens.css light defaults; used before mount / if vars missing. */
 export const FALLBACK_PALETTE: ChartPalette = {
-  primary: '#4f46e5',
-  primary300: '#a5b4fc',
-  primary400: '#818cf8',
-  primary500: '#6366f1',
-  primary700: '#4338ca',
+  primary: '#15803d',
+  primary300: '#86efac',
+  primary400: '#4ade80',
+  primary500: '#22c55e',
+  primary700: '#166534',
   success: '#16a34a',
-  warning: '#d97706',
-  danger: '#dc2626',
-  info: '#0284c7',
-  grid: '#e6eaf2',
-  label: '#94a3b8',
+  warning: '#b45309',
+  danger: '#b91c1c',
+  info: '#475569',
+  grid: '#e2e8f0',
+  label: '#64748b',
   text: '#1e293b',
   surface: '#ffffff',
-  border: '#e6eaf2',
-  series: ['#4f46e5', '#0284c7', '#16a34a', '#d97706', '#dc2626', '#818cf8', '#a5b4fc'],
+  border: '#e2e8f0',
+  series: ['#15803d', '#475569', '#b45309', '#0f766e', '#991b1b', '#65a30d', '#334155'],
 };
 
 /** Read the live `--pa-*` variables from the admin shell element. */
@@ -100,7 +100,7 @@ export function readChartPalette(): ChartPalette {
     text: v('--pa-text', f.text),
     surface: v('--pa-surface', f.surface),
     border: v('--pa-border', f.border),
-    series: [primary, info, success, warning, danger, primary400, primary300],
+    series: [primary, info, warning, success, danger, primary700, primary400],
   };
 }
 
@@ -155,17 +155,7 @@ export function buildBaseOptions(
       curve: type === 'line' || isAreaLike ? 'smooth' : 'straight',
       lineCap: 'round',
     },
-    fill: isAreaLike
-      ? {
-          type: 'gradient',
-          gradient: {
-            shadeIntensity: 1,
-            opacityFrom: 0.45,
-            opacityTo: 0.05,
-            stops: [0, 100],
-          },
-        }
-      : { opacity: 1 },
+    fill: isAreaLike ? { type: 'solid', opacity: 0.12 } : { opacity: 1 },
     grid: {
       borderColor: palette.grid,
       strokeDashArray: 4,
@@ -192,7 +182,7 @@ export function buildBaseOptions(
     },
     tooltip: { theme: resolvedScheme },
     plotOptions: {
-      bar: { borderRadius: 4, borderRadiusApplication: 'end', columnWidth: '55%' },
+      bar: { borderRadius: 2, borderRadiusApplication: 'end', columnWidth: '55%' },
     },
   };
 }

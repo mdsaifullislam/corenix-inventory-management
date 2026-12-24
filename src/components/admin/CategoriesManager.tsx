@@ -414,7 +414,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
                 <span
                   className={
                     depth === 0
-                      ? 'text-slate-900 dark:text-white text-sm font-black group-hover:text-sky-600 dark:group-hover:text-brand-300 transition-colors'
+                      ? 'text-slate-900 dark:text-white text-sm font-bold group-hover:text-sky-600 dark:group-hover:text-brand-300 transition-colors'
                       : depth === 1
                         ? 'text-slate-900 dark:text-white text-sm font-semibold group-hover:text-sky-600 dark:group-hover:text-brand-300 transition-colors'
                         : 'text-slate-600 dark:text-slate-300 text-[13px] font-medium group-hover:text-sky-600 dark:group-hover:text-brand-300 transition-colors'
@@ -494,7 +494,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
     <div className="space-y-6">
       {/* Toast Alert */}
       {successToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-emerald-500 text-white dark:text-navy-950 font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 animate-in slide-in-from-bottom-2 duration-200">
+        <div className="fixed bottom-6 right-6 z-50 bg-emerald-500 text-white dark:text-navy-950 font-bold px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 animate-in slide-in-from-bottom-2 duration-200">
           <CheckCircle2 className="w-5 h-5" />
           <span>{successToast}</span>
         </div>
@@ -503,10 +503,10 @@ export default function CategoriesManager({ initialCategories }: Props) {
       {/* Top Banner Row */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400">
             Hierarchy & Navigation
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             Category Management ({categories.length})
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl">
@@ -524,9 +524,9 @@ export default function CategoriesManager({ initialCategories }: Props) {
       </div>
 
       {/* Website Menu Bar — show / hide top-level categories */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-navy-900">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-navy-900">
         <div className="mb-2">
-          <h2 className="text-sm font-black text-slate-900 dark:text-white">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
             Website Menu Bar — Show / Hide Categories
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -595,10 +595,10 @@ export default function CategoriesManager({ initialCategories }: Props) {
       </section>
 
       {/* Featured Categories Order */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-navy-900">
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-navy-900">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-black text-slate-900 dark:text-white">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               Featured Categories Homepage Order
             </h2>
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -629,7 +629,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
                   draggedCategoryId === category.id ? 'opacity-40' : ''
                 }`}
               >
-                <span className="absolute -left-1 -top-2 z-10 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-600 px-1.5 text-[10px] font-black text-white dark:bg-brand-500 dark:text-navy-950">
+                <span className="absolute -left-1 -top-2 z-10 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-600 px-1.5 text-[10px] font-bold text-white dark:bg-brand-500 dark:text-navy-950">
                   {index + 1}
                 </span>
                 <div className="mb-3 flex h-20 w-full items-center justify-center rounded-xl border border-transparent group-hover:border-sky-200 dark:group-hover:border-brand-500/40">
@@ -645,7 +645,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
                       decoding="async"
                     />
                   ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400 dark:bg-slate-800">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100 text-2xl text-slate-400 dark:bg-slate-800">
                       ?
                     </div>
                   )}
@@ -671,7 +671,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
       </section>
 
       {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between flex-wrap gap-3">
+      <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between flex-wrap gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
           <input
@@ -705,10 +705,10 @@ export default function CategoriesManager({ initialCategories }: Props) {
       </div>
 
       {/* Categories Table */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         {isTreeMode && (
           <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <FolderTree className="w-3.5 h-3.5" /> Department → Category → Brand / Type
             </p>
             <div className="flex items-center gap-2">
@@ -730,7 +730,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider">
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide">
                 <th className="py-3 px-4">Category Name</th>
                 <th className="py-3 px-4">Parent Level</th>
                 <th className="py-3 px-4">URL Slug</th>
@@ -776,7 +776,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
                       ) : (
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-sky-500 dark:bg-brand-400 flex-shrink-0" />
-                          <span className="flex items-center text-slate-900 dark:text-white text-sm font-black group-hover:text-sky-600 dark:group-hover:text-brand-300 transition-colors">
+                          <span className="flex items-center text-slate-900 dark:text-white text-sm font-bold group-hover:text-sky-600 dark:group-hover:text-brand-300 transition-colors">
                               {c.is_featured && <GripVertical className="mr-1.5 h-4 w-4 cursor-grab text-slate-400" aria-label="Drag to reorder" />}
                               {c.is_featured ? <Star className="inline w-3.5 h-3.5 mr-1 text-amber-400 fill-current" /> : null}
                               {c.name}
@@ -870,11 +870,11 @@ export default function CategoriesManager({ initialCategories }: Props) {
       {/* ======================================================== */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             {/* Modal Header */}
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-brand-500/20 border border-sky-200 dark:border-brand-500/40 flex items-center justify-center text-sky-600 dark:text-brand-400">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300">
                   <Layers className="w-4 h-4" />
                 </div>
                 <div>
@@ -1066,7 +1066,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
       {/* ======================================================== */}
       {catToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-md shadow-2xl p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400 flex-shrink-0">
                 <Trash2 className="w-5 h-5" />

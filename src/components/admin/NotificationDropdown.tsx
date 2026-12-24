@@ -146,38 +146,37 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
       {/* Bell Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`p-2 rounded-xl transition-all relative border ${
+        className={`p-2 rounded-lg relative border ${
           isOpen
-            ? 'bg-sky-100 dark:bg-slate-700 text-sky-700 dark:text-cyan-300 border-sky-300 dark:border-cyan-700'
-            : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white border-slate-200 dark:border-slate-700/80'
+            ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white border-slate-300 dark:border-slate-600'
+            : 'hover:bg-slate-100 text-slate-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white border-transparent'
         }`}
-        title="Notifications: New Orders & Stock Alerts"
+        title="Notifications: new orders and stock alerts"
         aria-label="View notifications"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <Bell className="w-4 h-4" />
 
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center px-1 rounded-full bg-rose-500 text-[10px] font-black text-white shadow-sm ring-2 ring-white dark:ring-navy-900 animate-in zoom-in-50">
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center px-1 rounded-full bg-red-600 text-[10px] font-bold text-white ring-2 ring-white dark:ring-navy-900">
             {unreadCount > 99 ? '99+' : unreadCount}
-            <span className="absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75 animate-ping -z-10" />
           </span>
         )}
       </button>
 
       {/* Dropdown Box */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-[340px] sm:w-[420px] max-w-[calc(100vw-24px)] bg-white dark:bg-navy-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden animate-in fade-in-50 slide-in-from-top-2 duration-200">
+        <div className="absolute right-0 mt-2 w-[340px] sm:w-[420px] max-w-[calc(100vw-24px)] bg-white dark:bg-navy-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 z-50 overflow-hidden">
           {/* Header */}
           <div className="px-4 py-3 bg-slate-50/80 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-sky-100 dark:bg-cyan-950/80 border border-sky-200 dark:border-cyan-800/80 flex items-center justify-center text-sky-600 dark:text-cyan-400">
-                <Bell className="w-3.5 h-3.5" />
-              </div>
+              <Bell className="w-4 h-4 text-slate-400" aria-hidden="true" />
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white text-xs leading-none">
-                  Notification Center
+                  Notifications
                 </h3>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Alerts use each product's minimum stock level
                 </span>
               </div>
@@ -196,7 +195,7 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-slate-700 text-sky-700 dark:text-cyan-400 text-[10px] font-bold transition-colors"
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-colors"
                   title="Mark all as read"
                 >
                   <CheckCheck className="w-3 h-3" />
@@ -212,13 +211,13 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
               onClick={() => setActiveTab('all')}
               className={`flex-1 py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors flex items-center justify-center gap-1.5 ${
                 activeTab === 'all'
-                  ? 'bg-sky-600 text-white shadow-xs'
+                  ? 'bg-green-700 text-white'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
               }`}
             >
               <span>All</span>
               {unreadCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[9px]">
+                <span className="text-[11px] font-semibold">
                   {unreadCount}
                 </span>
               )}
@@ -228,14 +227,14 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
               onClick={() => setActiveTab('orders')}
               className={`flex-1 py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors flex items-center justify-center gap-1.5 ${
                 activeTab === 'orders'
-                  ? 'bg-sky-600 text-white shadow-xs'
+                  ? 'bg-green-700 text-white'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
               }`}
             >
               <ShoppingCart className="w-3 h-3" />
               <span>Orders</span>
               {unreadOrdersCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-sky-500 text-white text-[9px]">
+                <span className="text-[11px] font-semibold">
                   {unreadOrdersCount}
                 </span>
               )}
@@ -245,14 +244,14 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
               onClick={() => setActiveTab('stock')}
               className={`flex-1 py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors flex items-center justify-center gap-1.5 ${
                 activeTab === 'stock'
-                  ? 'bg-amber-600 text-white shadow-xs'
+                  ? 'bg-slate-700 text-white dark:bg-slate-200 dark:text-slate-900'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/60'
               }`}
             >
-              <AlertTriangle className="w-3 h-3 text-amber-300" />
+              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
               <span>Low Stock</span>
               {unreadStockCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px]">
+                <span className="text-[11px] font-semibold">
                   {unreadStockCount}
                 </span>
               )}
@@ -268,7 +267,7 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
                   No notifications to display
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  All inventory is healthy (&gt;10 units) and orders are up to date.
+                  No new orders or stock alerts right now.
                 </p>
               </div>
             ) : (
@@ -282,30 +281,16 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
                   <div
                     key={n.id}
                     onClick={() => markAsRead(n.id)}
-                    className={`p-3 rounded-xl transition-all relative group flex gap-3 items-start ${
-                      isRead
-                        ? 'opacity-70 hover:opacity-100 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        : isOutOfStock
-                        ? 'bg-rose-50/60 dark:bg-rose-950/20 hover:bg-rose-100/60 dark:hover:bg-rose-950/40'
-                        : isLowStock
-                        ? 'bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/60 dark:hover:bg-amber-950/40'
-                        : 'bg-sky-50/50 dark:bg-sky-950/20 hover:bg-sky-100/60 dark:hover:bg-sky-950/40'
-                    }`}
+                    className={`p-3 rounded-lg relative group flex gap-3 items-start hover:bg-slate-50 dark:hover:bg-slate-800/40 ${isRead ? 'opacity-70 hover:opacity-100' : ''}`}
                   >
                     {/* Unread indicator dot */}
                     {!isRead && (
-                      <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-sky-500 dark:bg-cyan-400 ring-2 ring-white dark:ring-navy-900" />
+                      <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-green-600 ring-2 ring-white dark:ring-navy-900" aria-label="Unread" />
                     )}
 
                     {/* Icon */}
                     <div
-                      className={`w-8 h-8 rounded-xl shrink-0 flex items-center justify-center border shadow-2xs ${
-                        isOutOfStock
-                          ? 'bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900'
-                          : isLowStock
-                          ? 'bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900'
-                          : 'bg-sky-100 dark:bg-cyan-950 text-sky-600 dark:text-cyan-400 border-sky-200 dark:border-cyan-800'
-                      }`}
+                      className={`mt-0.5 shrink-0 ${isOutOfStock ? 'text-red-600 dark:text-red-400' : isLowStock ? 'text-amber-600 dark:text-amber-400' : 'text-green-700 dark:text-green-400'}`}
                     >
                       {isOutOfStock ? (
                         <AlertOctagon className="w-4 h-4" />
@@ -320,21 +305,15 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
                     <div className="flex-1 min-w-0 pr-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
-                          className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
-                            isOutOfStock
-                              ? 'bg-rose-600 text-white'
-                              : isLowStock
-                              ? 'bg-amber-500 text-slate-950'
-                              : 'bg-sky-600 text-white'
-                          }`}
+                          className={`text-[11px] font-semibold ${isOutOfStock ? 'text-red-600 dark:text-red-400' : isLowStock ? 'text-amber-700 dark:text-amber-400' : 'text-green-700 dark:text-green-400'}`}
                         >
                           {isOutOfStock
-                            ? '0 STOCK'
+                            ? 'Out of stock'
                             : isLowStock
-                            ? 'LOW STOCK'
-                            : 'NEW ORDER'}
+                            ? 'Low stock'
+                            : 'New order'}
                         </span>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
                           {formatRelativeTime(n.timestamp)}
                         </span>
                       </div>
@@ -349,13 +328,13 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
 
                       {/* Stock meter visual for low stock */}
                       {(isLowStock || isOutOfStock) && typeof n.stock === 'number' && (
-                        <div className="mt-2 bg-slate-200 dark:bg-slate-800 rounded-full h-1.5 w-full overflow-hidden flex">
+                        <div className="mt-2 bg-slate-200 dark:bg-slate-800 rounded-sm h-1.5 w-full overflow-hidden flex">
                           <div
-                            className={`h-full rounded-full transition-all ${
+                            className={`h-full rounded-sm transition-all ${
                               n.stock === 0
-                                ? 'w-0 bg-rose-600'
+                                ? 'w-0 bg-red-600'
                                 : n.stock <= 3
-                                ? 'bg-rose-500'
+                                ? 'bg-red-500'
                                 : 'bg-amber-500'
                             }`}
                             style={{ width: `${Math.min(100, (n.stock / 10) * 100)}%` }}
@@ -364,14 +343,14 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
                       )}
 
                       <div className="mt-2 flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate">
+                        <span className="text-[11px] text-slate-400 truncate">
                           {n.details}
                         </span>
 
                         <Link
                           href={n.link}
                           onClick={() => setIsOpen(false)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-cyan-400 hover:underline shrink-0"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-700 dark:text-green-400 hover:underline shrink-0"
                         >
                           <span>{isOrder ? 'View Order' : 'Manage'}</span>
                           <ChevronRight className="w-3 h-3" />
@@ -394,14 +373,14 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
               <Link
                 href="/admin/inventory"
                 onClick={() => setIsOpen(false)}
-                className="font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                className="font-semibold text-slate-600 dark:text-slate-300 hover:underline"
               >
                 Stock Matrix
               </Link>
               <Link
                 href="/admin/orders"
                 onClick={() => setIsOpen(false)}
-                className="font-bold text-sky-600 dark:text-cyan-400 hover:underline"
+                className="font-semibold text-green-700 dark:text-green-400 hover:underline"
               >
                 All Orders
               </Link>

@@ -226,7 +226,7 @@ export default function ProductsManager({
   const [updatingFlag, setUpdatingFlag] = useState<{ id: number; field: 'is_featured' | 'is_hot' } | null>(null);
   const [updatingStockStatusId, setUpdatingStockStatusId] = useState<number | null>(null);
   const showToast = (text: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') =>
-    adminAlert({ type, title: text.replace(/ ?[✅⭐]/g, '') });
+    adminAlert({ type, title: text.replace(/ ?[⭐]/g, '') });
   // Bulk multi-select state
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkWorking, setBulkWorking] = useState(false);
@@ -363,7 +363,7 @@ export default function ProductsManager({
       // Under a stock-status filter the row may leave the list.
       if (stockFilter !== 'all') setRefreshKey(k => k + 1);
 
-      showToast(`"${targetProduct.name.slice(0, 22)}..." status changed to "${newStockStatus}" ✅`);
+      showToast(`"${targetProduct.name.slice(0, 22)}..." status changed to "${newStockStatus}"`);
     } catch (err: any) {
       // Rollback
       setProducts(prev =>
@@ -442,7 +442,7 @@ export default function ProductsManager({
       setBlockedAfterDelete(prev => prev.filter(b => !data.processedIds.includes(b.id)));
       setShowBulkArchiveModal(false);
       resetRedirectPicker();
-      showToast(`${data.processedIds.length} product(s) archived ✅`);
+      showToast(`${data.processedIds.length} product(s) archived`);
     } catch (err: any) {
       showToast('Error archiving products: ' + err.message, 'error');
     } finally {
@@ -473,7 +473,7 @@ export default function ProductsManager({
       if (data.blocked.length > 0) {
         setBlockedAfterDelete(data.blocked);
       } else {
-        showToast(`${data.processedIds.length} product(s) deleted permanently ✅`);
+        showToast(`${data.processedIds.length} product(s) deleted permanently`);
       }
     } catch (err: any) {
       showToast('Error deleting products: ' + err.message, 'error');
@@ -506,7 +506,7 @@ export default function ProductsManager({
       const res = await fetch(`/api/products/redirects?id=${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Failed to remove redirect');
       setRedirectsList(prev => prev.filter(r => r.id !== id));
-      showToast('Redirect removed ✅');
+      showToast('Redirect removed');
     } catch (err: any) {
       showToast('Error removing redirect: ' + err.message, 'error');
     }
@@ -545,7 +545,7 @@ export default function ProductsManager({
       if (!res.ok) throw new Error('Failed to restore product');
       setArchiveData(prev => ({ ...prev, archived: prev.archived.filter(p => p.id !== id) }));
       setRefreshKey(k => k + 1);
-      showToast('Product restored and published again ✅');
+      showToast('Product restored and published again');
     } catch (err: any) {
       showToast('Error restoring product: ' + err.message, 'error');
     }
@@ -565,7 +565,7 @@ export default function ProductsManager({
         });
         return;
       }
-      showToast('Product deleted permanently ✅');
+      showToast('Product deleted permanently');
       loadArchiveData();
       setRefreshKey(k => k + 1);
     } catch (err: any) {
@@ -593,7 +593,7 @@ export default function ProductsManager({
       }
       setArchiveSelectedIds([]);
       setRefreshKey(k => k + 1);
-      showToast(`${processed.length} product(s) restored and published ✅`);
+      showToast(`${processed.length} product(s) restored and published`);
       loadArchiveData();
     } catch (err: any) {
       showToast('Error restoring products: ' + err.message, 'error');
@@ -633,7 +633,7 @@ export default function ProductsManager({
           message: 'Products with order history cannot be deleted permanently — they stay archived.',
         });
       } else {
-        showToast(`${processed.length} product(s) deleted permanently ✅`);
+        showToast(`${processed.length} product(s) deleted permanently`);
       }
       loadArchiveData();
     } catch (err: any) {
@@ -804,10 +804,10 @@ export default function ProductsManager({
       {/* Top Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
+          <span className="text-xs font-bold uppercase tracking-wide text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
             Hardware &amp; Homepage Promotion Management
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             Products Catalogue ({counts.all})
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -817,7 +817,7 @@ export default function ProductsManager({
 
         <Link
           href="/admin/products/create"
-          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-2 shadow transition-all hover:shadow-lg hover:shadow-brand-500/20"
+          className="shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-xs flex items-center gap-2 shadow transition-all hover:"
         >
           <Plus className="w-4 h-4" />
           <span>Create New Product (18-Step)</span>
@@ -845,39 +845,39 @@ export default function ProductsManager({
         <button
           type="button"
           onClick={() => setHighlightFilter('all')}
-          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
+          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'all'
               ? 'bg-slate-900 text-white dark:bg-slate-800 dark:text-white border-slate-700 shadow-md ring-2 ring-brand-500/50'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide opacity-75 2xl:text-xs 2xl:tracking-wider">All Hardware</span>
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide opacity-75 2xl:text-xs 2xl:tracking-wide">All Hardware</span>
             <Package className="w-4 h-4 opacity-75" />
           </div>
-          <div className="whitespace-nowrap text-xl font-black mt-1">{counts.all} Products</div>
+          <div className="whitespace-nowrap text-xl font-bold mt-1">{counts.all} Products</div>
           <div className="text-[10px] opacity-70 mt-0.5">Complete inventory catalogue</div>
         </button>
 
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'trending' ? 'all' : 'trending')}
-          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
+          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'trending'
               ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-md ring-2 ring-amber-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400/50'
           }`}
         >
           <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-amber-700 dark:text-amber-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-amber-700 dark:text-amber-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
               Trending Hardware
             </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
               Homepage
             </span>
           </div>
-          <div className="whitespace-nowrap text-xl font-black mt-1 text-slate-900 dark:text-white">
+          <div className="whitespace-nowrap text-xl font-bold mt-1 text-slate-900 dark:text-white">
             {trendingCount} <span className="text-xs font-medium opacity-80">Featured</span>
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -888,22 +888,22 @@ export default function ProductsManager({
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'hot_deals' ? 'all' : 'hot_deals')}
-          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
+          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'hot_deals'
               ? 'bg-rose-500 text-white border-rose-600 shadow-md ring-2 ring-rose-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-rose-400/50'
           }`}
         >
           <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-rose-600 dark:text-rose-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-rose-600 dark:text-rose-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
               <Flame className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
               Hot Deals
             </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
               Badge &amp; Discounts
             </span>
           </div>
-          <div className="whitespace-nowrap text-xl font-black mt-1 text-slate-900 dark:text-white">
+          <div className="whitespace-nowrap text-xl font-bold mt-1 text-slate-900 dark:text-white">
             {hotDealsCount} <span className="text-xs font-medium opacity-80">Promoted</span>
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -914,21 +914,21 @@ export default function ProductsManager({
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'pc_builder' ? 'all' : 'pc_builder')}
-          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
+          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'pc_builder'
               ? 'bg-cyan-600 text-white border-cyan-700 shadow-md ring-2 ring-cyan-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-cyan-400/50'
           }`}
         >
           <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-cyan-600 dark:text-cyan-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-cyan-600 dark:text-cyan-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
               PC Builder Pool
             </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
               Compatibility
             </span>
           </div>
-          <div className="whitespace-nowrap text-xl font-black mt-1 text-slate-900 dark:text-white">
+          <div className="whitespace-nowrap text-xl font-bold mt-1 text-slate-900 dark:text-white">
             {pcBuilderCount} <span className="text-xs font-medium opacity-80">Components</span>
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -939,22 +939,22 @@ export default function ProductsManager({
         <button
           type="button"
           onClick={() => setHighlightFilter(highlightFilter === 'missing_details' ? 'all' : 'missing_details')}
-          className={`min-w-0 p-3.5 rounded-2xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
+          className={`min-w-0 p-3.5 rounded-xl border text-left lg:p-3 2xl:p-3.5 transition-all ${
             highlightFilter === 'missing_details'
               ? 'bg-orange-500 text-white border-orange-600 shadow-md ring-2 ring-orange-400'
               : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-orange-400/50'
           }`}
         >
           <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider lg:text-[11px] lg:tracking-wide text-orange-700 dark:text-orange-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wider">
+            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wide lg:text-[11px] lg:tracking-wide text-orange-700 dark:text-orange-400 flex items-center gap-1 2xl:text-xs 2xl:tracking-wide">
               <AlertCircle className="w-3.5 h-3.5" />
               Missing Details
             </span>
-            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-black bg-orange-100 dark:bg-orange-950 text-orange-800 dark:text-orange-300">
+            <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-orange-100 dark:bg-orange-950 text-orange-800 dark:text-orange-300">
               Needs review
             </span>
           </div>
-          <div className={`whitespace-nowrap text-xl font-black mt-1 ${highlightFilter === 'missing_details' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+          <div className={`whitespace-nowrap text-xl font-bold mt-1 ${highlightFilter === 'missing_details' ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
             {missingDetailsCount} <span className="text-xs font-medium opacity-80">Products</span>
           </div>
           <div className={`text-[10px] mt-0.5 ${highlightFilter === 'missing_details' ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'}`}>
@@ -964,7 +964,7 @@ export default function ProductsManager({
       </div>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+      <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center">
           {/* Main Search Input */}
           <div className="relative flex-1">
@@ -1128,7 +1128,7 @@ export default function ProductsManager({
       </div>
 
       {/* ── PRODUCTS TABLE ── */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+      <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
         {/* Bulk selection toolbar */}
         {selectedIds.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 dark:border-brand-900 dark:bg-brand-950/40 px-4 py-3">
@@ -1234,7 +1234,7 @@ export default function ProductsManager({
                 <col style={{ width: '8%' }} />
               </colgroup>
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider bg-slate-50/50 dark:bg-navy-950/40">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide bg-slate-50/50 dark:bg-navy-950/40">
                   <th className="py-2.5 px-2 w-10">
                     <input
                       type="checkbox"
@@ -1392,7 +1392,7 @@ export default function ProductsManager({
 
                       {/* Price: special/selling on top, cost underneath */}
                       <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                        <span className="font-black text-slate-900 dark:text-white block">
+                        <span className="font-bold text-slate-900 dark:text-white block">
                           ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()}
                         </span>
                         <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono block whitespace-nowrap">
@@ -1459,10 +1459,10 @@ export default function ProductsManager({
       {/* Archived & Deleted Viewer Modal */}
       {showArchiveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col">
+          <div className="w-full max-w-2xl rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">Archived &amp; Deleted Products</h3>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Archived &amp; Deleted Products</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   Products that are archived or permanently deleted, and where each product&apos;s old URL redirects to.
                 </p>
@@ -1702,13 +1702,13 @@ export default function ProductsManager({
       {/* Bulk Archive Confirmation Modal */}
       {showBulkArchiveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
+          <div className="w-full max-w-md rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center">
                 <Archive className="w-5 h-5 text-amber-600 dark:text-amber-400" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Archive {selectedIds.length} product{selectedIds.length === 1 ? '' : 's'}?
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -1756,10 +1756,10 @@ export default function ProductsManager({
       {/* URL Redirects Manager Modal */}
       {showRedirectsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col">
+          <div className="w-full max-w-lg rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">URL Redirects</h3>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">URL Redirects</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   Old product URLs that send visitors to another page instead of a 404. Created when you delete or
                   archive a product with a redirect target.
@@ -1812,13 +1812,13 @@ export default function ProductsManager({
       {/* Bulk Delete Confirmation Modal */}
       {showBulkDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
+          <div className="w-full max-w-md rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Delete {selectedIds.length} product{selectedIds.length === 1 ? '' : 's'} permanently?
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">

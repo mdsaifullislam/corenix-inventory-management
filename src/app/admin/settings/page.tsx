@@ -65,7 +65,7 @@ export default function AdminSettingsPage() {
         to the new name automatically.
       </p>
 
-      <form onSubmit={save} className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+      <form onSubmit={save} className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
         <div>
           <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">Company / Website Name</label>
           {loading ? (
@@ -91,7 +91,7 @@ export default function AdminSettingsPage() {
         <button
           type="submit"
           disabled={saving || loading || !name.trim() || name.trim() === current}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#2340D0] text-white text-sm font-semibold disabled:opacity-50"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#047857] text-white text-sm font-semibold disabled:opacity-50"
         >
           <Save className="w-4 h-4" /> {saving ? 'Saving…' : 'Save Company Name'}
         </button>

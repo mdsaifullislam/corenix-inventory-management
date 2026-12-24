@@ -23,10 +23,10 @@ export default async function AdminSeoPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-brand-400">
             Search Engine Domination
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             SEO Management & Landing Page Builder
           </h1>
           <p className="text-xs text-slate-400 mt-1">
@@ -55,7 +55,7 @@ export default async function AdminSeoPage() {
       </div>
 
       {/* SEO Landing Pages List (Requirement 21) */}
-      <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
+      <div className="p-6 rounded-xl bg-navy-900 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <span>High-Value SEO Commercial Landing Pages</span>
@@ -66,7 +66,7 @@ export default async function AdminSeoPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wider">
+              <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wide">
                 <th className="py-3 px-4">Landing Page Slug</th>
                 <th className="py-3 px-4">H1 Heading</th>
                 <th className="py-3 px-4">Target Focus Keyword</th>
@@ -117,7 +117,7 @@ export default async function AdminSeoPage() {
       {/* Two Column: Search Demand Analytics & Zero-Results Intelligence (Requirement 49) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Searches */}
-        <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
+        <div className="p-6 rounded-xl bg-navy-900 border border-slate-800 space-y-4">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-brand-400" />
             <span>Top Organic Search Queries</span>
@@ -137,7 +137,7 @@ export default async function AdminSeoPage() {
         </div>
 
         {/* Zero Results Searches */}
-        <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
+        <div className="p-6 rounded-xl bg-navy-900 border border-slate-800 space-y-4">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-amber-400" />
             <span>Zero-Result Searches (Procurement Insights)</span>

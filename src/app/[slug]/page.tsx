@@ -152,12 +152,9 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
 
         <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full space-y-10">
           {/* SEO Landing Hero */}
-          <div className="p-8 sm:p-12 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:via-slate-900 dark:to-navy-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800">
             <div className="max-w-3xl space-y-4">
-              <span className="px-3 py-1 rounded-full bg-sky-50 dark:bg-brand-500/20 text-sky-700 dark:text-brand-300 text-xs font-bold border border-sky-200 dark:border-brand-500/30">
-                Hardware Guide & Live Stock
-              </span>
-              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+              <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">
                 {seoPage.h1}
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -170,10 +167,10 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
           <div>
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                Available In-Stock Models
+                Matching Models
               </h2>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Found {products.length} models with official warranty
+                Found {products.length} models
               </span>
             </div>
 
@@ -185,12 +182,12 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
           </div>
 
           {/* Long SEO Content */}
-          <div className="p-8 rounded-3xl bg-white dark:bg-navy-900/60 border border-slate-200/80 dark:border-slate-800 space-y-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed shadow-xs">
+          <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">
               Why Buy {seoPage.h1} from {siteName}?
             </h3>
             <p>
-              At {siteName}, we maintain zero grey-market policy. Every component is backed by verifiable manufacturer serial numbers and supported by our dual-branch showrooms in Uttara and Dhanmondi. Enjoy rapid dispatch across Bangladesh and expert custom rig consultation.
+              Check each product page for its current price, warranty period and branch stock before ordering.
             </p>
           </div>
         </main>
@@ -209,8 +206,8 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
         <Navbar />
 
         <main className="flex-1 max-w-4xl mx-auto px-4 py-12 w-full">
-          <div className="p-8 sm:p-12 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-6 shadow-xs">
-            <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+          <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-6">
+            <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">
               {cmsPage.title}
             </h1>
             <div className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed space-y-4 whitespace-pre-line border-t border-slate-100 dark:border-slate-800 pt-6">

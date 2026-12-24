@@ -84,10 +84,10 @@ export default function AdminApprovalsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
             Governance & Approval Workflow
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <CheckSquare className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Operator Change Requests & Authorizations</span>
           </h1>
@@ -107,28 +107,28 @@ export default function AdminApprovalsPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Pending Approval</span>
-          <span className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">{pendingCount}</span>
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Requires executive review</span>
+          <span className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 block">{pendingCount}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Requires executive review</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Approved Changes</span>
-          <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">{approvedCount}</span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Live in database</span>
+          <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">{approvedCount}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Live in database</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Rejected Submissions</span>
-          <span className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 block">{rejectedCount}</span>
-          <span className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold">Audited and denied</span>
+          <span className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1 block">{rejectedCount}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Audited and denied</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Four-Eyes Protocol</span>
-          <span className="text-2xl font-black text-sky-600 dark:text-cyan-400 mt-1 block">Active</span>
-          <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold">Enterprise safety checks</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">Active</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Enterprise safety checks</span>
         </div>
       </div>
 
@@ -179,7 +179,7 @@ export default function AdminApprovalsPage() {
       {/* Requests List */}
       <div className="space-y-4">
         {filtered.length === 0 ? (
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
             <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
             <p className="font-bold text-slate-700 dark:text-slate-200">No pending operator requests</p>
             <p className="text-xs mt-1">All data updates have been reviewed and committed.</p>
@@ -192,7 +192,7 @@ export default function AdminApprovalsPage() {
             return (
               <div
                 key={req.id}
-                className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden"
+                className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden"
               >
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-3">
@@ -217,7 +217,7 @@ export default function AdminApprovalsPage() {
                   </div>
 
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider self-start md:self-center ${
+                    className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide self-start md:self-center ${
                       req.status === 'approved'
                         ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                         : req.status === 'rejected'
@@ -230,7 +230,7 @@ export default function AdminApprovalsPage() {
                 </div>
 
                 {req.action_type === 'product_delete' && (
-                  <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+                  <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
                     <Trash2 className="w-4 h-4 mt-0.5 shrink-0" />
                     <span>
                       Approving <strong>permanently deletes {newVal.name || `product #${req.record_id}`}</strong> from
@@ -248,7 +248,7 @@ export default function AdminApprovalsPage() {
                 )}
 
                 {/* Diff Viewer */}
-                <div className="my-4 p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-100 dark:border-slate-800">
+                <div className="my-4 p-4 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-100 dark:border-slate-800">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
                     <div className="p-3 rounded-xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-900/40">
                       <span className="text-[10px] font-sans font-bold text-rose-600 uppercase block mb-1">

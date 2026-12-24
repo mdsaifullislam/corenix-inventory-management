@@ -769,10 +769,10 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-brand-400">
             Enterprise Product Workflow
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             18-Step Product Manager
           </h1>
           <p className="text-xs text-slate-400 mt-1">
@@ -808,7 +808,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting || !!slugError || !!skuError}
-            className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
+            className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs shadow-sm transition-all disabled:opacity-50"
           >
             {isSubmitting ? (isEdit ? 'Saving...' : 'Publishing...') : isEdit ? 'Save Changes' : 'Publish Product'}
           </button>
@@ -833,7 +833,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
       </div>
 
       {/* Main Tab Panels Container */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-navy-900 border border-slate-800 space-y-6">
+      <div className="p-6 sm:p-8 rounded-xl bg-navy-900 border border-slate-800 space-y-6">
         {/* TAB 1: BASIC INFORMATION */}
         {activeTab === 1 && (
           <div className="space-y-4 text-xs">
@@ -959,7 +959,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     onChange={(e) => handleChange('is_hot', e.target.checked)}
                     className="rounded text-rose-500"
                   />
-                  <span>🔥 Hot Deal Badge</span>
+                  <span>Hot Deal Badge</span>
                 </label>
 
                 <label className="flex items-center gap-2 cursor-pointer text-slate-300">
@@ -1061,7 +1061,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                         key={parent.slug}
                         type="button"
                         onClick={() => { setSelectedParentSlug(parent.slug); setCategorySearch(''); }}
-                        className="p-4 rounded-2xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 text-left transition-all group"
+                        className="p-4 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 text-left transition-all group"
                       >
                         <div className="flex items-center justify-between mb-2">
                           <LayoutGrid className="w-4 h-4 text-slate-500 group-hover:text-brand-400 transition-colors" />
@@ -1101,7 +1101,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                             key={sub.slug}
                             type="button"
                             onClick={() => { if (catId !== null) handleChange('category_id', catId); }}
-                            className={`p-4 rounded-2xl border text-left transition-all ${
+                            className={`p-4 rounded-xl border text-left transition-all ${
                               isSelected
                                 ? 'border-brand-500 bg-brand-500/10 text-brand-300'
                                 : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
@@ -1195,7 +1195,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   key={b.id}
                   type="button"
                   onClick={() => handleChange('brand_id', b.id)}
-                  className={`p-4 rounded-2xl border text-left transition-all ${
+                  className={`p-4 rounded-xl border text-left transition-all ${
                     formData.brand_id === b.id
                       ? 'border-brand-500 bg-brand-500/10 text-brand-300'
                       : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
@@ -1273,14 +1273,14 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             </div>
 
             {/* Live Profit Calculation Card */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs">
+            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs">
               <div>
                 <span className="text-slate-400 block font-semibold">Real-Time Profit per Unit Sold:</span>
-                <span className="text-xl font-black text-emerald-400">৳{calculatedProfit.toLocaleString()}</span>
+                <span className="text-xl font-bold text-emerald-400">৳{calculatedProfit.toLocaleString()}</span>
               </div>
               <div className="text-right">
                 <span className="text-slate-400 block font-semibold">Gross Profit Margin:</span>
-                <span className="text-xl font-black text-brand-400">+{calculatedMargin}%</span>
+                <span className="text-xl font-bold text-brand-400">+{calculatedMargin}%</span>
               </div>
             </div>
 
@@ -1353,10 +1353,10 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             </h3>
 
             {/* ── PRIMARY IMAGE ── */}
-            <div className="rounded-2xl border border-slate-700 bg-slate-800/50 overflow-hidden">
+            <div className="rounded-xl border border-slate-700 bg-slate-800/50 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-700 flex items-center gap-2">
                 <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                <span className="font-bold text-slate-200 text-xs uppercase tracking-wider">Primary Image</span>
+                <span className="font-bold text-slate-200 text-xs uppercase tracking-wide">Primary Image</span>
                 <span className="text-slate-500 text-[10px]">(shown on product cards &amp; listing)</span>
               </div>
 
@@ -1429,7 +1429,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   </div>
                   {formData.primary_image && (
                     <div className="flex items-center gap-3">
-                      <span className="text-slate-500 text-[10px] font-semibold uppercase tracking-wider">Variants</span>
+                      <span className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide">Variants</span>
                       {variantLinks(formData.primary_image)}
                     </div>
                   )}
@@ -1467,11 +1467,11 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             </div>
 
             {/* ── GALLERY IMAGES ── */}
-            <div className="rounded-2xl border border-slate-700 bg-slate-800/50 overflow-hidden">
+            <div className="rounded-xl border border-slate-700 bg-slate-800/50 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <Image className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="font-bold text-slate-200 text-xs uppercase tracking-wider">Gallery Images</span>
+                  <span className="font-bold text-slate-200 text-xs uppercase tracking-wide">Gallery Images</span>
                   <span className="text-slate-500 text-[10px]">({gallery.length} added — drag the grip to reorder)</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1757,10 +1757,10 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     <button
                       type="button"
                       onClick={loadPresetHandler}
-                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition-all"
+                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition-all"
                       title="Autofill standard official specs preset"
                     >
-                      <span>⚡ Load Official Preset</span>
+                      <span>Load Official Preset</span>
                     </button>
                   )}
 
@@ -1807,8 +1807,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               </div>
 
               {!template ? (
-                <div className="text-center py-8 rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 px-4">
-                  <div className="text-3xl mb-2">⚙️</div>
+                <div className="text-center py-8 rounded-xl border border-dashed border-slate-700 bg-slate-900/50 px-4">
                   <p className="font-bold text-slate-300">Spec Fields for {catName}</p>
                   <p className="text-slate-500 text-[11px] mt-1 max-w-md mx-auto">
                     This category has no official template, so its input fields below are loaded from the
@@ -1844,13 +1843,12 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     return (
                       <div
                         key={sIdx}
-                        className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden shadow-xs"
+                        className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden shadow-xs"
                       >
                         {/* Section Header */}
                         <div className="px-5 py-3.5 bg-slate-800/50 border-b border-slate-800 flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full bg-brand-400"></div>
-                            <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">
+                            <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wide">
                               {section.title}
                             </h4>
                           </div>
@@ -1900,10 +1898,10 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               )}
 
               {/* ── CUSTOM SPECIFICATION ATTRIBUTES ── */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wide flex items-center gap-2">
                       <Plus className="w-3.5 h-3.5 text-brand-400" />
                       <span>Custom Specification Attributes</span>
                     </h4>
@@ -1955,9 +1953,9 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
 
               {/* ── LIVE FILLED SPECIFICATIONS PREVIEW ── */}
               {totalFilledCount > 0 && (
-                <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-3">
+                <div className="rounded-xl border border-slate-700 bg-slate-900 p-5 space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wide flex items-center gap-1.5">
                       <Eye className="w-3.5 h-3.5 text-brand-400" />
                       <span>Live Storefront Specifications Preview ({totalFilledCount} specs)</span>
                     </div>
@@ -2085,7 +2083,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 mb-2">
-                <button type="button" onClick={generateDescription} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 font-bold text-white ml-auto">✦ Generate from Product Info</button>
+                <button type="button" onClick={generateDescription} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 font-bold text-white ml-auto">Generate from Product Info</button>
               </div>
               <RichTextEditor
                 value={descText}
@@ -2129,7 +2127,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
 
             {/* Google Search Result Preview Card */}
             <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">
+              <span className="text-[10px] text-slate-500 uppercase tracking-wide block font-bold">
                 Google SERP Snippet Preview
               </span>
               <div className="text-cyan-400 text-sm font-semibold truncate hover:underline cursor-pointer">
@@ -2223,8 +2221,6 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         {/* TAB 13: PUBLISH */}
         {activeTab === 13 && (
           <div className="space-y-6 text-center py-6">
-            <div className="w-16 h-16 rounded-full bg-cyan-950 border border-brand-500/40 text-brand-400 mx-auto flex items-center justify-center">
-            </div>
 
             <div className="space-y-2 max-w-md mx-auto">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">{isEdit ? 'Ready to Save Changes?' : 'Ready to Publish Hardware?'}</h2>
@@ -2238,7 +2234,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             <button
               onClick={handleSubmit}
               disabled={isSubmitting || !!slugError || !!skuError}
-              className="px-8 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-black text-sm shadow-xl shadow-cyan-500/20 transition-all hover:scale-105 disabled:opacity-50"
+              className="px-8 py-3.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-navy-950 font-bold text-sm shadow-sm transition-all disabled:opacity-50"
             >
               {isSubmitting ? (isEdit ? 'Saving...' : 'Publishing Hardware...') : isEdit ? 'Save Changes' : 'Publish Product to Live Catalogue'}
             </button>

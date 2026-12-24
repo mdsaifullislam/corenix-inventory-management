@@ -220,11 +220,11 @@ export default function AuditTrailManager({ initialLogs }: Props) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400 flex items-center gap-1.5">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400 flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5" />
             Super Admin Governance &amp; Security
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <span>Enterprise Audit Trail &amp; Activity Log</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -245,12 +245,12 @@ export default function AuditTrailManager({ initialLogs }: Props) {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Recorded Events</span>
+            <span className="text-xs font-bold uppercase tracking-wide">Total Recorded Events</span>
             <Activity className="w-4 h-4 text-sky-600 dark:text-brand-400" />
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {stats.total.toLocaleString()}
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -258,12 +258,12 @@ export default function AuditTrailManager({ initialLogs }: Props) {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Activity in Last 24h</span>
+            <span className="text-xs font-bold uppercase tracking-wide">Activity in Last 24h</span>
             <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
             {stats.today} Events
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -271,12 +271,12 @@ export default function AuditTrailManager({ initialLogs }: Props) {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">Active Operators</span>
-            <UserCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+            <span className="text-xs font-bold uppercase tracking-wide">Active Operators</span>
+            <UserCheck className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
-          <div className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1">
+          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {stats.admins} Staff Admins
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -284,12 +284,12 @@ export default function AuditTrailManager({ initialLogs }: Props) {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <span className="text-xs font-bold uppercase tracking-wider">High-Impact Actions</span>
+            <span className="text-xs font-bold uppercase tracking-wide">High-Impact Actions</span>
             <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400" />
           </div>
-          <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
+          <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
             {stats.critical}
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -299,7 +299,7 @@ export default function AuditTrailManager({ initialLogs }: Props) {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+      <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center">
           {/* Main Search Input */}
           <div className="relative flex-1">
@@ -424,7 +424,7 @@ export default function AuditTrailManager({ initialLogs }: Props) {
       </div>
 
       {/* Logs Table */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
         {filteredLogs.length === 0 ? (
           <div className="text-center py-16 space-y-3">
             <FileText className="w-12 h-12 mx-auto text-slate-400 dark:text-slate-600" />
@@ -446,7 +446,7 @@ export default function AuditTrailManager({ initialLogs }: Props) {
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider bg-slate-50/50 dark:bg-navy-950/40">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide bg-slate-50/50 dark:bg-navy-950/40">
                   <th className="py-3.5 px-3">Timestamp</th>
                   <th className="py-3.5 px-3">Operator / Who</th>
                   <th className="py-3.5 px-3">Target Module &amp; ID</th>
@@ -476,7 +476,7 @@ export default function AuditTrailManager({ initialLogs }: Props) {
                       {/* Operator / Who */}
                       <td className="py-3 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-600 to-indigo-600 text-white font-bold text-[11px] flex items-center justify-center flex-shrink-0">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white font-bold text-[11px] flex items-center justify-center flex-shrink-0">
                             {(l.user_name || 'S').charAt(0).toUpperCase()}
                           </div>
                           <div>
@@ -561,11 +561,11 @@ export default function AuditTrailManager({ initialLogs }: Props) {
       {/* Diff Inspector Modal */}
       {inspectingLog && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 flex-shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-brand-500/10 text-sky-600 dark:text-brand-400 flex items-center justify-center font-bold">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold">
                   <Shield className="w-5 h-5" />
                 </div>
                 <div>
@@ -616,7 +616,7 @@ export default function AuditTrailManager({ initialLogs }: Props) {
               <div className="space-y-3">
                 {inspectingLog.old_data_json && (
                   <div>
-                    <span className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block mb-1.5 flex items-center gap-1">
+                    <span className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide block mb-1.5 flex items-center gap-1">
                       <span>Previous State (Before Change)</span>
                     </span>
                     <pre className="p-3 rounded-xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap">
@@ -629,7 +629,7 @@ export default function AuditTrailManager({ initialLogs }: Props) {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide flex items-center gap-1">
                       <span>Applied State (New Data &amp; Modifications)</span>
                     </span>
                     <button

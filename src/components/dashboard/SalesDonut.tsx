@@ -63,22 +63,22 @@ export default function SalesDonut({
 
   return (
     <ChartCard
-      title="Sales by Location"
-      subtitle="Share of total sales per branch"
+      title="Which location sells most?"
+      subtitle={isSample ? 'No branch sales recorded yet — sample split below' : 'Share of total sales per branch'}
       className="h-full"
     >
       {isSample && (
         <span
-          className="paces-badge mb-1"
-          style={{ background: 'var(--pa-warning-soft)', color: 'var(--pa-warning)' }}
+          className="mb-1 inline-block rounded border px-2 py-0.5 text-[11px] font-semibold"
+          style={{ borderColor: 'var(--pa-warning)', color: 'var(--pa-warning)' }}
           title="No branch sales recorded yet — showing a sample split"
         >
-          Sample data
+          Sample — not real sales
         </span>
       )}
 
       <ApexChart
-        ariaLabel="Sales share by location"
+        ariaLabel={isSample ? 'Sample sales share by location' : 'Sales share by location'}
         type="donut"
         height={252}
         series={rows.map((r) => r.sales)}
@@ -122,7 +122,7 @@ export default function SalesDonut({
           return (
             <li key={`${row.code}-${row.name}`} className="flex items-center gap-2.5 text-[13px]">
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
                 style={{ background: CHART_COLORS[i % CHART_COLORS.length] }}
               />
               <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--pa-text-2)' }}>

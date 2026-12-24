@@ -68,21 +68,16 @@ export default function LineCharts() {
         />
       </ChartCard>
 
-      <ChartCard title="Gradient Line" subtitle="Gradient stroke, full width" className="xl:col-span-2">
+      <ChartCard title="Wide Line" subtitle="Thicker stroke, full width" className="xl:col-span-2">
         <ApexChart
           type="line"
-          ariaLabel="Gradient line chart"
+          ariaLabel="Wide line chart"
           height={300}
           series={[{ name: 'Engagement', data: seededSeries(33, 12, 20, 160) }]}
           options={{
             stroke: { curve: 'smooth', width: 4 },
             fill: {
-              type: 'gradient',
-              gradient: {
-                shade: 'dark',
-                type: 'horizontal',
-                stops: [0, 100],
-              },
+              type: 'solid', opacity: 0.12,
             },
             markers: { size: 4, strokeWidth: 2 },
             xaxis: { categories: MONTHS },

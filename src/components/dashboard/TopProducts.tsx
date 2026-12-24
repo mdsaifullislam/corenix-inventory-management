@@ -45,8 +45,8 @@ export default function TopProducts({
 
   return (
     <ChartCard
-      title="Top Locations by Sales"
-      subtitle="Real branch sales volume and stock holding"
+      title="Which locations hold the sales and stock?"
+      subtitle="Branch sales volume and stock holding"
       className="h-full"
     >
       {rows.length === 0 ? (
@@ -105,7 +105,7 @@ export default function TopProducts({
                   </span>
                 </div>
                 <div
-                  className="mt-1.5 h-1.5 overflow-hidden rounded-full"
+                  className="mt-1.5 h-1.5 overflow-hidden rounded-sm"
                   style={{ background: 'var(--pa-surface-2)' }}
                   role="progressbar"
                   aria-valuenow={Math.round(barPct)}
@@ -114,7 +114,7 @@ export default function TopProducts({
                   aria-label={`${row.name} sales relative to top location`}
                 >
                   <div
-                    className="h-full rounded-full transition-[width] duration-500"
+                    className="h-full rounded-sm transition-[width] duration-500"
                     style={{ width: `${barPct}%`, background: color }}
                   />
                 </div>
@@ -128,18 +128,12 @@ export default function TopProducts({
         className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4"
         style={{ borderColor: 'var(--pa-border)' }}
       >
-        <span
-          className="paces-badge paces-tabular"
-          style={{ background: 'var(--pa-warning-soft)', color: 'var(--pa-warning)' }}
-        >
-          <Star className="h-3 w-3" />
+        <span className="paces-tabular inline-flex items-center gap-1 text-xs" style={{ color: 'var(--pa-text-muted)' }}>
+          <Star className="h-3.5 w-3.5" aria-hidden="true" />
           {formatCount(trendingCount)} trending
         </span>
-        <span
-          className="paces-badge paces-tabular"
-          style={{ background: 'var(--pa-danger-soft)', color: 'var(--pa-danger)' }}
-        >
-          <Flame className="h-3 w-3" />
+        <span className="paces-tabular inline-flex items-center gap-1 text-xs" style={{ color: 'var(--pa-text-muted)' }}>
+          <Flame className="h-3.5 w-3.5" aria-hidden="true" />
           {formatCount(hotDealsCount)} hot deals
         </span>
         <Link

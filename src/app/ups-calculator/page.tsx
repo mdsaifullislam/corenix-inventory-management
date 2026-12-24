@@ -27,7 +27,6 @@ import {
   Sliders,
   Sun,
   ShieldCheck,
-  ArrowRight,
   Calculator,
   HelpCircle,
   Clock,
@@ -485,7 +484,7 @@ export default function UpsCalculatorPage() {
   // Load level indicator
   const loadLevel = useMemo(() => {
     if (totalWatts <= 150) return { label: 'Low Load (Long Backup)', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500' };
-    if (totalWatts <= 450) return { label: 'Optimal Standard Load', color: 'text-sky-600 dark:text-cyan-400', bg: 'bg-sky-500' };
+    if (totalWatts <= 450) return { label: 'Optimal Standard Load', color: 'text-green-700 dark:text-green-400', bg: 'bg-green-500' };
     if (totalWatts <= 800) return { label: 'Heavy Load (Gaming/Studio)', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500' };
     return { label: 'Ultra High Load (Workstation/Multi)', color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-500' };
   }, [totalWatts]);
@@ -496,50 +495,40 @@ export default function UpsCalculatorPage() {
 
       <main className="flex-1 max-w-7xl mx-auto px-4 py-8 lg:py-12 w-full space-y-10">
         {/* Hero Section: Perfectly Styled for Light & Dark Mode */}
-        <div className="relative rounded-3xl overflow-hidden bg-white dark:bg-gradient-to-br dark:from-navy-900 dark:via-slate-900 dark:to-navy-950 border border-slate-200/90 dark:border-slate-800 p-6 sm:p-10 shadow-xl transition-all">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 dark:bg-cyan-500/15 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-          <div className="absolute bottom-0 left-1/3 w-80 h-80 bg-sky-500/5 dark:bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8">
 
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="space-y-4 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-800 dark:text-cyan-300 text-xs font-bold tracking-wide uppercase">
-                <BatteryCharging className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 animate-pulse" />
-                <span>Electrical Engineering Power & Backup Suite</span>
-              </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
                 UPS & Power Station{' '}
-                <span className="bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-600 dark:from-cyan-300 dark:via-sky-300 dark:to-blue-300 bg-clip-text text-transparent">
+                <span className="text-green-700 dark:text-green-400">
                   Calculator
                 </span>
               </h1>
 
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                Accurately compute total continuous electrical wattage, required inverter VA rating, and realistic battery backup runtime during loadshedding for Desktop PCs, Gaming Rigs, Wi-Fi networks, and Portable LiFePO4 Power Stations.
+                Work out your total load in watts, the UPS size (VA) you need, and how long a battery will run it during loadshedding.
               </p>
             </div>
 
             {/* Quick Live Power Meter Card */}
-            <div className="bg-gradient-to-br from-slate-900 via-navy-900 to-cyan-950 text-force-white rounded-3xl p-6 min-w-[300px] sm:min-w-[320px] shadow-2xl relative overflow-hidden border border-cyan-500/30">
+            <div className="bg-slate-900 text-force-white rounded-lg p-6 min-w-[300px] sm:min-w-[320px] border border-slate-800">
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
-                <span className="text-[11px] uppercase tracking-wider font-extrabold text-cyan-300">
+                <span className="text-[11px] uppercase font-extrabold text-green-300">
                   Calculated Real Load
-                </span>
-                <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span>LIVE</span>
                 </span>
               </div>
 
               <div className="py-4 space-y-1">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-4xl sm:text-5xl font-black text-cyan-300 tracking-tight font-mono">
+                  <span className="text-4xl sm:text-5xl font-black text-green-300 tracking-tight font-mono">
                     {totalWatts}
                   </span>
                   <span className="text-sm font-bold text-slate-300">Watts (W)</span>
                 </div>
                 <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5 text-cyan-400" />
+                  <Activity className="w-3.5 h-3.5 text-green-400" />
                   <span>{loadLevel.label}</span>
                 </div>
               </div>
@@ -551,14 +540,14 @@ export default function UpsCalculatorPage() {
                 </div>
                 <div className="flex justify-between">
                   <span>Recommended UPS:</span>
-                  <span className="font-bold text-cyan-300 font-mono">{recommendedVA} VA+</span>
+                  <span className="font-bold text-green-300 font-mono">{recommendedVA} VA+</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Quick Preset Buttons Bar */}
-          <div className="relative z-10 mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+          <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-slate-700 dark:text-slate-300 mr-2 flex items-center gap-1.5">
               <span>Quick Presets:</span>
             </span>
@@ -567,7 +556,7 @@ export default function UpsCalculatorPage() {
               <button
                 key={preset.name}
                 onClick={() => applyPreset(preset)}
-                className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-navy-900 border border-slate-200 dark:border-slate-700 hover:border-cyan-400 hover:text-cyan-600 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-all hover:scale-102 active:scale-98 shadow-2xs"
+                className="px-3 py-1.5 rounded-md bg-slate-50 dark:bg-navy-900 border border-slate-200 dark:border-slate-700 hover:border-green-400 hover:text-green-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-all shadow-2xs"
               >
                 {preset.name}
               </button>
@@ -575,7 +564,7 @@ export default function UpsCalculatorPage() {
 
             <button
               onClick={clearAllDevices}
-              className="ml-auto px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors hover:bg-rose-100"
+              className="ml-auto px-3 py-1.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors hover:bg-rose-100"
             >
               Reset All
             </button>
@@ -586,9 +575,9 @@ export default function UpsCalculatorPage() {
         <div className="flex items-center justify-center sm:justify-start gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto">
           <button
             onClick={() => setActiveTab('appliance')}
-            className={`px-5 py-2.5 rounded-2xl font-extrabold text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
+            className={`px-5 py-2.5 rounded-lg font-extrabold text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
               activeTab === 'appliance'
-                ? 'bg-sky-600 text-force-white shadow-md shadow-sky-600/20'
+                ? 'bg-green-700 text-force-white shadow-sm'
                 : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
             }`}
           >
@@ -598,9 +587,9 @@ export default function UpsCalculatorPage() {
 
           <button
             onClick={() => setActiveTab('custom_battery')}
-            className={`px-5 py-2.5 rounded-2xl font-extrabold text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
+            className={`px-5 py-2.5 rounded-lg font-extrabold text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
               activeTab === 'custom_battery'
-                ? 'bg-sky-600 text-force-white shadow-md shadow-sky-600/20'
+                ? 'bg-green-700 text-force-white shadow-sm'
                 : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
             }`}
           >
@@ -610,9 +599,9 @@ export default function UpsCalculatorPage() {
 
           <button
             onClick={() => setActiveTab('target_runtime')}
-            className={`px-5 py-2.5 rounded-2xl font-extrabold text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
+            className={`px-5 py-2.5 rounded-lg font-extrabold text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
               activeTab === 'target_runtime'
-                ? 'bg-sky-600 text-force-white shadow-md shadow-sky-600/20'
+                ? 'bg-green-700 text-force-white shadow-sm'
                 : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
             }`}
           >
@@ -626,18 +615,18 @@ export default function UpsCalculatorPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Left: Device Selection List */}
             <div className="lg:col-span-8 space-y-6">
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-xs">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-8 shadow-xs">
                 <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
                   <div>
                     <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <Cpu className="w-5 h-5 text-sky-600 dark:text-cyan-400" />
+                      <Cpu className="w-5 h-5 text-green-700 dark:text-green-400" />
                       <span>Select Connected Hardware & Appliances</span>
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       Adjust quantities or tweak individual wattages to match your exact hardware.
                     </p>
                   </div>
-                  <div className="text-xs font-bold px-3 py-1 rounded-full bg-cyan-50 dark:bg-slate-800 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-slate-700">
+                  <div className="text-xs font-bold px-2.5 py-1 rounded bg-green-50 dark:bg-slate-800 text-green-800 dark:text-green-300 border border-green-200 dark:border-slate-700">
                     {allActiveDevices.length} items active ({totalWatts}W)
                   </div>
                 </div>
@@ -651,17 +640,17 @@ export default function UpsCalculatorPage() {
                     return (
                       <div
                         key={device.id}
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-2xl border transition-all gap-3 ${
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-lg border transition-all gap-3 ${
                           isActive
-                            ? 'bg-sky-50/60 dark:bg-sky-950/20 border-sky-300 dark:border-sky-800/80 shadow-2xs'
+                            ? 'bg-green-50/60 dark:bg-green-950/20 border-green-300 dark:border-green-800/80 shadow-2xs'
                             : 'bg-slate-50/50 dark:bg-navy-950/40 border-slate-200/70 dark:border-slate-800/60 hover:border-slate-300 dark:hover:border-slate-700'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${
+                            className={`w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0 transition-colors ${
                               isActive
-                                ? 'bg-sky-600 text-force-white'
+                                ? 'bg-green-700 text-force-white'
                                 : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                             }`}
                           >
@@ -676,7 +665,7 @@ export default function UpsCalculatorPage() {
                                 Standard: {device.watts}W
                               </span>
                               {isActive && (
-                                <span className="text-[11px] font-bold text-sky-600 dark:text-cyan-400">
+                                <span className="text-[11px] font-bold text-green-700 dark:text-green-400">
                                   Subtotal: {device.watts * device.qty}W
                                 </span>
                               )}
@@ -687,7 +676,7 @@ export default function UpsCalculatorPage() {
                         {/* Controls: Wattage Input + Quantity Stepper */}
                         <div className="flex items-center justify-end gap-3 self-end sm:self-center">
                           {/* Wattage modifier */}
-                          <div className="flex items-center gap-1 bg-white dark:bg-navy-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
+                          <div className="flex items-center gap-1 bg-white dark:bg-navy-900 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
                             <input
                               type="number"
                               min={1}
@@ -700,7 +689,7 @@ export default function UpsCalculatorPage() {
                           </div>
 
                           {/* Quantity Stepper */}
-                          <div className="flex items-center rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-2xs">
+                          <div className="flex items-center rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-2xs">
                             <button
                               onClick={() => updateQty(device.id, -1)}
                               disabled={device.qty === 0}
@@ -727,16 +716,16 @@ export default function UpsCalculatorPage() {
                 {/* Custom Devices Section */}
                 {customDevices.length > 0 && (
                   <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <h3 className="text-xs font-bold uppercase text-slate-500">
                       Your Custom Hardware Additions
                     </h3>
                     {customDevices.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60"
+                        className="flex items-center justify-between p-3.5 rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-amber-500 text-force-white flex items-center justify-center">
+                          <div className="w-9 h-9 rounded-md bg-amber-500 text-force-white flex items-center justify-center">
                             <Zap className="w-4 h-4" />
                           </div>
                           <div>
@@ -762,10 +751,10 @@ export default function UpsCalculatorPage() {
                 {/* Add Custom Appliance Input Form */}
                 <form
                   onSubmit={addCustomDevice}
-                  className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-slate-50 dark:bg-navy-950/50 p-4 rounded-2xl"
+                  className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-slate-50 dark:bg-navy-950/50 p-4 rounded-lg"
                 >
                   <div className="flex-1 min-w-[200px]">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
                       Add Custom Device Name
                     </label>
                     <input
@@ -773,11 +762,11 @@ export default function UpsCalculatorPage() {
                       placeholder="e.g. 3D Printer, Fish Tank Filter, CPAP"
                       value={newDeviceName}
                       onChange={(e) => setNewDeviceName(e.target.value)}
-                      className="w-full text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                      className="w-full text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-green-500"
                     />
                   </div>
                   <div className="w-24">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
                       Power (W)
                     </label>
                     <input
@@ -786,11 +775,11 @@ export default function UpsCalculatorPage() {
                       max={5000}
                       value={newDeviceWatts}
                       onChange={(e) => setNewDeviceWatts(parseInt(e.target.value) || 0)}
-                      className="w-full text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 font-mono text-center font-bold"
+                      className="w-full text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-green-500 font-mono text-center font-bold"
                     />
                   </div>
                   <div className="w-20">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                    <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
                       Qty
                     </label>
                     <input
@@ -799,12 +788,12 @@ export default function UpsCalculatorPage() {
                       max={20}
                       value={newDeviceQty}
                       onChange={(e) => setNewDeviceQty(parseInt(e.target.value) || 1)}
-                      className="w-full text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 font-mono text-center font-bold"
+                      className="w-full text-xs bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-green-500 font-mono text-center font-bold"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="mt-5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-force-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
+                    className="mt-5 px-4 py-2 bg-green-700 hover:bg-green-800 text-force-white rounded-md text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Add Item</span>
@@ -813,9 +802,9 @@ export default function UpsCalculatorPage() {
               </div>
 
               {/* Advanced Electrical Parameters Adjuster */}
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-xs space-y-5">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-8 shadow-xs space-y-5">
                 <div className="flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
+                  <Sliders className="w-4 h-4 text-green-700 dark:text-green-400" />
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Electrical Factors & Safety Margin
                   </h3>
@@ -828,14 +817,14 @@ export default function UpsCalculatorPage() {
                       <span className="font-bold text-slate-700 dark:text-slate-300">
                         Power Factor (PF):
                       </span>
-                      <span className="font-bold font-mono text-sky-600 dark:text-cyan-400">
+                      <span className="font-bold font-mono text-green-700 dark:text-green-400">
                         {powerFactor}
                       </span>
                     </div>
                     <select
                       value={powerFactor}
                       onChange={(e) => setPowerFactor(parseFloat(e.target.value))}
-                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none font-medium"
+                      className="w-full p-2.5 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none font-medium"
                     >
                       <option value={0.6}>0.60 - Standard Offline UPS / Office PC</option>
                       <option value={0.65}>0.65 - Typical Gaming Desktop + Display</option>
@@ -854,7 +843,7 @@ export default function UpsCalculatorPage() {
                       <span className="font-bold text-slate-700 dark:text-slate-300">
                         Safety Buffer:
                       </span>
-                      <span className="font-bold font-mono text-sky-600 dark:text-cyan-400">
+                      <span className="font-bold font-mono text-green-700 dark:text-green-400">
                         +{overheadBuffer}%
                       </span>
                     </div>
@@ -863,9 +852,9 @@ export default function UpsCalculatorPage() {
                         <button
                           key={val}
                           onClick={() => setOverheadBuffer(val)}
-                          className={`flex-1 py-2 rounded-xl font-bold transition-colors ${
+                          className={`flex-1 py-2 rounded-md font-bold transition-colors ${
                             overheadBuffer === val
-                              ? 'bg-sky-600 text-force-white'
+                              ? 'bg-green-700 text-force-white'
                               : 'bg-slate-50 dark:bg-navy-950 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                           }`}
                         >
@@ -884,14 +873,14 @@ export default function UpsCalculatorPage() {
                       <span className="font-bold text-slate-700 dark:text-slate-300">
                         Battery Chemistry:
                       </span>
-                      <span className="font-bold text-sky-600 dark:text-cyan-400">
+                      <span className="font-bold text-green-700 dark:text-green-400">
                         {batteryTech === 'lifepo4' ? 'LiFePO4' : batteryTech === 'agm' ? 'AGM Gel' : 'Lead-Acid'}
                       </span>
                     </div>
                     <select
                       value={batteryTech}
                       onChange={(e) => setBatteryTech(e.target.value as any)}
-                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none font-medium"
+                      className="w-full p-2.5 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 outline-none font-medium"
                     >
                       <option value="lead_acid">Lead-Acid / SLA (55% DoD, 80% Eff)</option>
                       <option value="agm">Deep Cycle AGM Gel (70% DoD, 82% Eff)</option>
@@ -907,9 +896,9 @@ export default function UpsCalculatorPage() {
 
             {/* Right: Results, Capacity Meter & Recommendation Matrix */}
             <div className="lg:col-span-4 space-y-6">
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 shadow-lg space-y-6">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 shadow-sm space-y-6">
                 <div>
-                  <div className="text-[11px] uppercase tracking-wider font-extrabold text-sky-600 dark:text-cyan-400 mb-1">
+                  <div className="text-[11px] uppercase font-extrabold text-green-700 dark:text-green-400 mb-1">
                     System Calculation Output
                   </div>
                   <h3 className="text-xl font-black text-slate-900 dark:text-white">
@@ -919,7 +908,7 @@ export default function UpsCalculatorPage() {
 
                 {/* Primary Stats Grid */}
                 <div className="grid grid-cols-2 gap-3.5">
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Load</span>
                     <div className="flex items-baseline gap-1 mt-1">
                       <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">{totalWatts}</span>
@@ -927,7 +916,7 @@ export default function UpsCalculatorPage() {
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Apparent Power</span>
                     <div className="flex items-baseline gap-1 mt-1">
                       <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">{apparentVA}</span>
@@ -937,9 +926,9 @@ export default function UpsCalculatorPage() {
                 </div>
 
                 {/* Highlighted Recommendation Banner */}
-                <div className="p-5 rounded-2xl bg-sky-50 dark:bg-cyan-950/30 border border-sky-200 dark:border-cyan-800/60 text-slate-900 dark:text-white space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-extrabold text-sky-700 dark:text-cyan-300">
-                    <CheckCircle2 className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
+                <div className="p-5 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/60 text-slate-900 dark:text-white space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-green-700 dark:text-green-300">
+                    <CheckCircle2 className="w-4 h-4 text-green-700 dark:text-green-400" />
                     <span>Minimum Safe Inverter Sizing:</span>
                   </div>
                   <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -952,9 +941,9 @@ export default function UpsCalculatorPage() {
 
                 {/* Estimated Runtime on Standard Sizes */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase text-slate-400 flex items-center justify-between">
                     <span>Estimated Backup Times</span>
-                    <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold font-mono">
+                    <span className="text-[10px] text-green-700 dark:text-green-400 font-semibold font-mono">
                       @ {totalWatts}W load
                     </span>
                   </h4>
@@ -963,7 +952,7 @@ export default function UpsCalculatorPage() {
                     {runtimeMatrix.map((item, idx) => (
                       <div
                         key={idx}
-                        className="p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-2xs hover:border-sky-300 dark:hover:border-slate-700 transition-colors"
+                        className="p-3.5 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-2xs hover:border-green-300 dark:hover:border-slate-700 transition-colors"
                       >
                         <div className="min-w-0 pr-2">
                           <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -976,11 +965,11 @@ export default function UpsCalculatorPage() {
 
                         <div className="text-right flex-shrink-0">
                           <span
-                            className={`inline-block px-2.5 py-1 rounded-xl text-xs font-black font-mono ${
+                            className={`inline-block px-2.5 py-1 rounded-md text-xs font-black font-mono ${
                               item.runtime.totalMinutes > 60
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                 : item.runtime.totalMinutes >= 15
-                                ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-cyan-300 border border-sky-200 dark:border-sky-800'
+                                ? 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 border border-green-200 dark:border-green-800'
                                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                             }`}
                           >
@@ -995,24 +984,23 @@ export default function UpsCalculatorPage() {
                 {/* Action buttons: Print Quotation, Share, View Store */}
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2.5">
                   <Link
-                    href="/ups"
-                    className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-force-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md"
+                    href="/products?q=UPS"
+                    className="w-full py-3.5 rounded-lg bg-green-700 hover:bg-green-800 text-force-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
                   >
-                    <span>Browse Compatible UPS in Stock</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <span>Browse UPS products</span>
                   </Link>
 
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handlePrint}
-                      className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      className="flex-1 py-2.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       <span>Print Load Sheet</span>
                     </button>
                     <button
                       onClick={handleShare}
-                      className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      className="flex-1 py-2.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Share2 className="w-3.5 h-3.5" />
                       <span>{copiedShare ? 'Copied Link!' : 'Share Calc'}</span>
@@ -1021,13 +1009,12 @@ export default function UpsCalculatorPage() {
 
                   <Link
                     href="/emi-calculator"
-                    className="py-3 px-3.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/40 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center justify-between transition-colors"
+                    className="py-3 px-3.5 rounded-md bg-green-50 hover:bg-green-100 dark:bg-green-950/40 dark:hover:bg-green-900/40 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 text-xs font-bold flex items-center justify-between transition-colors"
                   >
                     <span className="flex items-center gap-2">
                       <Calculator className="w-3.5 h-3.5" />
-                      <span>Pay for your UPS with 0% EMI</span>
+                      <span>Pay for your UPS with EMI</span>
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
               </div>
@@ -1040,9 +1027,9 @@ export default function UpsCalculatorPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 space-y-6">
               {/* Option A: Portable LiFePO4 Power Station (Wh) */}
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-8 shadow-xs space-y-6">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-cyan-50 dark:bg-cyan-950/50 text-sky-600 dark:text-cyan-400 flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-green-50 dark:bg-green-950/50 text-green-700 dark:text-green-400 flex items-center justify-center flex-shrink-0">
                     <BatteryCharging className="w-5 h-5" />
                   </div>
                   <div>
@@ -1060,7 +1047,7 @@ export default function UpsCalculatorPage() {
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
                       Station Capacity (Wh):
                     </span>
-                    <span className="text-lg font-black font-mono text-sky-600 dark:text-cyan-400">
+                    <span className="text-lg font-black font-mono text-green-700 dark:text-green-400">
                       {customPowerStationWh} Wh
                     </span>
                   </div>
@@ -1072,7 +1059,7 @@ export default function UpsCalculatorPage() {
                     step={64}
                     value={customPowerStationWh}
                     onChange={(e) => setCustomPowerStationWh(parseInt(e.target.value))}
-                    className="w-full accent-sky-600 dark:accent-cyan-400 cursor-pointer h-2 bg-slate-200 dark:bg-slate-700 rounded-lg"
+                    className="w-full accent-green-600 dark:accent-green-400 cursor-pointer h-2 bg-slate-200 dark:bg-slate-700 rounded-lg"
                   />
 
                   {/* Quick Preset Buttons */}
@@ -1081,9 +1068,9 @@ export default function UpsCalculatorPage() {
                       <button
                         key={wh}
                         onClick={() => setCustomPowerStationWh(wh)}
-                        className={`px-3 py-1 rounded-xl text-xs font-bold transition-all ${
+                        className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${
                           customPowerStationWh === wh
-                            ? 'bg-sky-600 text-force-white shadow-xs'
+                            ? 'bg-green-700 text-force-white shadow-xs'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                         }`}
                       >
@@ -1093,16 +1080,16 @@ export default function UpsCalculatorPage() {
                   </div>
 
                   {/* Calculated Runtime Result */}
-                  <div className="p-4 rounded-2xl bg-sky-50 dark:bg-cyan-950/30 border border-sky-200 dark:border-cyan-800/60 flex items-center justify-between">
+                  <div className="p-4 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/60 flex items-center justify-between">
                     <div>
                       <span className="text-xs text-slate-600 dark:text-slate-300 block font-medium">
                         Estimated Backup at {totalWatts}W Load:
                       </span>
-                      <span className="text-2xl font-black text-slate-900 dark:text-cyan-300 font-mono">
+                      <span className="text-2xl font-black text-slate-900 dark:text-green-300 font-mono">
                         {totalWatts === 0 ? 'Select some devices' : customPowerStationRuntime.formatted}
                       </span>
                     </div>
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 dark:bg-cyan-500/20 dark:text-cyan-300">
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-300">
                       90% DoD
                     </span>
                   </div>
@@ -1125,7 +1112,7 @@ export default function UpsCalculatorPage() {
                       <button
                         key={watt}
                         onClick={() => setSolarWattage(watt)}
-                        className={`p-2 rounded-xl text-center border text-xs font-bold transition-all ${
+                        className={`p-2 rounded-md text-center border text-xs font-bold transition-all ${
                           solarWattage === watt
                             ? 'bg-amber-100 border-amber-300 text-amber-900 dark:bg-amber-950/40 dark:border-amber-700 dark:text-amber-300'
                             : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-400'
@@ -1142,9 +1129,9 @@ export default function UpsCalculatorPage() {
               </div>
 
               {/* Option B: Traditional Lead-Acid / Tubular Battery Bank */}
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-8 shadow-xs space-y-6">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-green-50 dark:bg-green-950/50 text-green-700 dark:text-green-400 flex items-center justify-center flex-shrink-0">
                     <Battery className="w-5 h-5" />
                   </div>
                   <div>
@@ -1165,7 +1152,7 @@ export default function UpsCalculatorPage() {
                     <select
                       value={customBatteryVolts}
                       onChange={(e) => setCustomBatteryVolts(parseInt(e.target.value))}
-                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200"
+                      className="w-full p-2.5 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200"
                     >
                       <option value={12}>12V (Single Battery)</option>
                       <option value={24}>24V (2 Batteries Series)</option>
@@ -1183,7 +1170,7 @@ export default function UpsCalculatorPage() {
                       max={300}
                       value={customBatteryAh}
                       onChange={(e) => setCustomBatteryAh(parseInt(e.target.value) || 7)}
-                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 font-mono text-center"
+                      className="w-full p-2.5 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 font-mono text-center"
                     />
                   </div>
 
@@ -1197,23 +1184,23 @@ export default function UpsCalculatorPage() {
                       max={8}
                       value={customBatteryQty}
                       onChange={(e) => setCustomBatteryQty(parseInt(e.target.value) || 1)}
-                      className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 font-mono text-center"
+                      className="w-full p-2.5 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 font-mono text-center"
                     />
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800/40 flex items-center justify-between">
+                <div className="p-4 rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800/40 flex items-center justify-between">
                   <div>
                     <span className="text-xs text-slate-600 dark:text-slate-400 block font-medium">
                       Total Bank Energy ({customBatteryVolts}V × {customBatteryAh}Ah × {customBatteryQty}):
                     </span>
-                    <span className="text-2xl font-black text-purple-950 dark:text-purple-300 font-mono">
+                    <span className="text-2xl font-black text-green-950 dark:text-green-300 font-mono">
                       {customBatteryTotalWh} Wh ({Math.round(customBatteryTotalWh / 100) / 10} kWh)
                     </span>
                   </div>
                   <div className="text-right">
                     <span className="text-xs text-slate-500 block font-medium">Calculated Runtime:</span>
-                    <span className="text-lg font-black text-purple-700 dark:text-purple-300 font-mono">
+                    <span className="text-lg font-black text-green-700 dark:text-green-300 font-mono">
                       {totalWatts === 0 ? 'No Load' : customBatteryRuntime.formatted}
                     </span>
                   </div>
@@ -1222,14 +1209,14 @@ export default function UpsCalculatorPage() {
             </div>
 
             <div className="lg:col-span-5 space-y-6">
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-                <div className="flex items-center gap-2 text-sky-600 dark:text-cyan-400 font-bold text-sm">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-7 shadow-xs space-y-5">
+                <div className="flex items-center gap-2 text-green-700 dark:text-green-400 font-bold text-sm">
                   <Info className="w-4 h-4" />
                   <span>The Engineering Runtime Formula</span>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-slate-100 dark:bg-navy-950 font-mono text-xs text-slate-700 dark:text-slate-300 space-y-2 border border-slate-200 dark:border-slate-800">
-                  <div className="font-bold text-sky-600 dark:text-cyan-400">
+                <div className="p-4 rounded-lg bg-slate-100 dark:bg-navy-950 font-mono text-xs text-slate-700 dark:text-slate-300 space-y-2 border border-slate-200 dark:border-slate-800">
+                  <div className="font-bold text-green-700 dark:text-green-400">
                     Runtime (Hours) = (Wh × DoD × Eff) ÷ Load (Watts)
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -1252,8 +1239,8 @@ export default function UpsCalculatorPage() {
                 </div>
 
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
-                    <span className="font-bold block">💡 CORENIX Pro Tip:</span>
+                  <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
+                    <span className="font-bold block">Note:</span>
                     <span>
                       If you only need your Wi-Fi router and Fiber ONU to stay online during loadshedding, they draw less than 25W combined! A small 256Wh power station can keep your internet running for <strong>over 9 continuous hours</strong>.
                     </span>
@@ -1268,9 +1255,9 @@ export default function UpsCalculatorPage() {
         {activeTab === 'target_runtime' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 space-y-6">
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-8 shadow-xs space-y-6">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400 mb-1">
+                  <div className="text-[11px] font-bold uppercase text-green-700 dark:text-green-400 mb-1">
                     Goal-Oriented Backup Sizing
                   </div>
                   <h3 className="text-xl font-black text-slate-900 dark:text-white">
@@ -1283,14 +1270,14 @@ export default function UpsCalculatorPage() {
 
                 {/* Target Hours & Minutes Stepper */}
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
                       Desired Hours
                     </label>
                     <div className="flex items-center justify-between">
                       <button
                         onClick={() => setDesiredHours((prev) => Math.max(0, prev - 1))}
-                        className="w-10 h-10 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
+                        className="w-10 h-10 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
                       >
                         -
                       </button>
@@ -1299,21 +1286,21 @@ export default function UpsCalculatorPage() {
                       </span>
                       <button
                         onClick={() => setDesiredHours((prev) => Math.min(24, prev + 1))}
-                        className="w-10 h-10 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
+                        className="w-10 h-10 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
                       >
                         +
                       </button>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
                       Desired Minutes
                     </label>
                     <div className="flex items-center justify-between">
                       <button
                         onClick={() => setDesiredMinutes((prev) => Math.max(0, prev - 15))}
-                        className="w-10 h-10 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
+                        className="w-10 h-10 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
                       >
                         -
                       </button>
@@ -1322,7 +1309,7 @@ export default function UpsCalculatorPage() {
                       </span>
                       <button
                         onClick={() => setDesiredMinutes((prev) => Math.min(45, prev + 15))}
-                        className="w-10 h-10 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
+                        className="w-10 h-10 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 font-extrabold text-slate-700 dark:text-slate-200"
                       >
                         +
                       </button>
@@ -1331,9 +1318,9 @@ export default function UpsCalculatorPage() {
                 </div>
 
                 {/* Computed Requirements Result Card */}
-                <div className="p-6 rounded-2xl bg-gradient-to-br from-sky-500/10 via-cyan-500/10 to-blue-500/10 border border-sky-500/20 space-y-4">
+                <div className="p-6 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs uppercase font-extrabold text-sky-800 dark:text-cyan-300 tracking-wider">
+                    <span className="text-xs uppercase font-extrabold text-green-800 dark:text-green-300">
                       Required Energy Capacity
                     </span>
                     <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -1342,11 +1329,11 @@ export default function UpsCalculatorPage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-sky-200/80 dark:border-slate-800 shadow-2xs">
+                    <div className="p-4 rounded-md bg-white dark:bg-navy-900 border border-green-200/80 dark:border-slate-800 shadow-2xs">
                       <span className="text-[10px] font-bold uppercase text-slate-400 block">
                         If Using LiFePO4 Power Station
                       </span>
-                      <div className="text-2xl font-black text-sky-600 dark:text-cyan-400 font-mono mt-1">
+                      <div className="text-2xl font-black text-green-700 dark:text-green-400 font-mono mt-1">
                         ~{Math.round(targetRequiredWh * 0.9)} Wh
                       </div>
                       <span className="text-[11px] text-slate-500 font-medium">
@@ -1354,11 +1341,11 @@ export default function UpsCalculatorPage() {
                       </span>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-sky-200/80 dark:border-slate-800 shadow-2xs">
+                    <div className="p-4 rounded-md bg-white dark:bg-navy-900 border border-green-200/80 dark:border-slate-800 shadow-2xs">
                       <span className="text-[10px] font-bold uppercase text-slate-400 block">
                         If Using 12V Tubular / Lead-Acid
                       </span>
-                      <div className="text-2xl font-black text-purple-600 dark:text-purple-400 font-mono mt-1">
+                      <div className="text-2xl font-black text-green-700 dark:text-green-400 font-mono mt-1">
                         ~{targetRequiredAhAt12V} Ah
                       </div>
                       <span className="text-[11px] text-slate-500 font-medium">
@@ -1371,14 +1358,14 @@ export default function UpsCalculatorPage() {
             </div>
 
             <div className="lg:col-span-5 space-y-6">
-              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-7 shadow-xs space-y-4">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-emerald-500" />
                   <span>Buying Guide for Bangladesh</span>
                 </h3>
 
                 <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300">
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-1">
                     <span className="font-bold text-slate-900 dark:text-white block">
                       1. Offline vs Line-Interactive UPS
                     </span>
@@ -1387,7 +1374,7 @@ export default function UpsCalculatorPage() {
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-1">
                     <span className="font-bold text-slate-900 dark:text-white block">
                       2. Online Double-Conversion UPS
                     </span>
@@ -1396,7 +1383,7 @@ export default function UpsCalculatorPage() {
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="p-3 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 space-y-1">
                     <span className="font-bold text-slate-900 dark:text-white block">
                       3. LiFePO4 Portable Power Stations
                     </span>
@@ -1407,11 +1394,10 @@ export default function UpsCalculatorPage() {
                 </div>
 
                 <Link
-                  href="/ups"
-                  className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-force-white font-bold text-xs flex items-center justify-center gap-2 transition-all mt-4 shadow-sm"
+                  href="/products?q=UPS"
+                  className="w-full py-3.5 rounded-lg bg-green-700 hover:bg-green-800 text-force-white font-bold text-xs flex items-center justify-center gap-2 transition-all mt-4 shadow-sm"
                 >
-                  <span>Explore UPS Products</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>Browse UPS products</span>
                 </Link>
               </div>
             </div>
@@ -1419,7 +1405,7 @@ export default function UpsCalculatorPage() {
         )}
 
         {/* FAQ Section */}
-        <section className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-6 sm:p-10 shadow-xs space-y-6">
+        <section className="bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-slate-800/90 rounded-lg p-6 sm:p-10 shadow-xs space-y-6">
           <div className="text-center max-w-xl mx-auto space-y-2">
             <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">
               Frequently Asked Power Questions
@@ -1430,7 +1416,7 @@ export default function UpsCalculatorPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4">
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="p-5 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
                 What is the difference between Watts (W) and Volt-Amperes (VA)?
               </h3>
@@ -1439,7 +1425,7 @@ export default function UpsCalculatorPage() {
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="p-5 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
                 Can a 650VA UPS run my RTX 4070 or 5060 gaming PC?
               </h3>
@@ -1448,7 +1434,7 @@ export default function UpsCalculatorPage() {
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="p-5 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
                 Do I need Pure Sine Wave or Simulated Sine Wave?
               </h3>
@@ -1457,7 +1443,7 @@ export default function UpsCalculatorPage() {
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="p-5 rounded-lg bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
                 How often should standard UPS internal batteries be replaced?
               </h3>

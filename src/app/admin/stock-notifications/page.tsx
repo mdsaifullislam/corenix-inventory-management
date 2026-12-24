@@ -76,8 +76,8 @@ export default function AdminStockNotificationsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <span className="text-xs font-bold uppercase tracking-wider text-brand-400">Customer Requests</span>
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+        <span className="text-xs font-bold uppercase tracking-wide text-brand-400">Customer Requests</span>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <Bell className="w-6 h-6" /> Stock Notifications
         </h1>
         <p className="text-xs text-slate-400 mt-1">
@@ -105,7 +105,7 @@ export default function AdminStockNotificationsPage() {
       {loading ? (
         <p className="text-sm text-slate-400">Loading requests…</p>
       ) : requests.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-700 p-10 text-center">
+        <div className="rounded-xl border border-dashed border-slate-700 p-10 text-center">
           <Bell className="w-8 h-8 mx-auto text-slate-500" />
           <p className="mt-3 text-sm font-bold text-slate-300">
             {tab === 'pending' ? 'No one is waiting right now.' : 'No notified requests yet.'}
@@ -115,7 +115,7 @@ export default function AdminStockNotificationsPage() {
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-slate-100 dark:bg-navy-900 text-left text-xs text-slate-500 dark:text-slate-400">
@@ -151,7 +151,7 @@ export default function AdminStockNotificationsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`px-2 py-1 rounded-full text-[11px] font-bold ${r.kind === 'launch' ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
+                    <span className={`px-2 py-1 rounded-full text-[11px] font-bold ${r.kind === 'launch' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}`}>
                       {r.kind === 'launch' ? 'Launch' : 'Restock'}
                     </span>
                   </td>

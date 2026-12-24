@@ -218,13 +218,13 @@ export default function StockReportClient() {
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <div
-            className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-1"
+            className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide mb-1"
             style={{ color: 'var(--pa-primary)' }}
           >
             <ClipboardList className="w-4 h-4" />
             <span>Inventory</span>
           </div>
-          <h1 className="text-2xl font-black" style={{ color: 'var(--pa-text)' }}>
+          <h1 className="text-2xl font-bold" style={{ color: 'var(--pa-text)' }}>
             Stock Report
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--pa-text-muted)' }}>
@@ -400,7 +400,7 @@ export default function StockReportClient() {
               <card.icon className="w-4 h-4 opacity-50" style={{ color: 'var(--pa-primary)' }} />
             </div>
             <div
-              className="text-lg font-black mt-1.5 paces-tabular"
+              className="text-lg font-bold mt-1.5 paces-tabular"
               style={{ color: 'var(--pa-text)' }}
             >
               {card.value}
@@ -460,7 +460,7 @@ export default function StockReportClient() {
                   return (
                     <React.Fragment key={group.name}>
                       <tr style={{ background: 'var(--pa-primary-soft, rgba(99,102,241,0.10))' }}>
-                        <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-black" style={{ color: 'var(--pa-text)' }}>
+                        <td colSpan={4 + (includeSerials ? 1 : 0) + (includePrices ? 2 : 0)} className="px-3 py-2 font-bold" style={{ color: 'var(--pa-text)' }}>
                           Category: {group.name}
                           <span className="font-medium opacity-60">
                             {' '}· {groupRows.length} products
@@ -519,7 +519,7 @@ export default function StockReportClient() {
                           </tr>
                         </React.Fragment>
                       ))}
-                      <tr className="border-t-2 font-black" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
+                      <tr className="border-t-2 font-bold" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)', background: 'var(--pa-surface-2, rgba(0,0,0,0.03))' }}>
                         <td colSpan={2 + (includeSerials ? 1 : 0)} className="px-3 py-2 text-right">Category Total — {group.name}</td>
                         <td />
                         <td className="px-3 py-2 text-right paces-tabular">{groupRows.reduce((a, r) => a + r.qty, 0).toLocaleString('en-IN')}</td>

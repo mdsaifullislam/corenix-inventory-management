@@ -61,7 +61,7 @@ export default function ProductReviews({
   };
 
   return (
-    <section className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+    <section className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
       <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Customer Reviews</h2>
       {summary.count > 0 ? (
         <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 mb-4">
@@ -101,7 +101,7 @@ export default function ProductReviews({
         <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Review title (optional)" className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm" />
         <textarea required value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="How is this product working for you? *" rows={3} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm" />
         {error && <p className="text-sm text-rose-600">{error}</p>}
-        <button type="submit" disabled={submitting} className="px-5 py-2.5 rounded-lg bg-[#2340D0] text-white text-sm font-semibold disabled:opacity-50">
+        <button type="submit" disabled={submitting} className="px-5 py-2.5 rounded-lg bg-[#047857] text-white text-sm font-semibold disabled:opacity-50">
           {submitting ? 'Submitting…' : 'Submit Review'}
         </button>
       </form>

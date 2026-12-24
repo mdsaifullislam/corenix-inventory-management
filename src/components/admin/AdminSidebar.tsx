@@ -182,7 +182,7 @@ export default function AdminSidebar() {
           fixed lg:sticky top-0 z-50 lg:z-30 h-screen bg-white dark:bg-navy-900 border-r border-slate-200/80 dark:border-slate-800 shadow-[1px_0_2px_rgba(16,24,40,0.03)]
           flex flex-col justify-between overflow-y-auto transition-all duration-300 ease-in-out
           ${/* Mobile Drawer Styling */ ''}
-          ${isMobileOpen ? 'translate-x-0 w-72 max-w-[85vw] shadow-2xl' : '-translate-x-full lg:translate-x-0'}
+          ${isMobileOpen ? 'translate-x-0 w-72 max-w-[85vw] shadow-lg' : '-translate-x-full lg:translate-x-0'}
           ${/* Desktop Collapsible Width */ ''}
           ${isCollapsed ? 'lg:w-0 lg:overflow-hidden lg:border-r-0 lg:opacity-0 lg:pointer-events-none' : 'lg:w-64 lg:opacity-100'}
         `}
@@ -194,9 +194,7 @@ export default function AdminSidebar() {
               <span className="text-xl font-bold tracking-tight text-slate-800 dark:text-white">
                 {siteName}
               </span>
-              <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300 tracking-wider">
-                Hub
-              </span>
+              <span className="text-[11px] text-slate-400">Admin</span>
             </Link>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -213,7 +211,9 @@ export default function AdminSidebar() {
               <button
                 onClick={toggleSidebar}
                 className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
-                title="Hide / Collapse Menu"
+                title="Hide / collapse menu"
+                aria-label="Hide or collapse menu"
+                aria-expanded={!isCollapsed}
               >
                 <span className="hidden lg:inline" title="Collapse Sidebar"><PanelLeftClose className="w-4 h-4" /></span>
                 <span className="lg:hidden" title="Close Menu"><X className="w-4 h-4" /></span>
@@ -252,11 +252,12 @@ export default function AdminSidebar() {
                   key={item.href}
                   href={item.href}
                   onClick={handleLinkClick}
+                  aria-current={isActive ? 'page' : undefined}
                   className={`flex items-center gap-2.5 px-3 py-2 rounded-lg transition-colors ${
                     item.indent ? 'pl-9 text-xs' : ''
                   } ${
                     isActive
-                      ? 'bg-brand-50 text-brand-700 font-semibold dark:bg-brand-500/15 dark:text-brand-300'
+                      ? 'bg-brand-50 text-brand-700 font-semibold shadow-[inset_3px_0_0_currentColor] dark:bg-brand-500/15 dark:text-brand-300'
                       : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
                   }`}
                 >
@@ -271,17 +272,14 @@ export default function AdminSidebar() {
         {/* Role Badge and System Status */}
         <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-brand-50 dark:bg-brand-500/15 flex items-center justify-center font-bold text-brand-700 dark:text-brand-300 shrink-0">
+            <div className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold text-slate-600 dark:text-slate-300 shrink-0">
               {(currentUser?.role_name || 'SA').slice(0, 2).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
               <span className="text-slate-700 dark:text-white font-semibold block truncate">
                 {currentUser?.role_name || 'Super Administrator'}
               </span>
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-mono font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                Active Access
-              </span>
+              <span className="text-[11px] text-slate-400">Staff</span>
             </div>
           </div>
         </div>

@@ -63,7 +63,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
           upcomingCompact
             ? tone === 'special'
               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-              : 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
+              : 'bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-300'
             : tone === 'special'
               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
               : 'bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
@@ -96,11 +96,11 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
   return (
     <div className="mt-4 [@media(min-width:1024px)_and_(max-height:920px)]:mt-0" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
       <div
-        className={`mb-2 lg:mb-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1 flex items-center gap-1.5 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-black uppercase tracking-wider ${
+        className={`mb-2 lg:mb-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1 flex items-center gap-1.5 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-black uppercase ${
           tone === 'special'
             ? 'text-emerald-700 dark:text-emerald-300'
             : upcoming
-              ? 'text-sky-700 dark:text-sky-300'
+              ? 'text-green-700 dark:text-green-300'
               : 'text-orange-700 dark:text-orange-300'
         }`}
       >
@@ -115,14 +115,14 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
                 {part.value.split('').map((digit, i) => (
                   <span
                     key={i}
-                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white shadow-md sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl [@media(min-width:1024px)_and_(max-height:920px)]:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:w-8 [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl [@media(min-width:1024px)_and_(max-height:920px)]:rounded-md ${
+                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl [@media(min-width:1024px)_and_(max-height:920px)]:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:w-8 [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl [@media(min-width:1024px)_and_(max-height:920px)]:rounded-md ${
                       upcoming
                         ? tone === 'special'
-                          ? 'bg-gradient-to-b from-emerald-400 to-green-600'
-                          : 'bg-gradient-to-b from-sky-500 to-blue-700'
+                          ? 'bg-green-700'
+                          : 'bg-green-700'
                         : tone === 'special'
-                          ? 'bg-gradient-to-b from-emerald-500 to-green-700'
-                          : 'bg-gradient-to-b from-orange-500 to-red-600'
+                          ? 'bg-green-700'
+                          : 'bg-orange-700'
                     }`}
                   >
                     {digit}
@@ -132,7 +132,7 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
                   </span>
                 ))}
               </div>
-              <span className="mt-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mt-1 text-[10px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[9px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
+              <span className="mt-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mt-1 text-[10px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
                 {part.unit}
               </span>
             </div>

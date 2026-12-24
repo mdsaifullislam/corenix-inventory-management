@@ -324,7 +324,7 @@ export default function DbTablesViewer() {
                     {
                       key: 'constraints', label: 'Constraints',
                       count: detail ? detail.constraints.length : null,
-                      icon: <span className="shrink-0 font-black text-[11px] leading-none" style={{ color: '#dc2626' }} aria-hidden="true">▶◀</span>,
+                      icon: <span className="shrink-0 font-bold text-[11px] leading-none" style={{ color: '#dc2626' }} aria-hidden="true">▶◀</span>,
                     },
                     {
                       key: 'indexes', label: 'Indexes',

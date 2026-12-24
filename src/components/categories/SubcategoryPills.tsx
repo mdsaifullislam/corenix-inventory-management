@@ -1,14 +1,14 @@
 'use client';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 type Pill = { id: number | string; name: string; slug: string };
 
 const PILL_CLASS =
-  'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-red-50 hover:text-red-600 hover:border-red-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-200 dark:hover:text-red-400 border border-slate-200/80 dark:border-slate-700 transition-all flex items-center gap-1.5 shadow-xs whitespace-nowrap';
+  'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 hover:border-slate-300 dark:bg-navy-900 dark:hover:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center whitespace-nowrap';
 const BTN_CLASS =
-  'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-600 text-white hover:bg-sky-500 dark:bg-brand-500 dark:text-navy-950 dark:hover:bg-brand-400 border border-transparent transition-all flex items-center gap-1 shadow-xs whitespace-nowrap cursor-pointer';
+  'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#047857] text-white hover:bg-[#1B32A8] dark:bg-[#34D399] dark:text-white dark:hover:bg-[#3D5BD6] border border-transparent transition-colors flex items-center gap-1 whitespace-nowrap cursor-pointer';
 
 /**
  * Subcategory quick pills kept to exactly ONE line at any viewport width.
@@ -72,8 +72,7 @@ export default function SubcategoryPills({ items }: { items: Pill[] }) {
       >
         {items.map((p) => (
           <span key={p.id} className={PILL_CLASS}>
-            <span>{p.name}</span>
-            <ChevronRight className="w-3 h-3 text-slate-400" />
+<span>{p.name}</span>
           </span>
         ))}
         <span className={BTN_CLASS}>
@@ -85,8 +84,7 @@ export default function SubcategoryPills({ items }: { items: Pill[] }) {
       <div className={`flex gap-2 ${expanded ? 'flex-wrap' : 'flex-nowrap overflow-hidden'}`}>
         {visible.map((sub) => (
           <Link key={sub.id} href={`/${sub.slug}`} className={PILL_CLASS}>
-            <span>{sub.name}</span>
-            <ChevronRight className="w-3 h-3 text-slate-400" />
+<span>{sub.name}</span>
           </Link>
         ))}
         {!fitsAll && (

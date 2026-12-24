@@ -29,7 +29,7 @@ function renderContent(content: string): React.ReactNode[] {
     if (line.startsWith('## ')) {
       flushList(`l-${i}`);
       blocks.push(
-        <h2 key={i} className="text-xl font-black text-slate-900 dark:text-white pt-4 first:pt-0">
+        <h2 key={i} className="text-xl font-bold text-slate-900 dark:text-white pt-4 first:pt-0">
           {line.slice(3)}
         </h2>
       );
@@ -53,8 +53,8 @@ export default function SitePageView({ page }: { page: SitePage }) {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100">
       <Navbar />
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 py-12">
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-navy-900 sm:p-10">
-          <h1 className="text-3xl font-black text-slate-900 dark:text-white mb-6">{page.title}</h1>
+        <section className="rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-navy-900 sm:p-10">
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-6">{page.title}</h1>
           <div className="space-y-4">{renderContent(page.content)}</div>
         </section>
       </main>

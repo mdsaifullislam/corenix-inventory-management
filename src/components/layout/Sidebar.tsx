@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronRight, ExternalLink, Search, Sparkles, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, Search, X } from 'lucide-react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { useAdminTheme } from '@/lib/theme-store';
 import {
@@ -36,7 +36,6 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
   const pathname = usePathname() || '';
   const sidebarSize = useAdminTheme((s) => s.sidebarSize);
   const showSidebarUser = useAdminTheme((s) => s.showSidebarUser);
-  const showPromoCard = useAdminTheme((s) => s.showPromoCard);
   const [menuSearch, setMenuSearch] = useState('');
   const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
   const [hovered, setHovered] = useState(false);
@@ -82,7 +81,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
       ? 'lg:w-24'
       : sidebarSize === 'condensed' || sidebarSize === 'on-hover'
         ? hovered && sidebarSize === 'on-hover'
-          ? 'lg:w-[232px] lg:shadow-xl xl:w-[248px] 2xl:w-[264px]'
+          ? 'lg:w-[232px] xl:w-[248px] 2xl:w-[264px]'
           : 'lg:w-[72px]'
         : 'lg:w-[232px] xl:w-[248px] 2xl:w-[264px]';
 
@@ -104,10 +103,16 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
         ? 'font-semibold'
         : branchActive
           ? 'font-semibold'
-          : 'font-medium hover:translate-x-0.5'
+          : 'font-medium'
     }`;
+    // Active = weight + soft fill + inset bar (shape, not colour alone);
+    // the bar survives the icon-only collapsed rail.
     const rowStyle: React.CSSProperties = isActive
-      ? { background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }
+      ? {
+          background: 'var(--pa-primary-soft)',
+          color: 'var(--pa-primary)',
+          boxShadow: 'inset 3px 0 0 var(--pa-primary)',
+        }
       : { color: branchActive ? 'var(--pa-primary)' : 'var(--pa-sidebar-text)' };
 
     const inner = (
@@ -121,7 +126,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
         )}
         {showLabels && <span className="min-w-0 flex-1 truncate text-start">{item.label}</span>}
         {showLabels && item.badge && (
-          <span className="paces-badge" style={{ background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }}>
+          <span className="rounded px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }}>
             {item.badge}
           </span>
         )}
@@ -190,14 +195,14 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
     <>
       {(mobileOpen || (isOffcanvas && mobileOpen)) && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/45 lg:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
       )}
       {isOffcanvas && mobileOpen && (
         <div
-          className="fixed inset-0 z-40 hidden bg-slate-900/45 backdrop-blur-[2px] lg:block"
+          className="fixed inset-0 z-40 hidden bg-slate-900/45 lg:block"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
@@ -208,7 +213,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
         onMouseLeave={() => setHovered(false)}
         className={`
           fixed inset-y-0 start-0 z-50 flex h-full w-[264px] flex-col transition-all duration-300
-          ${mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full rtl:translate-x-full'}
+          ${mobileOpen ? 'translate-x-0 shadow-lg' : '-translate-x-full rtl:translate-x-full'}
           ${isOffcanvas ? 'lg:fixed lg:z-50' : 'lg:sticky lg:top-0 lg:h-full lg:self-start lg:translate-x-0 lg:rtl:translate-x-0'}
           ${isOffcanvas && !mobileOpen ? 'lg:-translate-x-full lg:rtl:translate-x-full' : ''}
           ${widthClass}
@@ -226,8 +231,8 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
         >
           <Link href="/admin" onClick={onCloseMobile} className="flex min-w-0 items-center gap-2 paces-focus rounded-lg">
             <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-sm font-black text-white"
-              style={{ background: 'linear-gradient(135deg, var(--pa-primary-500), var(--pa-primary-700))' }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-bold text-white"
+              style={{ background: 'var(--pa-primary)' }}
               aria-hidden="true"
             >
               {(siteName || 'B').charAt(0).toUpperCase()}
@@ -237,8 +242,8 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
                 <span className="block truncate text-[17px] font-bold leading-tight" style={{ color: 'var(--pa-text)' }}>
                   {siteName}
                 </span>
-                <span className="paces-label block" style={{ color: 'var(--pa-sidebar-muted)' }}>
-                  Admin Hub
+                <span className="block text-[11px]" style={{ color: 'var(--pa-sidebar-muted)' }}>
+                  Admin
                 </span>
               </span>
             )}
@@ -299,7 +304,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
             groups.map((group) => (
               <div key={group.label} className="mb-5 last:mb-0">
                 {showLabels && sidebarSize !== 'compact' && (
-                  <p className="paces-label px-3 pb-2" style={{ color: 'var(--pa-sidebar-muted)' }}>
+                  <p className="px-3 pb-2 text-[11px] font-semibold" style={{ color: 'var(--pa-sidebar-muted)' }}>
                     {group.label}
                   </p>
                 )}
@@ -317,7 +322,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
               style={{ borderTop: 'var(--pa-border-width) solid var(--pa-border)' }}
             >
               <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold"
                 style={{ background: 'var(--pa-primary-soft)', color: 'var(--pa-primary)' }}
                 aria-hidden="true"
               >
@@ -328,9 +333,8 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
                   <span className="block truncate text-[13px] font-semibold" style={{ color: 'var(--pa-text)' }}>
                     {user?.name || user?.role_name || 'Super Administrator'}
                   </span>
-                  <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--pa-success)' }}>
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: 'var(--pa-success)' }} />
-                    {user?.role_name || 'Active Access'}
+                  <span className="block text-[11px]" style={{ color: 'var(--pa-sidebar-muted)' }}>
+                    {user?.role_name || 'Staff'}
                   </span>
                 </span>
               )}

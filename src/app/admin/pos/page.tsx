@@ -596,15 +596,15 @@ export default function PosPage() {
     <div className="space-y-6">
       {/* TOP POS HEADER / TOOLBAR (Hidden when viewing invoice and when printing) */}
       {!completedOrder && (
-        <div className="flex items-center justify-between flex-wrap gap-4 bg-white dark:bg-navy-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm print:hidden">
+        <div className="flex items-center justify-between flex-wrap gap-4 bg-white dark:bg-navy-900 p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm print:hidden">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-xs">
               <Receipt className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <h1 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <span>{siteName} Store Manager POS Terminal</span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wider border border-emerald-300 dark:border-emerald-800">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wide border border-emerald-300 dark:border-emerald-800">
                   Live Register
                 </span>
               </h1>
@@ -653,7 +653,7 @@ export default function PosPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setIsPcBuilderModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs hover:from-purple-500 hover:to-indigo-500 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer"
               >
                 <span>Assemble Whole PC</span>
               </button>
@@ -1007,13 +1007,13 @@ export default function PosPage() {
                 }
               `}</style>
 
-              <div className="print-receipt-wrapper invoice-print p-6 sm:p-8 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-2xl text-xs space-y-3.5 print:p-0 print:border-none print:shadow-none print:text-black">
+              <div className="print-receipt-wrapper invoice-print p-6 sm:p-8 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs space-y-3.5 print:p-0 print:border-none print:shadow-none print:text-black">
                 {/* Store Header */}
                 <div className="invoice-header text-center space-y-1 pb-3 border-b-2 border-slate-200 dark:border-slate-800">
                   <div className="invoice-header-logo flex items-center justify-center mb-1">
-                    <span className="text-2xl font-black tracking-tight text-slate-950 dark:text-white print:text-black">{siteName}</span>
+                    <span className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white print:text-black">{siteName}</span>
                   </div>
-                  <h2 className="invoice-header-title text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight uppercase print:text-black">
+                  <h2 className="invoice-header-title text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight uppercase print:text-black">
                     {siteName} TECHNOLOGY RETAIL
                   </h2>
                   <p className="invoice-header-subtitle text-slate-600 dark:text-slate-400 font-medium text-[11px] print:text-slate-700">
@@ -1023,7 +1023,7 @@ export default function PosPage() {
                     Hotline: {completedOrder.branch.phone} | BIN/VAT Reg: 002938491-0101
                   </p>
                   <div className="pt-1">
-                    <span className="invoice-header-badge inline-block px-3 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-black text-slate-900 dark:text-brand-400 text-xs border border-slate-300 dark:border-slate-700 print:border-black print:bg-slate-100 print:text-black">
+                    <span className="invoice-header-badge inline-block px-3 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-bold text-slate-900 dark:text-brand-400 text-xs border border-slate-300 dark:border-slate-700 print:border-black print:bg-slate-100 print:text-black">
                       INVOICE #{completedOrder.orderNumber}
                     </span>
                   </div>
@@ -1126,7 +1126,7 @@ export default function PosPage() {
                       <span className="font-mono font-semibold text-money">+৳{completedOrder.tax.toLocaleString()}</span>
                     </div>
                   )}
-                  <div className="total-paid-row flex justify-between text-sm sm:text-base font-black text-slate-900 dark:text-white pt-1.5 border-t border-slate-200 dark:border-slate-800 print:text-black">
+                  <div className="total-paid-row flex justify-between text-sm sm:text-base font-bold text-slate-900 dark:text-white pt-1.5 border-t border-slate-200 dark:border-slate-800 print:text-black">
                     <span>Total Amount Paid:</span>
                     <span className="text-sky-600 dark:text-brand-400 font-mono print:text-black text-money">
                       ৳{completedOrder.grandTotal.toLocaleString()}
@@ -1148,7 +1148,7 @@ export default function PosPage() {
                       <div className="signature-line w-full border-b border-dashed border-slate-400 dark:border-slate-600 mb-2 h-14">
                         {/* Blank line for customer signature */}
                       </div>
-                      <span className="signature-title font-bold text-slate-900 dark:text-slate-200 text-[10px] uppercase tracking-wider block print:text-black">
+                      <span className="signature-title font-bold text-slate-900 dark:text-slate-200 text-[10px] uppercase tracking-wide block print:text-black">
                         Received By
                       </span>
                       <span className="signature-subtitle text-[9px] text-slate-400 block print:text-slate-600">
@@ -1161,7 +1161,7 @@ export default function PosPage() {
                       <div className="signature-line w-full border-b border-dashed border-slate-400 dark:border-slate-600 mb-2 h-14">
                         {/* Blank line for cashier signature */}
                       </div>
-                      <span className="signature-title font-bold text-slate-900 dark:text-slate-200 text-[10px] uppercase tracking-wider block print:text-black">
+                      <span className="signature-title font-bold text-slate-900 dark:text-slate-200 text-[10px] uppercase tracking-wide block print:text-black">
                         Sold By
                       </span>
                       <span className="signature-subtitle text-[9px] text-slate-400 block print:text-slate-600">
@@ -1174,7 +1174,7 @@ export default function PosPage() {
                       <div className="signature-seal-box w-32 h-14 border-2 border-dashed border-slate-400 dark:border-slate-600 rounded-xl mb-2 flex items-center justify-center bg-transparent">
                         {/* Completely blank for physical rubber stamp / seal */}
                       </div>
-                      <span className="signature-title font-bold text-slate-900 dark:text-slate-200 text-[10px] uppercase tracking-wider block print:text-black">
+                      <span className="signature-title font-bold text-slate-900 dark:text-slate-200 text-[10px] uppercase tracking-wide block print:text-black">
                         Authorized By
                       </span>
                       <span className="signature-subtitle text-[9px] text-slate-400 block print:text-slate-600">
@@ -1198,7 +1198,7 @@ export default function PosPage() {
               <div className="flex items-center gap-3 flex-wrap print:hidden">
                 <button
                   onClick={handlePrintReceipt}
-                  className="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition-all cursor-pointer"
+                  className="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   <span>Print Receipt / PDF</span>
@@ -1229,7 +1229,7 @@ export default function PosPage() {
               {/* LEFT: PRODUCT SEARCH & CATALOG (7 Cols) */}
               <div className="lg:col-span-7 space-y-4">
                 {/* Search & Fast Scanner Bar */}
-                <div className="bg-white dark:bg-navy-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+                <div className="bg-white dark:bg-navy-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
                   <div className="relative">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
                     <input
@@ -1317,8 +1317,8 @@ export default function PosPage() {
                       onClick={() => setSelectedCategoryFilter('pc_builder')}
                       className={`px-2.5 py-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                         selectedCategoryFilter === 'pc_builder'
-                          ? 'bg-purple-600 text-white'
-                          : 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-900'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                       }`}
                     >
                       Whole PC &amp; Bundles
@@ -1331,19 +1331,19 @@ export default function PosPage() {
                           : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900'
                       }`}
                     >
-                      🏪 Other House (Lend)
+                      Other House (Lend)
                     </button>
                   </div>
                 </div>
 
                 {/* Product Grid */}
                 {loadingProducts ? (
-                  <div className="p-16 text-center bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  <div className="p-16 text-center bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800">
                     <RefreshCw className="w-8 h-8 mx-auto text-sky-500 animate-spin mb-2" />
                     <span className="text-xs text-slate-400 font-semibold">Loading branch inventory...</span>
                   </div>
                 ) : filteredProducts.length === 0 ? (
-                  <div className="p-16 text-center bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="p-16 text-center bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                     <AlertTriangle className="w-10 h-10 mx-auto text-slate-400" />
                     <h4 className="font-bold text-slate-900 dark:text-white text-sm">No products found</h4>
                     <p className="text-xs text-slate-400">
@@ -1358,7 +1358,7 @@ export default function PosPage() {
                         <div
                           key={p.id}
                           onClick={() => handleProductClick(p)}
-                          className={`p-3 rounded-2xl bg-white dark:bg-navy-900 border transition-all flex flex-col justify-between group shadow-xs ${
+                          className={`p-3 rounded-xl bg-white dark:bg-navy-900 border transition-all flex flex-col justify-between group shadow-xs ${
                             isOutOfStock
                               ? 'opacity-60 cursor-not-allowed border-slate-200 dark:border-slate-800'
                               : p.is_other_house
@@ -1416,7 +1416,7 @@ export default function PosPage() {
                           {/* Price & Add Action */}
                           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                             <div>
-                              <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white block font-mono">
                                 ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()}
                               </span>
                             </div>
@@ -1437,12 +1437,12 @@ export default function PosPage() {
 
               {/* RIGHT: CURRENT SALE TICKET & BILLING (5 Cols) */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 flex flex-col justify-between min-h-[580px]">
+                <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4 flex flex-col justify-between min-h-[580px]">
                   <div>
                     {/* Ticket Header */}
                     <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
                       <div>
-                        <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                           <ShoppingCart className="w-4 h-4 text-sky-600 dark:text-brand-400" />
                           <span>Current Sale Ticket</span>
                         </h3>
@@ -1534,8 +1534,8 @@ export default function PosPage() {
 
                       {/* AUTOCOMPLETE SUGGESTIONS FLOATING DROPDOWN */}
                       {isCustomerDropdownOpen && customerSuggestions.length > 0 && (
-                        <div className="absolute top-14 left-0 right-0 z-30 bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 max-h-56 overflow-y-auto">
-                          <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                        <div className="absolute top-14 left-0 right-0 z-30 bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden animate-in fade-in zoom-in-95 max-h-56 overflow-y-auto">
+                          <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center justify-between">
                             <span>Saved Customers Found ({customerSuggestions.length})</span>
                             <button
                               type="button"
@@ -1632,7 +1632,7 @@ export default function PosPage() {
                                   </span>
                                 )}
                                 {item.isOtherHouse && (
-                                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                                     • {item.house_name}
                                   </span>
                                 )}
@@ -1734,7 +1734,7 @@ export default function PosPage() {
                         <span>Subtotal:</span>
                         <span className="font-mono">৳{subtotal.toLocaleString()}</span>
                       </div>
-                      <div className="flex justify-between items-center text-base font-black text-slate-900 dark:text-white">
+                      <div className="flex justify-between items-center text-base font-bold text-slate-900 dark:text-white">
                         <span>Grand Total:</span>
                         <span className="text-xl text-sky-600 dark:text-brand-400 font-mono">
                           ৳{grandTotal.toLocaleString()}
@@ -1747,7 +1747,7 @@ export default function PosPage() {
                       type="button"
                       onClick={handleInitiateCheckout}
                       disabled={cart.length === 0}
-                      className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-lg shadow-emerald-600/20 disabled:opacity-50 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm disabled:opacity-50 transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>Review &amp; Complete Sale (৳{grandTotal.toLocaleString()})</span>
@@ -1763,7 +1763,7 @@ export default function PosPage() {
       {/* VIEW 2: SALES HISTORY & REPRINT */}
       {activeTab === 'history' && (
         <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
             <div className="relative flex-1 w-full">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
               <input
@@ -1797,7 +1797,7 @@ export default function PosPage() {
           </div>
 
           {/* Sales History Table */}
-          <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden text-xs">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden text-xs">
             {loadingHistory ? (
               <div className="p-16 text-center">
                 <RefreshCw className="w-8 h-8 mx-auto text-sky-500 animate-spin mb-2" />
@@ -1812,7 +1812,7 @@ export default function PosPage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                  <thead className="bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wide text-[10px]">
                     <tr>
                       <th className="py-3 px-4">Invoice #</th>
                       <th className="py-3 px-4">Date &amp; Time</th>
@@ -1916,10 +1916,10 @@ export default function PosPage() {
 
         return (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 space-y-4">
+            <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-cyan-950 text-sky-600 dark:text-cyan-400 flex items-center justify-center font-bold">
+                  <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold">
                     <QrCode className="w-4 h-4" />
                   </div>
                   <div>
@@ -1994,7 +1994,7 @@ export default function PosPage() {
                     Showing <strong>{filteredSerials.length}</strong> of{' '}
                     <strong>{pendingSerializedProduct.available_serials.length}</strong> available units
                   </span>
-                  <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                     Branch: {activeBranchObj.code}
                   </span>
                 </div>
@@ -2089,11 +2089,11 @@ export default function PosPage() {
       {/* MODAL 2: CONFIRMATION SUMMARY MODAL */}
       {isConfirmModalOpen && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 space-y-4">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                <h3 className="font-black text-slate-900 dark:text-white text-base">
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
                   Confirm Counter Sale Checkout
                 </h3>
               </div>
@@ -2143,7 +2143,7 @@ export default function PosPage() {
 
               {/* Items List */}
               <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                <div className="bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
                   Itemized Ticket ({cart.length} entries)
                 </div>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-44 overflow-y-auto p-2 space-y-1">
@@ -2168,7 +2168,7 @@ export default function PosPage() {
               </div>
 
               {/* Grand Total */}
-              <div className="flex justify-between items-center text-base font-black text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex justify-between items-center text-base font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
                 <span>Final Payable:</span>
                 <span className="text-xl text-sky-600 dark:text-brand-400 font-mono">
                   ৳{grandTotal.toLocaleString()}
@@ -2190,7 +2190,7 @@ export default function PosPage() {
                 type="button"
                 disabled={isSubmittingSale}
                 onClick={handleFinalSubmitSale}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 {isSubmittingSale ? (
                   <>
@@ -2212,16 +2212,16 @@ export default function PosPage() {
       {/* MODAL 3: WHOLE PC / CUSTOM PC BUILDER MODAL */}
       {isPcBuilderModalOpen && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 space-y-4 max-h-[90vh] flex flex-col justify-between">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95 space-y-4 max-h-[90vh] flex flex-col justify-between">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/80 text-purple-600 dark:text-purple-400 flex items-center justify-center font-black text-lg border border-purple-200 dark:border-purple-800">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center font-bold text-lg border border-slate-200 dark:border-slate-700">
                 </div>
                 <div>
                   <h3 className="font-extrabold text-slate-900 dark:text-white text-base flex items-center gap-2">
                     <span>Whole PC Quick Assembly Assistant</span>
-                    <span className="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold">
                       Multi-Component Sale
                     </span>
                   </h3>
@@ -2266,7 +2266,7 @@ export default function PosPage() {
                 return (
                   <div
                     key={slot.key}
-                    className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
                   >
                     <div className="w-40 flex-shrink-0">
                       <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
@@ -2286,7 +2286,7 @@ export default function PosPage() {
                             setPcBuilderSelections((prev) => ({ ...prev, [slot.key]: found || null }));
                           }
                         }}
-                        className="w-full bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-medium outline-none focus:border-purple-500 cursor-pointer"
+                        className="w-full bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-medium outline-none focus:border-emerald-500 cursor-pointer"
                       >
                         <option value="">-- Choose {slot.label} (Optional) --</option>
                         {availableForSlot.map((p) => (
@@ -2298,7 +2298,7 @@ export default function PosPage() {
                     </div>
 
                     {selectedProd && (
-                      <div className="text-right flex-shrink-0 font-mono font-bold text-purple-600 dark:text-purple-400 text-xs">
+                      <div className="text-right flex-shrink-0 font-mono font-bold text-slate-700 dark:text-slate-200 text-xs">
                         ৳{effectivePrice(selectedProd.selling_price, selectedProd.discount_price, selectedProd.special_price).toLocaleString()}
                       </div>
                     )}
@@ -2313,7 +2313,7 @@ export default function PosPage() {
                 <span className="text-slate-500 dark:text-slate-400 text-xs block font-semibold">
                   Total Build Value:
                 </span>
-                <span className="text-lg font-black font-mono text-purple-600 dark:text-purple-400">
+                <span className="text-lg font-bold font-mono text-slate-700 dark:text-slate-200">
                   ৳
                   {Object.values(pcBuilderSelections)
                     .filter(Boolean)
@@ -2383,7 +2383,7 @@ export default function PosPage() {
                       monitor: null,
                     });
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs shadow-md flex items-center gap-2 cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <span>
                     Add Build (

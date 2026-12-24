@@ -126,10 +126,10 @@ export default function AdminExpensesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
             Operational Overhead Control
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <DollarSign className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Expenses & Business Finance</span>
           </h1>
@@ -140,7 +140,7 @@ export default function AdminExpensesPage() {
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-sky-500/20 transition-all self-start sm:self-auto"
+          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Record Expense Entry</span>
@@ -149,39 +149,39 @@ export default function AdminExpensesPage() {
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Total Recorded Overhead</span>
-          <span className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 block">
+          <span className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1 block">
             ৳{totalExpense.toLocaleString()}
           </span>
           <span className="text-[10px] text-slate-500 dark:text-slate-400">Deducted from gross profit</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Shop 1 (Uttara) Overhead</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
             ৳{expenses.filter((e) => e.branch_id === 2).reduce((s, e) => s + Number(e.amount), 0).toLocaleString()}
           </span>
-          <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold">Flagship showroom costs</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Flagship showroom costs</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Central WH Logistics</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
             ৳{expenses.filter((e) => e.branch_id === 1).reduce((s, e) => s + Number(e.amount), 0).toLocaleString()}
           </span>
-          <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">Tejgaon distribution</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Tejgaon distribution</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Cost Categories</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{categories.length}</span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Rent, Power, Salaries</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{categories.length}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Rent, Power, Salaries</span>
         </div>
       </div>
 
       {/* Filter and Search */}
-      <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative max-w-sm w-full">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
@@ -233,10 +233,10 @@ export default function AdminExpensesPage() {
       </div>
 
       {/* Expenses Table */}
-      <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+            <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wide">
               <tr>
                 <th className="py-3.5 px-4">Title / Purpose</th>
                 <th className="py-3.5 px-4">Category</th>
@@ -275,7 +275,7 @@ export default function AdminExpensesPage() {
                     <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium">
                       {exp.payment_method}
                     </td>
-                    <td className="py-3.5 px-4 font-black text-rose-600 dark:text-rose-400 text-sm">
+                    <td className="py-3.5 px-4 font-bold text-rose-600 dark:text-rose-400 text-sm">
                       ৳{Number(exp.amount).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -301,7 +301,7 @@ export default function AdminExpensesPage() {
       {/* Record Expense Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Plus className="w-4 h-4 text-sky-600 dark:text-cyan-400" />

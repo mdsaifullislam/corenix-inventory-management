@@ -66,7 +66,7 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body className="bg-slate-50 text-slate-800 min-h-screen selection:bg-stone-500 selection:text-white font-sans antialiased transition-colors duration-200">
+      <body className="bg-slate-50 text-slate-800 min-h-screen selection:bg-brand-600 selection:text-white font-sans antialiased transition-colors duration-200">
         <ThemeProvider>
           <CartProvider>
             <SiteNameProvider initialName={siteName}>

@@ -47,7 +47,7 @@ export default function PriceFilterForm({
           min={0}
           defaultValue={minValue}
           placeholder={minPlaceholder}
-          className="w-full min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+          className="w-full min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
         />
         <span className="text-slate-400 text-xs">—</span>
         <input
@@ -56,12 +56,12 @@ export default function PriceFilterForm({
           min={0}
           defaultValue={maxValue}
           placeholder={maxPlaceholder}
-          className="w-full min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+          className="w-full min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
         />
       </div>
       <button
         type="submit"
-        className="w-full py-2 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 text-xs font-bold transition-colors"
+        className="w-full py-2 rounded-lg bg-[#047857] hover:bg-[#1B32A8] dark:bg-[#34D399] dark:hover:bg-[#3D5BD6] text-white dark:text-white text-xs font-bold transition-colors"
       >
         Apply Price Filter
       </button>

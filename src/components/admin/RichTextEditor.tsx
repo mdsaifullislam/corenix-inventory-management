@@ -253,7 +253,7 @@ export default function RichTextEditor({
           ))}
         </Dropdown>
         {sep}
-        <button type="button" className={`${btn} font-black`} title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('bold')}>B</button>
+        <button type="button" className={`${btn} font-bold`} title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('bold')}>B</button>
         <button type="button" className={`${btn} italic`} title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('italic')}>I</button>
         <button type="button" className={`${btn} underline`} title="Underline (Ctrl+U)" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('underline')}>U</button>
         <button type="button" className={btn} title="Superscript" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('superscript')}>x²</button>
@@ -286,11 +286,11 @@ export default function RichTextEditor({
         </select>
         {sep}
         <label className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer" title="Text color">
-          <span className="font-black text-xs border-b-4 border-yellow-400 leading-none pb-0.5">A</span>
+          <span className="font-bold text-xs border-b-4 border-yellow-400 leading-none pb-0.5">A</span>
           <input type="color" defaultValue="#dc2626" className="w-5 h-5 bg-transparent cursor-pointer" onMouseDown={saveSelection} onChange={(e) => cmd('foreColor', e.target.value)} />
         </label>
         <label className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer" title="Highlight / background color">
-          <span className="font-black text-xs bg-yellow-300 text-slate-900 px-0.5 leading-none">A</span>
+          <span className="font-bold text-xs bg-yellow-300 text-slate-900 px-0.5 leading-none">A</span>
           <input type="color" defaultValue="#fde047" className="w-5 h-5 bg-transparent cursor-pointer" onMouseDown={saveSelection} onChange={(e) => cmd('hiliteColor', e.target.value)} />
         </label>
         {sep}
@@ -309,9 +309,9 @@ export default function RichTextEditor({
         </Dropdown>
         {sep}
         <button type="button" className={btn} title="Insert table" onMouseDown={(e) => e.preventDefault()} onClick={insertTable}>▦ Table</button>
-        <button type="button" className={btn} title="Insert link" onMouseDown={(e) => e.preventDefault()} onClick={addLink}>🔗</button>
-        <button type="button" className={btn} title="Remove link" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('unlink')}>🔗̸</button>
-        <Dropdown id="img" label="🖼 Image" title="Insert image">
+        <button type="button" className={btn} title="Insert link" onMouseDown={(e) => e.preventDefault()} onClick={addLink}>Link</button>
+        <button type="button" className={btn} title="Remove link" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('unlink')}>Unlink</button>
+        <Dropdown id="img" label="Image" title="Insert image">
           <button type="button" className={menuItem} onClick={() => { setOpenMenu(null); fileRef.current?.click(); }}>
             {uploading ? 'Uploading…' : 'Upload image'}
           </button>

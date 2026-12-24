@@ -57,23 +57,19 @@ export function formatDateTimeShort(value: string | Date): string {
 
 /** Chart series colours, aligned with the --pa-* tokens (ApexCharts needs hex). */
 export const CHART_COLORS = [
-  '#4f46e5', // primary-600
-  '#16a34a', // success
-  '#d97706', // warning
-  '#0284c7', // info
-  '#7c3aed', // violet
-  '#0d9488', // teal
-  '#dc2626', // danger
-  '#db2777', // pink
+  '#15803d', // green primary
+  '#475569', // slate
+  '#b45309', // amber (functional)
+  '#0f766e', // teal-green
+  '#991b1b', // red (functional)
+  '#65a30d', // lime-green
+  '#334155', // dark slate
+  '#a16207', // ochre
 ] as const;
 
 /** Soft tint pairs (CSS vars, so they follow light/dark scheme). */
 export const SOFT_TINTS = [
-  { bg: 'var(--pa-primary-soft)', fg: 'var(--pa-primary)' },
-  { bg: 'var(--pa-success-soft)', fg: 'var(--pa-success)' },
-  { bg: 'var(--pa-warning-soft)', fg: 'var(--pa-warning)' },
-  { bg: 'var(--pa-info-soft)', fg: 'var(--pa-info)' },
-  { bg: 'var(--pa-danger-soft)', fg: 'var(--pa-danger)' },
+  { bg: 'var(--pa-surface-2)', fg: 'var(--pa-text-2)' },
 ] as const;
 
 /** Deterministic tint for a name (avatar initials etc.). */

@@ -6,7 +6,6 @@ import OptimizedImage from '@/components/OptimizedImage';
 import {
   ChevronLeft,
   ChevronRight,
-  ArrowRight,
 } from 'lucide-react';
 
 export interface Banner {
@@ -207,7 +206,7 @@ export default function HeroSlider({
         {/* LEFT HALF / AREA: INTERACTIVE SLIDER CAROUSEL                            */}
         {/* ========================================================================= */}
         <div
-          className="relative flex min-w-0 min-h-0 w-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/60 bg-navy-950 shadow-lg aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:h-full sm:rounded-3xl dark:border-slate-800/80 lg:col-span-7 xl:col-span-8"
+          className="relative flex min-w-0 min-h-0 w-full flex-col justify-between overflow-hidden rounded-lg border border-slate-200 bg-navy-950 aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:h-full dark:border-slate-800 lg:col-span-7 xl:col-span-8"
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
           onTouchStart={handleTouchStart}
@@ -258,7 +257,7 @@ export default function HeroSlider({
             {/* Top Slide Badge */}
             <div className="flex items-center">
               {banner.badge_text && (
-                <div className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-sky-500/30 bg-sky-500/20 px-3 py-1 text-xs font-bold text-sky-300 shadow-xs backdrop-blur-md">
+                <div className="inline-flex max-w-full items-center truncate rounded-md border border-white/25 bg-black/60 px-3 py-1 text-xs font-bold text-white">
                   <span>{banner.badge_text}</span>
                 </div>
               )}
@@ -274,11 +273,8 @@ export default function HeroSlider({
             >
               {/* Subtitle */}
               {banner.subtitle && (
-                <div className="flex items-center gap-2 mb-2.5">
-                  <span className="w-1.5 h-4 bg-sky-400 rounded-full shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
-                  <span className="truncate text-[10px] font-bold uppercase tracking-wider text-sky-300 drop-shadow-md sm:text-sm">
-                    {banner.subtitle}
-                  </span>
+                <div className="mb-2.5 truncate text-xs font-bold text-white/90 drop-shadow-md sm:text-sm">
+                  {banner.subtitle}
                 </div>
               )}
 
@@ -299,10 +295,9 @@ export default function HeroSlider({
                 {banner.cta2_text && banner.cta2_link && (
                   <Link
                     href={banner.cta2_link}
-                    className="flex items-center gap-1.5 rounded-xl border border-white/30 px-3 py-2.5 text-xs font-bold text-white transition-colors hover:border-white/60 hover:bg-white/10 sm:rounded-2xl sm:px-5 sm:py-3 sm:text-sm"
+                    className="rounded-md border border-white/40 bg-black/40 px-3 py-2.5 text-xs font-bold text-white transition-colors hover:bg-black/60 sm:px-5 sm:py-3 sm:text-sm"
                   >
                     <span>{banner.cta2_text}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 )}
               </div>
@@ -318,7 +313,7 @@ export default function HeroSlider({
                     className="relative h-1 cursor-pointer overflow-hidden rounded transition-all duration-300 focus:outline-none"
                     style={{
                       width: i === current ? '36px' : '14px',
-                      backgroundColor: i === current ? '#38BDF8' : 'rgba(255,255,255,0.3)',
+                      backgroundColor: i === current ? '#ffffff' : 'rgba(255,255,255,0.35)',
                     }}
                     aria-label={`Go to slide ${i + 1}`}
                   >
@@ -342,7 +337,7 @@ export default function HeroSlider({
             <>
               <button
                 onClick={prev}
-                className="absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white backdrop-blur-md transition-colors hover:bg-black/80 focus:outline-none sm:left-3 sm:h-9 sm:w-9"
+                className="absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition-colors hover:bg-black/80 focus:outline-none sm:left-3 sm:h-9 sm:w-9"
                 aria-label="Previous slide"
               >
                 <ChevronLeft className="w-4 sm:w-5 h-4 sm:h-5" />
@@ -350,7 +345,7 @@ export default function HeroSlider({
 
               <button
                 onClick={next}
-                className="absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white backdrop-blur-md transition-colors hover:bg-black/80 focus:outline-none sm:right-3 sm:h-9 sm:w-9"
+                className="absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition-colors hover:bg-black/80 focus:outline-none sm:right-3 sm:h-9 sm:w-9"
                 aria-label="Next slide"
               >
                 <ChevronRight className="w-4 sm:w-5 h-4 sm:h-5" />
@@ -367,7 +362,7 @@ export default function HeroSlider({
             <Link
               key={promo.id || idx}
               href={promo.link_url || '/products'}
-              className="group relative block w-full min-w-0 max-w-full aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-navy-950 shadow-md transition-shadow duration-300 hover:border-sky-500/50 hover:shadow-xl sm:rounded-3xl dark:border-slate-800/90"
+              className="group relative block w-full min-w-0 max-w-full aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-navy-950 transition-colors hover:border-brand-400 dark:border-slate-800 dark:hover:border-brand-500/60"
             >
               {/* 100% Crisp, Clean Picture - NO TEXT, NO BLACK BLUR */}
               <OptimizedImage
@@ -375,7 +370,7 @@ export default function HeroSlider({
                 alt={promo.title || 'Promotion'}
                 fill
                 sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 50vw, (max-width: 1280px) 40vw, (max-width: 1440px) 32vw, 460px"
-                className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
+                className="object-cover object-center"
               />
             </Link>
           ))}

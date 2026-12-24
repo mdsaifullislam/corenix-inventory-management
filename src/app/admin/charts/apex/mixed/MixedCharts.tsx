@@ -43,8 +43,8 @@ export default function MixedCharts() {
           options={{
             stroke: { width: [2, 0, 3], curve: 'smooth' },
             fill: {
-              type: ['gradient', 'solid', 'solid'],
-              gradient: { opacityFrom: 0.45, opacityTo: 0.05, stops: [0, 100] },
+              type: ['solid', 'solid', 'solid'],
+              opacity: [0.12, 1, 1],
             },
             markers: { size: 4, strokeWidth: 2 },
             xaxis: { categories: MONTHS },

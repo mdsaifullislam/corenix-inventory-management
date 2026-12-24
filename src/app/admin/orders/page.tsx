@@ -148,10 +148,10 @@ export default function AdminOrdersPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
             Order Fulfillment Center
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <ShoppingCart className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Customer Orders & POS Invoices</span>
           </h1>
@@ -171,39 +171,39 @@ export default function AdminOrdersPage() {
 
       {/* Metrics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Total Orders</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{orders.length}</span>
-          <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold">Across all branches</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{orders.length}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Across all branches</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Pending / Actionable</span>
-          <span className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">
+          <span className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 block">
             {orders.filter((o) => o.order_status === 'pending' || o.order_status === 'confirmed').length}
           </span>
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Requires dispatch</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Requires dispatch</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Sales Revenue</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
             ৳{totalRevenue.toLocaleString()}
           </span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Gross sales volume</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Gross sales volume</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Gross Profit (Margin)</span>
-          <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
+          <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
             ৳{totalProfit.toLocaleString()}
           </span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Calculated waterfall</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Calculated waterfall</span>
         </div>
       </div>
 
       {/* Filter Tabs and Search */}
-      <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
           {['all', 'pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'].map((st) => (
             <button
@@ -233,10 +233,10 @@ export default function AdminOrdersPage() {
       </div>
 
       {/* Orders Table */}
-      <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+            <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wide">
               <tr>
                 <th className="py-3.5 px-4">Order #</th>
                 <th className="py-3.5 px-4">Customer</th>
@@ -308,10 +308,10 @@ export default function AdminOrdersPage() {
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <span className="text-sm font-black text-slate-900 dark:text-white block">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white block">
                         ৳{Number(ord.total_amount).toLocaleString()}
                       </span>
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                         Margin: ৳{Number(ord.gross_profit || 0).toLocaleString()}
                       </span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
@@ -365,13 +365,13 @@ export default function AdminOrdersPage() {
       {/* Order Details Drawer / Modal */}
       {selectedOrder && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <div>
                 <span className="text-[10px] font-mono text-sky-600 dark:text-cyan-400 font-bold uppercase">
                   Invoice & Line Items Breakdown
                 </span>
-                <h3 className="font-black text-xl text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 className="font-bold text-xl text-slate-900 dark:text-white flex items-center gap-2">
                   <span>{selectedOrder.order_number}</span>
                 </h3>
               </div>
@@ -385,7 +385,7 @@ export default function AdminOrdersPage() {
 
             <div className="space-y-6 mt-4 text-xs">
               {/* Customer & Delivery Details */}
-              <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
                 <div>
                   <span className="font-bold text-slate-400 uppercase text-[10px] block mb-1">Customer Info</span>
                   <p className="font-bold text-slate-900 dark:text-white text-sm">{selectedOrder.customer_name || 'Walk-in'}</p>
@@ -402,7 +402,7 @@ export default function AdminOrdersPage() {
 
               {/* Items List */}
               <div>
-                <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] mb-3">
+                <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wide text-[11px] mb-3">
                   Purchased Products
                 </h4>
                 <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
@@ -414,7 +414,7 @@ export default function AdminOrdersPage() {
                           <p className="text-[10px] text-slate-400 font-mono">SKU: {item.sku} • Qty: {item.quantity}{item.serial_number ? ` • S/N: ${item.serial_number}` : ''}</p>
                         </div>
                         <div className="text-right">
-                          <p className="font-black text-slate-900 dark:text-white">৳{Number(item.total_price).toLocaleString()}</p>
+                          <p className="font-bold text-slate-900 dark:text-white">৳{Number(item.total_price).toLocaleString()}</p>
                           <p className="text-[10px] text-emerald-600 dark:text-emerald-400">Cost: ৳{Number(item.total_cost || 0).toLocaleString()}</p>
                         </div>
                       </div>
@@ -441,7 +441,7 @@ export default function AdminOrdersPage() {
                   <span>Discount:</span>
                   <span className="font-semibold text-rose-600">-৳{Number(selectedOrder.discount_amount || 0).toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-sm font-black text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
                   <span>Total Invoiced Amount:</span>
                   <span className="text-sky-600 dark:text-cyan-400">৳{Number(selectedOrder.total_amount).toLocaleString()}</span>
                 </div>

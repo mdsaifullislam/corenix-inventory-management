@@ -121,11 +121,11 @@ export default function LandingProductsManager() {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <header className="border-b border-slate-200 dark:border-slate-800 pb-5">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400">
           <LayoutTemplate className="w-4 h-4" />
           Landing page merchandising
         </div>
-        <h1 className="mt-2 text-3xl font-black text-slate-900 dark:text-white">Choose what customers see</h1>
+        <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">Choose what customers see</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
           Select products and arrange their order for each landing-page section. Only the products you save will appear in that section.
         </p>
@@ -168,7 +168,7 @@ export default function LandingProductsManager() {
 
       <section className="border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
             Selected products
           </h2>
           {selected.length > 0 && (

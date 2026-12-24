@@ -149,7 +149,7 @@ export default function InventoryClientView({
   return (
     <div className="space-y-4">
       {/* View Switcher Tabs */}
-      <div className="flex items-center justify-between flex-wrap gap-3 p-1.5 bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
+      <div className="flex items-center justify-between flex-wrap gap-3 p-1.5 bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl">
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setActiveTab('matrix')}
@@ -185,7 +185,7 @@ export default function InventoryClientView({
       {/* TAB 1: STOCK MATRIX                                      */}
       {/* ======================================================== */}
       {activeTab === 'matrix' && (
-        <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -214,7 +214,7 @@ export default function InventoryClientView({
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider">
+                <tr className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide">
                   <th className="py-3 px-4">Item & SKU</th>
                   <th className="py-3 px-4">Brand</th>
                   <th className="py-3 px-4 text-center">WH-MAIN</th>
@@ -244,17 +244,17 @@ export default function InventoryClientView({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono font-bold">
-                        <span className={(p.shop1_qty || 0) <= 0 ? 'text-rose-500 font-black' : 'text-emerald-600 dark:text-emerald-400'}>
+                        <span className={(p.shop1_qty || 0) <= 0 ? 'text-rose-500 font-bold' : 'text-emerald-600 dark:text-emerald-400'}>
                           {p.shop1_qty || 0}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono font-bold">
-                        <span className={(p.shop2_qty || 0) <= 0 ? 'text-rose-500 font-black' : 'text-emerald-600 dark:text-emerald-400'}>
+                        <span className={(p.shop2_qty || 0) <= 0 ? 'text-rose-500 font-bold' : 'text-emerald-600 dark:text-emerald-400'}>
                           {p.shop2_qty || 0}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className={`px-2.5 py-1 rounded-full font-black text-xs font-mono ${
+                        <span className={`px-2.5 py-1 rounded-full font-bold text-xs font-mono ${
                           total <= 0
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-400'
                             : isLowStock(total, p.min_stock_level)
@@ -265,7 +265,7 @@ export default function InventoryClientView({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/80 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-400 font-mono font-black text-xs inline-flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/80 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-400 font-mono font-bold text-xs inline-flex items-center gap-1.5">
                           <QrCode className="w-3.5 h-3.5" />
                           <span>{p.total_avail_serials} Serials</span>
                         </span>
@@ -292,7 +292,7 @@ export default function InventoryClientView({
       {/* TAB 2: SERIAL NUMBERS DIRECTORY & SCANNER                */}
       {/* ======================================================== */}
       {activeTab === 'serials' && (
-        <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             {/* Search Input */}
             <div className="md:col-span-6 relative">
@@ -374,7 +374,7 @@ export default function InventoryClientView({
             ) : (
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider">
+                  <tr className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide">
                     <th className="py-3 px-4">Serial Number</th>
                     <th className="py-3 px-4">Barcode</th>
                     <th className="py-3 px-4">Product Name & SKU</th>
@@ -476,11 +476,11 @@ export default function InventoryClientView({
       {/* ======================================================== */}
       {modalProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-xs animate-in fade-in-50">
-          <div className="w-full max-w-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+          <div className="w-full max-w-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
             {/* Modal Header */}
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-950/40">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/20 border border-sky-200 dark:border-sky-500/40 flex items-center justify-center text-sky-600 dark:text-cyan-400 shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
                   <QrCode className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">

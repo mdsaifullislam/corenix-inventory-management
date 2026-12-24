@@ -183,7 +183,7 @@ export default function ProductActionButtons({
         {isCallForPrice ? (
           <a
             href="tel:09600267364"
-            className="flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#047857] hover:bg-[#1B32A8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
           >
             <PhoneCall className="w-4 h-4" />
             <span>Call for Price</span>
@@ -192,7 +192,7 @@ export default function ProductActionButtons({
           <button
             type="button"
             onClick={() => (notified ? undefined : setNotifyKind('launch'))}
-            className="flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#047857] hover:bg-[#1B32A8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
           >
             <span>Notify on Release</span>
           </button>
@@ -225,12 +225,10 @@ export default function ProductActionButtons({
             <button
               type="button"
               onClick={handleAddToCart}
-              className={`flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm ${
+              className={`flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-colors ${
                 added
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : isPreOrder
-                  ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                  : 'bg-slate-900 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white'
+                  : 'bg-[#047857] hover:bg-[#1B32A8] text-white'
               }`}
             >
               {added ? <Check className="w-4 h-4" /> : isPreOrder ? <Clock className="w-4 h-4" /> : <ShoppingCart className="w-4 h-4" />}
@@ -240,7 +238,7 @@ export default function ProductActionButtons({
             <button
               type="button"
               onClick={handleBuyNow}
-              className="flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#B8400A] hover:bg-[#93340D] active:bg-[#772D0F] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="flex-1 h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#B8400A] hover:bg-[#93340D] active:bg-[#772D0F] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
             >
               <span>{isPreOrder ? 'Book Now' : 'Buy Now'}</span>
             </button>
@@ -254,7 +252,7 @@ export default function ProductActionButtons({
         onClick={handleCompareToggle}
         className={`flex items-center gap-2 text-xs font-medium transition-colors self-start ${
           isCompared
-            ? 'text-[#2340D0] dark:text-[#4F6BEA]'
+            ? 'text-[#047857] dark:text-[#34D399]'
             : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
         }`}
       >
@@ -266,7 +264,7 @@ export default function ProductActionButtons({
       {!!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (
         <Link
           href={`/pc-builder?select=${product.pc_builder_component}&pid=${product.id}`}
-          className="w-full py-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:py-2 px-4 rounded-lg border border-[#2340D0]/30 dark:border-[#4F6BEA]/30 bg-[#2340D0]/5 dark:bg-[#4F6BEA]/5 text-[#2340D0] dark:text-[#4F6BEA] font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#2340D0]/10 transition-colors"
+          className="w-full py-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:py-2 px-4 rounded-lg border border-[#047857]/30 dark:border-[#34D399]/30 bg-[#047857]/5 dark:bg-[#34D399]/5 text-[#047857] dark:text-[#34D399] font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#047857]/10 transition-colors"
         >
           <span>Add to Custom PC Build ({product.pc_builder_component?.toUpperCase()})</span>
         </Link>
@@ -277,7 +275,7 @@ export default function ProductActionButtons({
         createPortal(
           <div className="fixed inset-0 z-[125] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/50" onClick={() => !notifySending && setNotifyKind(null)} />
-            <div className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-navy-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-5">
+            <div className="relative w-full max-w-sm rounded-xl bg-white dark:bg-navy-900 shadow-2xl border border-slate-200 dark:border-slate-700 p-5">
               <button
                 type="button"
                 onClick={() => setNotifyKind(null)}
@@ -287,7 +285,7 @@ export default function ProductActionButtons({
                 <X className="w-4 h-4" />
               </button>
               <div className="flex items-center gap-2 mb-1.5">
-                <Bell className="w-5 h-5 text-[#2340D0] dark:text-[#4F6BEA]" />
+                <Bell className="w-5 h-5 text-[#047857] dark:text-[#34D399]" />
                 <h3 className="text-base font-black text-slate-900 dark:text-white">
                   {notifyKind === 'launch' ? 'Notify on Release' : 'Notify Me When Available'}
                 </h3>
@@ -305,13 +303,13 @@ export default function ProductActionButtons({
                 onChange={(e) => setNotifyContact(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') void submitNotify(); }}
                 placeholder="Email or mobile number"
-                className="mt-3 w-full h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-950 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-[#2340D0]"
+                className="mt-3 w-full h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-950 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-[#047857]"
               />
               <button
                 type="button"
                 disabled={notifySending || notifyContact.trim().length < 5}
                 onClick={() => void submitNotify()}
-                className="mt-3 w-full h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] disabled:opacity-50 text-white font-bold text-sm cursor-pointer"
+                className="mt-3 w-full h-11 lg:h-10 xl:h-11 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg bg-[#047857] hover:bg-[#1B32A8] disabled:opacity-50 text-white font-bold text-sm cursor-pointer"
               >
                 {notifySending ? 'Saving…' : 'Notify Me'}
               </button>

@@ -62,19 +62,19 @@ const config: Config = {
           900: '#303d36',
           950: '#202923',
         },
-        // Complete Interface Kit Blue Ramp
+        // Primary ramp: Bytex green (emerald, the site green). Name kept; values remapped from blue.
         blue: {
-          50: '#EEF1FD',
-          100: '#DCE3FB',
-          200: '#B9C6F6',
-          300: '#8EA2EF',
-          400: '#5F78E5',
-          500: '#3B57DA',
-          600: '#2340D0',
-          700: '#1B32A8',
-          800: '#172A85',
-          900: '#14246A',
-          950: '#0C1640',
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+          800: '#065f46',
+          900: '#064e3b',
+          950: '#022c22',
         },
         // Complete Interface Kit Orange / Deal Ramp
         orange: {
@@ -131,30 +131,32 @@ const config: Config = {
           sticker: 'var(--sticker)',
           danger: 'var(--danger)',
         },
-        // Brand palette aligned with interface kit primary
+        // Brand = Bytex green primary (emerald). Name kept; values remapped from blue.
         brand: {
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
-          DEFAULT: '#2563eb',
+          50: '#ecfdf5',
+          100: '#d1fae5',
+          200: '#a7f3d0',
+          300: '#6ee7b7',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+          800: '#065f46',
+          900: '#064e3b',
+          950: '#022c22',
+          DEFAULT: '#059669',
         },
-        // Night Blue theme surfaces from kit
+        // Dark surfaces: neutral green-grey. Name kept (site-wide dark: usage);
+        // values remapped from navy blue.
         navy: {
-          800: '#1D2540',
-          850: '#151C31',
-          900: '#151C31',
-          950: '#0E1426',
+          800: '#2a3530',
+          850: '#222b26',
+          900: '#222b26',
+          950: '#171e1a',
         },
         accent: {
-          blue: '#2563eb',
-          purple: '#7c3aed',
+          blue: '#059669', // remapped: green primary, name kept
+          purple: '#756655', // remapped: warm neutral, name kept
           amber: '#d97706',
           orange: '#ea580c',
           rose: '#e11d48',

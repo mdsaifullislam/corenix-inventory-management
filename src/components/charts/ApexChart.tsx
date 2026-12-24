@@ -31,7 +31,7 @@ const ReactApexChart = dynamic(() => import('react-apexcharts'), {
   loading: () => (
     <div
       aria-hidden="true"
-      className="h-full w-full animate-pulse"
+      className="h-full w-full"
       style={{
         background: 'var(--pa-surface-2)',
         borderRadius: 'var(--pa-radius-control)',
@@ -148,7 +148,7 @@ export default function ApexChart({
       ) : (
         <div
           aria-hidden="true"
-          className="h-full w-full animate-pulse"
+          className="h-full w-full"
           style={{
             background: 'var(--pa-surface-2)',
             borderRadius: 'var(--pa-radius-control)',

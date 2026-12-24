@@ -437,7 +437,7 @@ export default function MediaPicker({
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div
-        className={`w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-navy-900 border shadow-2xl p-5 ${
+        className={`w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-xl bg-white dark:bg-navy-900 border shadow-2xl p-5 ${
           dragOver ? 'border-sky-500 ring-2 ring-sky-500/40' : 'border-slate-200 dark:border-slate-700'
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -453,7 +453,7 @@ export default function MediaPicker({
         }}
       >
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             {title || 'Image Manager'}
             {multiSelect && <span className="ml-2 text-[11px] font-bold text-sky-600">select multiple</span>}
           </h3>

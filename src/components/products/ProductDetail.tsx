@@ -22,19 +22,6 @@ import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
-import {
-  ShieldCheck,
-  CheckCircle2,
-  MapPin,
-  Star,
-  ShoppingCart,
-  Zap,
-  ArrowRight,
-  Package,
-  Layers,
-  HelpCircle,
-  Truck
-} from 'lucide-react';
 import type { Metadata } from 'next';
 
 interface Props {
@@ -235,11 +222,11 @@ export default async function ProductDetailPage({ params }: Props) {
       <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 lg:py-4 [@media(min-width:1024px)_and_(max-height:920px)]:py-2.5 w-full">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-5 lg:mb-3 [@media(min-width:1024px)_and_(max-height:920px)]:mb-2 flex-wrap">
-          <Link href="/" className="hover:text-[#2340D0] dark:hover:text-[#4F6BEA] transition-colors">Home</Link>
+          <Link href="/" className="hover:text-[#047857] dark:hover:text-[#34D399] transition-colors">Home</Link>
           <span className="text-slate-300 dark:text-slate-700">/</span>
-          <Link href="/products" className="hover:text-[#2340D0] dark:hover:text-[#4F6BEA] transition-colors">Products</Link>
+          <Link href="/products" className="hover:text-[#047857] dark:hover:text-[#34D399] transition-colors">Products</Link>
           <span className="text-slate-300 dark:text-slate-700">/</span>
-          <Link href={`/${product.category_slug}`} className="hover:text-[#2340D0] dark:hover:text-[#4F6BEA] transition-colors">
+          <Link href={`/${product.category_slug}`} className="hover:text-[#047857] dark:hover:text-[#34D399] transition-colors">
             {product.category_name}
           </Link>
           <span className="text-slate-300 dark:text-slate-700">/</span>
@@ -247,7 +234,7 @@ export default async function ProductDetailPage({ params }: Props) {
         </nav>
 
         {/* ─── MAIN PRODUCT PANEL ─── */}
-        <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden lg:overflow-clip shadow-sm mb-6 lg:mb-5">
+        <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden lg:overflow-clip mb-6 lg:mb-5">
           <ProductVariantProvider options={productOptions}>
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] 2xl:grid-cols-2 gap-0">
 
@@ -280,10 +267,9 @@ export default async function ProductDetailPage({ params }: Props) {
               <div className="flex items-center gap-x-4 gap-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:gap-x-3 flex-wrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 hover:text-[#2340D0] dark:hover:text-[#4F6BEA] hover:underline underline-offset-2 transition-colors"
+                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 hover:text-[#047857] dark:hover:text-[#34D399] hover:underline underline-offset-2 transition-colors"
                 >
-                  <ArrowRight className="w-3.5 h-3.5 rotate-180" />
-                  <span>{product.brand_name} Store</span>
+<span>{product.brand_name} Store</span>
                 </Link>
                 {/* Status + SKU beside the quick actions. The Status
                     pill is hidden when the price area already shows the same
@@ -353,7 +339,7 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Key Features List */}
               {keyFeatures.length > 0 && (
-                <div className="p-4 lg:p-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3 bg-[#F3F5F8] dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="border-t border-slate-200 dark:border-slate-800 pt-4 lg:pt-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:pt-3">
                   <h2 className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-slate-900 dark:text-white mb-2.5 lg:mb-2 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1.5">Key Features</h2>
                   <ul className="space-y-1.5 lg:space-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:space-y-0.5 text-sm lg:text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[12.5px] text-slate-700 dark:text-slate-300">
                     {keyFeatures.slice(0, 5).map((kf, i) => (
@@ -386,14 +372,13 @@ export default async function ProductDetailPage({ params }: Props) {
 
             {/* Overview / Description */}
             {(product as any).overview && (
-              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-4">
-                  <Layers className="w-5 h-5 text-[#2340D0] dark:text-[#4F6BEA]" />
+              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   Product Description
                 </h2>
                 {/<[a-z][\s\S]*>/i.test((product as any).overview) ? (
                   <div
-                    className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:dark:text-white [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h2]:dark:text-white [&_h2]:mt-4 [&_h2]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-slate-900 [&_h3]:dark:text-white [&_h3]:mt-4 [&_h3]:mb-2 [&_h4]:font-semibold [&_h4]:text-slate-900 [&_h4]:dark:text-white [&_h4]:mt-3 [&_h4]:mb-1 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 [&_table]:w-full [&_td]:border [&_td]:border-slate-200 [&_td]:dark:border-slate-700 [&_td]:px-2 [&_td]:py-1.5 [&_a]:text-[#2340D0] [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:dark:border-slate-600 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-3 [&_pre]:bg-slate-100 [&_pre]:dark:bg-slate-800 [&_pre]:rounded-lg [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:my-3 [&_hr]:my-4 [&_hr]:border-slate-200 [&_hr]:dark:border-slate-700 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_iframe]:max-w-full [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-lg"
+                    className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-slate-900 [&_h1]:dark:text-white [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h2]:dark:text-white [&_h2]:mt-4 [&_h2]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-slate-900 [&_h3]:dark:text-white [&_h3]:mt-4 [&_h3]:mb-2 [&_h4]:font-semibold [&_h4]:text-slate-900 [&_h4]:dark:text-white [&_h4]:mt-3 [&_h4]:mb-1 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 [&_table]:w-full [&_td]:border [&_td]:border-slate-200 [&_td]:dark:border-slate-700 [&_td]:px-2 [&_td]:py-1.5 [&_a]:text-[#047857] [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:dark:border-slate-600 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-3 [&_pre]:bg-slate-100 [&_pre]:dark:bg-slate-800 [&_pre]:rounded-lg [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:my-3 [&_hr]:my-4 [&_hr]:border-slate-200 [&_hr]:dark:border-slate-700 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_iframe]:max-w-full [&_iframe]:w-full [&_iframe]:aspect-video [&_iframe]:rounded-lg"
                     dangerouslySetInnerHTML={{ __html: sanitizeHtml((product as any).overview) }}
                   />
                 ) : (
@@ -406,17 +391,16 @@ export default async function ProductDetailPage({ params }: Props) {
 
             {/* Specifications Table */}
             {specs.length > 0 && (
-              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-4">
-                  <Layers className="w-5 h-5 text-[#2340D0] dark:text-[#4F6BEA]" />
+              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   Technical Specifications
                 </h2>
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="overflow-x-auto -mx-6 px-6">
                   <table className="w-full text-left text-sm border-collapse">
                     <tbody>
                       {specs.map((s, idx) => (
                         <tr key={idx} className="border-b border-slate-100 dark:border-slate-800 last:border-0 hover:bg-[#F3F5F8] dark:hover:bg-slate-800/40 transition-colors">
-                          <td className="py-3 px-4 font-semibold text-slate-500 dark:text-slate-400 w-2/5 bg-[#F3F5F8]/70 dark:bg-slate-900/40 text-xs uppercase tracking-wide">
+                          <td className="py-3 px-4 font-semibold text-slate-500 dark:text-slate-400 w-2/5 bg-[#F3F5F8]/70 dark:bg-slate-900/40 text-[13px]">
                             {s.custom_label || s.attribute_name}
                           </td>
                           <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200 text-sm">
@@ -431,36 +415,35 @@ export default async function ProductDetailPage({ params }: Props) {
             )}
 
             {/* Box Contents & Warranty */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-3">
-                  <Package className="w-4 h-4 text-[#2340D0] dark:text-[#4F6BEA]" />
+            <div className={`grid grid-cols-1 gap-4 ${(product as any).what_in_box ? 'sm:grid-cols-2' : ''}`}>
+              {(product as any).what_in_box && (
+              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">
                   What&apos;s in the Box
                 </h3>
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {(product as any).what_in_box || 'Standard retail package with official accessories and documents.'}
+                  {(product as any).what_in_box}
                 </p>
               </div>
-              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-3">
-                  <ShieldCheck className="w-4 h-4 text-[#2340D0] dark:text-[#4F6BEA]" />
+              )}
+              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">
                   Warranty &amp; Service
                 </h3>
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {product.warranty_period}. Serviced at {siteName} RMA Hub or authorized distributor centers.
+                  {product.warranty_period ? `${product.warranty_period} warranty. ` : ''}See the warranty policy for service details.
                 </p>
               </div>
             </div>
 
             {/* Branch Inventory */}
             {inventory.length > 0 && (
-              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
                 <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#2340D0] dark:text-[#4F6BEA]" />
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                     Live Branch Availability
                   </h3>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${
+                  <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${
                     totalAvailableStock > 0
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
                       : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
@@ -472,9 +455,9 @@ export default async function ProductDetailPage({ params }: Props) {
                   {inventory.map((inv) => {
                     const avail = Math.max(0, inv.quantity - inv.reserved_qty);
                     return (
-                      <div key={inv.branch_id} className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-center">
+                      <div key={inv.branch_id} className="py-1">
                         <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block truncate">{inv.branch_name || inv.branch_code}</span>
-                        <span className={`text-sm font-bold mt-1 block ${avail > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-600'}`}>
+                        <span className={`text-sm font-bold mt-0.5 block ${avail > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-600'}`}>
                           {avail > 0 ? `${avail} in Stock` : 'Out of Stock'}
                         </span>
                       </div>
@@ -485,9 +468,8 @@ export default async function ProductDetailPage({ params }: Props) {
             )}
             {/* FAQs */}
             {productFaqs.length > 0 && (
-              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-4">
-                  <HelpCircle className="w-5 h-5 text-[#2340D0] dark:text-[#4F6BEA]" />
+              <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   Frequently Asked Questions
                 </h2>
                 <div className="space-y-4">
@@ -507,10 +489,10 @@ export default async function ProductDetailPage({ params }: Props) {
 
           {/* Right Sidebar */}
           <div className="space-y-4">
-            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Related Products</h3>
-                <Link href={`/${product.category_slug}`} className="text-xs text-[#2340D0] dark:text-[#4F6BEA] hover:underline font-semibold">View All</Link>
+                <Link href={`/${product.category_slug}`} className="text-xs text-[#047857] dark:text-[#34D399] hover:underline font-semibold">View All</Link>
               </div>
               <div className="space-y-3">
                 {related.map((rp, idx) => (
@@ -528,11 +510,11 @@ export default async function ProductDetailPage({ params }: Props) {
                       className="w-14 h-14 object-contain bg-white dark:bg-slate-900 rounded-lg p-1 border border-slate-200 dark:border-slate-700 flex-shrink-0"
                     />
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-[#2340D0] dark:group-hover:text-[#4F6BEA] line-clamp-2 leading-snug">{rp.name}</h4>
+                      <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-[#047857] dark:group-hover:text-[#34D399] line-clamp-2 leading-snug">{rp.name}</h4>
                       <div className="flex items-center gap-1.5 mt-1">
-                        <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">{effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) > 0 ? formatTaka(effectivePrice(rp.selling_price, rp.discount_price, rp.special_price)) : 'Call for Price'}</span>
+                        <span className="text-sm font-bold text-slate-900 dark:text-white font-price tabular-nums">{effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) > 0 ? formatTaka(effectivePrice(rp.selling_price, rp.discount_price, rp.special_price)) : 'Call for Price'}</span>
                         {effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) > 0 && effectivePrice(rp.selling_price, rp.discount_price, rp.special_price) < Number(rp.selling_price) && (
-                          <span className="text-[11px] text-slate-400 line-through font-mono">{formatTaka(rp.selling_price)}</span>
+                          <span className="text-[11px] text-slate-400 line-through font-price tabular-nums">{formatTaka(rp.selling_price)}</span>
                         )}
                       </div>
                     </div>
@@ -542,18 +524,16 @@ export default async function ProductDetailPage({ params }: Props) {
             </div>
 
             {/* RMA Card */}
-            <div className="bg-gradient-to-br from-[#EEF1FD] to-[#DCE3FB] dark:from-slate-900 dark:to-navy-900 border border-[#B9C6F6] dark:border-[#2340D0]/30 rounded-2xl p-5">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-[#2340D0] dark:text-[#4F6BEA]">After-Sales Support</span>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">Need RMA Service?</h4>
+            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Need RMA Service?</h4>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">
-                Live tracking at our dedicated RMA Hub with guaranteed component replacement.
+                Submit an RMA request and track its status online.
               </p>
               <Link
                 href="/rma"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2340D0] dark:text-[#4F6BEA] hover:underline mt-3"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] dark:text-[#34D399] hover:underline mt-3"
               >
-                <span>Track or Claim RMA</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+<span>Track or Claim RMA</span>
               </Link>
             </div>
           </div>
@@ -564,9 +544,8 @@ export default async function ProductDetailPage({ params }: Props) {
           <section className="mb-16">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">More from {product.category_name}</h2>
-              <Link href={`/${product.category_slug}`} className="text-xs text-[#2340D0] dark:text-[#4F6BEA] hover:underline font-semibold flex items-center gap-1">
-                <span>View all</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+              <Link href={`/${product.category_slug}`} className="text-xs text-[#047857] dark:text-[#34D399] hover:underline font-semibold flex items-center gap-1">
+<span>View all</span>
               </Link>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 lg:gap-5">

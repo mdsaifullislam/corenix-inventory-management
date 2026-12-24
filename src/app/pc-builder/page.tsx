@@ -38,7 +38,6 @@ import {
   FileText,
   Eye,
   EyeOff,
-  Phone,
   Mail,
   MapPin,
   Globe,
@@ -202,6 +201,31 @@ export default function PcBuilderPage() {
       .finally(() => {
         if (typeof window === 'undefined') return;
         const urlParams = new URLSearchParams(window.location.search);
+        const buildParam = urlParams.get('build');
+        if (buildParam) {
+          const pairs = buildParam
+            .split(',')
+            .map((pair) => pair.split(':'))
+            .filter(([key, pid]) => key && Number(pid) > 0)
+            .map(([key, pid]) => ({ key, pid: Number(pid) }));
+          if (pairs.length) {
+            fetch(`/api/products?ids=${pairs.map((p) => p.pid).join(',')}&limit=${pairs.length}`)
+              .then((res) => res.json())
+              .then((data) => {
+                const byId = new Map((Array.isArray(data.products) ? data.products : []).map((p: any) => [Number(p.id), p]));
+                setSlots((prev) =>
+                  prev.map((s) => {
+                    const pair = pairs.find((p) => p.key === s.key);
+                    const product = pair ? byId.get(pair.pid) : null;
+                    if (!product || !isProductEligibleForPcBuilder(product)) return s;
+                    if (!isProductMatchForSlot(product, s.key, prev)) return s;
+                    return { ...s, product };
+                  })
+                );
+              })
+              .catch(() => {});
+          }
+        }
         const selectSlot = urlParams.get('select');
         const pidStr = urlParams.get('pid');
         if (!selectSlot || !pidStr) return;
@@ -748,10 +772,22 @@ export default function PcBuilderPage() {
     setSlots(slots.filter(s => s.key !== slotKey));
   };
 
-  const handleShare = () => {
-    const code = 'CRX-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-    setShareCode(code);
-    showToast(`Build Saved! Share Code: ${code}\nShare URL: https://corenix.com.bd/pc-builder?share=${code}`, 'success');
+  const handleShare = async () => {
+    const pairs = slots
+      .filter((s) => s.product && !s.key.startsWith('custom_'))
+      .map((s) => `${s.key}:${s.product.id}`);
+    if (!pairs.length) {
+      showToast('Select at least one component first, then share the build link.', 'warning');
+      return;
+    }
+    const url = `${window.location.origin}/pc-builder?build=${encodeURIComponent(pairs.join(','))}`;
+    setShareCode(url);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Build link copied. Anyone opening it sees this build.', 'success');
+    } catch {
+      showToast(`Copy this build link: ${url}`, 'success');
+    }
   };
 
   const handleOpenQuotation = () => {
@@ -866,8 +902,8 @@ export default function PcBuilderPage() {
     lines.push('');
     lines.push('----------------------------------------');
     lines.push(`TOTAL BUILD PRICE: ${formatTaka(totalPrice)} (${amountInWords(totalPrice)})`);
-    lines.push('VAT: Included • Free Professional Assembly & Stability Testing');
-    lines.push('Hotline: +880 1700-000000 | Website: https://corenix.com.bd');
+    lines.push('Prices are in BDT and include VAT where applicable.');
+    lines.push('Website: https://corenix.com.bd');
     lines.push('========================================');
 
     navigator.clipboard.writeText(lines.join('\n'));
@@ -934,16 +970,13 @@ export default function PcBuilderPage() {
 
       <main className="flex-1 max-w-5xl mx-auto px-4 py-6 w-full print:p-0 print:m-0 print:max-w-none">
         {/* Header Section (Hidden in print) */}
-        <div className="print:hidden p-5 sm:p-6 rounded-2xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:via-slate-900 dark:to-navy-900 border border-slate-200/80 dark:border-slate-800 mb-6 flex items-center justify-between flex-wrap gap-4 shadow-xs">
+        <div className="print:hidden p-5 sm:p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 mb-6 flex items-center justify-between flex-wrap gap-4 shadow-xs">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-brand-500/10 border border-sky-200 dark:border-brand-500/30 text-sky-700 dark:text-brand-300 text-[11px] font-bold mb-1.5">
-              <span>Real-Time Hardware Compatibility • Dual RAM & Storage Support</span>
-            </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-              CORENIX Custom PC Builder
+              Custom PC Builder
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-xl">
-              Configure your build with instant wattage calculations, export 1-page PDF Quotations, or order assembled.
+              Pick parts, check compatibility and wattage, then save a PDF quotation or add the build to your cart.
             </p>
           </div>
 
@@ -951,14 +984,14 @@ export default function PcBuilderPage() {
             {/* Toggle Hide Unselected */}
             <button
               onClick={() => setHideUnselected(!hideUnselected)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all border ${
+              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all border ${
                 hideUnselected
-                  ? 'bg-sky-50 border-sky-300 text-sky-700 dark:bg-brand-500/20 dark:border-brand-500/40 dark:text-brand-300 shadow-2xs'
+                  ? 'bg-green-50 border-green-300 text-green-700 dark:bg-green-500/20 dark:border-green-500/40 dark:text-green-300 shadow-2xs'
                   : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
               title="Toggle to hide empty/unselected component slots"
             >
-              {hideUnselected ? <EyeOff className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" /> : <Eye className="w-3.5 h-3.5" />}
+              {hideUnselected ? <EyeOff className="w-3.5 h-3.5 text-green-700 dark:text-green-400" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{hideUnselected ? 'Selected Only' : 'Hide Missing'}</span>
               <span className="ml-0.5 px-1.5 py-0.2 rounded-md bg-white dark:bg-navy-900 text-[10px] font-mono">
                 {selectedCount}/{slots.length}
@@ -967,7 +1000,7 @@ export default function PcBuilderPage() {
 
             <button
               onClick={handleShare}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors border border-slate-200 dark:border-slate-700"
+              className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors border border-slate-200 dark:border-slate-700"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Share</span>
@@ -976,7 +1009,7 @@ export default function PcBuilderPage() {
             {/* Official Quotation & Print PDF Button */}
             <button
               onClick={handleOpenQuotation}
-              className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm hover:shadow-md"
+              className="px-3.5 py-1.5 rounded-md bg-green-700 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-400 text-white dark:text-navy-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Save PDF Quotation</span>
@@ -987,8 +1020,8 @@ export default function PcBuilderPage() {
         {/* Compatibility Bar & Summary Cards (Hidden in print) */}
         <div className="print:hidden grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           {/* Compatibility Box */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-start gap-3 shadow-xs">
-            <div className={`p-2 rounded-xl flex-shrink-0 ${
+          <div className="p-3.5 sm:p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-start gap-3 shadow-xs">
+            <div className={`p-2 rounded-md flex-shrink-0 ${
               compatibilityStatus === 'compatible'
                 ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400'
                 : compatibilityStatus === 'warning'
@@ -1000,7 +1033,7 @@ export default function PcBuilderPage() {
               {compatibilityStatus === 'incompatible' && <XCircle className="w-4 h-4" />}
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 Status: {compatibilityStatus.toUpperCase()}
               </span>
               <p className="text-xs font-medium text-slate-700 dark:text-slate-200 mt-0.5 leading-snug">
@@ -1010,9 +1043,9 @@ export default function PcBuilderPage() {
           </div>
 
           {/* Wattage Calculation */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-xs">
+          <div className="p-3.5 sm:p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between shadow-xs">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 Estimated Power Draw
               </span>
               <div className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
@@ -1023,24 +1056,23 @@ export default function PcBuilderPage() {
               </span>
               <Link
                 href="/ups-calculator"
-                className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 dark:text-brand-400 hover:underline mt-1"
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-green-700 dark:text-green-400 hover:underline mt-1"
               >
                 <span>Calculate UPS Backup</span>
-                <span>&rarr;</span>
               </Link>
             </div>
-            <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
+            <div className="p-2.5 rounded-md bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
               <Zap className="w-5 h-5" />
             </div>
           </div>
 
           {/* Pricing & Add to Cart */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shadow-xs">
+          <div className="p-3.5 sm:p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shadow-xs">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
                 Total Build Price
               </span>
-              <div className="text-xl font-black text-sky-600 dark:text-brand-400 mt-0.5">
+              <div className="text-xl font-black text-green-700 dark:text-green-400 mt-0.5">
                 {formatTaka(totalPrice)}
               </div>
               <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
@@ -1049,19 +1081,18 @@ export default function PcBuilderPage() {
               {emiFrom && (
                 <Link
                   href={`/emi-calculator?amount=${Math.round(totalPrice)}&title=${encodeURIComponent('Custom PC Build')}`}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-green-700 dark:text-green-400 hover:underline mt-1"
                 >
                   <span>
                     EMI from {formatTaka(emiFrom.installment)}/mo · {emiFrom.months} months · {emiFrom.bankShortName}
                   </span>
-                  <span>&rarr;</span>
                 </Link>
               )}
             </div>
 
             <button
               onClick={handleAddToCart}
-              className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow hover:shadow-lg flex-shrink-0"
+              className="px-4 py-2.5 rounded-md bg-green-700 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-400 text-white dark:text-navy-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm flex-shrink-0"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               <span>Add All</span>
@@ -1079,7 +1110,7 @@ export default function PcBuilderPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setShowAddCustomSlot(!showAddCustomSlot)}
-              className="text-xs text-sky-600 dark:text-brand-400 font-bold flex items-center gap-1 hover:underline"
+              className="text-xs text-green-700 dark:text-green-400 font-bold flex items-center gap-1 hover:underline"
             >
               <PlusCircle className="w-3.5 h-3.5" />
               <span>Add Custom Slot</span>
@@ -1088,7 +1119,7 @@ export default function PcBuilderPage() {
             {hideUnselected && (
               <button
                 onClick={() => setHideUnselected(false)}
-                className="text-xs text-sky-600 dark:text-brand-400 font-bold hover:underline"
+                className="text-xs text-green-700 dark:text-green-400 font-bold hover:underline"
               >
                 Show all {slots.length} slots
               </button>
@@ -1098,7 +1129,7 @@ export default function PcBuilderPage() {
 
         {/* Add Custom Component Slot Form */}
         {showAddCustomSlot && (
-          <div className="print:hidden p-3.5 rounded-xl bg-sky-50/70 dark:bg-navy-900 border border-sky-200 dark:border-slate-700 mb-4 flex items-center gap-2.5 flex-wrap animate-fadeIn">
+          <div className="print:hidden p-3.5 rounded-md bg-green-50/70 dark:bg-navy-900 border border-green-200 dark:border-slate-700 mb-4 flex items-center gap-2.5 flex-wrap animate-fadeIn">
             <input
               type="text"
               value={customSlotName}
@@ -1119,7 +1150,7 @@ export default function PcBuilderPage() {
             </select>
             <button
               onClick={handleAddCustomSlot}
-              className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold text-xs hover:bg-sky-500"
+              className="px-3 py-1.5 rounded-lg bg-green-700 text-white font-bold text-xs hover:bg-green-800"
             >
               Add Slot
             </button>
@@ -1141,7 +1172,7 @@ export default function PcBuilderPage() {
             return (
               <div
                 key={slot.key}
-                className={`px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl bg-white dark:bg-navy-900 border transition-all shadow-2xs ${
+                className={`px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-md bg-white dark:bg-navy-900 border transition-all shadow-2xs ${
                   slot.product
                     ? 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-navy-900 hover:border-slate-300 dark:hover:border-slate-600'
                     : 'border-dashed border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700'
@@ -1152,7 +1183,7 @@ export default function PcBuilderPage() {
                   <div className="flex items-center gap-2.5 w-48 sm:w-56 flex-shrink-0">
                     <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden ${
                       slot.product
-                        ? 'bg-sky-50 text-sky-600 dark:bg-brand-500/10 dark:text-brand-400 border border-sky-100 dark:border-brand-500/30'
+                        ? 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400 border border-green-100 dark:border-green-500/30'
                         : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700/60'
                     }`}>
                       {slot.product?.primary_image ? (
@@ -1171,7 +1202,7 @@ export default function PcBuilderPage() {
                       <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
                         {slot.name}
                       </span>
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 uppercase block">
                         {slot.required ? 'Required' : slot.isCustom ? 'Custom' : 'Optional'}
                       </span>
                     </div>
@@ -1188,11 +1219,11 @@ export default function PcBuilderPage() {
                             {slot.product.name}
                           </h4>
                           <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="text-sky-600 dark:text-brand-400 font-bold">
+                            <span className="text-green-700 dark:text-green-400 font-bold">
                               {priceNum > 0 ? formatTaka(priceNum) : 'Call for Price'}
                             </span>
                             <span>•</span>
-                            <span className="truncate">{slot.product.warranty_period || '1 Year Official'}</span>
+                            <span className="truncate">{slot.product.warranty_period || 'Warranty: see product page'}</span>
                           </div>
                         </div>
                       </div>
@@ -1225,7 +1256,7 @@ export default function PcBuilderPage() {
                     ) : (
                       <button
                         onClick={() => { setSelectingSlot(slot.key); setModalSearch(''); setModalBrandFilter('all'); }}
-                        className="w-full h-8 sm:h-8.5 px-3 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-brand-500/10 dark:hover:bg-brand-500/20 border border-sky-200 dark:border-brand-500/30 text-sky-700 dark:text-brand-300 font-bold text-xs flex items-center justify-center gap-1 transition-all shadow-2xs hover:shadow-xs"
+                        className="w-full h-8 sm:h-8.5 px-3 rounded-lg bg-green-50 hover:bg-green-100 dark:bg-green-500/10 dark:hover:bg-green-800/20 border border-green-200 dark:border-green-500/30 text-green-700 dark:text-green-300 font-bold text-xs flex items-center justify-center gap-1 transition-all shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Choose {slot.categoryLabel}</span>
@@ -1248,7 +1279,7 @@ export default function PcBuilderPage() {
           })}
 
           {visibleSlots.length === 0 && (
-            <div className="text-center py-16 bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8">
+            <div className="text-center py-16 bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 p-8">
               <Package className="w-12 h-12 mx-auto text-slate-400 mb-3" />
               <h3 className="text-base font-bold text-slate-800 dark:text-white">No components currently selected</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
@@ -1256,7 +1287,7 @@ export default function PcBuilderPage() {
               </p>
               <button
                 onClick={() => setHideUnselected(false)}
-                className="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 font-bold text-xs"
+                className="mt-4 px-4 py-2 rounded-md bg-green-700 text-white dark:bg-green-500 dark:text-navy-950 font-bold text-xs"
               >
                 Show All Slots
               </button>
@@ -1266,12 +1297,12 @@ export default function PcBuilderPage() {
 
         {/* Modal: Select Component from live database */}
         {selectingSlot && activeSlotObj && (
-          <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+          <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 flex items-center justify-center p-4">
+            <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-lg w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-xl">
               {/* Modal Header */}
               <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-navy-950/40">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 dark:bg-brand-500/10 dark:text-brand-400 border border-sky-200 dark:border-brand-500/30 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                  <div className="w-10 h-10 rounded-md bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400 border border-green-200 dark:border-green-500/30 flex items-center justify-center flex-shrink-0 overflow-hidden">
                     {activeSlotObj.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={activeSlotObj.imageUrl} alt="" width={40} height={40} className="w-full h-full object-contain p-0.5" />
@@ -1308,7 +1339,7 @@ export default function PcBuilderPage() {
                       value={modalSearch}
                       onChange={e => setModalSearch(e.target.value)}
                       placeholder={`Search ${activeSlotObj.categoryLabel} by name, model, specs, SKU...`}
-                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-9 py-2 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-brand-500 text-xs"
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md pl-10 pr-9 py-2 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-green-500 text-xs"
                       autoFocus
                     />
                     {modalSearch && (
@@ -1325,7 +1356,7 @@ export default function PcBuilderPage() {
                   <select
                     value={modalSort}
                     onChange={e => setModalSort(e.target.value as any)}
-                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-300 text-xs focus:outline-none focus:border-brand-500 cursor-pointer"
+                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2 text-slate-700 dark:text-slate-300 text-xs focus:outline-none focus:border-green-500 cursor-pointer"
                   >
                     <option value="featured">Featured First</option>
                     <option value="price_asc">Price: Low to High</option>
@@ -1333,12 +1364,12 @@ export default function PcBuilderPage() {
                   </select>
 
                   {/* Hide Out of Stock Toggle */}
-                  <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300 font-semibold cursor-pointer select-none bg-slate-100 dark:bg-slate-950 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 whitespace-nowrap">
+                  <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300 font-semibold cursor-pointer select-none bg-slate-100 dark:bg-slate-950 px-3 py-2 rounded-md border border-slate-200 dark:border-slate-700 whitespace-nowrap">
                     <input
                       type="checkbox"
                       checked={hideOutOfStockInModal}
                       onChange={e => setHideOutOfStockInModal(e.target.checked)}
-                      className="rounded text-sky-600 focus:ring-0 w-3.5 h-3.5"
+                      className="rounded text-green-700 focus:ring-0 w-3.5 h-3.5"
                     />
                     <span>In-Stock Only</span>
                   </label>
@@ -1352,7 +1383,7 @@ export default function PcBuilderPage() {
                       onClick={() => setModalBrandFilter('all')}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                         modalBrandFilter === 'all'
-                          ? 'bg-sky-600 dark:bg-brand-500 text-white dark:text-slate-950'
+                          ? 'bg-green-700 dark:bg-green-500 text-white dark:text-slate-950'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-white'
                       }`}
                     >
@@ -1364,7 +1395,7 @@ export default function PcBuilderPage() {
                         onClick={() => setModalBrandFilter(b)}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                           modalBrandFilter.toLowerCase() === b.toLowerCase()
-                            ? 'bg-sky-600 dark:bg-brand-500 text-white dark:text-slate-950'
+                            ? 'bg-green-700 dark:bg-green-500 text-white dark:text-slate-950'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-white'
                         }`}
                       >
@@ -1388,38 +1419,44 @@ export default function PcBuilderPage() {
                     return (
                       <div
                         key={`${p.id || 'prod'}-${pIdx}`}
-                        className={`pt-3 first:pt-0 p-3.5 rounded-2xl border flex items-center justify-between gap-4 transition-all ${
+                        className={`pt-3 first:pt-0 p-3.5 rounded-lg border flex items-center justify-between gap-4 transition-all ${
                           !isEligible
                             ? 'bg-rose-50/30 dark:bg-rose-950/15 border-rose-200/50 dark:border-rose-900/30 opacity-75'
                             : 'bg-slate-50 hover:bg-slate-100/90 dark:bg-slate-950/60 dark:hover:bg-slate-800/80 border-slate-200/80 dark:border-slate-800'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={p.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80'}
-                            alt={p.name}
-                            width={56}
-                            height={56}
-                            className={`w-14 h-14 object-contain bg-white dark:bg-navy-950 rounded-xl p-1.5 border border-slate-200 dark:border-slate-800 flex-shrink-0 ${
-                              !isEligible ? 'grayscale-[40%] opacity-60' : ''
-                            }`}
-                            loading="lazy"
-                            decoding="async"
-                          />
+                          {p.primary_image ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={p.primary_image}
+                              alt={p.name}
+                              width={56}
+                              height={56}
+                              className={`w-14 h-14 object-contain bg-white dark:bg-navy-950 rounded-md p-1.5 border border-slate-200 dark:border-slate-800 flex-shrink-0 ${
+                                !isEligible ? 'grayscale-[40%] opacity-60' : ''
+                              }`}
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 bg-slate-50 dark:bg-navy-950 rounded-md border border-slate-200 dark:border-slate-800 flex-shrink-0 flex items-center justify-center text-slate-400" aria-hidden="true">
+                              <Package className="w-5 h-5" />
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
                               {p.name}
                             </h4>
                             <div className="flex items-center gap-2 mt-1 flex-wrap text-[11px] text-slate-500 dark:text-slate-400">
                               {p.brand_name && (
-                                <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-brand-300 font-bold text-[10px]">
+                                <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-green-300 font-bold text-[10px]">
                                   {p.brand_name}
                                 </span>
                               )}
                               <span className="font-mono">SKU: {p.sku}</span>
                               <span>•</span>
-                              <span>{p.warranty_period || '1 Year Official'}</span>
+                              <span>{p.warranty_period || 'Warranty: see product page'}</span>
                               <span>•</span>
                               {p.stock_status === 'Out Of Stock' || (p.total_stock !== undefined && Number(p.total_stock) <= 0) ? (
                                 <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
@@ -1427,8 +1464,8 @@ export default function PcBuilderPage() {
                                   Out of Stock
                                 </span>
                               ) : p.stock_status === 'Pre-Order' ? (
-                                <span className="text-purple-600 dark:text-purple-400 font-bold flex items-center gap-1">
-                                  <Clock className="w-3.5 h-3.5 text-purple-500" />
+                                <span className="text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
+                                  <Clock className="w-3.5 h-3.5 text-green-500" />
                                   Pre-Order Only
                                 </span>
                               ) : p.stock_status === 'Up Coming' ? (
@@ -1436,13 +1473,13 @@ export default function PcBuilderPage() {
                                   Upcoming
                                 </span>
                               ) : p.stock_status === '2-3 Days' ? (
-                                <span className="text-sky-600 dark:text-sky-400 font-bold flex items-center gap-1">
-                                  <Truck className="w-3.5 h-3.5 text-sky-500" />
+                                <span className="text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
+                                  <Truck className="w-3.5 h-3.5 text-green-500" />
                                   2-3 Days Delivery
                                 </span>
                               ) : p.stock_status === 'Call for Price' ? (
-                                <span className="text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1">
-                                  <PhoneCall className="w-3.5 h-3.5 text-indigo-500" />
+                                <span className="text-green-700 dark:text-green-400 font-bold flex items-center gap-1">
+                                  <PhoneCall className="w-3.5 h-3.5 text-green-500" />
                                   Call for Price
                                 </span>
                               ) : (
@@ -1458,12 +1495,12 @@ export default function PcBuilderPage() {
                         <div className="flex items-center gap-3 flex-shrink-0">
                           <div className="text-right">
                             {p.stock_status === 'Call for Price' ? (
-                              <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 block">
+                              <span className="text-xs font-bold text-green-700 dark:text-green-400 block">
                                 Call for Price
                               </span>
                             ) : (
                               <>
-                                <span className="text-sm font-black text-sky-600 dark:text-brand-400 block">
+                                <span className="text-sm font-black text-green-700 dark:text-green-400 block">
                                   {formatTaka(price)}
                                 </span>
                                 {hasDiscount && (
@@ -1478,7 +1515,7 @@ export default function PcBuilderPage() {
                           {!isEligible ? (
                             <button
                               disabled
-                              className="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed flex items-center gap-1.5 opacity-60 shadow-none whitespace-nowrap"
+                              className="px-3.5 py-2 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed flex items-center gap-1.5 opacity-60 shadow-none whitespace-nowrap"
                               title={`Unavailable for PC Builder (${p.stock_status || 'Out of Stock'})`}
                             >
                               <XCircle className="w-3.5 h-3.5 text-rose-500" />
@@ -1491,7 +1528,7 @@ export default function PcBuilderPage() {
                           ) : (
                             <button
                               onClick={() => handleSelectProduct(selectingSlot, p)}
-                              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs shadow-xs transition-colors flex items-center gap-1.5"
+                              className="px-4 py-2 rounded-md bg-green-700 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-400 text-white dark:text-navy-950 font-bold text-xs shadow-xs transition-colors flex items-center gap-1.5"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>Select</span>
@@ -1519,7 +1556,7 @@ export default function PcBuilderPage() {
                     {modalSearch && (
                       <button
                         onClick={() => { setModalSearch(''); setModalBrandFilter('all'); }}
-                        className="mt-2 text-brand-400 text-xs hover:underline font-semibold"
+                        className="mt-2 text-green-400 text-xs hover:underline font-semibold"
                       >
                         Clear Search
                       </button>
@@ -1533,13 +1570,13 @@ export default function PcBuilderPage() {
 
         {/* Modal: Official PC Build Quotation & Single A4 Page PDF Generator */}
         {showQuotationModal && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-            <div className="bg-white text-slate-900 rounded-2xl w-full max-w-4xl max-h-[95vh] flex flex-col overflow-hidden shadow-2xl border border-slate-300">
+          <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+            <div className="bg-white text-slate-900 rounded-lg w-full max-w-4xl max-h-[95vh] flex flex-col overflow-hidden shadow-xl border border-slate-300">
               {/* Modal Top Control Bar (Hidden when printing via @media print) */}
               <div className="print:hidden p-3.5 bg-slate-900 text-white flex items-center justify-between flex-wrap gap-2.5">
                 <div className="flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-sky-400" />
-                  <span className="font-bold text-xs sm:text-sm">Official Build Quotation (Single A4 Page Optimized)</span>
+                  <Receipt className="w-4 h-4 text-green-400" />
+                  <span className="font-bold text-xs sm:text-sm">Build Quotation</span>
                   <span className="text-[11px] text-slate-400 font-mono">({quotationRefNumber})</span>
                 </div>
 
@@ -1550,7 +1587,7 @@ export default function PcBuilderPage() {
                       type="checkbox"
                       checked={quotationIncludeEmpty}
                       onChange={e => setQuotationIncludeEmpty(e.target.checked)}
-                      className="rounded text-sky-500 focus:ring-0 w-3.5 h-3.5"
+                      className="rounded text-green-500 focus:ring-0 w-3.5 h-3.5"
                     />
                     <span>Include Unselected Slots</span>
                   </label>
@@ -1681,18 +1718,13 @@ export default function PcBuilderPage() {
                         COMPUTERS & TECH LTD.
                       </h2>
                     </div>
-                    <p className="text-xs font-bold text-sky-700 uppercase tracking-wider mb-1">
-                      Official IT Hardware Distributor & High-Performance Custom PC System Integrator
+                    <p className="text-xs font-bold text-green-700 uppercase mb-1">
+                      Computer hardware shop
                     </p>
                     <div className="text-[11px] text-slate-700 font-medium flex items-center gap-3.5 flex-wrap">
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-slate-600" />
-                        Multiplan Center, Level 4 & Level 6, Dhaka-1205
-                      </span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Phone className="w-3.5 h-3.5 text-slate-600" />
-                        +880 1700-000000
+                        Shop 1: Sector 3, Uttara · Shop 2: Road 27, Dhanmondi, Dhaka
                       </span>
                       <span>•</span>
                       <span className="flex items-center gap-1">
@@ -1703,13 +1735,13 @@ export default function PcBuilderPage() {
                   </div>
 
                   <div className="text-right">
-                    <div className="inline-block px-3 py-1 rounded bg-slate-900 text-white font-black text-xs uppercase tracking-widest mb-1.5 shadow-xs">
+                    <div className="inline-block px-3 py-1 rounded bg-slate-900 text-white font-black text-xs uppercase mb-1.5 shadow-xs">
                       PC BUILD QUOTATION
                     </div>
                     <div className="text-[11.5px] space-y-0.5 font-medium">
                       <p><span className="text-slate-500">Quote Ref:</span> <span className="font-mono font-bold text-slate-950">{quotationRefNumber}</span></p>
                       <p><span className="text-slate-500">Date:</span> <span className="font-bold text-slate-950">{quotationDate}</span></p>
-                      <p><span className="text-slate-500">Validity:</span> <span className="font-bold text-emerald-700">7 Days Official</span></p>
+                      <p><span className="text-slate-500">Validity:</span> <span className="font-bold text-emerald-700">3 days</span></p>
                     </div>
                   </div>
                 </div>
@@ -1717,30 +1749,30 @@ export default function PcBuilderPage() {
                 {/* Customer Info & System Wattage Banner */}
                 <div className="bg-slate-50 border border-slate-300 rounded-lg py-2 px-3.5 mb-3 flex items-center justify-between gap-4 text-xs">
                   <div className="flex-1">
-                    <span className="font-bold text-slate-500 uppercase tracking-wider block text-[10px] mb-0.5">Prepared For:</span>
+                    <span className="font-bold text-slate-500 uppercase block text-[10px] mb-0.5">Prepared For:</span>
                     <input
                       type="text"
                       value={quotationCustomerName}
                       onChange={e => setQuotationCustomerName(e.target.value)}
                       placeholder="Customer / Organization Name"
-                      className="font-bold text-sm text-slate-950 bg-transparent border-b border-dashed border-slate-300 focus:outline-none focus:border-sky-600 px-0.5 py-0 w-full"
+                      className="font-bold text-sm text-slate-950 bg-transparent border-b border-dashed border-slate-300 focus:outline-none focus:border-green-600 px-0.5 py-0 w-full"
                     />
                   </div>
 
                   <div className="flex-1">
-                    <span className="font-bold text-slate-500 uppercase tracking-wider block text-[10px] mb-0.5">Phone / Contact:</span>
+                    <span className="font-bold text-slate-500 uppercase block text-[10px] mb-0.5">Phone / Contact:</span>
                     <input
                       type="text"
                       value={quotationCustomerPhone}
                       onChange={e => setQuotationCustomerPhone(e.target.value)}
                       placeholder="+880 1XXXXXXXXX"
-                      className="font-medium text-sm text-slate-900 bg-transparent border-b border-dashed border-slate-300 focus:outline-none focus:border-sky-600 px-0.5 py-0 w-full"
+                      className="font-medium text-sm text-slate-900 bg-transparent border-b border-dashed border-slate-300 focus:outline-none focus:border-green-600 px-0.5 py-0 w-full"
                     />
                   </div>
 
                   <div className="text-right">
-                    <span className="font-bold text-slate-500 uppercase tracking-wider block text-[10px] mb-0.5">System Power & Status:</span>
-                    <span className="font-bold text-slate-950 text-xs">{totalWattage}W (PSU Rec: {recommendedPsuWattage}W+) • <span className="text-emerald-700 font-black">Verified Compatible</span></span>
+                    <span className="font-bold text-slate-500 uppercase block text-[10px] mb-0.5">System Power & Status:</span>
+                    <span className="font-bold text-slate-950 text-xs">{totalWattage}W (PSU Rec: {recommendedPsuWattage}W+) • <span className="font-bold">{compatibilityStatus}</span></span>
                   </div>
                 </div>
 
@@ -1785,7 +1817,7 @@ export default function PcBuilderPage() {
                             )}
                           </td>
                           <td className="border border-slate-300 py-1 px-2.5 text-slate-800 font-medium">
-                            {p ? (p.warranty_period || '1 Year Official') : '-'}
+                            {p ? (p.warranty_period || 'See product page') : '-'}
                           </td>
                           <td className="border border-slate-300 py-1 px-1.5 text-center font-bold text-slate-950">
                             {p ? 1 : 0}
@@ -1807,14 +1839,11 @@ export default function PcBuilderPage() {
                   {/* Amount in words & Inclusions */}
                   <div className="flex-1">
                     <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-300">
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
+                      <span className="text-[9.5px] font-bold uppercase text-slate-500 block">
                         Amount in Words:
                       </span>
                       <p className="text-xs font-black text-slate-950 mt-0.5 capitalize">
                         {amountInWords(totalPrice)}
-                      </p>
-                      <p className="mt-1 text-[10px] text-slate-600 leading-snug">
-                        • Verified assembly, premium thermal paste application, professional cable routing & 24h stability stress testing included.
                       </p>
                     </div>
                   </div>
@@ -1830,16 +1859,12 @@ export default function PcBuilderPage() {
                           </td>
                         </tr>
                         <tr className="border-b border-slate-200">
-                          <td className="py-0.5 text-slate-700 font-medium">Assembly & Diagnostics:</td>
-                          <td className="py-0.5 text-right font-bold text-emerald-700">FREE</td>
-                        </tr>
-                        <tr className="border-b border-slate-200">
                           <td className="py-0.5 text-slate-700 font-medium">Applicable Taxes:</td>
                           <td className="py-0.5 text-right font-semibold text-slate-800">Included</td>
                         </tr>
                         <tr className="border-b-2 border-slate-900 bg-slate-100 font-bold">
                           <td className="py-1.5 font-black text-slate-950 text-xs pl-2">GRAND TOTAL:</td>
-                          <td className="py-1.5 text-right font-mono font-black text-sky-950 text-base pr-2">
+                          <td className="py-1.5 text-right font-mono font-black text-green-950 text-base pr-2">
                             {formatTaka(totalPrice)}
                           </td>
                         </tr>
@@ -1852,17 +1877,17 @@ export default function PcBuilderPage() {
                 <div className="border-t border-slate-300 pt-2 mb-3 text-[10px] text-slate-700 leading-normal">
                   <span className="font-bold text-slate-900 uppercase block mb-1">Terms & Conditions:</span>
                   <div className="grid grid-cols-2 gap-x-5 gap-y-0.5">
-                    <p>1. Prices include VAT and are valid for 7 days from generation.</p>
-                    <p>2. Official warranty claims handled via authorized distributor service points.</p>
-                    <p>3. Physical burns, bent pins or liquid ingress void warranty.</p>
-                    <p>4. Genuine authentic retail boxed components guaranteed.</p>
+                    <p>1. Prices may change without notice. This quote is valid for 3 days.</p>
+                    <p>2. Warranty: official brand/importer warranty applies per component, as stated on the invoice.</p>
+                    <p>3. Prices are in BDT and include VAT where applicable.</p>
+                    <p>4. Please confirm stock and price with the shop before ordering.</p>
                   </div>
                 </div>
 
                 {/* Bottom Footer Note (Organized Corporate Disclaimer - No seal/signature lines) */}
                 <div className="border-t border-slate-300 pt-2 flex items-center justify-between text-[10px] text-slate-600 font-medium">
                   <div>
-                    <span>Official computerized quotation from CORENIX COMPUTERS & TECH LTD. Thank you for building with us!</span>
+                    <span>Thank you for choosing us.</span>
                   </div>
                   <div className="font-mono text-[9.5px] text-slate-500 font-semibold">
                     Doc ID: {quotationRefNumber} • https://corenix.com.bd

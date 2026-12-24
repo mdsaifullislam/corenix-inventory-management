@@ -61,9 +61,9 @@ export default async function OfferCampaignPage({
     <main className="min-h-screen bg-white dark:bg-navy-950">
       <section className="mx-auto max-w-7xl px-4 pt-6">
         <nav className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <Link href="/" className="hover:text-orange-600">Home</Link>
+          <Link href="/" className="hover:text-green-700">Home</Link>
           <span>/</span>
-          <Link href="/offer" className="hover:text-orange-600">Offer</Link>
+          <Link href="/offer" className="hover:text-green-700">Offer</Link>
           <span>/</span>
           <span className="text-slate-800 dark:text-slate-200">{section.title}</span>
         </nav>
@@ -77,7 +77,7 @@ export default async function OfferCampaignPage({
             height={720}
             sizes="(max-width: 1280px) 100vw, 1280px"
             priority
-            className="mt-4 aspect-[21/9] w-full rounded-2xl border border-slate-200 object-cover shadow-sm dark:border-slate-800"
+            className="mt-4 aspect-[21/9] w-full rounded-lg border border-slate-200 object-cover shadow-sm dark:border-slate-800"
           />
         )}
 
@@ -87,7 +87,7 @@ export default async function OfferCampaignPage({
             {section.title}
           </h1>
           {section.subtitle && (
-            <p className="mx-auto mt-2 max-w-2xl text-sm font-semibold text-orange-600 dark:text-orange-400">
+            <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
               {section.subtitle}
             </p>
           )}
@@ -110,7 +110,7 @@ export default async function OfferCampaignPage({
             <OfferCountdown startsAt={section.starts_at} endsAt={section.ends_at} />
           </div>
           {upcoming && (
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-300">
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs font-bold text-green-700 dark:text-green-300">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               Prices are hidden until the offer starts — they reveal automatically at launch.
             </p>
@@ -127,7 +127,7 @@ export default async function OfferCampaignPage({
             </p>
             <Link
               href="/offer"
-              className="mt-6 inline-block rounded-md bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-600"
+              className="mt-6 inline-block rounded-md bg-green-700 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-green-800"
             >
               Back to all offers
             </Link>

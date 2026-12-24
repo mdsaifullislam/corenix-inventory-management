@@ -317,7 +317,7 @@ export default function ProductOptionsManager({
     }
   };
 
-  const inputCls = 'h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0] dark:focus:border-[#4F6BEA] w-full';
+  const inputCls = 'h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857] dark:focus:border-[#34D399] w-full';
 
   return (
     <div className="space-y-4">
@@ -352,7 +352,7 @@ export default function ProductOptionsManager({
                       type="checkbox"
                       checked={g.is_required}
                       onChange={(e) => updateGroup(g.key, { is_required: e.target.checked })}
-                      className="w-4 h-4 accent-[#2340D0]"
+                      className="w-4 h-4 accent-[#047857]"
                     />
                     Customer must choose
                   </label>
@@ -380,11 +380,11 @@ export default function ProductOptionsManager({
                           onClick={() => toggleValue(g, av)}
                           className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-all ${
                             on
-                              ? 'border-[#2340D0] bg-[#2340D0]/5 text-[#2340D0] dark:border-[#4F6BEA] dark:text-[#4F6BEA]'
+                              ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
                               : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-400'
                           }`}
                         >
-                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] ${on ? 'bg-[#2340D0] border-[#2340D0] text-white dark:bg-[#4F6BEA] dark:border-[#4F6BEA]' : 'border-slate-400'}`}>
+                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] ${on ? 'bg-[#047857] border-[#047857] text-white dark:bg-[#34D399] dark:border-[#34D399]' : 'border-slate-400'}`}>
                             {on ? '✓' : ''}
                           </span>
                           {av.label}
@@ -458,12 +458,12 @@ export default function ProductOptionsManager({
                       onChange={(e) => updateGroup(g.key, { newCustomValue: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomValue(g); } }}
                       placeholder="Add a custom value not in the library…"
-                      className="h-8 flex-1 min-w-[200px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0]"
+                      className="h-8 flex-1 min-w-[200px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
                     />
                     <button
                       type="button"
                       onClick={() => addCustomValue(g)}
-                      className="flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-[#2340D0] hover:text-[#2340D0]"
+                      className="flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-[#047857] hover:text-[#047857]"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add
                     </button>
@@ -479,12 +479,12 @@ export default function ProductOptionsManager({
               onChange={(e) => setNewGroupName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomGroup(); } }}
               placeholder="Custom group name — e.g. Size"
-              className="h-10 w-60 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-3 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#2340D0]"
+              className="h-10 w-60 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-3 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
             />
             <button
               type="button"
               onClick={addCustomGroup}
-              className="flex items-center gap-1.5 h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[#2340D0] hover:text-[#2340D0] transition-colors"
+              className="flex items-center gap-1.5 h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[#047857] hover:text-[#047857] transition-colors"
             >
               <Plus className="w-4 h-4" /> Add Custom Group
             </button>
@@ -493,7 +493,7 @@ export default function ProductOptionsManager({
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="flex items-center gap-1.5 h-10 px-5 rounded-lg bg-[#2340D0] hover:bg-[#1B32A8] disabled:opacity-60 text-white text-sm font-bold transition-colors"
+                className="flex items-center gap-1.5 h-10 px-5 rounded-lg bg-[#047857] hover:bg-[#1B32A8] disabled:opacity-60 text-white text-sm font-bold transition-colors"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Save Options

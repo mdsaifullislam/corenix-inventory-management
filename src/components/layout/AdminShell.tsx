@@ -77,14 +77,14 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <div
-        className={`mx-auto flex w-full ${boxed ? 'max-w-[1440px] shadow-xl' : ''} ${
+        className={`mx-auto flex w-full ${boxed ? 'max-w-[1440px]' : ''} ${
           'h-full overflow-hidden'
         }`}
         style={boxed ? { background: 'var(--pa-bg)' } : undefined}
       >
         <Sidebar user={user} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <Topbar user={user} onToggleSidebar={toggleSidebar} />
+          <Topbar user={user} onToggleSidebar={toggleSidebar} sidebarExpanded={mobileOpen || sidebarSize === 'default'} />
           <AdminEventAlerts />
           <main
             className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-5 2xl:p-6"

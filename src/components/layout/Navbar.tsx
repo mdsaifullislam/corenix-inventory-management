@@ -14,7 +14,6 @@ import {
   Layers,
   Menu,
   X,
-  ArrowRight,
   Calculator,
   BatteryCharging,
   CreditCard,
@@ -116,7 +115,7 @@ export default function Navbar() {
     return (
       <>
         {text.slice(0, idx)}
-        <mark className="bg-sky-100 dark:bg-brand-500/30 text-inherit rounded-sm px-0.5">{text.slice(idx, idx + q.length)}</mark>
+        <mark className="bg-brand-100 dark:bg-brand-500/30 text-inherit rounded-sm px-0.5">{text.slice(idx, idx + q.length)}</mark>
         {text.slice(idx + q.length)}
       </>
     );
@@ -199,7 +198,7 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 lg:py-2.5 flex items-center justify-between gap-4 lg:gap-3 xl:gap-4">
         {/* Brand Name */}
         <Link href="/" className="flex items-center group flex-shrink-0">
-          <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-[28px] 2xl:text-3xl font-black tracking-tight text-slate-950 dark:text-white group-hover:scale-105 transition-transform">
+          <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-[28px] 2xl:text-3xl font-black tracking-tight text-slate-950 dark:text-white transition-colors">
             {siteName}
           </span>
         </Link>
@@ -220,12 +219,12 @@ export default function Navbar() {
               onFocus={() => { setSearchFocused(true); if (searchQuery.length >= 2) setShowSuggestions(true); }}
               onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
               placeholder="Search RTX 5060, Core i7, DDR5 RAM, Gaming Laptops, SKU..."
-              className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-sky-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-sky-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 lg:py-2 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
+              className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-brand-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 lg:py-2 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
             <button
               type="submit"
-              className="absolute right-2 top-2 px-3.5 py-1 bg-sky-700 hover:bg-sky-600 active:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-400 text-white text-xs font-bold rounded-md shadow-sm transition-all"
+              className="absolute right-2 top-2 px-3.5 py-1 bg-brand-700 hover:bg-brand-600 active:bg-brand-800 focus-visible:ring-2 focus-visible:ring-brand-400 text-white text-xs font-bold rounded-md transition-colors"
             >
               Search
             </button>
@@ -234,12 +233,12 @@ export default function Navbar() {
           {/* Autocomplete Suggestions Dropdown */}
           {((showSuggestions && searchQuery.trim().length >= 2) ||
             (searchFocused && !searchQuery.trim() && recentSearches.length > 0)) && (
-            <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50 animate-fadeIn">
-              <div className="p-2.5 px-3.5 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between bg-slate-50/70 dark:bg-navy-950/50">
+            <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg overflow-hidden z-50 animate-fadeIn">
+              <div className="p-2.5 px-3.5 border-b border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between bg-slate-50/70 dark:bg-navy-950/50">
                 <span className="flex items-center gap-1.5">
                   <span>{searchQuery.trim() ? 'Instant Suggestions' : 'Recent Searches'}</span>
                 </span>
-                <span className="text-sky-600 dark:text-brand-400 font-semibold text-[10px]">Press Enter for full search</span>
+                <span className="text-brand-600 dark:text-brand-400 font-semibold text-[10px]">Press Enter for full search</span>
               </div>
               {!searchQuery.trim() && recentSearches.length > 0 ? (
                 <ul className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -261,7 +260,7 @@ export default function Navbar() {
                     No matches for &ldquo;{searchQuery.trim()}&rdquo;.
                     {didYouMean && (
                       <> Did you mean{' '}
-                        <button type="button" className="font-bold text-sky-600 dark:text-brand-400 hover:underline"
+                        <button type="button" className="font-bold text-brand-600 dark:text-brand-400 hover:underline"
                           onClick={() => { setSearchQuery(didYouMean); router.push(`/search?q=${encodeURIComponent(didYouMean)}`); }}>
                           {didYouMean}
                         </button>?</>
@@ -302,10 +301,10 @@ export default function Navbar() {
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
-                              item.type === 'product' ? 'bg-sky-50 text-sky-700 border border-sky-200 dark:bg-cyan-950 dark:text-brand-300 dark:border-brand-800' :
-                              item.type === 'category' ? 'bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950 dark:text-purple-300 dark:border-purple-800' :
-                              'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800'
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                              item.type === 'product' ? 'bg-brand-50 text-brand-700 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/30' :
+                              item.type === 'category' ? 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' :
+                              'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
                             }`}>
                               {item.type}
                             </span>
@@ -315,7 +314,7 @@ export default function Navbar() {
                               </span>
                             )}
                           </div>
-                          <div className="text-xs text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-brand-300 font-medium truncate mt-1">
+                          <div className="text-xs text-slate-800 dark:text-slate-200 group-hover:text-brand-600 dark:group-hover:text-brand-300 font-medium truncate mt-1">
                             {highlightMatch(item.text)}
                           </div>
                           {(item.category || item.brand) && (
@@ -328,7 +327,7 @@ export default function Navbar() {
 
                       {item.type === 'product' && (item.discount_price || item.price) ? (
                         <div className="text-right flex-shrink-0">
-                          <div className="text-xs font-bold text-sky-600 dark:text-brand-400">
+                          <div className="text-xs font-bold text-brand-600 dark:text-brand-400">
                             ৳{effectivePrice(item.price, item.discount_price).toLocaleString()}
                           </div>
                           {item.discount_price && item.price && Number(item.discount_price) < Number(item.price) && (
@@ -339,7 +338,6 @@ export default function Navbar() {
                         </div>
                       ) : null}
 
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 dark:group-hover:text-brand-400 group-hover:translate-x-1 transition-all shrink-0" />
                     </Link>
                   </li>
                 ))}
@@ -348,7 +346,7 @@ export default function Navbar() {
               {searchQuery.trim() && didYouMean && suggestions.length > 0 && (
                 <div className="px-3.5 py-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-navy-950/50">
                   Did you mean{' '}
-                  <button type="button" className="font-bold text-sky-600 dark:text-brand-400 hover:underline"
+                  <button type="button" className="font-bold text-brand-600 dark:text-brand-400 hover:underline"
                     onClick={() => { setSearchQuery(didYouMean); router.push(`/search?q=${encodeURIComponent(didYouMean)}`); }}>
                     {didYouMean}
                   </button>?
@@ -362,7 +360,7 @@ export default function Navbar() {
         <Link
           href="/offer"
           prefetch
-          className="flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400 text-white text-xs font-bold tracking-wide shadow-sm transition-all"
+          className="flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400 text-white text-xs font-bold tracking-wide transition-colors"
         >
           <BadgePercent className="w-4 h-4" />
           <span>Offer</span>
@@ -373,7 +371,7 @@ export default function Navbar() {
           {/* PC Builder Callout Button */}
           <Link
             href="/pc-builder"
-            className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/30 dark:hover:border-brand-500 font-semibold text-xs tracking-wide transition-all shadow-xs"
+            className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-md bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/30 dark:hover:border-brand-500 font-semibold text-xs tracking-wide transition-all"
           >
             <span>PC Builder</span>
           </Link>
@@ -382,29 +380,29 @@ export default function Navbar() {
           <div className="relative hidden md:block" ref={toolsRef}>
             <button
               onClick={() => setIsToolsOpen(!isToolsOpen)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
             >
-              <Calculator className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <Calculator className="w-4 h-4 text-slate-500 dark:text-slate-400" />
               <span className="hidden xl:inline">Calculators</span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isToolsOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {isToolsOpen && (
-              <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-fadeIn">
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg p-2 z-50 animate-fadeIn">
+                <div className="px-3 py-1.5 text-xs font-bold text-slate-500">
                   Engineering & Finance Tools
                 </div>
 
                 <Link
                   href="/ups-calculator"
                   onClick={() => setIsToolsOpen(false)}
-                  className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors group"
+                  className="flex items-center gap-3 p-2.5 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors group"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center flex-shrink-0">
+                  <div className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
                     <BatteryCharging className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-brand-400">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400">
                       UPS & Power Station
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -417,13 +415,13 @@ export default function Navbar() {
                 <Link
                   href="/emi-calculator"
                   onClick={() => setIsToolsOpen(false)}
-                  className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors group"
+                  className="flex items-center gap-3 p-2.5 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors group"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center flex-shrink-0">
+                  <div className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center flex-shrink-0">
                     <CreditCard className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-brand-700 dark:group-hover:text-brand-400">
                       Credit Card & Bank EMI
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -439,18 +437,18 @@ export default function Navbar() {
           {/* Account */}
           <Link
             href="/account"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
           >
             {session.userType === 'staff' ? (
               <>
-                <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-cyan-400" />
-                <span className="hidden lg:inline-block font-bold text-sky-600 dark:text-cyan-400">
+                <ShieldCheck className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                <span className="hidden lg:inline-block font-bold text-brand-600 dark:text-brand-400">
                   {session.user?.name?.split(' ')[0] || 'Staff'}
                 </span>
               </>
             ) : session.userType === 'customer' ? (
               <>
-                <div className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-bold">
+                <div className="w-4 h-4 rounded-full bg-brand-600 text-white flex items-center justify-center text-[10px] font-bold">
                   {session.user?.name?.charAt(0) || 'C'}
                 </div>
                 <span className="hidden lg:inline-block">
@@ -468,11 +466,11 @@ export default function Navbar() {
           {/* Cart Drawer Trigger */}
           <Link
             href="/cart"
-            className="relative flex items-center justify-center p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-100 transition-colors"
+            className="relative flex items-center justify-center p-2.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-100 transition-colors"
           >
-            <ShoppingCart className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+            <ShoppingCart className="w-5 h-5 text-brand-600 dark:text-brand-400" />
             {cartCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 bg-sky-600 dark:bg-brand-500 text-white dark:text-navy-950 font-bold text-[11px] w-5 h-5 rounded-full flex items-center justify-center shadow-xs">
+              <span className="absolute -top-1.5 -right-1.5 bg-brand-600 dark:bg-brand-500 text-white dark:text-navy-950 font-bold text-[11px] w-5 h-5 rounded-full flex items-center justify-center">
                 {cartCount}
               </span>
             )}
@@ -493,11 +491,11 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden bg-white dark:bg-navy-950 border-t border-slate-200 dark:border-slate-800 px-4 py-4 space-y-3 transition-colors shadow-xl max-h-[85vh] overflow-y-auto">
+        <div className="lg:hidden bg-white dark:bg-navy-950 border-t border-slate-200 dark:border-slate-800 px-4 py-4 space-y-3 transition-colors max-h-[85vh] overflow-y-auto">
           <Link
             href="/pc-builder"
             onClick={() => setIsMobileMenuOpen(false)}
-            className="flex items-center justify-between p-3 rounded-xl bg-sky-50 dark:bg-brand-500/10 border border-sky-200 dark:border-brand-500/30 text-sky-700 dark:text-brand-300 font-bold text-sm"
+            className="flex items-center justify-between p-3 rounded-md bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/30 text-brand-700 dark:text-brand-300 font-bold text-sm"
           >
             <span>Interactive PC Builder</span>
           </Link>
@@ -505,39 +503,39 @@ export default function Navbar() {
           <Link
             href="/ups-calculator"
             onClick={() => setIsMobileMenuOpen(false)}
-            className="flex items-center justify-between p-3 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-bold text-sm"
+            className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
           >
             <span>UPS & Power Station Calculator</span>
-            <BatteryCharging className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            <BatteryCharging className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </Link>
 
           {emiShown && (
           <Link
             href="/emi-calculator"
             onClick={() => setIsMobileMenuOpen(false)}
-            className="flex items-center justify-between p-3 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 font-bold text-sm"
+            className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
           >
             <span>{emiZero ? 'Credit Card 0% EMI Calculator' : 'Credit Card EMI Calculator'}</span>
-            <CreditCard className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+            <CreditCard className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </Link>
           )}
 
 
           {/* Categories Accordion */}
           <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">
+            <div className="text-xs font-bold text-slate-500 px-2 py-1">
               Browse Categories
             </div>
             {MEGA_CATEGORIES.map((cat) => {
               const isExpanded = expandedMobileCat === cat.slug;
               const subItems = cat.columns ? cat.columns.flat() : cat.items || [];
               return (
-                <div key={cat.slug} className="border border-slate-100 dark:border-slate-800/80 rounded-xl overflow-hidden">
+                <div key={cat.slug} className="border border-slate-100 dark:border-slate-800/80 rounded-md overflow-hidden">
                   <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 dark:bg-navy-900">
                     <Link
                       href={`/${cat.slug}`}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-red-600 dark:hover:text-red-400"
+                      className="text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400"
                     >
                       {cat.name}
                     </Link>
@@ -557,7 +555,7 @@ export default function Navbar() {
                           <Link
                             href={`/${sub.slug}`}
                             onClick={() => setIsMobileMenuOpen(false)}
-                            className="block text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400"
+                            className="block text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400"
                           >
                             {sub.name}
                           </Link>
@@ -585,9 +583,9 @@ export default function Navbar() {
           </div>
 
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-            <Link href="/stores" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-sky-600 dark:hover:text-brand-400">Showrooms</Link>
-            <Link href="/rma" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-sky-600 dark:hover:text-brand-400">RMA Hub</Link>
-            <Link href="/admin" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="text-sky-600 dark:text-brand-400 font-semibold">Admin</Link>
+            <Link href="/stores" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-brand-600 dark:hover:text-brand-400">Showrooms</Link>
+            <Link href="/rma" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-brand-600 dark:hover:text-brand-400">RMA Hub</Link>
+            <Link href="/admin" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="text-brand-600 dark:text-brand-400 font-semibold">Admin</Link>
           </div>
         </div>
       )}

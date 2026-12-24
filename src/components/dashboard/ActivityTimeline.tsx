@@ -22,21 +22,20 @@ import { formatDateTime } from './format';
 
 interface ActionStyle {
   icon: LucideIcon;
-  bg: string;
   fg: string;
 }
 
 function actionStyle(action: string): ActionStyle {
   const a = action.toLowerCase();
   if (/(delete|archive|remove)/.test(a))
-    return { icon: Trash2, bg: 'var(--pa-danger-soft)', fg: 'var(--pa-danger)' };
+    return { icon: Trash2, fg: 'var(--pa-danger)' };
   if (/(create|add|insert)/.test(a))
-    return { icon: Plus, bg: 'var(--pa-success-soft)', fg: 'var(--pa-success)' };
+    return { icon: Plus, fg: 'var(--pa-success)' };
   if (/(toggle|status)/.test(a))
-    return { icon: RefreshCw, bg: 'var(--pa-warning-soft)', fg: 'var(--pa-warning)' };
+    return { icon: RefreshCw, fg: 'var(--pa-warning)' };
   if (/(update|edit)/.test(a))
-    return { icon: Pencil, bg: 'var(--pa-info-soft)', fg: 'var(--pa-info)' };
-  return { icon: Activity, bg: 'var(--pa-primary-soft)', fg: 'var(--pa-primary)' };
+    return { icon: Pencil, fg: 'var(--pa-info)' };
+  return { icon: Activity, fg: 'var(--pa-text-muted)' };
 }
 
 function relativeTime(value: string | Date, now: number): string {
@@ -72,7 +71,7 @@ export default function ActivityTimeline({ logs }: { logs: AuditLogEntry[] }) {
             Recent Activity
           </h3>
           <p className="mt-0.5 text-xs" style={{ color: 'var(--pa-text-muted)' }}>
-            Latest staff changes across the admin
+            Real audit-log entries, newest first
           </p>
         </div>
         <Link
@@ -114,14 +113,10 @@ export default function ActivityTimeline({ logs }: { logs: AuditLogEntry[] }) {
             return (
               <li key={log.id} className="relative flex gap-3.5">
                 <span
-                  className="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                  style={{
-                    background: style.bg,
-                    color: style.fg,
-                    boxShadow: '0 0 0 4px var(--pa-surface)',
-                  }}
+                  className="z-10 flex h-8 w-8 shrink-0 items-center justify-center"
+                  style={{ color: style.fg, background: 'var(--pa-surface)' }}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1 pb-0.5">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -132,20 +127,11 @@ export default function ActivityTimeline({ logs }: { logs: AuditLogEntry[] }) {
                     >
                       {user}
                     </span>
-                    <span
-                      className="paces-badge"
-                      style={{ background: style.bg, color: style.fg }}
-                    >
+                    <span className="text-xs font-medium" style={{ color: style.fg }}>
                       {action}
                     </span>
                     {log.module ? (
-                      <span
-                        className="paces-badge uppercase"
-                        style={{
-                          background: 'var(--pa-surface-2)',
-                          color: 'var(--pa-text-2)',
-                        }}
-                      >
+                      <span className="text-xs" style={{ color: 'var(--pa-text-muted)' }}>
                         {log.module}
                         {log.record_id != null && log.record_id !== ''
                           ? ` #${log.record_id}`

@@ -312,11 +312,11 @@ export default function OfferSectionsManager() {
     <div className="max-w-6xl mx-auto space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--pa-border)' }}>
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--pa-primary)' }}>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--pa-primary)' }}>
             <BadgePercent className="w-4 h-4" />
             Offer page merchandising
           </div>
-          <h1 className="mt-2 text-3xl font-black" style={{ color: 'var(--pa-text)' }}>
+          <h1 className="mt-2 text-3xl font-bold" style={{ color: 'var(--pa-text)' }}>
             {view === 'list' ? 'Your offers' : title || 'Offer setup'}
           </h1>
           <p className="mt-2 max-w-2xl text-sm" style={{ color: 'var(--pa-text-muted)' }}>
@@ -498,13 +498,13 @@ export default function OfferSectionsManager() {
           <section className="space-y-6 border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/50">
             {/* 1 — Campaign basics */}
             <div>
-              <h2 className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-black text-white">1</span>
+              <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-bold text-white">1</span>
                 Campaign basics
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Section title</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Section title</span>
                   <input
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
@@ -512,7 +512,7 @@ export default function OfferSectionsManager() {
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">URL slug</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">URL slug</span>
                   <div className="mt-1 flex items-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus-within:border-sky-500">
                     <span className="pl-3 text-sm text-slate-400">/offer/</span>
                     <input
@@ -525,7 +525,7 @@ export default function OfferSectionsManager() {
                   <span className="mt-1 block text-[11px] text-slate-400">Custom link for this campaign. Empty = made from the title.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Subtitle (optional)</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Subtitle (optional)</span>
                   <input
                     value={subtitle}
                     onChange={(e) => setSubtitle(e.target.value)}
@@ -534,7 +534,7 @@ export default function OfferSectionsManager() {
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Outlet (optional)</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Outlet (optional)</span>
                   <input
                     value={outlet}
                     onChange={(e) => setOutlet(e.target.value)}
@@ -548,13 +548,13 @@ export default function OfferSectionsManager() {
 
             {/* 2 — Schedule */}
             <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
-              <h2 className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-black text-white">2</span>
+              <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-bold text-white">2</span>
                 Schedule &amp; countdown
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign starts (optional)</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Campaign starts (optional)</span>
                   <input
                     type="datetime-local"
                     value={startsAt}
@@ -564,7 +564,7 @@ export default function OfferSectionsManager() {
                   <span className="mt-1 block text-[11px] text-slate-400">Before this time a “Starts in” countdown shows. Empty = starts immediately.</span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign ends (optional)</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Campaign ends (optional)</span>
                   <input
                     type="datetime-local"
                     value={endsAt}
@@ -578,13 +578,13 @@ export default function OfferSectionsManager() {
 
             {/* 3 — Images */}
             <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
-              <h2 className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-black text-white">3</span>
+              <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-700 text-[11px] font-bold text-white">3</span>
                 Images
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Campaign poster image</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Campaign poster image</span>
                   <div className="mt-1 flex gap-2">
                     <input
                       value={imageUrl}
@@ -616,7 +616,7 @@ export default function OfferSectionsManager() {
                   <span className="mt-1 block text-[11px] text-slate-400">Card image on the Offer page (4:3). Empty = nothing shown there.</span>
                 </div>
                 <div className="block">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Inside cover image</span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Inside cover image</span>
                   <div className="mt-1 flex gap-2">
                     <input
                       value={coverImageUrl}
@@ -686,7 +686,7 @@ export default function OfferSectionsManager() {
 
           <section className="border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
                 Products in this section ({selected.length})
               </h2>
               {selected.length > 0 && (

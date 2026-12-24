@@ -21,21 +21,21 @@ function BrandFlyout({
   return (
     <div
       className={`absolute top-0 z-50 ${
-        isRightSide ? 'right-full rounded-bl-xl' : 'left-full rounded-br-xl'
+        isRightSide ? 'right-full rounded-bl-lg' : 'left-full rounded-br-lg'
       } ${
         sub.children.length > 6
           ? 'w-[320px] sm:w-[350px] p-3'
           : 'w-[200px] sm:w-[220px] p-2.5'
-      } bg-white dark:bg-navy-950 flex flex-col shadow-xl border border-slate-100 dark:border-slate-800`}
+      } bg-white dark:bg-navy-950 flex flex-col shadow-lg border border-slate-200 dark:border-slate-800`}
       onMouseEnter={(event) => event.stopPropagation()}
     >
-      <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1.5 flex items-center justify-between">
+      <div className="px-2 py-1 text-xs font-bold text-slate-500 border-b border-slate-100 dark:border-slate-800 mb-1.5 flex items-center justify-between">
         <span className="truncate max-w-[180px] text-slate-600 dark:text-slate-300 font-bold">{sub.name}</span>
         <Link
           href={`/${sub.slug}`}
           prefetch={false}
           onClick={onClose}
-          className="text-[11px] text-red-600 dark:text-red-400 hover:underline lowercase font-medium"
+          className="text-[11px] text-brand-700 dark:text-brand-400 hover:underline lowercase font-medium"
         >
           all
         </Link>
@@ -47,7 +47,7 @@ function BrandFlyout({
             href={child.href || `/${child.slug}`}
             prefetch={false}
             onClick={onClose}
-            className="block px-2.5 py-1.5 rounded-md text-[13px] text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors truncate"
+            className="block px-2.5 py-1.5 rounded-md text-[13px] text-slate-700 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors truncate"
             title={child.name}
           >
             {child.name}
@@ -178,7 +178,7 @@ export default function CategoryNav() {
 
   return (
     <nav
-      className="relative z-40 bg-white dark:bg-navy-950 border-t border-b border-slate-200/90 dark:border-slate-800/90 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hidden lg:block select-none"
+      className="relative z-40 bg-white dark:bg-navy-950 border-t border-b border-slate-200/90 dark:border-slate-800/90 hidden lg:block select-none"
       onMouseLeave={handleMouseLeaveNav}
     >
       <div
@@ -192,7 +192,7 @@ export default function CategoryNav() {
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="flex items-center gap-2 py-1.5 px-3.5 rounded-full text-xs font-bold text-white bg-red-600 hover:bg-red-500 whitespace-nowrap transition-colors flex-shrink-0 cursor-pointer shadow-sm"
+              className="flex items-center gap-2 py-1.5 px-3.5 rounded-md text-xs font-bold text-white bg-brand-600 hover:bg-brand-500 whitespace-nowrap transition-colors flex-shrink-0 cursor-pointer"
             >
               <MenuIcon className="w-4 h-4" />
               <span>All Categories</span>
@@ -221,8 +221,8 @@ export default function CategoryNav() {
                     onClick={closeAll}
                     className={`inline-flex items-center px-2 xl:px-2.5 py-2 lg:py-1.5 text-[13px] lg:text-[12.5px] xl:text-[13px] font-semibold tracking-tight transition-colors duration-150 ${
                       isActive
-                        ? 'text-red-600 dark:text-red-400 font-bold'
-                        : 'text-slate-800 dark:text-slate-200 hover:text-red-600 dark:hover:text-red-400'
+                        ? 'text-brand-700 dark:text-brand-400 font-bold'
+                        : 'text-slate-800 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400'
                     }`}
                   >
                     <span>{cat.name}</span>
@@ -230,7 +230,7 @@ export default function CategoryNav() {
 
                   {/* Active Indicator Underline */}
                   {isActive && (
-                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-red-600 dark:bg-red-500 rounded-full" />
+                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-brand-600 dark:bg-brand-400 rounded-full" />
                   )}
 
                   {/* Dropdown Menu attached directly beneath this category */}
@@ -247,7 +247,7 @@ export default function CategoryNav() {
                       }}
                     >
                       <div
-                        className={`bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-b-xl shadow-2xl flex relative overflow-visible ${
+                        className={`bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-b-lg shadow-lg flex relative overflow-visible ${
                           isRightSide ? 'flex-row-reverse divide-x-reverse' : 'flex-row'
                         } divide-x divide-slate-100 dark:divide-slate-800`}
                       >
@@ -272,8 +272,8 @@ export default function CategoryNav() {
                                         onClick={closeAll}
                                         className={`flex items-center justify-between px-3 py-1.5 rounded-md text-[13px] transition-colors leading-tight ${
                                           isCurrentSub
-                                            ? 'bg-slate-100/90 dark:bg-slate-800/90 text-emerald-600 dark:text-emerald-400 font-semibold'
-                                            : 'text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                            ? 'bg-slate-100/90 dark:bg-slate-800/90 text-brand-700 dark:text-brand-400 font-semibold'
+                                            : 'text-slate-700 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                                         }`}
                                       >
                                         <span className="truncate pr-2">{item.name}</span>
@@ -282,7 +282,7 @@ export default function CategoryNav() {
                                             <svg
                                               className={`w-2.5 h-2.5 flex-shrink-0 ${
                                                 isCurrentSub
-                                                  ? 'text-emerald-600 fill-emerald-600'
+                                                  ? 'text-brand-600 fill-brand-600'
                                                   : 'text-slate-400 fill-slate-400'
                                               }`}
                                               viewBox="0 0 6 10"
@@ -302,7 +302,7 @@ export default function CategoryNav() {
                                   <Link
                                     href={`/${cat.slug}`}
                                     onClick={closeAll}
-                                    className="flex items-center px-3 py-1.5 rounded-md text-[13px] font-semibold text-slate-800 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                                    className="flex items-center px-3 py-1.5 rounded-md text-[13px] font-semibold text-slate-800 dark:text-slate-100 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                                   >
                                     Show All {cat.name}
                                   </Link>
@@ -331,8 +331,8 @@ export default function CategoryNav() {
                                       onClick={closeAll}
                                       className={`flex items-center justify-between px-3 py-1.5 rounded-md text-[13px] transition-colors leading-tight ${
                                         isCurrentSub
-                                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-semibold'
-                                          : 'text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                          ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-400 font-semibold'
+                                          : 'text-slate-700 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
                                       }`}
                                     >
                                       <span className="truncate pr-2">{item.name}</span>
@@ -341,7 +341,7 @@ export default function CategoryNav() {
                                           <svg
                                             className={`w-2.5 h-2.5 flex-shrink-0 ${
                                               isCurrentSub
-                                                ? 'text-emerald-600 fill-emerald-600'
+                                                ? 'text-brand-600 fill-brand-600'
                                                 : 'text-slate-400 fill-slate-400'
                                             }`}
                                             viewBox="0 0 6 10"
@@ -360,7 +360,7 @@ export default function CategoryNav() {
                               <Link
                                 href={`/${cat.slug}`}
                                 onClick={closeAll}
-                                className="flex items-center px-3 py-1.5 rounded-md text-[13px] font-semibold text-slate-800 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                                className="flex items-center px-3 py-1.5 rounded-md text-[13px] font-semibold text-slate-800 dark:text-slate-100 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                               >
                                 Show All {cat.name}
                               </Link>
@@ -389,13 +389,13 @@ export default function CategoryNav() {
             onClick={() => setSidebarOpen(false)}
             aria-hidden="true"
           />
-            <aside className="absolute left-0 top-0 h-full w-[330px] max-w-[88vw] bg-white dark:bg-navy-950 shadow-2xl flex flex-col">
+            <aside className="absolute left-0 top-0 h-full w-[330px] max-w-[88vw] bg-white dark:bg-navy-950 shadow-lg flex flex-col">
             <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
               <span className="text-sm font-black text-slate-900 dark:text-white">All Categories</span>
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer"
+                className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer"
                 aria-label="Close menu"
               >
                 <X className="w-5 h-5" />
@@ -411,7 +411,7 @@ export default function CategoryNav() {
                       <Link
                         href={`/${cat.slug}`}
                         onClick={() => setSidebarOpen(false)}
-                        className="flex-1 px-4 py-2.5 text-[13.5px] font-bold text-slate-800 dark:text-slate-100 hover:text-red-600 dark:hover:text-red-400"
+                        className="flex-1 px-4 py-2.5 text-[13.5px] font-bold text-slate-800 dark:text-slate-100 hover:text-brand-700 dark:hover:text-brand-400"
                       >
                         {cat.name}
                       </Link>
@@ -419,7 +419,7 @@ export default function CategoryNav() {
                         <button
                           type="button"
                           onClick={() => setExpandedSide(expanded ? null : cat.slug)}
-                          className="p-2 mr-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
+                          className="p-2 mr-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
                           aria-label={`Show ${cat.name} subcategories`}
                         >
                           <ChevronDown className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
@@ -433,7 +433,7 @@ export default function CategoryNav() {
                             href={`/${sub.slug}`}
                             prefetch={false}
                             onClick={() => setSidebarOpen(false)}
-                            className="block pl-7 pr-4 py-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400"
+                            className="block pl-7 pr-4 py-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400"
                           >
                             {sub.name}
                           </Link>
@@ -444,7 +444,7 @@ export default function CategoryNav() {
                                 href={child.href || `/${child.slug}`}
                                 prefetch={false}
                                 onClick={() => setSidebarOpen(false)}
-                                className="block pl-11 pr-4 py-1 text-xs text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                                className="block pl-11 pr-4 py-1 text-xs text-slate-500 dark:text-slate-400 hover:text-brand-700 dark:hover:text-brand-400"
                               >
                                 {child.name}
                               </Link>

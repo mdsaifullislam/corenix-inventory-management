@@ -291,7 +291,7 @@ export default function AdminBannersPage() {
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed top-6 right-6 z-[200] flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl border text-sm font-semibold transition-all ${
+          className={`fixed top-6 right-6 z-[200] flex items-center gap-3 px-5 py-3 rounded-xl shadow-xl border text-sm font-semibold transition-all ${
             toast.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
               : 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-800'
@@ -305,7 +305,7 @@ export default function AdminBannersPage() {
       {/* Delete Confirm Dialog */}
       {deleteConfirm !== null && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm mx-4">
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-6 shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-sm mx-4">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950 flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-red-600 dark:text-red-400" />
@@ -337,7 +337,7 @@ export default function AdminBannersPage() {
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400 mb-1">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400 mb-1">
               <LayoutTemplate className="w-4 h-4" />
               Content Management
             </div>
@@ -349,7 +349,7 @@ export default function AdminBannersPage() {
 
           <button
             onClick={openCreate}
-            className="px-5 py-3 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-sky-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+            className="px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm flex items-center gap-2 shadow-sm transition-all"
           >
             <Plus className="w-4 h-4" />
             Add New Banner
@@ -362,7 +362,7 @@ export default function AdminBannersPage() {
             onClick={() => setFilterPos('all')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               filterPos === 'all'
-                ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20'
+                ? 'bg-sky-600 text-white shadow-md'
                 : 'bg-white dark:bg-navy-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:border-sky-500/50 hover:text-sky-600 dark:hover:text-brand-400'
             }`}
           >
@@ -374,7 +374,7 @@ export default function AdminBannersPage() {
               onClick={() => setFilterPos(pos.value)}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                 filterPos === pos.value
-                  ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20'
+                  ? 'bg-sky-600 text-white shadow-md'
                   : 'bg-white dark:bg-navy-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:border-sky-500/50 hover:text-sky-600 dark:hover:text-brand-400'
               }`}
             >
@@ -390,7 +390,7 @@ export default function AdminBannersPage() {
             <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-24 bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+          <div className="text-center py-24 bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800">
             <ImageIcon className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
             <p className="font-bold text-slate-700 dark:text-slate-300">No banners found</p>
             <p className="text-xs text-slate-400 mt-1">Click &quot;Add New Banner&quot; to get started.</p>
@@ -400,7 +400,7 @@ export default function AdminBannersPage() {
             {filtered.map((banner, idx) => (
               <div
                 key={banner.id}
-                className={`relative rounded-2xl overflow-hidden border shadow-sm transition-all hover:shadow-md group ${
+                className={`relative rounded-xl overflow-hidden border shadow-sm transition-all hover:shadow-md group ${
                   banner.is_active
                     ? 'border-slate-200 dark:border-slate-700'
                     : 'border-slate-200/60 dark:border-slate-800 opacity-60'
@@ -427,7 +427,7 @@ export default function AdminBannersPage() {
 
                   {/* Position badge */}
                   <div className="absolute top-3 left-3">
-                    <span className="px-2.5 py-1 rounded-full bg-black/50 text-white text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm border border-white/20">
+                    <span className="px-2.5 py-1 rounded-full bg-black/60 text-white text-[10px] font-bold uppercase tracking-wide border border-white/20">
                       {banner.position}
                     </span>
                   </div>
@@ -435,7 +435,7 @@ export default function AdminBannersPage() {
                   {/* Status badge */}
                   <div className="absolute top-3 right-3">
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm border ${
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
                         banner.is_active
                           ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/30'
                           : 'bg-slate-500/20 text-slate-200 border-slate-500/30'
@@ -528,7 +528,7 @@ export default function AdminBannersPage() {
       {/* Create / Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 backdrop-blur-sm overflow-y-auto py-8 px-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl mx-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl mx-auto">
             <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-700">
               <div>
                 <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
@@ -549,13 +549,13 @@ export default function AdminBannersPage() {
             <form onSubmit={handleSubmit} className="p-6 space-y-5">
               {/* Image Upload Zone */}
               {form.position !== 'marquee' && <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wide">
                   Banner Image *
                 </label>
 
                 {/* Drop Zone */}
                 <div
-                  className={`relative border-2 border-dashed rounded-2xl overflow-hidden transition-all cursor-pointer ${
+                  className={`relative border-2 border-dashed rounded-xl overflow-hidden transition-all cursor-pointer ${
                     uploading
                       ? 'border-sky-400 bg-sky-50 dark:bg-sky-950/30'
                       : 'border-slate-200 dark:border-slate-700 hover:border-sky-400 dark:hover:border-sky-500 hover:bg-sky-50/50 dark:hover:bg-sky-950/20'
@@ -639,7 +639,7 @@ export default function AdminBannersPage() {
 
               {/* Position selector */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                   Banner Position *
                 </label>
                 <select
@@ -659,7 +659,7 @@ export default function AdminBannersPage() {
                 /* Simplified Form for Picture Banners (Clean Picture Link) */
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-700 dark:text-sky-300 text-xs leading-relaxed">
-                    💡 <strong>Picture Banner Mode:</strong> This position is displayed as a clean, full-bleed picture banner with no text overlay or buttons.
+                    <strong>Picture Banner Mode:</strong> This position is displayed as a clean, full-bleed picture banner with no text overlay or buttons.
                     <br />
                     <span className="font-semibold text-sky-800 dark:text-sky-200">
                       {POSITIONS_CONFIG.find(p => p.value === form.position)?.guide}
@@ -667,7 +667,7 @@ export default function AdminBannersPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                       Destination Link URL *
                     </label>
                     <input
@@ -681,7 +681,7 @@ export default function AdminBannersPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                       Reference Title / Alt Text (Optional)
                     </label>
                     <input
@@ -699,7 +699,7 @@ export default function AdminBannersPage() {
                   {/* Title & Subtitle */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                         Title (Optional)
                       </label>
                       <input
@@ -711,7 +711,7 @@ export default function AdminBannersPage() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                         Subtitle
                       </label>
                       <input
@@ -726,7 +726,7 @@ export default function AdminBannersPage() {
 
                   {/* Description */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                       Description
                     </label>
                     <textarea
@@ -741,7 +741,7 @@ export default function AdminBannersPage() {
                   {/* Badge + Link */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                         Badge Text
                       </label>
                       <input
@@ -753,7 +753,7 @@ export default function AdminBannersPage() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                         Link URL *
                       </label>
                       <input
@@ -769,7 +769,7 @@ export default function AdminBannersPage() {
 
                   {/* Secondary CTA */}
                   <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                         Secondary CTA Text
                       </label>
                       <input
@@ -782,7 +782,7 @@ export default function AdminBannersPage() {
                     </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                         Secondary CTA Link
                       </label>
                       <input
@@ -800,7 +800,7 @@ export default function AdminBannersPage() {
               {/* Order Index + Active toggle */}
               <div className="grid grid-cols-2 gap-4 items-end">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                     Order Index
                   </label>
                   <input
@@ -839,7 +839,7 @@ export default function AdminBannersPage() {
                 <button
                   type="submit"
                   disabled={submitting || uploading}
-                  className="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md shadow-sky-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? (
                     <>

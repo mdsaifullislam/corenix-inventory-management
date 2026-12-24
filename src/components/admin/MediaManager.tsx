@@ -275,7 +275,7 @@ const jsonInit = (method: string, body: Raw): RequestInit => ({
 const btn =
   'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap transition-colors';
 const btnPrimary =
-  'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-brand-400 hover:bg-brand-500 text-white dark:text-navy-950 shadow-md shadow-brand-400/20 disabled:opacity-40 cursor-pointer whitespace-nowrap transition-colors';
+  'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-brand-400 hover:bg-brand-500 text-white dark:text-navy-950 shadow-md disabled:opacity-40 cursor-pointer whitespace-nowrap transition-colors';
 const btnDanger =
   'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-40 cursor-pointer whitespace-nowrap transition-colors';
 const inputCls =
@@ -897,8 +897,8 @@ export default function MediaManager() {
       }}
     >
       {dragOver && (
-        <div className="absolute inset-0 z-30 rounded-2xl border-2 border-dashed border-brand-400 bg-brand-400/10 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
-          <p className="text-sm font-black text-brand-600 dark:text-brand-300 flex items-center gap-2">
+        <div className="absolute inset-0 z-30 rounded-xl border-2 border-dashed border-brand-400 bg-brand-400/10 flex items-center justify-center pointer-events-none">
+          <p className="text-sm font-bold text-brand-600 dark:text-brand-300 flex items-center gap-2">
             <Upload className="w-5 h-5" /> Drop images to upload{folderId ? ' to this folder' : ''}
           </p>
         </div>
@@ -912,15 +912,15 @@ export default function MediaManager() {
       {statCards.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
           {statCards.map((c) => (
-            <div key={c.label} className="p-3 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div key={c.label} className="p-3 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
               <c.icon className={`w-4 h-4 ${c.tone || 'text-brand-500 dark:text-brand-400'}`} />
-              <p className="mt-1.5 text-base font-black text-slate-900 dark:text-white leading-none">{c.value}</p>
-              <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{c.label}</p>
+              <p className="mt-1.5 text-base font-bold text-slate-900 dark:text-white leading-none">{c.value}</p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{c.label}</p>
             </div>
           ))}
           {stats?.byFormat && (
-            <div className="p-3 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm col-span-2 sm:col-span-4 xl:col-span-8">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">By format</p>
+            <div className="p-3 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm col-span-2 sm:col-span-4 xl:col-span-8">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">By format</p>
               <div className="flex flex-wrap gap-1.5">
                 {stats.byFormat.map((f) => (
                   <button key={f.format} onClick={() => { setFormat(f.format.toLowerCase()); setPage(1); }}
@@ -936,9 +936,9 @@ export default function MediaManager() {
 
       {/* Upload queue */}
       {uploads.length > 0 && (
-        <div className="p-3 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+        <div className="p-3 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">Uploads</p>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Uploads</p>
             <button className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
               onClick={() => setUploads((prev) => prev.filter((u) => u.status === 'uploading' || u.status === 'processing'))}>
               Clear finished
@@ -966,8 +966,8 @@ export default function MediaManager() {
 
       <div className="flex flex-col lg:flex-row gap-4 items-start">
         {/* Sections + folder tree */}
-        <aside className="w-full lg:w-52 shrink-0 p-3 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <p className="px-2 pb-2 text-[10px] font-black uppercase tracking-wider text-slate-400">Library</p>
+        <aside className="w-full lg:w-52 shrink-0 p-3 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <p className="px-2 pb-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">Library</p>
           <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
             {SECTIONS.map((s) => (
               <button key={s.key} onClick={() => openSection(s.key)}
@@ -989,7 +989,7 @@ export default function MediaManager() {
 
           <div className="hidden lg:block mt-4 pt-3 border-t border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-between px-2 pb-1.5">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Folders</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Folders</p>
               <button onClick={askCreateFolder} title="New folder"
                 className="p-1 rounded-lg text-slate-400 hover:text-brand-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                 <FolderPlus className="w-4 h-4" />
@@ -1038,7 +1038,7 @@ export default function MediaManager() {
         </aside>
 
         {/* Main column */}
-        <section className="flex-1 min-w-0 w-full p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <section className="flex-1 min-w-0 w-full p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
             <button onClick={goUp} disabled={breadcrumb.length === 0} className={btn} title="Up one level">
@@ -1126,8 +1126,8 @@ export default function MediaManager() {
 
           {/* Bulk toolbar */}
           {(selected.size > 0 || selectedFolders.size > 0) && (
-            <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-navy-900 dark:bg-slate-800 text-white px-3 py-2 shadow-lg">
-              <span className="text-xs font-black">
+            <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-navy-900 dark:bg-slate-800 text-white px-3 py-2 shadow-sm">
+              <span className="text-xs font-bold">
                 {selected.size} image(s){selectedFolders.size > 0 && ` · ${selectedFolders.size} folder(s)`} selected
               </span>
               <button className="text-[11px] font-bold underline cursor-pointer" onClick={toggleSelectAll}>
@@ -1299,7 +1299,7 @@ export default function MediaManager() {
             <div className={`min-h-[240px] overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
               <table className="w-full text-xs min-w-[640px]">
                 <thead>
-                  <tr className="text-left text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr className="text-left text-[10px] uppercase tracking-wide text-slate-400 border-b border-slate-200 dark:border-slate-800">
                     <th className="py-2 pr-2 w-8">
                       <input type="checkbox" checked={allPageSelected} onChange={toggleSelectAll}
                         className="w-4 h-4 accent-brand-500 cursor-pointer" title="Select page" />
@@ -1402,9 +1402,9 @@ export default function MediaManager() {
 
         {/* Details sidebar */}
         {active && (
-          <aside className="w-full lg:w-80 shrink-0 p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 lg:sticky lg:top-4 max-h-[calc(100vh-2rem)] overflow-y-auto">
+          <aside className="w-full lg:w-80 shrink-0 p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 lg:sticky lg:top-4 max-h-[calc(100vh-2rem)] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Image details</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Image details</p>
               <button onClick={() => setActiveId(null)} className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
@@ -1447,14 +1447,14 @@ export default function MediaManager() {
                 ...(active.brandName ? [['Brand', active.brandName] as [string, string]] : []),
               ] as Array<[string, string]>).map(([k, v]) => (
                 <div key={k}>
-                  <dt className="font-bold uppercase tracking-wider text-[9px] text-slate-400">{k}</dt>
+                  <dt className="font-bold uppercase tracking-wide text-[9px] text-slate-400">{k}</dt>
                   <dd className="font-semibold text-slate-700 dark:text-slate-200 break-words">{v}</dd>
                 </div>
               ))}
             </dl>
 
             <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">Alt text</label>
+              <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Alt text</label>
               <textarea value={altDraft} onChange={(e) => setAltDraft(e.target.value)} rows={2}
                 placeholder="Describe this image for SEO & accessibility…"
                 className={`${inputCls} w-full mt-1 resize-none`} />
@@ -1538,14 +1538,14 @@ export default function MediaManager() {
       {confirm && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setConfirm(null)}>
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4"
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-xl w-full max-w-md shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
               <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                 confirm.danger ? 'bg-rose-100 dark:bg-rose-950 text-rose-600' : 'bg-brand-100 dark:bg-slate-800 text-brand-600'}`}>
                 <AlertTriangle className="w-5 h-5" />
               </span>
-              <h3 className="text-base font-black text-slate-900 dark:text-white">{confirm.title}</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{confirm.title}</h3>
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">{confirm.message}</p>
             <div className="flex justify-end gap-2">
@@ -1563,11 +1563,11 @@ export default function MediaManager() {
       {textDialog && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setTextDialog(null)}>
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4"
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-xl w-full max-w-md shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-slate-900 dark:text-white">{textDialog.title}</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">{textDialog.title}</h3>
             <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">{textDialog.label}</label>
+              <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{textDialog.label}</label>
               <input autoFocus value={textValue} onChange={(e) => setTextValue(e.target.value)}
                 placeholder={textDialog.placeholder}
                 onKeyDown={(e) => {
@@ -1592,13 +1592,13 @@ export default function MediaManager() {
       {moveIds && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setMoveIds(null)}>
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4"
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 rounded-xl w-full max-w-md shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-slate-900 dark:text-white">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Move {moveIds.length} image(s)
             </h3>
             <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">Destination folder</label>
+              <label className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Destination folder</label>
               <select value={moveFolderId} onChange={(e) => setMoveFolderId(e.target.value)}
                 className={`${selectCls} w-full mt-1`}>
                 <option value="">Root (no folder)</option>

@@ -8,7 +8,7 @@ import SubcategoryPills from './SubcategoryPills';
 import { query, queryOne } from '@/lib/db';
 import { getCategoryFacets, getCategoryAvailability, getCategorySidebar } from '@/lib/storefront-data';
 import { Category, Product, Brand } from '@/lib/types';
-import { Filter, SlidersHorizontal, ArrowUpDown, ChevronRight, HelpCircle } from 'lucide-react';
+import { Filter, ArrowUpDown, ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
@@ -525,28 +525,28 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-4 flex-wrap">
-          <Link href="/" className="hover:text-sky-600 dark:hover:text-brand-400 transition-colors">Home</Link>
+          <Link href="/" className="hover:text-[#047857] dark:hover:text-[#34D399] transition-colors">Home</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600" />
-          <Link href="/products" className="hover:text-sky-600 dark:hover:text-brand-400 transition-colors">Catalogue</Link>
+          <Link href="/products" className="hover:text-[#047857] dark:hover:text-[#34D399] transition-colors">Catalogue</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600" />
           <span className="text-slate-900 dark:text-slate-200 font-semibold">{category.name}</span>
         </nav>
 
         {/* Category Header with SEO H1, Intro and Subcategory Quick Pills */}
-        <div className="mb-8 p-6 sm:p-8 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:to-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+        <div className="mb-6 p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
               {category.h1 || `${category.name} Price in Bangladesh`}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-2 max-w-3xl leading-relaxed">
-              {category.short_desc || `Browse all authentic ${category.name} products with official manufacturer warranties, verified stock, and branch pickup availability.`}
+              {category.short_desc || `Browse ${category.name} products — check each product page for price, warranty and branch stock.`}
             </p>
           </div>
 
           {/* Subcategories Quick Pills */}
           {subcategories.length > 0 && (
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 block">
+              <span className="text-[13px] font-bold text-slate-900 dark:text-white mb-2 block">
                 Explore {category.name} Categories:
               </span>
               <SubcategoryPills items={subcategories.map((sub) => ({ id: sub.id, name: sub.name, slug: sub.slug }))} />
@@ -558,10 +558,10 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
           {/* Filters Sidebar */}
           <aside className="lg:col-span-3 space-y-6">
-            <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5 shadow-xs">
+            <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200 flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-sky-600 dark:text-brand-400" /> Filter Hardware
+                <span className="text-[13px] font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Filter className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Filters
                 </span>
                 {hasActiveFilters && (
                   <Link href={`/${category.slug}`} scroll={false} className="text-[11px] text-rose-500 hover:underline font-semibold">
@@ -573,13 +573,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               {/* Brand page notice — this page IS one brand inside the parent category */}
               {forcedBrandSlug && parentCategory && (
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">Brand</h4>
+                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">Brand</h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                     Showing <strong className="text-slate-700 dark:text-slate-200">{category.name}</strong> only.
                   </p>
                   <Link
                     href={`/${parentCategory.slug}`}
-                    className="inline-flex px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300 text-xs font-semibold transition-colors"
+                    className="inline-flex px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300 text-xs font-semibold transition-colors"
                   >
                     View all brands in {parentCategory.name}
                   </Link>
@@ -589,7 +589,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               {/* Brands Filter — multi-select */}
               {availableBrands.length > 0 && !forcedBrandSlug && (
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
                     Brand {selectedBrands.length > 0 && <span className="text-slate-400 normal-case font-semibold">({selectedBrands.length} selected)</span>}
                   </h4>
                   <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
@@ -599,13 +599,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                         <Link
                           key={b.id}
                           href={toggleBrandHref(b.slug)} scroll={false}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors ${
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors ${
                             active
-                              ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 font-bold shadow-xs'
-                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300'
+                              ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
+                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                           }`}
                         >
-                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-sky-700 border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
+                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-[#047857] border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
                           <span className="flex-1">{b.name}</span>
                           <span className={`text-[10px] ${active ? 'opacity-80' : 'text-slate-400'}`}>{b.product_count}</span>
                         </Link>
@@ -618,7 +618,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               {/* Price Range Filter */}
               {priceMax > 0 && (
                 <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
                     Price Range
                   </h4>
                   <PriceFilterForm
@@ -643,7 +643,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
               {/* Availability Filter */}
               <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
                   Availability
                 </h4>
                 <div className="space-y-1.5">
@@ -657,13 +657,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                       <Link
                         key={o.key}
                         href={toggleAvailabilityHref(o.key)} scroll={false}
-                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors ${
+                        className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors ${
                           active
-                            ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 font-bold shadow-xs'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300'
+                            ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
+                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                         }`}
                       >
-                        <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-sky-700 border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
+                        <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-[#047857] border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
                         <span className="flex-1">{o.label}</span>
                         <span className={`text-[10px] ${active ? 'opacity-80' : 'text-slate-400'}`}>{o.count}</span>
                       </Link>
@@ -675,7 +675,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               {/* Specification Filters — built from this category's real product specs */}
               {facetGroups.map((g) => (
                 <div key={g.key} className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
                     {g.label}
                   </h4>
                   <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
@@ -685,13 +685,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                         <Link
                           key={o.key}
                           href={toggleFacetHref(g.key, o.key)} scroll={false}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors ${
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors ${
                             active
-                              ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 font-bold shadow-xs'
-                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300'
+                              ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
+                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                           }`}
                         >
-                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-sky-700 border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
+                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-[#047857] border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
                           <span className="flex-1">{o.label}</span>
                           <span className={`text-[10px] ${active ? 'opacity-80' : 'text-slate-400'}`}>{o.count}</span>
                         </Link>
@@ -706,9 +706,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           {/* Products Grid & Sorting */}
           <div className="lg:col-span-9 space-y-6">
             {/* Top Toolbar: Result Count & Sort Options */}
-            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs shadow-xs">
+            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
-                Showing <strong className="text-slate-900 dark:text-white font-bold">{totalProducts === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{(currentPage - 1) * PAGE_SIZE + products.length}</strong> of <strong className="text-slate-900 dark:text-white font-bold">{totalProducts}</strong> items in <span className="text-sky-600 dark:text-brand-400 font-semibold">{category.name}</span>
+                Showing <strong className="text-slate-900 dark:text-white font-bold">{totalProducts === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{(currentPage - 1) * PAGE_SIZE + products.length}</strong> of <strong className="text-slate-900 dark:text-white font-bold">{totalProducts}</strong> items in <span className="text-[#047857] dark:text-[#34D399] font-semibold">{category.name}</span>
               </span>
 
               <div className="flex items-center gap-2">
@@ -720,7 +720,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                     href={buildHref({ sort: null })} scroll={false}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       sortBy === 'featured'
-                        ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                        ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
@@ -730,7 +730,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                     href={buildHref({ sort: 'price_asc' })} scroll={false}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       sortBy === 'price_asc'
-                        ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                        ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
@@ -740,7 +740,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                     href={buildHref({ sort: 'price_desc' })} scroll={false}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       sortBy === 'price_desc'
-                        ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                        ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
@@ -758,11 +758,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                 ))}
               </div>
             ) : (
-              <div className="p-12 text-center rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-3 shadow-xs">
+              <div className="p-12 text-center rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
                 <p className="text-slate-500 dark:text-slate-400 text-sm">No products found matching your current filter criteria.</p>
                 <Link
                   href={`/${category.slug}`}
-                  className="inline-block px-4 py-2 bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs rounded-xl shadow-xs transition-colors"
+                  className="inline-block px-4 py-2 bg-[#047857] hover:bg-[#1B32A8] dark:bg-[#34D399] dark:hover:bg-[#3D5BD6] text-white dark:text-white font-bold text-xs rounded-lg transition-colors"
                 >
                   Reset Filters
                 </Link>
@@ -773,15 +773,15 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             {totalPages > 1 && (
               <div className="flex items-center justify-center gap-1.5 flex-wrap pt-2">
                 {currentPage > 1 && (
-                  <Link href={buildHref({ page: currentPage - 1 === 1 ? null : String(currentPage - 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">← Prev</Link>
+                  <Link href={buildHref({ page: currentPage - 1 === 1 ? null : String(currentPage - 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Prev</Link>
                 )}
                 {Array.from({ length: totalPages }, (_, i) => i + 1).filter((n) => n === 1 || n === totalPages || Math.abs(n - currentPage) <= 2).reduce<Array<number | '…'>>((acc, n, i, arr) => { if (i > 0 && n - (arr[i - 1] as number) > 1) acc.push('…'); acc.push(n); return acc; }, []).map((n, i) => n === '…' ? (
                   <span key={`gap-${i}`} className="px-2 text-slate-400 text-xs">…</span>
                 ) : (
-                  <Link key={n} href={buildHref({ page: n === 1 ? null : String(n) })} className={`px-3.5 py-2 rounded-lg text-xs font-semibold ${n === currentPage ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{n}</Link>
+                  <Link key={n} href={buildHref({ page: n === 1 ? null : String(n) })} className={`px-3.5 py-2 rounded-lg text-xs font-semibold ${n === currentPage ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{n}</Link>
                 ))}
                 {currentPage < totalPages && (
-                  <Link href={buildHref({ page: String(currentPage + 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Next →</Link>
+                  <Link href={buildHref({ page: String(currentPage + 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Next</Link>
                 )}
               </div>
             )}
@@ -790,7 +790,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
         {/* ─── Category SEO content: real price range, stored guide copy, FAQs ─── */}
         {(pricedProducts.length > 0 || (category as any).long_desc || categoryFaqs.length > 0) && (
-          <section className="mt-10 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
+          <section className="mt-10 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 space-y-6">
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{category.name} Price in Bangladesh</h2>
             {pricedProducts.length > 0 && (
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">

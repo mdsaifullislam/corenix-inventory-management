@@ -26,7 +26,7 @@ export default async function AdminNewsletterPage() {
     <div className="p-6">
       <div className="flex items-center justify-between flex-wrap gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-black flex items-center gap-2">
+          <h1 className="text-2xl font-bold flex items-center gap-2">
             <Mail className="w-6 h-6" /> Newsletter Subscribers
           </h1>
           <p className="text-sm text-slate-500 mt-1">
@@ -42,11 +42,11 @@ export default async function AdminNewsletterPage() {
       </div>
 
       {subscribers.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center text-slate-500">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center text-slate-500">
           No subscribers yet. When someone enters their email in the footer newsletter box, it will appear here.
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left border-b border-slate-200 dark:border-slate-800">

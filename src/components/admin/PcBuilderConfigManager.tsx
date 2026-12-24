@@ -424,11 +424,11 @@ export default function PcBuilderConfigManager() {
       />
 
       <header className="border-b border-slate-200 dark:border-slate-800 pb-5">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400">
           <Cpu className="w-4 h-4" />
           PC Builder settings
         </div>
-        <h1 className="mt-2 text-3xl font-black text-slate-900 dark:text-white">PC Builder categories</h1>
+        <h1 className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">PC Builder categories</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
           Choose which categories and subcategories appear in the PC Builder, give each one an
           icon/image, and drag them into the exact order customers will see. Products are filled in
@@ -536,7 +536,7 @@ export default function PcBuilderConfigManager() {
                 {subs.length > 0 && isExpanded && (
                   <div className="mb-3 ml-8 border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/50">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
                         Subcategories of {cat.name}
                       </p>
                       <div className="flex items-center gap-3">
@@ -596,7 +596,7 @@ export default function PcBuilderConfigManager() {
       <section className="space-y-3 border-t border-slate-200 pt-6 dark:border-slate-800">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-slate-900 dark:text-white">Arrange &amp; live preview</h2>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">Arrange &amp; live preview</h2>
             <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
               This is exactly how the slots will appear in the frontend PC Builder, in this order.
               Drag a card by its handle (or use the arrows) to rearrange it, and upload an icon/image
@@ -645,7 +645,7 @@ export default function PcBuilderConfigManager() {
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="flex cursor-grab items-center gap-1.5 text-slate-400 active:cursor-grabbing" title="Drag to reorder">
                       <GripVertical className="h-4 w-4" />
-                      <span className="text-xs font-black text-slate-500 dark:text-slate-400">{index + 1}</span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{index + 1}</span>
                     </span>
 
                     {/* Frontend-style slot icon / uploaded image */}

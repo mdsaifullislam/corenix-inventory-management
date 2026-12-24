@@ -113,10 +113,10 @@ export default function AdminAttributesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-cyan-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
             Catalogue Specification Matrix
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Sliders className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
             <span>Dynamic Technical Attributes</span>
           </h1>
@@ -127,7 +127,7 @@ export default function AdminAttributesPage() {
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-sky-500/20 transition-all self-start sm:self-auto"
+          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Attribute</span>
@@ -136,37 +136,37 @@ export default function AdminAttributesPage() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Total Attributes</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{attributes.length}</span>
-          <span className="text-[10px] text-sky-600 dark:text-cyan-400 font-semibold">Active in system</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{attributes.length}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Active in system</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Specification Groups</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{groups.length}</span>
-          <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">Hierarchical specs</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">{groups.length}</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Hierarchical specs</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Filterable Facets</span>
-          <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
+          <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
             {attributes.filter((a) => a.is_filterable).length}
           </span>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Storefront filters</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Storefront filters</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Mandatory Specs</span>
-          <span className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">
+          <span className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 block">
             {attributes.filter((a) => a.is_required).length}
           </span>
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Required during create</span>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Required during create</span>
         </div>
       </div>
 
       {/* Filters and Group Tabs */}
-      <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-4">
         {/* Search */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
@@ -221,10 +221,10 @@ export default function AdminAttributesPage() {
       </div>
 
       {/* Attributes Table */}
-      <div className="bg-white dark:bg-navy-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+            <thead className="bg-slate-50 dark:bg-navy-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wide">
               <tr>
                 <th className="py-3.5 px-4">Attribute Name</th>
                 <th className="py-3.5 px-4">System Code</th>
@@ -254,7 +254,7 @@ export default function AdminAttributesPage() {
                       </code>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {attr.group_name || 'General'}
                       </span>
                     </td>
@@ -305,7 +305,7 @@ export default function AdminAttributesPage() {
       {/* Add Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Plus className="w-4 h-4 text-sky-600 dark:text-cyan-400" />

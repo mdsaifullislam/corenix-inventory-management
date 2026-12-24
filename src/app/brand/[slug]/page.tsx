@@ -7,7 +7,7 @@ import ProductCard from '@/components/products/ProductCard';
 import OptimizedImage from '@/components/OptimizedImage';
 import { query, queryOne } from '@/lib/db';
 import { Brand, Product, Category } from '@/lib/types';
-import { Globe, ArrowRight, ShieldCheck, ArrowUpDown } from 'lucide-react';
+import { Globe, ArrowUpDown } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
@@ -132,25 +132,20 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
       <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Brand Banner & Header */}
-        <div className="p-8 sm:p-10 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:via-slate-900 dark:to-navy-900 border border-slate-200/80 dark:border-slate-800 mb-10 relative overflow-hidden shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="p-6 sm:p-8 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 mb-10 relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="max-w-3xl space-y-4">
-            <div className="flex items-center gap-3">
-              <span className="px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 dark:bg-brand-500/20 dark:text-brand-300 dark:border-brand-500/30 text-xs font-bold">
-                Official Brand Partner
-              </span>
-              {brand.country && (
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Origin: {brand.country}
-                </span>
-              )}
-            </div>
+            {brand.country && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Origin: {brand.country}
+              </p>
+            )}
 
             <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               {brand.name} in Bangladesh
             </h1>
 
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              {brand.description || `Explore authentic ${brand.name} computing products with official manufacturer warranties, verified serials, and multi-branch support across {siteName} showrooms.`}
+              {brand.description || `Browse ${brand.name} products at ${siteName} — each product page shows its price, warranty and branch stock.`}
             </p>
 
             <div className="flex items-center gap-4 pt-2 text-xs flex-wrap">
@@ -159,20 +154,17 @@ export default async function BrandPage({ params, searchParams }: Props) {
                   href={brand.website}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-1.5 text-sky-600 dark:text-brand-400 hover:underline font-semibold"
+                  className="flex items-center gap-1.5 text-[#047857] dark:text-[#34D399] hover:underline font-semibold"
                 >
                   <Globe className="w-4 h-4" />
                   <span>Official Global Website</span>
                 </a>
               )}
-              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-semibold">
-                <ShieldCheck className="w-4 h-4" /> Official Brand Warranty
-              </span>
             </div>
           </div>
 
           {brand.logo && (
-            <div className="p-4 sm:p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 shadow-xs flex items-center justify-center sm:self-center min-w-[150px] max-w-[200px] h-24 sm:h-28">
+            <div className="flex items-center justify-center sm:self-center min-w-[150px] max-w-[200px] h-24 sm:h-28">
               <OptimizedImage
                 src={brand.logo}
                 alt={`${brand.name} logo`}
@@ -193,7 +185,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
               <Link
                 key={c.id}
                 href={c.brand_page_slug ? `/${c.brand_page_slug}` : `/${c.slug}`}
-                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap transition-colors shadow-2xs font-medium"
+                className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap transition-colors font-medium"
               >
                 {c.name}
               </Link>
@@ -202,9 +194,9 @@ export default async function BrandPage({ params, searchParams }: Props) {
         )}
 
         {/* Toolbar */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between mb-8 text-xs shadow-xs flex-wrap gap-4">
+        <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between mb-8 text-xs flex-wrap gap-4">
           <span className="text-slate-500 dark:text-slate-400">
-            Showing <strong className="text-slate-900 dark:text-white font-bold">{products.length}</strong> official {brand.name} products
+            Showing <strong className="text-slate-900 dark:text-white font-bold">{products.length}</strong> {brand.name} products
           </span>
 
           <div className="flex items-center gap-2">
@@ -215,7 +207,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
               href={`/brand/${brand.slug}?sort=featured`}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 sortBy === 'featured'
-                  ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                  ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >
@@ -225,7 +217,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
               href={`/brand/${brand.slug}?sort=price_asc`}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 sortBy === 'price_asc'
-                  ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                  ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >
@@ -235,7 +227,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
               href={`/brand/${brand.slug}?sort=price_desc`}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 sortBy === 'price_desc'
-                  ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                  ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >

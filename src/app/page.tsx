@@ -15,7 +15,7 @@ const ProductCard = dynamic(() => import('@/components/products/ProductCard'), {
   loading: () => (
     <div
       aria-hidden="true"
-      className="h-[380px] animate-pulse rounded-2xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900"
+      className="h-[380px] animate-pulse rounded-lg border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900"
     />
   ),
 });
@@ -25,7 +25,6 @@ import { query } from '@/lib/db';
 import { Category, Brand } from '@/lib/types';
 import { getLandingProductsForPositions } from '@/lib/landing-products';
 import {
-  ArrowRight,
   ShieldCheck,
   Cpu,
   Monitor,
@@ -90,15 +89,15 @@ export default async function HomePage() {
   // Category Icon helper
   const getCatIcon = (slug: string) => {
     switch (slug) {
-      case 'processor': return <Cpu className="w-6 h-6 text-brand-400" />;
-      case 'graphics-card': return <Zap className="w-6 h-6 text-amber-400" />;
-      case 'motherboard': return <Cpu className="w-6 h-6 text-purple-400" />;
-      case 'storage': return <HardDrive className="w-6 h-6 text-emerald-400" />;
-      case 'monitors': return <Monitor className="w-6 h-6 text-blue-400" />;
-      case 'gaming-laptop': return <Laptop className="w-6 h-6 text-rose-400" />;
-      case 'keyboard': return <Keyboard className="w-6 h-6 text-indigo-400" />;
-      case 'mouse': return <Mouse className="w-6 h-6 text-cyan-400" />;
-      default: return <Cpu className="w-6 h-6 text-brand-400" />;
+      case 'processor': return <Cpu className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'graphics-card': return <Zap className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'motherboard': return <Cpu className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'storage': return <HardDrive className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'monitors': return <Monitor className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'gaming-laptop': return <Laptop className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'keyboard': return <Keyboard className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      case 'mouse': return <Mouse className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
+      default: return <Cpu className="w-6 h-6 text-brand-600 dark:text-brand-400" />;
     }
   };
 
@@ -127,15 +126,15 @@ export default async function HomePage() {
         <div className="bg-white dark:bg-navy-900 border-b border-slate-200/80 dark:border-slate-800/80">
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2">
-              <CheckCircle className="w-4 h-4 text-emerald-500 dark:text-emerald-400 flex-shrink-0" />
+              <CheckCircle className="w-4 h-4 text-brand-600 dark:text-brand-400 flex-shrink-0" />
               <span className="font-semibold">100% Genuine Official Warranty</span>
             </div>
             <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-sky-600 dark:text-brand-400 flex-shrink-0" />
+              <Truck className="w-4 h-4 text-brand-600 dark:text-brand-400 flex-shrink-0" />
               <span className="font-semibold">Live Stock at Shop 1 &amp; Shop 2</span>
             </div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-brand-600 dark:text-brand-400 flex-shrink-0" />
               <span className="font-semibold">Dedicated In-House RMA Hub</span>
             </div>
             <div className="flex items-center gap-2">
@@ -149,16 +148,12 @@ export default async function HomePage() {
           <div className="mx-auto max-w-7xl px-4 lg:px-5 xl:px-6">
             <div className="mb-7 flex items-end justify-between">
             <div>
-              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400">
-                Browse by category
-              </div>
               <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl lg:text-[26px] xl:text-3xl">
                 Featured Categories
               </h2>
             </div>
-            <Link href="/products" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-blue-600 border border-slate-200 hover:border-blue-600 rounded-full px-3.5 py-1.5 shadow-sm transition-all dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600 flex items-center gap-1">
+            <Link href="/products" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-brand-600 border border-slate-200 hover:border-brand-600 rounded-md px-3.5 py-1.5 transition-colors dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600">
               <span>View All Categories</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             </div>
 
@@ -167,7 +162,7 @@ export default async function HomePage() {
               <Link
                 key={cat.id}
                 href={cat.link_url || `/${cat.slug}`}
-                className="group flex min-w-0 flex-col items-center rounded-2xl border border-slate-200/70 bg-white px-2 py-4 text-center shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_10px_24px_rgba(37,99,235,0.12)] dark:border-slate-800 dark:bg-navy-900 dark:hover:border-brand-500/50"
+                className="group flex min-w-0 flex-col items-center rounded-lg border border-slate-200 bg-white px-2 py-4 text-center transition-colors hover:border-brand-400 dark:border-slate-800 dark:bg-navy-900 dark:hover:border-brand-500/60"
               >
                 <div className="mb-3 flex h-20 w-full items-center justify-center">
                   {cat.image ? (
@@ -178,17 +173,17 @@ export default async function HomePage() {
                       width={96}
                       height={96}
                       sizes="96px"
-                      className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
+                      className="h-full w-full object-contain"
                     />
                   ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-700 transition-colors group-hover:bg-sky-50 group-hover:text-sky-600 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-brand-500/10 dark:group-hover:text-brand-400">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-brand-50 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-brand-500/10">
                       {getCatIcon(cat.slug)}
                     </div>
                   )}
                 </div>
                 <h3
                   title={cat.name}
-                  className="w-full truncate whitespace-nowrap text-xs font-medium leading-tight text-slate-800 transition-colors group-hover:text-sky-600 dark:text-white dark:group-hover:text-brand-300 sm:text-sm"
+                  className="w-full truncate whitespace-nowrap text-xs font-medium leading-tight text-slate-800 transition-colors group-hover:text-brand-700 dark:text-white dark:group-hover:text-brand-300 sm:text-sm"
                 >
                   {cat.name}
                 </h3>
@@ -199,20 +194,16 @@ export default async function HomePage() {
         </section>
 
         {/* 1. FEATURED PRODUCTS GRID: TRENDING PRODUCTS & HOT DEALS */}
-        <section className="py-16 lg:py-10 xl:py-12 bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-navy-900/60 dark:via-navy-900/40 dark:to-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
+        <section className="py-16 lg:py-10 xl:py-12 bg-white dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400 mb-1">
-                  High Demand Hardware
-                </div>
                 <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">
                   Trending Products &amp; Hot Deals
                 </h2>
               </div>
-              <Link href="/products" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-blue-600 border border-slate-200 hover:border-blue-600 rounded-full px-3.5 py-1.5 shadow-sm transition-all dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600 flex items-center gap-1">
+              <Link href="/products" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-brand-600 border border-slate-200 hover:border-brand-600 rounded-md px-3.5 py-1.5 transition-colors dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600">
                 <span>See All Hardware</span>
-                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
@@ -229,7 +220,7 @@ export default async function HomePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Link
               href={beforeLaptopBanners[0]?.link_url || '/graphics-card'}
-              className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
               <OptimizedImage
                 src={beforeLaptopBanners[0]?.image_url || '/uploads/banners/banner_1790852883193_714.png'}
@@ -237,13 +228,13 @@ export default async function HomePage() {
                 width={1200}
                 height={400}
                 sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
+                className="w-full h-full max-h-[260px] object-cover"
               />
             </Link>
 
             <Link
               href={beforeLaptopBanners[1]?.link_url || '/processor'}
-              className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
               <OptimizedImage
                 src={beforeLaptopBanners[1]?.image_url || '/uploads/banners/banner_1790852945607_5718.png'}
@@ -251,7 +242,7 @@ export default async function HomePage() {
                 width={1200}
                 height={400}
                 sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
+                className="w-full h-full max-h-[260px] object-cover"
               />
             </Link>
           </div>
@@ -262,17 +253,12 @@ export default async function HomePage() {
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1 flex items-center gap-1.5">
-                  <Laptop className="w-4 h-4" />
-                  <span>Portable High-FPS Power</span>
-                </div>
                 <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">
                   Gaming &amp; High-Performance Laptops
                 </h2>
               </div>
-              <Link href="/gaming-laptop" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-rose-600 border border-slate-200 hover:border-rose-600 rounded-full px-3.5 py-1.5 shadow-sm transition-all dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-rose-600 dark:hover:border-rose-600 flex items-center gap-1">
+              <Link href="/gaming-laptop" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-brand-600 border border-slate-200 hover:border-brand-600 rounded-md px-3.5 py-1.5 transition-colors dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600">
                 <span>See All Laptops</span>
-                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
@@ -289,7 +275,7 @@ export default async function HomePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Link
               href={afterLaptopBanners[0]?.link_url || '/monitors'}
-              className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
               <OptimizedImage
                 src={afterLaptopBanners[0]?.image_url || '/uploads/banners/banner_1790852302848_6718.png'}
@@ -297,13 +283,13 @@ export default async function HomePage() {
                 width={1200}
                 height={400}
                 sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
+                className="w-full h-full max-h-[260px] object-cover"
               />
             </Link>
 
             <Link
               href={afterLaptopBanners[1]?.link_url || '/products'}
-              className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.01] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
               <OptimizedImage
                 src={afterLaptopBanners[1]?.image_url || '/uploads/banners/banner_1790862505555_6522.png'}
@@ -311,7 +297,7 @@ export default async function HomePage() {
                 width={1200}
                 height={400}
                 sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover rounded-2xl sm:rounded-3xl"
+                className="w-full h-full max-h-[260px] object-cover"
               />
             </Link>
           </div>
@@ -322,17 +308,12 @@ export default async function HomePage() {
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400 mb-1 flex items-center gap-1.5">
-                  <Keyboard className="w-4 h-4" />
-                  <span>Competitive Esports Gear</span>
-                </div>
                 <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">
                   Gaming Peripherals &amp; Accessories
                 </h2>
               </div>
-              <Link href="/products" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-blue-600 border border-slate-200 hover:border-blue-600 rounded-full px-3.5 py-1.5 shadow-sm transition-all dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600 flex items-center gap-1">
+              <Link href="/products" className="text-xs font-bold text-slate-600 hover:text-white bg-white hover:bg-brand-600 border border-slate-200 hover:border-brand-600 rounded-md px-3.5 py-1.5 transition-colors dark:text-slate-300 dark:bg-navy-900 dark:border-slate-700 dark:hover:bg-brand-600 dark:hover:border-brand-600">
                 <span>See All Accessories</span>
-                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
@@ -349,7 +330,7 @@ export default async function HomePage() {
           <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <Link
               href={afterAccessoriesBanners[0].link_url || '/rma'}
-              className="block overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm hover:shadow-lg transition-all duration-300 hover:scale-[1.005] border border-slate-200/70 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
+              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
             >
               <OptimizedImage
                 src={afterAccessoriesBanners[0].image_url}
@@ -357,7 +338,7 @@ export default async function HomePage() {
                 width={1600}
                 height={500}
                 sizes="(max-width: 1280px) 100vw, 1280px"
-                className="w-full h-auto max-h-[300px] object-cover rounded-2xl sm:rounded-3xl"
+                className="w-full h-auto max-h-[300px] object-cover"
               />
             </Link>
           </section>
@@ -365,13 +346,9 @@ export default async function HomePage() {
 
         {/* INTERACTIVE PC BUILDER CALLOUT BANNER */}
         <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-          <div className="relative rounded-3xl p-8 sm:p-12 bg-gradient-to-r from-sky-900 via-slate-900 to-navy-900 border border-sky-500/30 overflow-hidden shadow-xl text-white">
-            <div className="absolute right-0 top-0 bottom-0 w-1/2 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-cyan-500/10 via-transparent to-transparent pointer-events-none"></div>
+          <div className="rounded-lg p-8 sm:p-12 bg-slate-900 border border-slate-800 text-white">
 
             <div className="max-w-2xl relative z-10 space-y-4">
-              <span className="px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-bold border border-brand-500/30 uppercase tracking-wider">
-                Automated Compatibility Engine
-              </span>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
                 Design Your Dream Custom Rig with Zero Compatibility Errors
               </h2>
@@ -382,18 +359,18 @@ export default async function HomePage() {
               <div className="pt-4 flex flex-wrap items-center gap-4">
                 <Link
                   href="/pc-builder"
-                  className="px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-navy-950 font-bold text-sm flex items-center gap-2 shadow-lg shadow-sky-500/20 transition-all hover:scale-102"
+                  className="px-6 py-3 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm transition-colors"
                 >
                   <span>Start Custom Build</span>
                 </Link>
 
                 <div className="flex items-center gap-4 text-xs text-slate-300">
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle className="w-4 h-4 text-brand-300" />
                     Real-time Wattage Calc
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle className="w-4 h-4 text-brand-300" />
                     Socket Validation
                   </span>
                 </div>
@@ -406,8 +383,7 @@ export default async function HomePage() {
         <section className="py-12 bg-slate-50 dark:bg-navy-900/30 border-t border-slate-200/80 dark:border-slate-800/80">
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="text-center max-w-xl mx-auto mb-8">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400">Authorized Partners</span>
-              <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">Official Brand Ecosystem</h2>
+              <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">Official Brand Ecosystem</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Direct procurement with verifiable serial numbers and manufacturer warranties.</p>
             </div>
 
@@ -417,9 +393,9 @@ export default async function HomePage() {
                   key={b.id}
                   href={`/brand/${b.slug}`}
                   title={b.name}
-                  className="h-24 p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 hover:border-sky-500/50 hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-all text-center group shadow-2xs hover:shadow-md flex items-center justify-center"
+                  className="h-24 p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500/60 transition-colors text-center group flex items-center justify-center"
                 >
-                  <div className="w-full h-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+                  <div className="w-full h-full flex items-center justify-center">
                     {b.logo ? (
                       <OptimizedImage
                         src={b.logo}
@@ -430,7 +406,7 @@ export default async function HomePage() {
                         className="max-h-10 max-w-[130px] object-contain"
                       />
                     ) : (
-                      <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-brand-400 transition-colors">
+                      <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
                         {b.name}
                       </span>
                     )}
@@ -444,63 +420,53 @@ export default async function HomePage() {
         {/* PHYSICAL BRANCHES LOCATOR HIGHLIGHTS */}
         <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="text-center max-w-xl mx-auto mb-10">
-            <span className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-brand-400">Our Presence</span>
-            <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">Showrooms & Service Centers</h2>
+            <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">Showrooms & Service Centers</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Pick up orders instantly, test components live, or drop off hardware for warranty diagnosis.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between shadow-xs">
+            <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800 text-xs font-bold">
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
                     Shop 1 • Flagship Store
                   </span>
-                  <MapPin className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+                  <MapPin className="w-5 h-5 text-brand-600 dark:text-brand-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">Uttara Showroom</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
                   Sector 3, Uttara Model Town, Dhaka. Complete PC build testing counter, gaming peripherals exhibition, and instant cash/POS pickup.
                 </p>
               </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">Hotline:</span> +880 1700-000002
-              </div>
             </div>
 
-            <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between shadow-xs">
+            <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800 text-xs font-bold">
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
                     Shop 2 • South Branch
                   </span>
-                  <MapPin className="w-5 h-5 text-sky-600 dark:text-brand-400" />
+                  <MapPin className="w-5 h-5 text-brand-600 dark:text-brand-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">Dhanmondi Branch</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
                   Road 27, Dhanmondi, Dhaka. Dedicated high-end laptop lounge, monitor display wall, and enthusiast component stock.
                 </p>
               </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">Hotline:</span> +880 1700-000003
-              </div>
             </div>
 
-            <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between shadow-xs">
+            <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950 dark:text-purple-300 dark:border-purple-800 text-xs font-bold">
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
                     Central Service Hub
                   </span>
-                  <ShieldCheck className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  <ShieldCheck className="w-5 h-5 text-brand-600 dark:text-brand-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">Agargaon RMA Center</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
                   Level 4, IT Plaza, Agargaon, Dhaka. Certified SMD-level micro-soldering, RMA diagnostic testing, and direct vendor dispatch.
                 </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">RMA Helpdesk:</span> +880 1700-000004
               </div>
             </div>
           </div>

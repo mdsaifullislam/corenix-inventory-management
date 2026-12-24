@@ -18,13 +18,13 @@ interface Toast extends AdminAlertDetail {
   leaving?: boolean;
 }
 
-const STYLE: Record<AdminAlertType, { bar: string; iconBg: string; barTrack: string }> = {
-  success: { bar: 'bg-emerald-500', iconBg: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400', barTrack: 'bg-emerald-500' },
-  error: { bar: 'bg-rose-500', iconBg: 'bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-400', barTrack: 'bg-rose-500' },
-  warning: { bar: 'bg-amber-500', iconBg: 'bg-amber-100 text-amber-600 dark:bg-amber-950 dark:text-amber-400', barTrack: 'bg-amber-500' },
-  info: { bar: 'bg-sky-500', iconBg: 'bg-sky-100 text-sky-600 dark:bg-sky-950 dark:text-sky-400', barTrack: 'bg-sky-500' },
-  order: { bar: 'bg-sky-500', iconBg: 'bg-sky-100 text-sky-600 dark:bg-sky-950 dark:text-sky-400', barTrack: 'bg-sky-500' },
-  stock: { bar: 'bg-rose-500', iconBg: 'bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-400', barTrack: 'bg-rose-500' },
+const STYLE: Record<AdminAlertType, { icon: string; barTrack: string }> = {
+  success: { icon: 'text-green-600 dark:text-green-400', barTrack: 'bg-green-600' },
+  error: { icon: 'text-red-600 dark:text-red-400', barTrack: 'bg-red-600' },
+  warning: { icon: 'text-amber-600 dark:text-amber-400', barTrack: 'bg-amber-500' },
+  info: { icon: 'text-slate-500 dark:text-slate-400', barTrack: 'bg-slate-400' },
+  order: { icon: 'text-green-600 dark:text-green-400', barTrack: 'bg-green-600' },
+  stock: { icon: 'text-red-600 dark:text-red-400', barTrack: 'bg-red-600' },
 };
 
 function ToastIcon({ type }: { type: AdminAlertType }) {
@@ -158,7 +158,7 @@ export default function AdminEventAlerts() {
               if (t.link) router.push(t.link);
               dismiss(t.id);
             }}
-            className={`pointer-events-auto relative overflow-hidden flex items-start gap-2.5 pl-3 pr-2 py-2.5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 shadow-xl shadow-slate-900/10 ${
+            className={`pointer-events-auto relative overflow-hidden flex items-start gap-2.5 pl-3 pr-2 py-2.5 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700/80 shadow-md ${
               t.link ? 'cursor-pointer' : ''
             }`}
             style={{
@@ -167,8 +167,7 @@ export default function AdminEventAlerts() {
                 : 'corenix-toast-in 0.35s cubic-bezier(0.21, 1.02, 0.73, 1) forwards',
             }}
           >
-            <span className={`absolute left-0 top-0 bottom-0 w-1 ${style.bar}`} />
-            <span className={`mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center ${style.iconBg}`}>
+            <span className={`mt-0.5 shrink-0 ${style.icon}`}>
               <ToastIcon type={t.type} />
             </span>
             <span className="flex-1 min-w-0">

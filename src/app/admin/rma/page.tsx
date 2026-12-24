@@ -197,10 +197,10 @@ export default function AdminRmaPage() {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-brand-400">
+          <span className="text-xs font-bold uppercase tracking-wide text-brand-400">
             Warranty & Service Engineering
           </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             RMA & Service Hub Management
           </h1>
           <p className="text-xs text-slate-400 mt-1">
@@ -220,14 +220,14 @@ export default function AdminRmaPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-navy-900 border border-slate-800">
+        <div className="p-4 rounded-xl bg-navy-900 border border-slate-800">
           <span className="text-xs text-slate-400 font-semibold block">Total RMA Cases</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{cases.length} Cases</span>
+          <span className="text-2xl font-bold text-slate-900 dark:text-white">{cases.length} Cases</span>
           <span className="text-xs text-slate-400 mt-1 block">Lifetime volume</span>
         </div>
-        <div className="p-4 rounded-2xl bg-navy-900 border border-slate-800">
+        <div className="p-4 rounded-xl bg-navy-900 border border-slate-800">
           <span className="text-xs text-slate-400 font-semibold block">Active in Hub</span>
-          <span className="text-2xl font-black text-amber-400">{activeCases} Active</span>
+          <span className="text-2xl font-bold text-amber-400">{activeCases} Active</span>
           <button
             onClick={() => setStatusFilter('requested')}
             className="text-xs text-amber-400/80 mt-1 block hover:text-amber-300 font-semibold"
@@ -236,20 +236,20 @@ export default function AdminRmaPage() {
             {requestedCases} requested for warranty — awaiting approval
           </button>
         </div>
-        <div className="p-4 rounded-2xl bg-navy-900 border border-slate-800">
+        <div className="p-4 rounded-xl bg-navy-900 border border-slate-800">
           <span className="text-xs text-slate-400 font-semibold block">Total RMA Cost</span>
-          <span className="text-2xl font-black text-rose-400">৳{totalRmaCost.toLocaleString()}</span>
+          <span className="text-2xl font-bold text-rose-400">৳{totalRmaCost.toLocaleString()}</span>
           <span className="text-xs text-slate-400 mt-1 block">Parts + Labor + Transport</span>
         </div>
-        <div className="p-4 rounded-2xl bg-navy-900 border border-slate-800">
+        <div className="p-4 rounded-xl bg-navy-900 border border-slate-800">
           <span className="text-xs text-slate-400 font-semibold block">Certified Techs</span>
-          <span className="text-2xl font-black text-brand-400">{technicians.length} In-House</span>
+          <span className="text-2xl font-bold text-brand-400">{technicians.length} In-House</span>
           <span className="text-xs text-slate-400 mt-1 block">Service Hub</span>
         </div>
       </div>
 
       {/* RMA Table */}
-      <div className="p-6 rounded-2xl bg-navy-900 border border-slate-800 space-y-4">
+      <div className="p-6 rounded-xl bg-navy-900 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Live Service Tickets</h3>
           <div className="flex items-center gap-2 flex-wrap">
@@ -277,7 +277,7 @@ export default function AdminRmaPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wider">
+              <tr className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400 font-bold uppercase tracking-wide">
                 <th className="py-3 px-4">RMA # & Date</th>
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-4">Component & Serial</th>
@@ -308,12 +308,12 @@ export default function AdminRmaPage() {
                       <td className="py-3 px-4">
                         <span className="font-mono font-bold text-brand-400 block">{r.rma_number}</span>
                         {r.status === 'requested' && (
-                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-navy-950 text-[10px] font-black uppercase tracking-wide">
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-navy-950 text-[10px] font-bold uppercase tracking-wide">
                             New warranty request
                           </span>
                         )}
                         {r.status === 'rejected' && (
-                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black uppercase tracking-wide">
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-bold uppercase tracking-wide">
                             Rejected
                           </span>
                         )}
@@ -414,7 +414,7 @@ export default function AdminRmaPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <span className="font-mono font-black text-rose-400 block">
+                        <span className="font-mono font-bold text-rose-400 block">
                           ৳{Number(r.total_rma_cost || 0).toLocaleString()}
                         </span>
                         <span className="text-[10px] text-slate-500">
@@ -594,10 +594,10 @@ export default function AdminRmaPage() {
       {/* Received Receipt — write before printing */}
       {receiptCase && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Product Received Receipt
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">

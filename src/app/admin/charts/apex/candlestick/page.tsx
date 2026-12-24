@@ -12,6 +12,9 @@ export default function ApexCandlestickPage() {
           { label: 'Candlestick' },
         ]}
       />
+      <p className="mb-4 rounded border border-amber-600/50 px-3 py-2 text-[13px] text-amber-700 dark:text-amber-300">
+        Sample data — chart examples only, not shop figures.
+      </p>
       <CandlestickCharts />
     </>
   );

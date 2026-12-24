@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BadgePercent, CalendarDays, Store } from 'lucide-react';
+import { CalendarDays, Store } from 'lucide-react';
 import { getOfferSections } from '@/lib/offer-sections';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import OptimizedImage from '@/components/OptimizedImage';
@@ -32,14 +32,10 @@ export default async function OfferPage() {
       <section className="border-b border-slate-200/80 bg-white dark:border-slate-800/80 dark:bg-navy-900">
         <div className="mx-auto max-w-7xl px-4 py-10">
           <nav className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <Link href="/" className="hover:text-orange-600">Home</Link>
+            <Link href="/" className="hover:text-green-700">Home</Link>
             <span>/</span>
             <span className="text-slate-800 dark:text-slate-200">Offer</span>
           </nav>
-          <div className="mt-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-            <BadgePercent className="h-4 w-4" />
-            Special deals
-          </div>
           <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
             Offers
           </h1>
@@ -54,7 +50,7 @@ export default async function OfferPage() {
           </p>
           <Link
             href="/products"
-            className="mt-6 inline-block rounded-full bg-orange-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-orange-500"
+            className="mt-6 inline-block rounded-md bg-green-700 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-green-800"
           >
             Browse all products
           </Link>
@@ -75,7 +71,7 @@ export default async function OfferPage() {
               return (
                 <article
                   key={section.id}
-                  className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-navy-900"
+                  className="flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-navy-900"
                 >
                   {section.image_url ? (
                     <Link href={`/offer/${section.slug || section.id}`} className="block">
@@ -124,7 +120,7 @@ export default async function OfferPage() {
                     <div className="mt-auto pt-5 text-center">
                       <Link
                         href={`/offer/${section.slug || section.id}`}
-                        className="inline-block rounded-md bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-600"
+                        className="inline-block rounded-md bg-green-700 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-green-800"
                       >
                         View Details
                       </Link>

@@ -489,7 +489,7 @@ export default function ReportsView() {
       <div className="flex items-center justify-between flex-wrap gap-4 print:hidden">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-black uppercase tracking-wider text-sky-600 dark:text-brand-400 bg-sky-50 dark:bg-brand-500/10 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-brand-500/20">
+            <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400 bg-sky-50 dark:bg-brand-500/10 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-brand-500/20">
               Financial Intelligence & Sales Audit
             </span>
             {refreshing && (
@@ -499,7 +499,7 @@ export default function ReportsView() {
               </span>
             )}
           </div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
             Business Reports & Net Profit Analysis
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
@@ -525,13 +525,13 @@ export default function ReportsView() {
             onClick={handleExportCSV}
             className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 hover:border-sky-500/50 transition-all shadow-sm group"
           >
-            <Download className="w-4 h-4 text-sky-600 dark:text-brand-400 group-hover:scale-110 transition-transform" />
+            <Download className="w-4 h-4 text-sky-600 dark:text-brand-400 transition-transform" />
             <span>Export CSV</span>
           </button>
 
           <button
             onClick={handlePrint}
-            className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white flex items-center gap-1.5 shadow-lg shadow-sky-600/20 transition-all hover:scale-[1.02]"
+            className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white flex items-center gap-1.5 shadow-sm transition-all"
           >
             <Printer className="w-4 h-4" />
             <span>Print Report</span>
@@ -554,7 +554,7 @@ export default function ReportsView() {
       </div>
 
       {/* Financial KPI Waterfall Engine Cards */}
-      <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-navy-900/90 backdrop-blur-xl border border-slate-200 dark:border-slate-800/80 shadow-md dark:shadow-2xl space-y-5 print:border-gray-300 print:bg-white print:p-4">
+      <div className="p-6 sm:p-7 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5 print:border-gray-300 print:bg-white print:p-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 print:text-gray-900">
             <DollarSign className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -576,14 +576,14 @@ export default function ReportsView() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 text-xs">
           {/* 1. Total Revenue */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors print:bg-gray-50 print:border-gray-200">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors print:bg-gray-50 print:border-gray-200">
             <span className="text-slate-500 dark:text-slate-400 font-semibold block flex items-center justify-between print:text-gray-600">
               Total Revenue
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200 dark:border-emerald-500/20">
                 Gross Inflow
               </span>
             </span>
-            <span className="text-2xl font-black text-slate-900 dark:text-white mt-1.5 block tracking-tight print:text-gray-900 font-mono">
+            <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1.5 block tracking-tight print:text-gray-900 font-mono">
               ৳{Number(summary.totalRevenue || 0).toLocaleString()}
             </span>
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 print:border-gray-200 font-mono">
@@ -593,14 +593,14 @@ export default function ReportsView() {
           </div>
 
           {/* 2. COGS Direct Costs */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors print:bg-gray-50 print:border-gray-200">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors print:bg-gray-50 print:border-gray-200">
             <span className="text-slate-500 dark:text-slate-400 font-semibold block flex items-center justify-between print:text-gray-600">
               COGS (Buying Price)
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 font-bold border border-rose-200 dark:border-rose-500/20">
                 Direct Cost
               </span>
             </span>
-            <span className="text-2xl font-black text-slate-700 dark:text-slate-300 mt-1.5 block tracking-tight print:text-gray-800 font-mono">
+            <span className="text-2xl font-bold text-slate-700 dark:text-slate-300 mt-1.5 block tracking-tight print:text-gray-800 font-mono">
               -৳{Number(summary.totalCogs || 0).toLocaleString()}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-500 block mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 print:border-gray-200">
@@ -609,14 +609,14 @@ export default function ReportsView() {
           </div>
 
           {/* 3. Gross Margin */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-cyan-200 dark:border-cyan-900/40 hover:border-cyan-400 dark:hover:border-cyan-700/60 transition-colors print:bg-gray-50 print:border-gray-200">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-cyan-200 dark:border-cyan-900/40 hover:border-cyan-400 dark:hover:border-cyan-700/60 transition-colors print:bg-gray-50 print:border-gray-200">
             <span className="text-slate-500 dark:text-slate-400 font-semibold block flex items-center justify-between print:text-gray-600">
               Gross Margin
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 font-bold border border-cyan-200 dark:border-cyan-500/20">
                 Profit Inflow
               </span>
             </span>
-            <span className="text-2xl font-black text-cyan-700 dark:text-cyan-400 mt-1.5 block tracking-tight print:text-cyan-700 font-mono">
+            <span className="text-2xl font-bold text-cyan-700 dark:text-cyan-400 mt-1.5 block tracking-tight print:text-cyan-700 font-mono">
               ৳{Number(summary.grossProfit || 0).toLocaleString()}
             </span>
             <span className="text-[11px] text-cyan-700 dark:text-cyan-400 font-bold block mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between print:border-gray-200">
@@ -626,14 +626,14 @@ export default function ReportsView() {
           </div>
 
           {/* 4. Operating & RMA Costs */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors print:bg-gray-50 print:border-gray-200">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors print:bg-gray-50 print:border-gray-200">
             <span className="text-slate-500 dark:text-slate-400 font-semibold block flex items-center justify-between print:text-gray-600">
               Operating & RMA
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold border border-amber-200 dark:border-amber-500/20">
                 Overheads
               </span>
             </span>
-            <span className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1.5 block tracking-tight print:text-rose-600 font-mono">
+            <span className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1.5 block tracking-tight print:text-rose-600 font-mono">
               -৳{(Number(summary.operatingExpenses || 0) + Number(summary.rmaCosts || 0)).toLocaleString()}
             </span>
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-500 mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 print:border-gray-200 font-mono">
@@ -643,15 +643,14 @@ export default function ReportsView() {
           </div>
 
           {/* 5. Final Net Profit */}
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 via-emerald-100/50 to-white dark:from-emerald-950/70 dark:via-slate-900 dark:to-navy-950 border border-emerald-300 dark:border-emerald-500/50 shadow-md dark:shadow-lg dark:shadow-emerald-950/40 relative overflow-hidden print:bg-emerald-50 print:border-emerald-300">
-            <div className="absolute -top-6 -right-6 w-20 h-20 bg-emerald-500/10 rounded-full blur-xl pointer-events-none" />
+          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 shadow-sm dark: relative overflow-hidden print:bg-emerald-50 print:border-emerald-300">
             <span className="text-emerald-800 dark:text-emerald-300 font-bold block flex items-center justify-between print:text-emerald-900">
               Final Net Profit
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-200/60 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-500/30">
                 Bottom Line
               </span>
             </span>
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1.5 block tracking-tight print:text-emerald-700 font-mono">
+            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1.5 block tracking-tight print:text-emerald-700 font-mono">
               ৳{Number(summary.netProfit || 0).toLocaleString()}
             </span>
             <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-bold block mt-2 pt-2 border-t border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between print:border-emerald-200">
@@ -663,7 +662,7 @@ export default function ReportsView() {
       </div>
 
       {/* Interactive Controls & Filter Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3.5 print:hidden">
+      <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3.5 print:hidden">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-bold text-slate-800 dark:text-slate-300 flex items-center gap-1.5">
             <SlidersHorizontal className="w-3.5 h-3.5 text-sky-600 dark:text-brand-400" />
@@ -686,7 +685,7 @@ export default function ReportsView() {
               onChange={(e) => setBranchFilter(e.target.value)}
               className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 font-medium"
             >
-              <option value="all">🏢 All Locations (Head Office)</option>
+              <option value="all">All Locations (Head Office)</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name} ({b.code})
@@ -858,7 +857,7 @@ export default function ReportsView() {
 
       {/* TAB CONTENT 1: Itemized Sales & Profit Audit Ledger */}
       {(activeTab === 'items' || typeof window === 'undefined') && (
-        <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-xl print:bg-white print:border-gray-200 print:p-0">
+        <div className="p-5 sm:p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm print:bg-white print:border-gray-200 print:p-0">
           <div className="flex items-center justify-between flex-wrap gap-2 print:hidden">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -881,16 +880,16 @@ export default function ReportsView() {
               <span className="text-xs font-medium">Generating comprehensive financial report...</span>
             </div>
           ) : items.length === 0 ? (
-            <div className="py-16 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+            <div className="py-16 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
               <Search className="w-8 h-8 text-slate-400 dark:text-slate-600 mx-auto mb-2" />
               <p className="text-sm font-bold text-slate-800 dark:text-slate-300">No transactions found</p>
               <p className="text-xs text-slate-500 mt-1">Try broadening your date filter, branch selection, or search query.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] print:bg-gray-100 print:text-gray-700">
+                  <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide text-[11px] print:bg-gray-100 print:text-gray-700">
                     <th className="py-3.5 px-4">When (Date & Time)</th>
                     <th className="py-3.5 px-4">Invoice / Type</th>
                     <th className="py-3.5 px-4">Where (Branch)</th>
@@ -934,8 +933,8 @@ export default function ReportsView() {
                           <span
                             className={`inline-block text-[10px] font-bold px-1.5 py-0.2 rounded mt-0.5 ${
                               it.order_type === 'pos'
-                                ? 'bg-purple-50 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
-                                : 'bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30'
+                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                             }`}
                           >
                             {it.order_type === 'pos' ? 'POS Store' : 'Online'}
@@ -996,12 +995,12 @@ export default function ReportsView() {
                         </td>
 
                         {/* 7. Selling Price (Unit Price) */}
-                        <td className="py-3.5 px-4 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap print:text-gray-900">
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap print:text-gray-900">
                           ৳{Number(it.selling_price || 0).toLocaleString()}
                         </td>
 
                         {/* 8. Quantity */}
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap font-black text-slate-800 dark:text-slate-300 font-mono">
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap font-bold text-slate-800 dark:text-slate-300 font-mono">
                           {it.quantity}
                         </td>
 
@@ -1011,12 +1010,12 @@ export default function ReportsView() {
                         </td>
 
                         {/* 10. Total Revenue (Inflow) */}
-                        <td className="py-3.5 px-4 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap print:text-gray-900">
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap print:text-gray-900">
                           ৳{Number(it.total_selling_price || 0).toLocaleString()}
                         </td>
 
                         {/* 11. Gross Profit */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono font-black">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono font-bold">
                           <span className={isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
                             {isProfit ? '+' : ''}৳{Number(it.gross_profit || 0).toLocaleString()}
                           </span>
@@ -1025,7 +1024,7 @@ export default function ReportsView() {
                         {/* 12. Margin % */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black ${
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               isProfit
                                 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20'
                                 : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20'
@@ -1039,8 +1038,8 @@ export default function ReportsView() {
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-slate-100 dark:bg-slate-950 font-black text-xs border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white print:bg-gray-100 print:text-gray-900">
-                    <td colSpan={7} className="py-3.5 px-4 uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                  <tr className="bg-slate-100 dark:bg-slate-950 font-bold text-xs border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white print:bg-gray-100 print:text-gray-900">
+                    <td colSpan={7} className="py-3.5 px-4 uppercase tracking-wide text-slate-600 dark:text-slate-400">
                       Total Filtered Ledger Inflow ({items.length} records)
                     </td>
                     <td className="py-3.5 px-4 text-center font-mono">{summary.totalUnitsSold}</td>
@@ -1066,7 +1065,7 @@ export default function ReportsView() {
 
       {/* TAB CONTENT 2: Showroom Branches Report */}
       {activeTab === 'branches' && (
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-xl">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1079,10 +1078,10 @@ export default function ReportsView() {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide text-[11px]">
                   <th className="py-3.5 px-4">Showroom Branch</th>
                   <th className="py-3.5 px-4">Branch Code</th>
                   <th className="py-3.5 px-4 text-center">Orders Handled</th>
@@ -1109,13 +1108,13 @@ export default function ReportsView() {
                       <td className="py-3.5 px-4 font-mono text-slate-500 dark:text-slate-400">{b.code}</td>
                       <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-300 font-mono">{b.order_count || 0}</td>
                       <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-300 font-mono">{b.units_sold || 0}</td>
-                      <td className="py-3.5 px-4 text-right font-black text-slate-900 dark:text-white font-mono">
+                      <td className="py-3.5 px-4 text-right font-bold text-slate-900 dark:text-white font-mono">
                         ৳{rev.toLocaleString()}
                       </td>
                       <td className="py-3.5 px-4 text-right text-slate-600 dark:text-slate-400 font-mono">
                         ৳{cogs.toLocaleString()}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      <td className="py-3.5 px-4 text-right font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                         +৳{gp.toLocaleString()}
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold text-sky-700 dark:text-brand-400">
@@ -1134,7 +1133,7 @@ export default function ReportsView() {
 
       {/* TAB CONTENT 3: Sales Staff Performance (Who is Selling) */}
       {activeTab === 'staff' && (
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-xl">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <User className="w-4 h-4 text-sky-600 dark:text-brand-400" />
@@ -1145,10 +1144,10 @@ export default function ReportsView() {
             </p>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide text-[11px]">
                   <th className="py-3.5 px-4">Sales Representative</th>
                   <th className="py-3.5 px-4">Assigned Branch</th>
                   <th className="py-3.5 px-4 text-center">Orders Closed</th>
@@ -1174,13 +1173,13 @@ export default function ReportsView() {
                     <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">{s.branch_name}</td>
                     <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-300 font-mono">{s.total_orders}</td>
                     <td className="py-3.5 px-4 text-center font-bold text-cyan-600 dark:text-cyan-400 font-mono">{s.total_units_sold}</td>
-                    <td className="py-3.5 px-4 text-right font-black text-slate-900 dark:text-white font-mono">
+                    <td className="py-3.5 px-4 text-right font-bold text-slate-900 dark:text-white font-mono">
                       ৳{Number(s.total_revenue || 0).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-right text-slate-600 dark:text-slate-400 font-mono">
                       ৳{Number(s.total_cogs || 0).toLocaleString()}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                    <td className="py-3.5 px-4 text-right font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                       +৳{Number(s.total_profit || 0).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -1198,7 +1197,7 @@ export default function ReportsView() {
 
       {/* TAB CONTENT 4: Product Profitability Rankings */}
       {activeTab === 'products' && (
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-xl">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Package className="w-4 h-4 text-sky-600 dark:text-brand-400" />
@@ -1209,10 +1208,10 @@ export default function ReportsView() {
             </p>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide text-[11px]">
                   <th className="py-3.5 px-4"># Rank</th>
                   <th className="py-3.5 px-4">Product Name & SKU</th>
                   <th className="py-3.5 px-4 text-center">Units Sold</th>
@@ -1234,20 +1233,20 @@ export default function ReportsView() {
                       <span className="font-bold text-slate-900 dark:text-white block">{p.product_name}</span>
                       <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">SKU: {p.sku}</span>
                     </td>
-                    <td className="py-3.5 px-4 text-center font-black text-cyan-600 dark:text-cyan-400 font-mono">{p.units_sold}</td>
+                    <td className="py-3.5 px-4 text-center font-bold text-cyan-600 dark:text-cyan-400 font-mono">{p.units_sold}</td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
                       ৳{Number(p.avg_buying_price || 0).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
                       ৳{Number(p.avg_selling_price || 0).toLocaleString()}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-black text-slate-900 dark:text-white">
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
                       ৳{Number(p.total_revenue || 0).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
                       ৳{Number(p.total_cogs || 0).toLocaleString()}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                       +৳{Number(p.total_profit || 0).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -1265,7 +1264,7 @@ export default function ReportsView() {
 
       {/* TAB CONTENT 5: Other House & Lend Sales */}
       {activeTab === 'other_house' && (
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm dark:shadow-xl">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Store className="w-4 h-4 text-sky-600 dark:text-brand-400" />
@@ -1277,14 +1276,14 @@ export default function ReportsView() {
           </div>
 
           {otherHouseSales.length === 0 ? (
-            <div className="py-12 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+            <div className="py-12 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
               <p className="text-sm font-bold text-slate-800 dark:text-slate-300">No other house sales recorded yet</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                  <tr className="bg-slate-100/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wide text-[11px]">
                     <th className="py-3.5 px-4">Invoice #</th>
                     <th className="py-3.5 px-4">Partner House</th>
                     <th className="py-3.5 px-4">Product & Serial</th>
@@ -1318,10 +1317,10 @@ export default function ReportsView() {
                         ৳{Number(oh.selling_price || 0).toLocaleString()}
                       </td>
                       <td className="py-3.5 px-4 text-center font-bold text-slate-800 dark:text-slate-300 font-mono">{oh.quantity}</td>
-                      <td className="py-3.5 px-4 text-right font-mono font-black text-slate-900 dark:text-white">
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
                         ৳{Number(oh.total_selling_price || 0).toLocaleString()}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
+                      <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                         +৳{Number(oh.gross_profit || 0).toLocaleString()}
                       </td>
                       <td className="py-3.5 px-4 text-right">
@@ -1352,15 +1351,15 @@ export default function ReportsView() {
       {/* Item Detail Quick-View Modal */}
       {selectedItem && (
         <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-xl w-full p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-xl max-w-xl w-full p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-sky-600 dark:text-brand-400">
                   Sale Transaction Details
                 </span>
-                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <span>{selectedItem.order_number}</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 font-normal">
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-normal">
                     {selectedItem.order_type === 'pos' ? 'POS Showroom Sale' : 'Online Order'}
                   </span>
                 </h3>
@@ -1374,24 +1373,24 @@ export default function ReportsView() {
             </div>
 
             <div className="grid grid-cols-2 gap-4 text-xs">
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <span className="text-slate-500 font-semibold block">When Sold (Timestamp)</span>
                 <span className="font-bold text-slate-900 dark:text-white mt-1 block">{formatDate(selectedItem.sale_date)}</span>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <span className="text-slate-500 font-semibold block">Where Sold (Branch)</span>
                 <span className="font-bold text-slate-900 dark:text-white mt-1 block">
                   {selectedItem.branch_name} ({selectedItem.branch_code})
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <span className="text-slate-500 font-semibold block">Who Sold (Sales Rep / Cashier)</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">{selectedItem.seller_name}</span>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <span className="text-slate-500 font-semibold block">Who Bought (Customer)</span>
                 <span className="font-bold text-sky-700 dark:text-cyan-400 mt-1 block">
                   {selectedItem.customer_name} ({selectedItem.customer_phone})
@@ -1400,7 +1399,7 @@ export default function ReportsView() {
             </div>
 
             {/* Product & Pricing Detail */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
               <div>
                 <span className="text-slate-500 font-semibold block">What Was Sold (Product)</span>
                 <span className="font-bold text-slate-900 dark:text-white text-sm mt-0.5 block">{selectedItem.product_name}</span>
@@ -1423,13 +1422,13 @@ export default function ReportsView() {
                 </div>
                 <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-500 text-[10px] block">Selling Price (Unit)</span>
-                  <span className="font-black text-slate-900 dark:text-white block text-sm mt-0.5">
+                  <span className="font-bold text-slate-900 dark:text-white block text-sm mt-0.5">
                     ৳{Number(selectedItem.selling_price || 0).toLocaleString()}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/30">
                   <span className="text-emerald-700 dark:text-emerald-400 text-[10px] block">Gross Profit Margin</span>
-                  <span className="font-black text-emerald-600 dark:text-emerald-400 block text-sm mt-0.5">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 block text-sm mt-0.5">
                     +৳{Number(selectedItem.gross_profit || 0).toLocaleString()} ({selectedItem.profit_margin_pct}%)
                   </span>
                 </div>

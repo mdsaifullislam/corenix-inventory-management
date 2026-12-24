@@ -5,7 +5,7 @@ import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
 import { query } from '@/lib/db';
 import { Product, Category, Brand } from '@/lib/types';
-import { Layers, ArrowUpDown, Filter } from 'lucide-react';
+import { ArrowUpDown, Filter } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
@@ -150,17 +150,13 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
       <main className="flex-1 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-8 lg:py-6 w-full">
         {/* Banner */}
-        <div className="p-8 sm:p-10 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-navy-900 dark:to-slate-900 border border-slate-200/80 dark:border-slate-800 mb-8 flex items-center justify-between flex-wrap gap-4 shadow-xs">
+        <div className="p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 mb-6 flex items-center justify-between flex-wrap gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs uppercase font-bold tracking-wider text-sky-600 dark:text-brand-400 mb-1">
-              <Layers className="w-4 h-4" />
-              <span>Full Technology Catalogue</span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+            <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">
               Hardware Components & Systems
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-2 max-w-2xl leading-relaxed">
-              All authentic products in stock with official brand warranty. Pick up from Shop 1 (Uttara), Shop 2 (Dhanmondi), or order for nationwide express delivery.
+              Browse the full catalogue — each product page shows its price, warranty and branch stock.
             </p>
           </div>
         </div>
@@ -168,10 +164,10 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
         {/* Layout: Sidebar Filter + Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
           <aside className="lg:col-span-3 space-y-6">
-            <div className="p-5 rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5 shadow-xs">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-200">
+            <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 text-[13px] font-bold text-slate-900 dark:text-white">
                 <span className="flex items-center gap-1.5">
-                  <Filter className="w-4 h-4 text-sky-600 dark:text-brand-400" /> Filter Catalogue
+                  <Filter className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Filters
                 </span>
                 {(categoryFilter || brandFilter || searchQuery) && (
                   <Link href="/products" className="text-[11px] text-rose-500 hover:underline font-semibold">
@@ -182,7 +178,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
               {/* Category Filter */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
                   Categories
                 </h4>
                 <div className="space-y-1 max-h-56 overflow-y-auto">
@@ -190,10 +186,10 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                     <Link
                       key={c.id}
                       href={buildHref({ category: c.slug, page: null })}
-                      className={`block px-3 py-1.5 rounded-xl text-xs transition-colors ${
+                      className={`block px-2.5 py-1.5 rounded-md text-xs transition-colors ${
                         categoryFilter === c.slug
-                          ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 font-bold shadow-xs'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300'
+                          ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                       }`}
                     >
                       {c.name}
@@ -204,7 +200,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
               {/* Brand Filter */}
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-brand-400">
+                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
                   Brands
                 </h4>
                 <div className="space-y-1 max-h-56 overflow-y-auto">
@@ -212,10 +208,10 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                     <Link
                       key={b.id}
                       href={buildHref({ brand: b.slug, page: null })}
-                      className={`block px-3 py-1.5 rounded-xl text-xs transition-colors ${
+                      className={`block px-2.5 py-1.5 rounded-md text-xs transition-colors ${
                         brandFilter === b.slug
-                          ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 font-bold shadow-xs'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300'
+                          ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                       }`}
                     >
                       {b.name}
@@ -228,10 +224,10 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
 
           {/* Grid */}
           <div className="lg:col-span-9 space-y-6">
-            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs shadow-xs">
+            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
                 Showing <strong className="text-slate-900 dark:text-white font-bold">{totalProducts === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{(currentPage - 1) * PAGE_SIZE + products.length}</strong> of <strong className="text-slate-900 dark:text-white font-bold">{totalProducts}</strong> products
-                {searchQuery && <> for &ldquo;<span className="text-sky-600 dark:text-brand-400 font-semibold">{searchQuery}</span>&rdquo;</>}
+                {searchQuery && <> for &ldquo;<span className="text-[#047857] dark:text-[#34D399] font-semibold">{searchQuery}</span>&rdquo;</>}
               </span>
 
               <form method="get" action="/products" className="flex items-center gap-2 flex-1 sm:flex-none">
@@ -243,9 +239,9 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                   name="q"
                   defaultValue={searchQuery}
                   placeholder="Search products, brands, SKUs…"
-                  className="w-full sm:w-64 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
+                  className="w-full sm:w-64 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857]"
                 />
-                <button type="submit" className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 text-xs font-bold shadow-xs transition-colors">
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#047857] hover:bg-[#1B32A8] dark:bg-[#34D399] dark:hover:bg-[#3D5BD6] text-white dark:text-white text-xs font-bold transition-colors">
                   Search
                 </button>
               </form>
@@ -258,7 +254,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                   href={buildHref({ sort: null, page: null })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     sortBy === 'featured'
-                      ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
@@ -268,7 +264,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                   href={buildHref({ sort: 'price_asc', page: null })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     sortBy === 'price_asc'
-                      ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
@@ -278,7 +274,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                   href={buildHref({ sort: 'price_desc', page: null })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     sortBy === 'price_desc'
-                      ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950 shadow-xs'
+                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
@@ -294,9 +290,9 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                 ))}
               </div>
             ) : (
-              <div className="p-12 text-center rounded-2xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-3 shadow-xs">
+              <div className="p-12 text-center rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
                 <p className="text-slate-500 dark:text-slate-400 text-sm">No products found{searchQuery ? <> for &ldquo;{searchQuery}&rdquo;</> : ''}. Try a different spelling or clear the filters.</p>
-                <Link href="/products" className="inline-block px-4 py-2 bg-sky-600 hover:bg-sky-500 dark:bg-brand-500 dark:hover:bg-brand-400 text-white dark:text-navy-950 font-bold text-xs rounded-xl shadow-xs transition-colors">
+                <Link href="/products" className="inline-block px-4 py-2 bg-[#047857] hover:bg-[#1B32A8] dark:bg-[#34D399] dark:hover:bg-[#3D5BD6] text-white dark:text-white font-bold text-xs rounded-lg transition-colors">
                   Show All Products
                 </Link>
               </div>
@@ -306,15 +302,15 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
             {totalPages > 1 && (
               <div className="flex items-center justify-center gap-1.5 flex-wrap pt-2">
                 {currentPage > 1 && (
-                  <Link href={buildHref({ page: currentPage - 1 === 1 ? null : String(currentPage - 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">← Prev</Link>
+                  <Link href={buildHref({ page: currentPage - 1 === 1 ? null : String(currentPage - 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Prev</Link>
                 )}
                 {Array.from({ length: totalPages }, (_, i) => i + 1).filter((n) => n === 1 || n === totalPages || Math.abs(n - currentPage) <= 2).reduce<Array<number | '…'>>((acc, n, i, arr) => { if (i > 0 && n - (arr[i - 1] as number) > 1) acc.push('…'); acc.push(n); return acc; }, []).map((n, i) => n === '…' ? (
                   <span key={`gap-${i}`} className="px-2 text-slate-400 text-xs">…</span>
                 ) : (
-                  <Link key={n} href={buildHref({ page: n === 1 ? null : String(n) })} className={`px-3.5 py-2 rounded-lg text-xs font-semibold ${n === currentPage ? 'bg-sky-600 text-white dark:bg-brand-500 dark:text-navy-950' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{n}</Link>
+                  <Link key={n} href={buildHref({ page: n === 1 ? null : String(n) })} className={`px-3.5 py-2 rounded-lg text-xs font-semibold ${n === currentPage ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white' : 'bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{n}</Link>
                 ))}
                 {currentPage < totalPages && (
-                  <Link href={buildHref({ page: String(currentPage + 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Next →</Link>
+                  <Link href={buildHref({ page: String(currentPage + 1) })} className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Next</Link>
                 )}
               </div>
             )}
