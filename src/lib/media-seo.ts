@@ -186,6 +186,108 @@ export function generateAltText(input: AltTextInput): string {
   return alt || 'Product Image';
 }
 
+export interface MissingAltTextInput extends AltTextInput {
+  filename?: string | null;
+  originalFilename?: string | null;
+  seoFilename?: string | null;
+  folderPath?: string | null;
+  folderName?: string | null;
+}
+
+const GENERIC_ALT_WORDS = new Set([
+  'image', 'images', 'img', 'photo', 'photos', 'picture', 'pictures', 'pic',
+  'file', 'upload', 'uploads', 'media', 'untitled', 'screenshot', 'screen',
+  'shot', 'dsc', 'pxl', 'whatsapp', 'download', 'copy', 'final', 'new',
+]);
+const GENERIC_FOLDER_SEGMENTS = new Set([
+  'product', 'products', 'product-images', 'gallery', 'category', 'categories',
+  'brand', 'brands', 'general', 'misc', 'other', 'upload', 'uploads',
+  'uncategorized', 'media', 'images',
+]);
+const ALT_ACRONYMS = new Set([
+  'ai', 'amd', 'argb', 'asus', 'atx', 'cpu', 'ddr4', 'ddr5', 'gpu', 'hdd',
+  'hdmi', 'hp', 'intel', 'lcd', 'led', 'lg', 'msi', 'nvme', 'oled', 'pc',
+  'psu', 'ram', 'rgb',
+  'rtx', 'sata', 'ssd', 'usb', 'wifi',
+]);
+
+function humanizeAltWords(value: string): string {
+  return value
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLowerCase();
+      if (ALT_ACRONYMS.has(lower)) return lower === 'wifi' ? 'WiFi' : lower.toUpperCase();
+      if (/^[a-z]+$/.test(word)) return word[0].toUpperCase() + word.slice(1);
+      return word;
+    })
+    .join(' ');
+}
+
+function meaningfulAltText(value: string | null | undefined): string {
+  const cleaned = cleanAltPart(
+    stripKnownExtension(String(value ?? '').replace(/whats\s*app/gi, 'whatsapp'))
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/[-_+.]+/g, ' ')
+      .replace(/\b\d{8,}\b/g, ' ')
+      .replace(/\b[0-9a-f]{16,}\b/gi, ' ')
+  );
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  const meaningful = words.filter((word) => {
+    const lower = word.toLowerCase();
+    return !GENERIC_ALT_WORDS.has(lower) && !['at', 'am', 'pm'].includes(lower) && !/^\d+$/.test(word);
+  });
+  if (!meaningful.length) return '';
+  return humanizeAltWords(cleaned);
+}
+
+function folderAltText(folderPath?: string | null, folderName?: string | null): string {
+  const segments = String(folderPath || '')
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter((segment) => {
+      const lower = segment.toLowerCase();
+      return segment && !GENERIC_FOLDER_SEGMENTS.has(lower) && !/^\d+$/.test(segment);
+    });
+  // The deepest two meaningful segments carry the context (usually
+  // category/brand); root sections such as banners/logos stay useful.
+  const fromPath = segments.slice(-2).map((segment) => meaningfulAltText(segment)).filter(Boolean);
+  if (fromPath.length) return [...new Set(fromPath)].join(' ');
+  return meaningfulAltText(folderName);
+}
+
+/**
+ * Alt text for an existing library file with blank alt. Priority is
+ * factual context only: linked product (+ brand/category), then the
+ * cleaned filename, then its folder. Generic camera/upload filenames
+ * (IMG_2041, WhatsApp Image …) fall through to the folder instead of
+ * becoming meaningless alt text. No claims are invented.
+ */
+export function generateMissingAltText(input: MissingAltTextInput): string {
+  if (input.productName || input.product?.name || input.name) {
+    return generateAltText(input);
+  }
+  const fromFilename =
+    meaningfulAltText(input.originalFilename) ||
+    meaningfulAltText(input.seoFilename) ||
+    meaningfulAltText(input.filename);
+  const fromFolder = folderAltText(input.folderPath, input.folderName);
+  const section = meaningfulAltText(input.section);
+  let alt = fromFilename || fromFolder || section;
+  if (fromFilename && fromFolder && !fromFilename.toLowerCase().includes(fromFolder.toLowerCase())) {
+    // A short filename often needs its folder context ("front-view" in
+    // /banners/eid-sale); a descriptive filename stands on its own.
+    if (fromFilename.split(/\s+/).length <= 3) alt = `${fromFolder} ${fromFilename}`;
+  }
+  if (!alt && (input.brand || input.brandName || input.category || input.categoryName)) {
+    alt = generateAltText(input);
+  }
+  if (alt.length > MAX_ALT_LENGTH) {
+    alt = alt.slice(0, MAX_ALT_LENGTH).replace(/\s+\S*$/, '').replace(/[\s\-–—,.:;]+$/g, '');
+  }
+  return alt || 'Image';
+}
+
 export interface FolderPathInput {
   /** Category chain root-first, names or slugs; a '/'-joined string also works. */
   categoryPath?: Array<string | null | undefined> | string | null;

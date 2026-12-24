@@ -89,6 +89,51 @@ await check('generateAltText does not duplicate brand or category', () => {
   assert.ok(seo.generateAltText({ productName: 'x '.repeat(100) }).length <= 125);
 });
 
+await check('generateMissingAltText prefers linked product + brand/category', () => {
+  assert.equal(
+    seo.generateMissingAltText({
+      productName: 'ROG Astral RTX 5090', brandName: 'ASUS',
+      categoryName: 'Graphics Card', filename: 'IMG_2041.jpg',
+    }),
+    'ASUS ROG Astral RTX 5090 Graphics Card'
+  );
+  assert.equal(
+    seo.generateMissingAltText({
+      productName: 'ASUS ROG Astral RTX 5090 Graphics Card', brandName: 'ASUS',
+      categoryName: 'Graphics Card',
+    }),
+    'ASUS ROG Astral RTX 5090 Graphics Card'
+  );
+});
+
+await check('generateMissingAltText cleans filename, keeps model tokens', () => {
+  assert.equal(
+    seo.generateMissingAltText({ filename: 'msi-rtx-5060-ventus-2x-front_view.webp' }),
+    'MSI RTX 5060 Ventus 2x Front View'
+  );
+  assert.equal(
+    seo.generateMissingAltText({ originalFilename: 'Kingston Fury Beast DDR5 RAM.png', filename: 'x.webp' }),
+    'Kingston Fury Beast DDR5 RAM'
+  );
+});
+
+await check('generateMissingAltText generic filename falls back to folder', () => {
+  assert.equal(
+    seo.generateMissingAltText({
+      filename: 'IMG_2041.jpg', folderPath: '/products/graphics-cards/asus/1234',
+    }),
+    'Graphics Cards ASUS'
+  );
+  assert.equal(
+    seo.generateMissingAltText({
+      filename: 'WhatsApp Image 2026-12-24 at 10.30.00.jpeg', folderName: 'Eid Sale Banner',
+    }),
+    'Eid Sale Banner'
+  );
+  assert.equal(seo.generateMissingAltText({ filename: '123456.png' }), 'Image');
+  assert.ok(seo.generateMissingAltText({ filename: `${'word-'.repeat(60)}x.png` }).length <= 125);
+});
+
 // --- Folder paths -----------------------------------------------------------
 await check('buildFolderPath product/category/brand/section shapes', () => {
   assert.equal(

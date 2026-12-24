@@ -347,6 +347,7 @@ export default function MediaManager() {
   const [moveIds, setMoveIds] = useState<number[] | null>(null);
   const [moveFolderId, setMoveFolderId] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const [fillingAlt, setFillingAlt] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<MediaFileItem | null>(null);
@@ -678,6 +679,58 @@ export default function MediaManager() {
     } else {
       adminAlert({ type: 'error', title: 'Could not save alt text', message: res.error || 'Not supported by the media API yet.' });
     }
+  };
+
+  /** Preview the missing-alt count, confirm, then write all of them. */
+  const askFillMissingAlt = async () => {
+    setFillingAlt(true);
+    const preview = await apiJson('/api/admin/media/fill-alt');
+    setFillingAlt(false);
+    if (!preview.ok) {
+      adminAlert({
+        type: 'error', title: 'Could not check missing alt text',
+        message: [preview.data.error, preview.data.hint].filter(Boolean).join(' '),
+      });
+      return;
+    }
+    const missing = num(preview.data.missing) ?? 0;
+    if (!missing) {
+      adminAlert({ type: 'success', title: 'No missing alt text', message: 'Every image already has alt text.' });
+      void loadStats();
+      return;
+    }
+    const samples = Array.isArray(preview.data.samples) ? preview.data.samples : [];
+    const sampleText = samples
+      .map((s: Raw) => `“${s.alt_text}”`)
+      .filter(Boolean)
+      .join(', ');
+    setConfirm({
+      title: 'Write missing alt text?',
+      message:
+        `${missing.toLocaleString()} image(s) have no alt text. Alt will be written from the linked ` +
+        `product (with brand/category), otherwise from the cleaned filename/folder. Existing alt ` +
+        `text is not changed.${sampleText ? ` Examples: ${sampleText}.` : ''}`,
+      confirmLabel: `Write ${missing.toLocaleString()} alt text`,
+      onConfirm: async () => {
+        setFillingAlt(true);
+        const res = await apiJson('/api/admin/media/fill-alt', jsonInit('POST', {}));
+        setFillingAlt(false);
+        if (res.ok) {
+          const updated = num(res.data.updated) ?? 0;
+          const remaining = num(res.data.remaining) ?? 0;
+          adminAlert({
+            type: 'success', title: 'Missing alt text written',
+            message: `${updated.toLocaleString()} image(s) updated${remaining ? `, ${remaining.toLocaleString()} still missing` : ''}.`,
+          });
+          void refresh();
+        } else {
+          adminAlert({
+            type: 'error', title: 'Could not write alt text',
+            message: [res.data.error, res.data.hint].filter(Boolean).join(' '),
+          });
+        }
+      },
+    });
   };
 
   const copyUrl = async (file: MediaFileItem) => {
@@ -1067,6 +1120,11 @@ export default function MediaManager() {
             </button>
             <button onClick={askCreateFolder} className={btn}>
               <FolderPlus className="w-4 h-4" /> New folder
+            </button>
+            <button onClick={() => void askFillMissingAlt()} className={btn} disabled={fillingAlt || inTrash}
+              title="Write alt text for every image that has none (from product, filename or folder)">
+              {fillingAlt ? <Loader2 className="w-4 h-4 animate-spin" /> : <Pencil className="w-4 h-4" />}
+              Write missing alt text{stats?.noAlt ? ` (${stats.noAlt.toLocaleString()})` : ''}
             </button>
             <span className="hidden xl:inline text-[11px] text-slate-400">or drag &amp; drop images anywhere here</span>
 

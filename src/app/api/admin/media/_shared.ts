@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { requireStaff } from '@/lib/auth';
 import { query, queryOrThrow } from '@/lib/db';
 import * as mediaLib from '@/lib/media';
+import { generateMissingAltText } from '@/lib/media-seo';
 import {
   canViewMedia,
   canUploadMedia,
@@ -1805,6 +1806,145 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
   };
 }
 
+// --- Missing alt text ----------------------------------------------------------
+
+export interface MissingAltFillResult {
+  missing: number;
+  updated: number;
+  productImagesUpdated: number;
+  remaining: number;
+  samples: Array<{ id: number; filename: string; alt_text: string; source: string }>;
+}
+
+/**
+ * Write alt text for every live media file whose alt is null/blank.
+ * Source priority (generateMissingAltText): linked product + brand/
+ * category, else cleaned filename, else folder. Existing alt is never
+ * overwritten — the UPDATE re-checks blankness, so a concurrent edit
+ * wins. Blank product_images.alt_text rows are filled from their own
+ * product name in the same run. dryRun returns the count + samples
+ * without writing (the Image Manager preview/confirm step).
+ */
+export async function fillMissingAltText(
+  schema: MediaSchema,
+  opts: { dryRun?: boolean } = {}
+): Promise<MissingAltFillResult> {
+  if (!schema.altCol) {
+    const err: any = new Error(
+      'Alt text cannot be stored yet: media_files has no alt_text column. ' +
+        'Run scripts/add-media-system.sql first, then restart.'
+    );
+    err.code = '42703';
+    throw err;
+  }
+  const altCol = schema.altCol;
+  const live = livePredicate(schema);
+  const missingPredicate = `(${altCol} IS NULL OR BTRIM(${altCol}) = '')`;
+  const optional = ['original_filename', 'seo_filename']
+    .filter((c) => schema.fileCols.has(c))
+    .map((c) => `mf.${c}`);
+  const rows = await queryOrThrow<any[]>(
+    `SELECT mf.id, mf.filename, mf.folder_id
+       ${optional.length ? `, ${optional.join(', ')}` : ''}
+       ${schema.folderPathCol ? `, mf.${schema.folderPathCol} AS folder_path` : ', NULL AS folder_path'}
+       ${schema.sectionCol ? `, mf.${schema.sectionCol} AS section` : ', NULL AS section'}
+     FROM media_files mf
+     WHERE ${live} AND ${missingPredicate}
+     ORDER BY mf.id ASC`
+  );
+  const [assoc, folders] = await Promise.all([productAssocMap(schema), allFolders(schema)]);
+  const pathMap = folderPathMap(folders);
+  const folderName = new Map(folders.map((f) => [Number(f.id), f.name]));
+  const planned = (rows || []).map((row) => {
+    const a = assoc.get(Number(row.id));
+    const alt = generateMissingAltText({
+      productName: a?.productName || null,
+      brandName: a?.brandName || null,
+      categoryName: a?.categoryName || null,
+      filename: row.filename,
+      originalFilename: row.original_filename || null,
+      seoFilename: row.seo_filename || null,
+      folderPath: row.folder_path || (row.folder_id ? pathMap.get(Number(row.folder_id)) : null),
+      folderName: row.folder_id ? folderName.get(Number(row.folder_id)) : null,
+      section: row.section || null,
+    });
+    return {
+      id: Number(row.id),
+      filename: String(row.filename || ''),
+      alt_text: alt.slice(0, 500),
+      source: a?.productName ? 'product' : 'filename/folder',
+    };
+  });
+  const samples = planned.slice(0, 5);
+  if (opts.dryRun || !planned.length) {
+    return {
+      missing: planned.length,
+      updated: 0,
+      productImagesUpdated: 0,
+      remaining: planned.length,
+      samples,
+    };
+  }
+
+  let updated = 0;
+  // Chunked VALUES update: one statement per 500 files, blankness
+  // re-checked so existing/concurrent alt text is never overwritten.
+  for (let i = 0; i < planned.length; i += 500) {
+    const chunk = planned.slice(i, i + 500);
+    const values = chunk.map(() => '(?::int, ?::text)').join(', ');
+    const params: any[] = [];
+    for (const item of chunk) params.push(item.id, item.alt_text);
+    const res: any = await queryOrThrow(
+      `UPDATE media_files mf
+          SET ${altCol} = v.alt_text
+              ${schema.updatedAtCol ? `, ${schema.updatedAtCol} = NOW()` : ''}
+         FROM (VALUES ${values}) AS v(id, alt_text)
+        WHERE mf.id = v.id AND ${live} AND (mf.${altCol} IS NULL OR BTRIM(mf.${altCol}) = '')`,
+      params
+    );
+    updated += Number(res?.affectedRows || 0);
+  }
+
+  // Product gallery rows carry their own alt_text; fill blanks from the
+  // owning product (brand/category only when not already in the name is
+  // approximated by prefix/suffix guards in SQL).
+  let productImagesUpdated = 0;
+  if (schema.tables.has('product_images') && schema.tables.has('products')) {
+    const res: any = await queryOrThrow(
+      `UPDATE product_images pi
+          SET alt_text = LEFT(BTRIM(
+            CASE
+              WHEN b.name IS NOT NULL AND p.name NOT ILIKE b.name || ' %'
+                THEN b.name || ' '
+              ELSE ''
+            END || p.name ||
+            CASE
+              WHEN c.name IS NOT NULL AND p.name NOT ILIKE '%' || c.name || '%'
+                THEN ' ' || c.name
+              ELSE ''
+            END
+          ), 255)
+         FROM products p
+         LEFT JOIN brands b ON b.id = p.brand_id
+         LEFT JOIN categories c ON c.id = p.category_id
+        WHERE pi.product_id = p.id
+          AND (pi.alt_text IS NULL OR BTRIM(pi.alt_text) = '')`
+    ).catch(() => null);
+    productImagesUpdated = Number(res?.affectedRows || 0);
+  }
+
+  const remainingRows = await queryOrThrow<any[]>(
+    `SELECT COUNT(*)::int AS c FROM media_files mf WHERE ${live} AND ${missingPredicate}`
+  );
+  return {
+    missing: planned.length,
+    updated,
+    productImagesUpdated,
+    remaining: Number(remainingRows?.[0]?.c || 0),
+    samples,
+  };
+}
+
 // --- Stats ---------------------------------------------------------------------
 
 export async function mediaStats(schema: MediaSchema) {
@@ -1832,6 +1972,9 @@ export async function mediaStats(schema: MediaSchema) {
          COALESCE(SUM(mf.size_bytes) FILTER (WHERE ${trashed}), 0) AS trash_bytes,
          COALESCE(AVG(mf.size_bytes) FILTER (WHERE ${live}), 0) AS avg_bytes,
          COUNT(*) FILTER (WHERE ${live} AND ${unusedSql}) AS unused_files,
+         ${schema.altCol
+           ? `COUNT(*) FILTER (WHERE ${live} AND (mf.${schema.altCol} IS NULL OR BTRIM(mf.${schema.altCol}) = '')) AS missing_alt,`
+           : `COUNT(*) FILTER (WHERE ${live}) AS missing_alt,`}
          COALESCE(SUM(mf.size_bytes) FILTER (WHERE ${live} AND ${unusedSql}), 0) AS unused_bytes
          ${schema.originalSizeCol ? `, COALESCE(SUM(mf.${schema.originalSizeCol}) FILTER (WHERE ${live}),0) AS original_bytes` : ', 0 AS original_bytes'}
        FROM media_files mf`
@@ -1918,12 +2061,12 @@ export async function mediaStats(schema: MediaSchema) {
     pending: Number((byStatus || []).find((r) => (r.status || 'pending') === 'pending')?.c || 0),
     failed: Number((byStatus || []).find((r) => r.status === 'failed')?.c || 0),
     unused: Number(t.unused_files || 0),
-    no_alt: libStats?.missingAltText ?? null,
+    no_alt: Number(t.missing_alt || 0),
     // MEDIA_SYSTEM.md §5.2 contract aliases
     files: Number(t.total_files || 0),
     trashed: Number(t.trash_files || 0),
     unreferenced_estimate: Number(t.unused_files || 0),
-    missing_alt_text: libStats?.missingAltText ?? null,
+    missing_alt_text: Number(t.missing_alt || 0),
     missing_seo_filename: libStats?.missingSeoFilename ?? null,
     schema_ready: libStats?.schemaReady ?? null,
     folders: folderCount,
