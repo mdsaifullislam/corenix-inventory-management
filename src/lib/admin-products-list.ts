@@ -92,7 +92,7 @@ const MISSING_DETAILS_SQL = `(
 const LIST_COLUMNS = `
   p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
   p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
-  p.discount_price, sp.special_price, p.stock_status, p.sync_with_inventory, p.status, p.is_featured,
+  p.discount_price, sp.special_price, p.stock_status, p.sync_with_inventory, p.custom_stock_qty, p.status, p.is_featured,
   p.is_hot, p.is_new, p.is_sale, p.is_pc_builder, p.created_at,
   COALESCE(p.views_count, 0) as views_count,
   b.name as brand_name, c.name as category_name,
@@ -127,8 +127,8 @@ function buildWhere(params: AdminProductListParams): { where: string; values: an
       const stockStatus =
         status === 'in_stock' ? 'In Stock' : status === 'out_of_stock' ? 'Out Of Stock' : status;
       if (STOCK_STATUSES.includes(stockStatus)) {
-        // Effective status: synced products filter by inventory-derived
-        // status, not synced by their manual status.
+        // Effective website status: synced products filter by the
+        // inventory-derived status, not synced by manual status.
         conditions.push(`${EFFECTIVE_STOCK_STATUS_SQL} = ?`);
         values.push(stockStatus);
       }

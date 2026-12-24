@@ -319,11 +319,13 @@ export function expandSerialField(serialField: string | null | undefined, quanti
 // ---------------------------------------------------------------------------
 // Stock / serial model (one physical unit, sellable once)
 //
-// Purchasing a product SYNCED with inventory automatically changes the
-// inventory number: branch quantity added, serials 'available', marked by
-// an inventory_transactions row (reference_type='other_house_purchase',
-// reference_id = purchase line id, quantity = units counted). Stock
-// report, storefront quantity and synced status reflect it immediately.
+// Purchasing from a house ALWAYS changes the internal inventory number,
+// synced with the website or not: branch quantity added, serials
+// 'available', marked by an inventory_transactions row
+// (reference_type='other_house_purchase', reference_id = purchase line
+// id, quantity = units counted). Stock report and admin stock reflect
+// it immediately; the website shows the updated number/status only for
+// products synced with the website (others show custom status/number).
 // The unit is listed once — as the regular product (POS other-house
 // listing skips inventory-counted lines) — and every sale path deducts
 // the inventory exactly once, flips the serial to 'sold' and flips the
@@ -331,12 +333,10 @@ export function expandSerialField(serialField: string | null | undefined, quanti
 // Deleting the purchase reverses the marker quantity; deleting a sale
 // restores what it deducted.
 //
-// A NOT-synced product's stock number is custom (set manually per
-// branch), so its purchase does NOT change inventory: serials stay
-// 'reserved' on the invoice line and the unit sells through the POS
-// other-house / partner-sale pickers, with no inventory deduction.
-// Same for lines with no catalogue product or addToInventory: false.
-// Payable/ledger tracking is identical in both cases.
+// Only lines with no catalogue product or addToInventory: false stay
+// out of inventory: serials stay 'reserved' on the invoice line and the
+// unit sells through the POS other-house / partner-sale pickers, with
+// no inventory deduction. Payable/ledger tracking is identical either way.
 // ---------------------------------------------------------------------------
 
 /** Error with an HTTP status, thrown inside stock transactions. */

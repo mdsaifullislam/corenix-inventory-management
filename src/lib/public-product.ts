@@ -32,5 +32,5 @@ export function stripProductCosts<T extends Record<string, any>>(products: T[]):
  * derives EMI from price); selecting it 500s every listing.
  */
 export const CARD_COLUMNS = `p.id, p.name, p.slug, p.sku, p.brand_id, p.category_id,
-              p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory, p.status,
+              p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory, p.custom_stock_qty, p.status,
               p.created_at`;

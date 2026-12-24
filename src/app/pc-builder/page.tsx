@@ -7,7 +7,7 @@ import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
-import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
+import { effectiveStockStatus, websiteStockQty } from '@/lib/inventory-sync-shared';
 import { amountInWords } from '@/lib/quote-config';
 import { useCart } from '@/context/CartContext';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
@@ -156,8 +156,8 @@ export default function PcBuilderPage() {
   // Helper: Strictly ensure only "In Stock" products can be added to PC Builder
   const isProductEligibleForPcBuilder = (p: any): boolean => {
     if (!p) return false;
-    // Effective status: synced derives from inventory, not synced
-    // (default) manual status governs even at 0 inventory.
+    // Effective website status: synced with website derives from real
+    // inventory, not synced (default) manual status governs.
     return effectiveStockStatus(p) === 'In Stock';
   };
 
@@ -1479,7 +1479,7 @@ export default function PcBuilderPage() {
                               ) : (
                                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                                  In Stock {p.total_stock ? `(${p.total_stock} Units)` : ''}
+                                  In Stock {(() => { const qty = websiteStockQty(p); return qty !== null && qty > 0 ? `(${qty} Units)` : ''; })()}
                                 </span>
                               )}
                             </div>

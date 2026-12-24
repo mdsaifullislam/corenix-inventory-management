@@ -8,7 +8,7 @@ import { getPcBuilderSlots } from '@/lib/pc-builder-config';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
-import { isInventorySynced } from '@/lib/inventory-sync-shared';
+import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-shared';
 import { fetchAdminProductList } from '@/lib/admin-products-list';
 import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { stripProductCosts } from '@/lib/public-product';
@@ -306,7 +306,7 @@ export async function GET(req: NextRequest) {
     const products = await query<any[]>(
       pcBuilderMode
         ? `SELECT p.id, p.name, p.slug, p.sku, p.model, p.category_id,
-                  p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory,
+                  p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory, p.custom_stock_qty,
                   p.is_pc_builder, p.pc_builder_component, p.warranty_period,
                   sp.special_price,
                   b.name as brand_name,
@@ -320,7 +320,7 @@ export async function GET(req: NextRequest) {
            WHERE ${conditions.join(' AND ')}
            ORDER BY p.id DESC LIMIT ${limit}`
         : `SELECT p.id, p.name, p.slug, p.sku, p.model, p.brand_id, p.category_id,
-                  p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory, p.status,
+                  p.selling_price, p.discount_price, p.stock_status, p.sync_with_inventory, p.custom_stock_qty, p.status,
                   p.is_pc_builder, p.pc_builder_component, p.warranty_period,
                   p.created_at, ${LIVE_SPECIAL_COLUMNS},
                   b.name as brand_name, b.slug as brand_slug,
@@ -373,6 +373,7 @@ export async function POST(req: NextRequest) {
       status = 'published',
       stock_status = 'In Stock',
       sync_with_inventory = false,
+      custom_stock_qty,
       purchase_cost,
       selling_price,
       discount_price,
@@ -428,6 +429,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Custom website stock number (shown only when not synced with
+    // website): blank = status only; otherwise a whole number >= 0.
+    const customStockQty = parseCustomStockQty(custom_stock_qty);
+    if (customStockQty === undefined) {
+      return NextResponse.json(
+        { error: 'Custom website stock number must be a whole number of 0 or more, or blank.' },
+        { status: 400 }
+      );
+    }
+
     const discountAmount = discount_price && discount_price < selling_price ? selling_price - discount_price : 0;
     const discountPercent = discount_price ? Math.round((discountAmount / selling_price) * 100) : 0;
 
@@ -468,11 +479,11 @@ export async function POST(req: NextRequest) {
     const pRes = await query<any>(
       `INSERT INTO products (
         name, slug, sku, model, barcode, mpn, brand_id, category_id, warranty_period, status, stock_status,
-        sync_with_inventory,
+        sync_with_inventory, custom_stock_qty,
         purchase_cost, avg_cost, selling_price, discount_price, min_selling_price,
         discount_amount, discount_percent, is_featured, is_hot, is_new, is_pc_builder,
         pc_builder_component, seo_score
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 92)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 92)`,
       [
         name,
         finalSlug,
@@ -486,6 +497,7 @@ export async function POST(req: NextRequest) {
         status || 'published',
         stock_status || 'In Stock',
         isInventorySynced(sync_with_inventory),
+        customStockQty,
         purchase_cost || 0,
         purchase_cost || 0,
         selling_price,

@@ -47,6 +47,7 @@ export interface ProductItem {
   total_stock?: number | null;
   stock_status?: string | null;
   sync_with_inventory?: boolean | number | string | null;
+  custom_stock_qty?: number | string | null;
   status?: string | null;
   seo_score?: number | null;
   is_featured?: number | boolean;
@@ -371,8 +372,10 @@ export default function ProductsManager({
     }
   };
 
-  // Toggle inventory sync (single row or bulk selection). Default is
-  // not synced; synced products derive In/Out of Stock from inventory.
+  // Toggle "Sync with website" (single row or bulk selection).
+  // Internal inventory always updates on purchase; synced = website
+  // shows real stock/status, not synced (default) = website shows
+  // manual status + custom stock number when set.
   const handleToggleInventorySync = async (ids: number[], sync: boolean) => {
     if (!ids.length) return;
     if (ids.length === 1) setUpdatingSyncId(ids[0]);
@@ -386,20 +389,20 @@ export default function ProductsManager({
         body: JSON.stringify({ ids, sync }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to update inventory sync');
+      if (!res.ok) throw new Error(data.error || 'Failed to update website sync');
       showToast(
         ids.length === 1
           ? sync
-            ? 'Synced — purchase auto-updates inventory, status follows stock quantity'
-            : 'Not synced — custom stock number, purchase will not change it'
-          : `${ids.length} products ${sync ? 'synced with inventory' : 'not synced (custom stock number)'}`
+            ? 'Synced with website — website now shows real stock quantity/status'
+            : 'Not synced — website shows manual status/custom number; internal inventory still updates on purchase'
+          : `${ids.length} products ${sync ? 'synced with website' : 'not synced (website shows manual status/custom number)'}`
       );
       if (stockFilter !== 'all') setRefreshKey(k => k + 1);
     } catch (err: any) {
       setProducts(prev =>
         prev.map(p => (ids.includes(p.id) ? { ...p, sync_with_inventory: previous.get(p.id) } : p))
       );
-      showToast('Error updating inventory sync: ' + err.message, 'error');
+      showToast('Error updating website sync: ' + err.message, 'error');
     } finally {
       setUpdatingSyncId(null);
       setBulkWorking(false);
@@ -948,16 +951,16 @@ export default function ProductsManager({
                 onClick={() => handleToggleInventorySync(selectedIds, true)}
                 disabled={bulkWorking}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
-                title="Synced: purchase automatically changes the inventory number; status follows quantity (0 = Out of Stock)"
+                title="Synced with website: website shows the real stock quantity/status automatically (0 = Out of Stock, above 0 = In Stock)"
               >
-                Sync with inventory
+                Sync with website
               </button>
               <button
                 type="button"
                 onClick={() => handleToggleInventorySync(selectedIds, false)}
                 disabled={bulkWorking}
                 className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
-                title="Not synced (default): custom stock number set manually; purchase does not change it"
+                title="Not synced (default): website shows manual status + custom stock number when set; internal inventory still updates on purchase"
               >
                 Not synced
               </button>
@@ -1080,7 +1083,7 @@ export default function ProductsManager({
                   <th className="py-2 px-2">Brand</th>
                   <th className="py-2 px-2 text-right whitespace-nowrap">Price</th>
                   <th className="py-2 px-2 text-center">Stock</th>
-                  <th className="py-2 px-2 text-center" title="Synced: purchase auto-updates inventory and status follows quantity. Not synced (default): custom stock number, purchase does not change it.">Inventory Sync</th>
+                  <th className="py-2 px-2 text-center" title="Synced: website shows real stock quantity/status. Not synced (default): website shows manual status + custom stock number when set. Internal inventory always updates on purchase.">Sync with website</th>
                   <th className="py-2 px-2 text-center">Actions</th>
                 </tr>
               </thead>
@@ -1168,7 +1171,7 @@ export default function ProductsManager({
                             value={effectiveStockStatus(p)}
                             onChange={e => handleUpdateStockStatus(p.id, e.target.value)}
                             disabled={updatingStockStatusId === p.id || isInventorySynced(p.sync_with_inventory)}
-                            title={isInventorySynced(p.sync_with_inventory) ? `Synced with inventory (manual status: ${p.stock_status || 'In Stock'})` : 'Change stock status'}
+                            title={isInventorySynced(p.sync_with_inventory) ? `Synced with website — status follows real inventory (manual status: ${p.stock_status || 'In Stock'})` : 'Change website stock status'}
                             className="w-full min-w-0 bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 appearance-none pr-4 cursor-pointer focus:outline-none disabled:opacity-50"
                           >
                             <option value="In Stock">In Stock</option>
@@ -1207,22 +1210,27 @@ export default function ProductsManager({
                         </span>
                       </td>
 
-                      {/* Total Stock */}
+                      {/* Total Stock — always the real internal inventory */}
                       <td className="py-2 px-2 text-center">
                         <span className={`whitespace-nowrap tabular-nums ${(p.total_stock || 0) > 0 ? 'text-slate-700 dark:text-slate-200' : 'font-semibold text-rose-600 dark:text-rose-400'}`}>
                           {p.total_stock || 0} units
                         </span>
+                        {!isInventorySynced(p.sync_with_inventory) && p.custom_stock_qty !== null && p.custom_stock_qty !== undefined && (
+                          <span className="block text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap" title="Custom stock number shown on the website (not synced)">
+                            Web: {p.custom_stock_qty}
+                          </span>
+                        )}
                       </td>
 
-                      {/* Inventory sync toggle (default: not synced) */}
+                      {/* Sync with website toggle (default: not synced) */}
                       <td className="py-2 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => handleToggleInventorySync([p.id], !isInventorySynced(p.sync_with_inventory))}
                           disabled={updatingSyncId === p.id}
                           title={isInventorySynced(p.sync_with_inventory)
-                            ? 'Synced: purchase automatically changes the inventory number; 0 = Out of Stock, above 0 = In Stock. Click to unsync (custom stock number).'
-                            : 'Not synced: custom stock number — purchase does not change it; set it manually in product edit. Click to sync with inventory.'}
+                            ? 'Synced with website: website shows real stock quantity/status (0 = Out of Stock, above 0 = In Stock). Click to unsync (website shows manual status/custom number).'
+                            : 'Not synced: website shows manual status + custom stock number when set; internal inventory still updates on purchase. Click to sync with website.'}
                           className={`whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
                             isInventorySynced(p.sync_with_inventory)
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'

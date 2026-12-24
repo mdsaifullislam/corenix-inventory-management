@@ -1,5 +1,6 @@
 /**
- * Unit tests for src/lib/inventory-sync-shared.ts (effective status).
+ * Unit tests for src/lib/inventory-sync-shared.ts (Sync with website:
+ * website status/quantity; purchase always updates internal stock).
  * Run: node src/lib/__tests__/run-inventory-sync-tests.mjs
  */
 import assert from 'node:assert';
@@ -18,7 +19,7 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { isInventorySynced, purchaseUpdatesInventory, effectiveStockStatus, EFFECTIVE_STOCK_STATUS_SQL, SELLABLE_STOCK_SQL } =
+const { isInventorySynced, purchaseUpdatesInventory, effectiveStockStatus, websiteStockQty, parseCustomStockQty, EFFECTIVE_STOCK_STATUS_SQL, SELLABLE_STOCK_SQL } =
   require(join(outDir, 'inventory-sync-shared.js'));
 
 let passed = 0;
@@ -53,13 +54,36 @@ check('turning sync off restores manual status', () => {
   assert.equal(effectiveStockStatus({ ...p, sync_with_inventory: true }), 'Out Of Stock');
   assert.equal(effectiveStockStatus({ ...p, sync_with_inventory: false }), 'Pre-Order');
 });
-check('purchase auto-updates inventory only when synced', () => {
-  assert.equal(purchaseUpdatesInventory(true), true);
-  assert.equal(purchaseUpdatesInventory(1), true);
-  assert.equal(purchaseUpdatesInventory('t'), true);
+check('purchase ALWAYS updates internal inventory, synced or not', () => {
+  for (const v of [true, 1, 't', undefined, null, false, 0, '0', 'f'])
+    assert.equal(purchaseUpdatesInventory(v), true);
 });
-check('not synced: purchase leaves custom stock number untouched', () => {
-  for (const v of [undefined, null, false, 0, '0', 'f']) assert.equal(purchaseUpdatesInventory(v), false);
+check('websiteStockQty synced: real inventory quantity', () => {
+  assert.equal(websiteStockQty({ sync_with_inventory: true, total_stock: 7, custom_stock_qty: 99 }), 7);
+  assert.equal(websiteStockQty({ sync_with_inventory: true, availableQty: 3, total_stock: 7 }), 3);
+  assert.equal(websiteStockQty({ sync_with_inventory: true, total_stock: 0 }), 0);
+  assert.equal(websiteStockQty({ sync_with_inventory: true, total_stock: -2 }), 0);
+  assert.equal(websiteStockQty({ sync_with_inventory: true }), 0);
+});
+check('websiteStockQty not synced: custom number when set (0 counts)', () => {
+  assert.equal(websiteStockQty({ sync_with_inventory: false, total_stock: 50, custom_stock_qty: 5 }), 5);
+  assert.equal(websiteStockQty({ total_stock: 50, custom_stock_qty: 0 }), 0);
+  assert.equal(websiteStockQty({ total_stock: 50, custom_stock_qty: '12' }), 12);
+});
+check('websiteStockQty not synced, no custom: null (status only, no fake number)', () => {
+  assert.equal(websiteStockQty({ sync_with_inventory: false, total_stock: 50 }), null);
+  assert.equal(websiteStockQty({ sync_with_inventory: false, total_stock: 50, custom_stock_qty: null }), null);
+  assert.equal(websiteStockQty({ sync_with_inventory: false, total_stock: 50, custom_stock_qty: '' }), null);
+});
+check('parseCustomStockQty validation', () => {
+  assert.equal(parseCustomStockQty(null), null);
+  assert.equal(parseCustomStockQty(undefined), null);
+  assert.equal(parseCustomStockQty(''), null);
+  assert.equal(parseCustomStockQty('  '), null);
+  assert.equal(parseCustomStockQty(0), 0);
+  assert.equal(parseCustomStockQty('42'), 42);
+  for (const v of [-1, 1.5, '1.5', '-3', 'abc', true, {}, 2147483648])
+    assert.equal(parseCustomStockQty(v), undefined);
 });
 check('SQL mirror references sync flag, sellable stock, RMA exclusion', () => {
   assert.ok(EFFECTIVE_STOCK_STATUS_SQL.includes('p.sync_with_inventory'));

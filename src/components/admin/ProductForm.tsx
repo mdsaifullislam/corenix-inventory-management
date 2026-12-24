@@ -175,6 +175,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
     status: 'published',
     stock_status: 'In Stock',
     sync_with_inventory: false,
+    custom_stock_qty: '' as string | number,
     is_featured: false,
     is_hot: false,
     is_new: false,
@@ -667,6 +668,11 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         status: formData.status || 'published',
         stock_status: formData.stock_status || 'In Stock',
         sync_with_inventory: Boolean(formData.sync_with_inventory),
+        // Blank = website shows manual status only (when not synced).
+        custom_stock_qty:
+          formData.custom_stock_qty === '' || formData.custom_stock_qty === null || formData.custom_stock_qty === undefined
+            ? null
+            : Number(formData.custom_stock_qty),
         purchase_cost: Number(formData.purchase_cost),
         selling_price: Number(formData.selling_price),
         discount_price: Number(formData.discount_price),
@@ -949,14 +955,31 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     className="mt-0.5 rounded text-brand-500"
                   />
                   <span className="text-slate-300">
-                    <span className="font-semibold">Sync with inventory</span>
+                    <span className="font-semibold">Sync with website</span>
                     <span className="block text-xs text-slate-500 mt-0.5">
                       {formData.sync_with_inventory
-                        ? 'Synced: purchasing this product automatically changes the inventory number, and status follows inventory — 0 units = Out of Stock, above 0 = In Stock. The manual status above is kept and returns when sync is turned off.'
-                        : 'Not synced (default): custom stock number — purchasing does not change it. Set the stock number yourself per branch in the Inventory tab, and the manual status above governs, even when inventory is 0.'}
+                        ? 'Synced: the website shows the real stock quantity/status automatically — 0 units = Out of Stock, above 0 = In Stock. Purchasing always updates internal inventory. The manual status above is kept and returns when sync is turned off.'
+                        : 'Not synced (default): the website shows the manual status above plus your custom stock number below when set. Purchasing still always updates internal inventory (admin/stock report stay real) — it just is not shown on the website.'}
                     </span>
                   </span>
                 </label>
+                {!formData.sync_with_inventory && (
+                  <div className="mt-3">
+                    <label className="block text-slate-400 mb-1 font-semibold">Custom website stock number (optional)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={formData.custom_stock_qty ?? ''}
+                      onChange={(e) => handleChange('custom_stock_qty', e.target.value)}
+                      placeholder="Leave blank to show status only"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono placeholder:text-slate-600 focus:outline-none focus:border-brand-500"
+                    />
+                    <span className="block text-xs text-slate-500 mt-1">
+                      Shown on the website instead of real inventory while not synced. Blank = status only, no number.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-2 flex items-center gap-6 pt-2 flex-wrap">
@@ -1313,9 +1336,10 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               5. Multi-Branch Location Stock
             </h3>
             <p className="text-slate-400">
-              {formData.sync_with_inventory
-                ? 'Synced with inventory: purchasing this product automatically changes these numbers. Edit here only to correct them.'
-                : 'Not synced: this is your custom stock number. Purchasing does not change it — set the quantity for each branch yourself, and this number is what shows.'}
+              Internal stock always updates on purchase, synced or not — these are the real
+              branch numbers admin and the stock report use. The website shows them only when
+              &ldquo;Sync with website&rdquo; is on; when off, the website shows the manual status
+              plus the custom website stock number instead. Edit here only to correct them.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">

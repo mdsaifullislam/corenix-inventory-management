@@ -8,7 +8,7 @@ import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
 import { stripProductCost } from '@/lib/public-product';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
-import { isInventorySynced } from '@/lib/inventory-sync-shared';
+import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-shared';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -248,7 +248,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'Invalid product ID' }, { status: 400 });
     }
     await ensureInventorySyncColumn();
-    const existingProduct = await queryOne<any>(`SELECT slug FROM products WHERE id = ?`, [productId]);
+    const existingProduct = await queryOne<any>(`SELECT slug, custom_stock_qty FROM products WHERE id = ?`, [productId]);
 
     const body = await req.json();
     const {
@@ -264,6 +264,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       status,
       stock_status,
       sync_with_inventory,
+      custom_stock_qty,
       purchase_cost,
       selling_price,
       discount_price,
@@ -284,6 +285,19 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       meta_desc,
       focus_keyword,
     } = body;
+
+    // Custom website stock number (shown only when not synced with
+    // website): blank = status only; whole number >= 0 otherwise.
+    // Absent from the payload = keep the stored value.
+    const customStockQty = 'custom_stock_qty' in body
+      ? parseCustomStockQty(custom_stock_qty)
+      : (existingProduct?.custom_stock_qty ?? null);
+    if (customStockQty === undefined) {
+      return NextResponse.json(
+        { error: 'Custom website stock number must be a whole number of 0 or more, or blank.' },
+        { status: 400 }
+      );
+    }
 
     const discountAmount = discount_price && Number(discount_price) < Number(selling_price) ? Number(selling_price) - Number(discount_price) : 0;
     const discountPercent = discount_price && Number(selling_price) > 0 ? Math.round((discountAmount / Number(selling_price)) * 100) : 0;
@@ -371,6 +385,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
         status = ?,
         stock_status = ?,
         sync_with_inventory = ?,
+        custom_stock_qty = ?,
         purchase_cost = ?,
         selling_price = ?,
         discount_price = ?,
@@ -396,6 +411,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
         status || 'published',
         stock_status || 'In Stock',
         isInventorySynced(sync_with_inventory),
+        customStockQty,
         purchase_cost || 0,
         selling_price || 0,
         discount_price || null,
@@ -753,7 +769,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     const body = await req.json();
-    const allowedFields = ['is_featured', 'is_hot', 'is_new', 'is_sale', 'is_pc_builder', 'status', 'stock_status', 'sync_with_inventory', 'selling_price', 'discount_price'];
+    const allowedFields = ['is_featured', 'is_hot', 'is_new', 'is_sale', 'is_pc_builder', 'status', 'stock_status', 'sync_with_inventory', 'custom_stock_qty', 'selling_price', 'discount_price'];
     const updates: string[] = [];
     const values: any[] = [];
 
@@ -761,6 +777,19 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       if (field in body) {
         updates.push(`\`${field}\` = ?`);
         const val = body[field];
+        if (field === 'custom_stock_qty') {
+          // Custom website stock number: blank/null clears it (status
+          // only); otherwise a whole number >= 0.
+          const parsed = parseCustomStockQty(val);
+          if (parsed === undefined) {
+            return NextResponse.json(
+              { error: 'Custom website stock number must be a whole number of 0 or more, or blank.' },
+              { status: 400 }
+            );
+          }
+          values.push(parsed);
+          continue;
+        }
         // sync_with_inventory is a real BOOLEAN column; the legacy
         // smallint flags take 1/0.
         values.push(field === 'sync_with_inventory' ? isInventorySynced(val) : typeof val === 'boolean' ? (val ? 1 : 0) : val);
@@ -771,7 +800,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: 'No valid fields provided for update' }, { status: 400 });
     }
 
-    if ('sync_with_inventory' in body) await ensureInventorySyncColumn();
+    if ('sync_with_inventory' in body || 'custom_stock_qty' in body) await ensureInventorySyncColumn();
     updates.push('`updated_at` = NOW()');
     values.push(productId);
 

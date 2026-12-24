@@ -7,10 +7,12 @@ import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { logAudit } from '@/lib/audit';
 
 /**
- * Toggle per-product inventory sync (single or bulk).
+ * Toggle per-product "Sync with website" (single or bulk).
  * POST { ids: number[], sync: boolean }
- * Default is not synced; synced products derive In/Out of Stock from
- * sellable inventory. Manual stock_status is never overwritten.
+ * Internal inventory always updates on purchase either way. Synced:
+ * website shows real stock quantity/status. Not synced (default):
+ * website shows manual stock_status + custom_stock_qty when set.
+ * Manual stock_status/custom number are never overwritten.
  */
 export async function POST(req: NextRequest) {
   const user = await requireStaff();
@@ -39,7 +41,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error:
-            'Inventory sync column is not ready yet. Run .\\scripts\\run-sql.ps1 scripts\\add-inventory-sync.sql as postgres, then restart.',
+            'Website sync columns are not ready yet. Run .\\scripts\\run-sql.ps1 scripts\\add-inventory-sync.sql as postgres, then restart.',
         },
         { status: 503 }
       );
@@ -55,7 +57,7 @@ export async function POST(req: NextRequest) {
     );
     await logAudit({
       module: 'Catalogue',
-      action: body.sync ? 'Inventory Sync On' : 'Inventory Sync Off',
+      action: body.sync ? 'Sync with Website On' : 'Sync with Website Off',
       recordId: ids.length === 1 ? Number(ids[0]) : null,
       newData: { ids, sync: body.sync },
     }).catch(() => undefined);
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
       })),
     });
   } catch (error: any) {
-    console.error('Inventory sync toggle error:', error);
+    console.error('Website sync toggle error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Server error' },
       { status: 500 }

@@ -261,12 +261,16 @@ export function ensurePerfIndexes() {
   })();
 }
 ensurePerfIndexes();
-// Per-product inventory sync opt-in column (default FALSE = not
-// synced). Attempted once at startup; catalog-checked, warns once
+// Per-product "Sync with website" columns (sync_with_inventory
+// default FALSE = not synced; custom_stock_qty NULL = manual status
+// only). Attempted once at startup; catalog-checked, warns once
 // with the script hint if the app user cannot ALTER products.
 void ensureSchema(
   'inventory-sync',
-  ['ALTER TABLE products ADD COLUMN IF NOT EXISTS sync_with_inventory BOOLEAN NOT NULL DEFAULT FALSE'],
+  [
+    'ALTER TABLE products ADD COLUMN IF NOT EXISTS sync_with_inventory BOOLEAN NOT NULL DEFAULT FALSE',
+    'ALTER TABLE products ADD COLUMN IF NOT EXISTS custom_stock_qty INTEGER',
+  ],
   { scriptHint: 'run .\scripts\run-sql.ps1 scripts\add-inventory-sync.sql as postgres, then restart' }
 );
 

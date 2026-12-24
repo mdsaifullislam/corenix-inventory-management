@@ -19,7 +19,7 @@ import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { isOfferUpcoming } from '@/lib/offer-sections';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
-import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
+import { effectiveStockStatus, isInventorySynced, websiteStockQty } from '@/lib/inventory-sync-shared';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
@@ -128,12 +128,22 @@ export default async function ProductDetailPage({ params }: Props) {
   // One derived status for the Status pill and the price area, so the two
   // can never disagree: no usable price is Call for Price whatever the
   // stock status says (same rule as the buy buttons).
-  // Synced: inventory decides In/Out. Not synced (default): manual
-  // status governs even at 0 inventory. No price is always Call.
+  // Synced with website: real inventory decides In/Out and the
+  // quantity shown. Not synced (default): website shows the manual
+  // status + custom stock number when set, even though internal
+  // inventory keeps changing. No price is always Call.
+  const syncedWithWebsite = isInventorySynced(product.sync_with_inventory);
   const effectiveStatus = effectiveStockStatus({
     stock_status: product.stock_status,
     sync_with_inventory: product.sync_with_inventory,
     availableQty: totalAvailableStock,
+  });
+  // Quantity the website may show: real when synced, custom when not
+  // synced and set, null = status text only (no fake number).
+  const websiteQty = websiteStockQty({
+    sync_with_inventory: product.sync_with_inventory,
+    availableQty: totalAvailableStock,
+    custom_stock_qty: product.custom_stock_qty,
   });
   const derivedStatus =
     currentPrice <= 0 || effectiveStatus === 'Call for Price'
@@ -445,21 +455,32 @@ export default async function ProductDetailPage({ params }: Props) {
               </div>
             </div>
 
-            {/* Branch Inventory */}
-            {inventory.length > 0 && (
+            {/* Branch availability. Synced with website: real branch
+                numbers. Not synced: only the manual status / custom
+                number — real branch inventory stays internal. */}
+            {(inventory.length > 0 || websiteQty !== null) && (
               <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
                 <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Live Branch Availability
+                    {syncedWithWebsite ? 'Live Branch Availability' : 'Availability'}
                   </h3>
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${
-                    totalAvailableStock > 0
+                    effectiveStatus === 'In Stock'
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                      : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
+                      : effectiveStatus === 'Out Of Stock'
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                   }`}>
-                    {totalAvailableStock > 0 ? `${totalAvailableStock} units available` : 'Out of Stock'}
+                    {websiteQty !== null
+                      ? websiteQty > 0
+                        ? `${websiteQty} units available`
+                        : syncedWithWebsite
+                          ? 'Out of Stock'
+                          : `0 units available`
+                      : derivedStatus}
                   </span>
                 </div>
+                {syncedWithWebsite && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {inventory.map((inv) => {
                     const avail = Math.max(0, inv.quantity - inv.reserved_qty);
@@ -473,6 +494,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
             {/* FAQs */}

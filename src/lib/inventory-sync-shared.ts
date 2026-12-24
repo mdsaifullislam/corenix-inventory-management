@@ -1,23 +1,27 @@
 /**
- * Per-product inventory sync — pure rules shared by server SQL and
- * client components.
+ * Per-product "Sync with website" — pure rules shared by server SQL
+ * and client components. (The DB column keeps its original name,
+ * products.sync_with_inventory.)
  *
- * Default is NOT synced: the manual stock_status (In Stock / Out Of
- * Stock / Pre-Order / Up Coming / 2-3 Days / Call for Price) governs
- * everywhere, even when inventory quantity is 0.
+ * Internal inventory is ALWAYS real: a house purchase always updates
+ * the internal inventory quantity, synced or not, and admin / stock
+ * report always show that real inventory. The toggle only controls
+ * what the WEBSITE shows:
  *
- * When a product is synced with inventory, its effective status is
- * derived from sellable available quantity (quantity - reserved_qty,
- * RMA hub excluded): 0 (or less) -> Out Of Stock, > 0 -> In Stock.
- * The manual stock_status is never overwritten, so turning sync off
- * restores exactly the manual status.
+ * - Synced with website: the website shows the updated real stock —
+ *   quantity and status follow sellable inventory (quantity -
+ *   reserved_qty, RMA hub excluded): 0 (or less) -> Out Of Stock,
+ *   > 0 -> In Stock.
+ * - Not synced (default): the website shows the custom/manual
+ *   stock_status (In Stock / Out Of Stock / Pre-Order / Up Coming /
+ *   2-3 Days / Call for Price) and, when set, the custom website
+ *   stock number (products.custom_stock_qty) — even though internal
+ *   inventory keeps changing underneath. Blank custom number = the
+ *   website shows the manual status only, no quantity.
  *
- * Purchase rule (Saiful, 2026-12-24): buying a SYNCED product
- * automatically changes the inventory number (partner purchase and
- * distributor PO receiving add branch quantity). Buying a NOT-synced
- * product never auto-changes the inventory number — the stock number
- * is custom, set manually per branch in the product edit Inventory
- * tab, and that manual number is what shows.
+ * The manual stock_status and custom number are never overwritten by
+ * syncing, so turning sync off restores exactly the manual website
+ * status/number.
  */
 
 export type SyncFlag = boolean | number | string | null | undefined;
@@ -27,12 +31,15 @@ export function isInventorySynced(value: SyncFlag): boolean {
 }
 
 /**
- * Does a purchase of this product automatically change the inventory
- * number? Only when synced. Not synced = custom stock number, set
- * manually; a purchase must not touch it.
+ * Does a house purchase update the internal inventory? ALWAYS —
+ * synced or not. The toggle only decides what the website shows.
+ *
+ * @deprecated Kept returning true so existing purchase callers keep
+ * working while they drop the check; new code should not branch on
+ * the sync flag for purchases at all.
  */
-export function purchaseUpdatesInventory(value: SyncFlag): boolean {
-  return isInventorySynced(value);
+export function purchaseUpdatesInventory(_value?: SyncFlag): boolean {
+  return true;
 }
 
 export interface StockStatusInput {
@@ -41,9 +48,15 @@ export interface StockStatusInput {
   /** Sellable available units (total_stock from listing queries). */
   total_stock?: number | string | null;
   availableQty?: number | string | null;
+  /** Custom website stock number shown when not synced (null = none). */
+  custom_stock_qty?: number | string | null;
 }
 
-/** Effective stock status: synced derives from inventory, else manual. */
+/**
+ * Effective WEBSITE stock status: synced derives from real inventory,
+ * not synced shows the manual status. (Admin/stock report use real
+ * inventory directly, never this.)
+ */
 export function effectiveStockStatus(product: StockStatusInput): string {
   if (isInventorySynced(product.sync_with_inventory)) {
     const qty = Number(product.availableQty ?? product.total_stock ?? 0) || 0;
@@ -53,14 +66,53 @@ export function effectiveStockStatus(product: StockStatusInput): string {
 }
 
 /**
+ * Stock quantity the WEBSITE may show, or null when no number should
+ * be shown (not synced and no custom number set — status text only,
+ * never a fake number). Synced: real sellable inventory (never
+ * negative). Not synced: the custom website stock number if set
+ * (0 counts as set), else null.
+ */
+export function websiteStockQty(product: StockStatusInput): number | null {
+  if (isInventorySynced(product.sync_with_inventory)) {
+    const qty = Number(product.availableQty ?? product.total_stock ?? 0) || 0;
+    return Math.max(0, qty);
+  }
+  const custom = parseCustomStockQty(product.custom_stock_qty);
+  return custom === undefined ? null : custom;
+}
+
+/**
+ * Validate a custom website stock number from an API/form payload.
+ * Blank / null / undefined -> null (status only). A whole number
+ * >= 0 (number or digit string) -> that number. Anything else
+ * (negative, fractional, non-numeric, beyond INTEGER) -> undefined,
+ * which callers treat as a validation error.
+ */
+export function parseCustomStockQty(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') return null;
+    if (!/^\d+$/.test(trimmed)) return undefined;
+    value = Number(trimmed);
+  }
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 2147483647) {
+    return undefined;
+  }
+  return value;
+}
+
+/**
  * SQL: sellable available units for product alias `p` — quantity minus
- * reserved, RMA hub (branch 4) excluded, never null. Use as total_stock
- * so synced status and displayed stock agree.
+ * reserved, RMA hub (branch 4) excluded, never null. This is the real
+ * internal inventory; use as total_stock so a synced product's website
+ * status and displayed quantity agree.
  */
 export const SELLABLE_STOCK_SQL = `(SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4)`;
 
 /**
- * SQL mirror of effectiveStockStatus for product alias `p`.
- * Requires products.sync_with_inventory to exist (ensure first).
+ * SQL mirror of effectiveStockStatus (website status) for product
+ * alias `p`. Requires products.sync_with_inventory to exist (ensure
+ * first).
  */
 export const EFFECTIVE_STOCK_STATUS_SQL = `CASE WHEN p.sync_with_inventory THEN CASE WHEN ${SELLABLE_STOCK_SQL} > 0 THEN 'In Stock' ELSE 'Out Of Stock' END ELSE p.stock_status END`;

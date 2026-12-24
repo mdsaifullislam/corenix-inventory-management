@@ -1,9 +1,14 @@
 import { ensureSchema } from './db';
 
 /**
- * products.sync_with_inventory — per-product opt-in (default FALSE =
- * not synced, manual stock_status governs). Verified absent from the
- * Dec-3 dump products schema, so it is added here.
+ * "Sync with website" columns on products:
+ * - sync_with_inventory BOOLEAN (default FALSE = not synced: website
+ *   shows the manual stock_status + custom_stock_qty when set)
+ * - custom_stock_qty INTEGER NULL (no default; NULL = website shows
+ *   the manual status only, no quantity)
+ * Internal inventory always updates on purchase either way; these
+ * columns only control what the website shows. Verified absent from
+ * the Dec-3 dump products schema, so they are added here.
  *
  * Catalog-checked best-effort ensure (ensureSchema): on Saiful's laptop
  * products is owned by postgres, so ALTER as the app user may be
@@ -17,6 +22,7 @@ export function ensureInventorySyncColumn(): Promise<boolean> {
     'inventory-sync',
     [
       `ALTER TABLE products ADD COLUMN IF NOT EXISTS sync_with_inventory BOOLEAN NOT NULL DEFAULT FALSE`,
+      `ALTER TABLE products ADD COLUMN IF NOT EXISTS custom_stock_qty INTEGER`,
     ],
     {
       scriptHint:
