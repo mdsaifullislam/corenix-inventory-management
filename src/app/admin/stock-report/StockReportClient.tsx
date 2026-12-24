@@ -483,8 +483,22 @@ export default function StockReportClient() {
                               </tr>
                               {brand.rows.map((row) => {
                                 rowIndex += 1;
-                                const shownSerials = row.serials.slice(0, PREVIEW_SERIALS);
-                                const extraSerials = row.serials.length - shownSerials.length;
+                                // All Branches: label serials by the branch
+                                // each unit sits in, capped across branches.
+                                // Single branch: plain list, no label needed.
+                                let serialBudget = PREVIEW_SERIALS;
+                                const shownBranchSerials = (row.serialsByBranch || [])
+                                  .map((g) => {
+                                    const shown = g.serials.slice(0, Math.max(0, serialBudget));
+                                    serialBudget -= shown.length;
+                                    return { branchName: g.branchName, shown };
+                                  })
+                                  .filter((g) => g.shown.length > 0);
+                                const shownCount = shownBranchSerials.reduce(
+                                  (a, g) => a + g.shown.length,
+                                  0
+                                );
+                                const extraSerials = row.serials.length - shownCount;
                                 return (
                                   <tr key={row.id} className="border-t align-top" style={{ borderColor: 'var(--pa-border)', color: 'var(--pa-text)' }}>
                                     <td className="px-3 py-2 text-center opacity-60 paces-tabular">{rowIndex}</td>
@@ -498,9 +512,21 @@ export default function StockReportClient() {
                                       )}
                                     </td>
                                     {includeSerials && (
-                                      <td className="px-3 py-2 text-xs break-words max-w-[300px]">
+                                      <td className="px-3 py-2 text-xs break-words max-w-[320px]">
                                         {row.serials.length ? (
-                                          <>{shownSerials.join(', ')}{extraSerials > 0 && <span className="opacity-60">, +{extraSerials} more</span>}</>
+                                          <>
+                                            {shownBranchSerials.map((g, gi) => (
+                                              <div key={gi} className={gi > 0 ? 'mt-1' : undefined}>
+                                                {!branchId && (
+                                                  <span className="font-semibold">{g.branchName}: </span>
+                                                )}
+                                                {g.shown.join(', ')}
+                                                {gi === shownBranchSerials.length - 1 && extraSerials > 0 && (
+                                                  <span className="opacity-60">, +{extraSerials} more</span>
+                                                )}
+                                              </div>
+                                            ))}
+                                          </>
                                         ) : (<span className="opacity-50">—</span>)}
                                       </td>
                                     )}

@@ -5,6 +5,7 @@ import type { StockPdfCategory, StockReportPdfData } from '@/components/pdf/Stoc
 import {
   fetchStockReport,
   fetchStockReportLabels,
+  formatSerialsByBranch,
   groupStockReportRows,
   parseStockReportParams,
   STOCK_FILTER_LABELS,
@@ -121,12 +122,14 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
       year: 'numeric',
     })}, ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 
-    const serialCell = (row: StockReportRow) => {
-      if (!row.serials.length) return '—';
-      const shown = row.serials.slice(0, STOCK_REPORT_MAX_SERIALS_PER_PRODUCT);
-      const extra = row.serials.length - shown.length;
-      return shown.join(', ') + (extra > 0 ? `, +${extra} more` : '');
-    };
+    // All Branches: one labelled line per branch so it is clear which
+    // serial sits in which branch. Single branch: plain list (the
+    // header already names the branch).
+    const serialCell = (row: StockReportRow) =>
+      formatSerialsByBranch(row.serialsByBranch, {
+        maxSerials: STOCK_REPORT_MAX_SERIALS_PER_PRODUCT,
+        labelBranches: !params.branchId,
+      });
 
     // Root -> item category -> brand grouping, shared with the
     // preview (e.g. Accessories -> Keyboard -> Logitech). Selecting
@@ -171,7 +174,9 @@ async function buildStockReportPdf(body: any): Promise<{ buffer: Buffer; filenam
     ];
     if (includeSerials) {
       notes.push(
-        `Serial numbers are available units only, branch-filtered when a branch is selected; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
+        params.branchId
+          ? `Serial numbers are available units in the selected branch only; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
+          : `Serial numbers are available units only, grouped by the branch each unit sits in; max ${STOCK_REPORT_MAX_SERIALS_PER_PRODUCT} printed per product.`
       );
     }
     if (report.truncated) {

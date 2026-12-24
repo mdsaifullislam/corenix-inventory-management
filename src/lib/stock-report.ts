@@ -1,10 +1,17 @@
 import { query } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { availableQtySql, minStockLevelSql, RMA_BRANCH_ID } from '@/lib/branch-stock';
-import { findBrandCategoryIds, sortStockReportRows } from '@/lib/stock-report-grouping';
+import {
+  findBrandCategoryIds,
+  groupSerialsByBranch,
+  sortStockReportRows,
+  type StockSerialBranchGroup,
+} from '@/lib/stock-report-grouping';
 
 export {
   findBrandCategoryIds,
+  formatSerialsByBranch,
+  groupSerialsByBranch,
   groupStockReportRows,
   sortStockReportRows,
 } from '@/lib/stock-report-grouping';
@@ -12,6 +19,7 @@ export type {
   StockBrandGroup,
   StockCategoryGroup,
   StockItemCategoryGroup,
+  StockSerialBranchGroup,
 } from '@/lib/stock-report-grouping';
 
 /**
@@ -39,7 +47,10 @@ export type {
  * - Unit price = effectivePrice(selling, discount) — the store-wide
  *   price rule. Stock value uses that; cost value uses purchase_cost.
  * - Serials = product_serials with status 'available' (branch-filtered
- *   when a branch is selected), fetched in one array-parameter query.
+ *   when a branch is selected), fetched in one array-parameter query
+ *   joined to branches so All Branches can label which serial sits in
+ *   which branch. The RMA hub is excluded in All Branches mode, same
+ *   as quantity, so serials stay consistent with qty.
  */
 
 export type StockFilter = 'all' | 'in' | 'out' | 'low';
@@ -80,7 +91,10 @@ export interface StockReportRow {
   value: number;
   /** qty * costPrice */
   costValue: number;
+  /** Flat available serials (all shown branches), branch order. */
   serials: string[];
+  /** Same serials grouped by the branch each unit sits in. */
+  serialsByBranch: StockSerialBranchGroup[];
   serialCount: number;
 }
 
@@ -278,6 +292,7 @@ export async function fetchStockReport(
       value: qty * unitPrice,
       costValue: qty * costPrice,
       serials: [],
+      serialsByBranch: [],
       serialCount: 0,
     };
   });
@@ -291,23 +306,43 @@ export async function fetchStockReport(
     // IN (...) round-trips. Uses idx_serials_product_status.
     const byId = new Map(rows.map((r) => [r.id, r]));
     const serialParams: any[] = [rows.map((r) => r.id)];
-    let branchClause = `AND branch_id <> ${RMA_BRANCH_ID}`;
+    let branchClause = `AND ps.branch_id <> ${RMA_BRANCH_ID}`;
     if (params.branchId) {
-      branchClause = 'AND branch_id = ?';
+      branchClause = 'AND ps.branch_id = ?';
       serialParams.push(params.branchId);
     }
+    // Join branches so All Branches can label each serial with the
+    // branch it sits in; a serial whose branch row is missing still
+    // shows, labelled by branch id, never silently dropped.
     const serialRows = await query<any[]>(
-      `SELECT product_id, serial_number
-       FROM product_serials
-       WHERE status = 'available' AND product_id = ANY(?::int[]) ${branchClause}
-       ORDER BY product_id ASC, serial_number ASC`,
+      `SELECT ps.product_id, ps.serial_number, ps.branch_id,
+              COALESCE(b.name, 'Branch ' || ps.branch_id::text) AS branch_name
+       FROM product_serials ps
+       LEFT JOIN branches b ON b.id = ps.branch_id
+       WHERE ps.status = 'available' AND ps.product_id = ANY(?::int[]) ${branchClause}
+       ORDER BY ps.product_id ASC, ps.branch_id ASC, ps.serial_number ASC`,
       serialParams
     );
+    const entriesByProduct = new Map<
+      number,
+      { branchId: number | null; branchName: string; serial: string }[]
+    >();
     for (const s of serialRows) {
-      const row = byId.get(Number(s.product_id));
-      if (row && s.serial_number) row.serials.push(String(s.serial_number));
+      if (!s.serial_number) continue;
+      const productId = Number(s.product_id);
+      const list = entriesByProduct.get(productId) || [];
+      list.push({
+        branchId: s.branch_id != null ? Number(s.branch_id) : null,
+        branchName: s.branch_name || 'Unknown branch',
+        serial: String(s.serial_number),
+      });
+      entriesByProduct.set(productId, list);
     }
-    for (const row of rows) row.serialCount = row.serials.length;
+    for (const row of rows) {
+      row.serialsByBranch = groupSerialsByBranch(entriesByProduct.get(row.id) || []);
+      row.serials = row.serialsByBranch.flatMap((g) => g.serials);
+      row.serialCount = row.serials.length;
+    }
   }
 
   const summary: StockReportSummary = {

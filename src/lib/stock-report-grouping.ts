@@ -279,3 +279,67 @@ export function findBrandCategoryIds(
   }
   return result;
 }
+
+/**
+ * Serials grouped by the branch each unit sits in. When All Branches
+ * is selected the report must say which serial is in which branch
+ * (Saiful), e.g.:
+ *   Shop 1 Uttara Flagship: SN1, SN2
+ *   Shop 2 Dhanmondi: SN3
+ * A single selected branch needs no label — every serial is there.
+ */
+export interface StockSerialBranchGroup {
+  branchId: number | null;
+  branchName: string;
+  serials: string[];
+}
+
+/** Group flat {branch, serial} entries, branches in id order. */
+export function groupSerialsByBranch(
+  entries: { branchId: number | null; branchName: string; serial: string }[]
+): StockSerialBranchGroup[] {
+  const byBranch = new Map<string, StockSerialBranchGroup>();
+  for (const e of entries) {
+    if (!e.serial) continue;
+    const key = e.branchId != null ? `id:${e.branchId}` : `name:${e.branchName}`;
+    let group = byBranch.get(key);
+    if (!group) {
+      group = { branchId: e.branchId, branchName: e.branchName, serials: [] };
+      byBranch.set(key, group);
+    }
+    group.serials.push(e.serial);
+  }
+  return [...byBranch.values()].sort((a, b) => {
+    if (a.branchId != null && b.branchId != null) return a.branchId - b.branchId;
+    return a.branchName.localeCompare(b.branchName);
+  });
+}
+
+/**
+ * Render branch-grouped serials as text (PDF cell): one branch per
+ * line when `labelBranches`, plain comma list otherwise. `maxSerials`
+ * caps the total shown across branches; the remainder is "+N more".
+ */
+export function formatSerialsByBranch(
+  groups: StockSerialBranchGroup[],
+  opts: { maxSerials?: number; labelBranches: boolean }
+): string {
+  const total = groups.reduce((a, g) => a + g.serials.length, 0);
+  if (!total) return '—';
+  const max = opts.maxSerials ?? total;
+  let budget = max;
+  const lines: string[] = [];
+  for (const group of groups) {
+    if (budget <= 0) break;
+    const shown = group.serials.slice(0, budget);
+    budget -= shown.length;
+    lines.push(
+      opts.labelBranches
+        ? `${group.branchName}: ${shown.join(', ')}`
+        : shown.join(', ')
+    );
+  }
+  const extra = total - Math.min(total, max);
+  if (extra > 0 && lines.length) lines[lines.length - 1] += `, +${extra} more`;
+  return lines.join('\n');
+}

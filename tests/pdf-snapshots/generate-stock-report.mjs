@@ -473,4 +473,103 @@ console.log(`wrote ${allFile} (${(allBuffer.length / 1024).toFixed(0)} KB)`);
   console.log('bluetooth speakers brand detection OK');
 }
 
+// Serials by branch (Saiful): All Branches must show which serial is
+// situated in which branch; a single branch needs no label.
+{
+  const { groupSerialsByBranch, formatSerialsByBranch } = require(
+    join(outDir, 'lib/stock-report-grouping.js')
+  );
+  const groups = groupSerialsByBranch([
+    { branchId: 3, branchName: 'Shop 2 Dhanmondi', serial: 'SN-DHA-001' },
+    { branchId: 2, branchName: 'Shop 1 Uttara', serial: 'SN-UTT-001' },
+    { branchId: 2, branchName: 'Shop 1 Uttara', serial: 'SN-UTT-002' },
+    { branchId: 1, branchName: 'Central Main Warehouse', serial: 'SN-WH-001' },
+  ]);
+  assert.deepStrictEqual(
+    groups.map((g) => g.branchName),
+    ['Central Main Warehouse', 'Shop 1 Uttara', 'Shop 2 Dhanmondi'],
+    'serial branches in branch id order'
+  );
+  assert.strictEqual(
+    formatSerialsByBranch(groups, { labelBranches: true }),
+    'Central Main Warehouse: SN-WH-001\n' +
+      'Shop 1 Uttara: SN-UTT-001, SN-UTT-002\n' +
+      'Shop 2 Dhanmondi: SN-DHA-001',
+    'all-branches serial cell labels each branch'
+  );
+  assert.strictEqual(
+    formatSerialsByBranch([groups[1]], { labelBranches: false }),
+    'SN-UTT-001, SN-UTT-002',
+    'single-branch serial cell has no label'
+  );
+  assert.strictEqual(
+    formatSerialsByBranch(groups, { labelBranches: true, maxSerials: 2 }),
+    'Central Main Warehouse: SN-WH-001\nShop 1 Uttara: SN-UTT-001, +2 more',
+    'serial cap counts across branches'
+  );
+  assert.strictEqual(formatSerialsByBranch([], { labelBranches: true }), '—');
+
+  const branchData = {
+    categories: [
+      {
+        name: 'Keyboard',
+        items: [
+          {
+            name: '',
+            brands: [
+              {
+                name: 'Logitech',
+                items: [
+                  {
+                    sl: 1,
+                    code: 'KB-1',
+                    name: 'Logitech K120 Wired Keyboard',
+                    serials: formatSerialsByBranch(groups, { labelBranches: true }),
+                    unit: 'Pcs',
+                    qty: 4,
+                    rate: 950,
+                    value: 3800,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    asOnLabel: '24 Dec 2026',
+    branchLabel: 'All Branches',
+    filterLabel: 'All products',
+    printedAt: '24 Dec 2026, 13:10',
+    includeSerials: true,
+    includePrices: true,
+    notes: [
+      'Serial numbers are available units only, grouped by the branch each unit sits in.',
+    ],
+  };
+  const branchBuffer = await renderToBuffer(
+    React.createElement(StockReportDocument, { data: branchData, config })
+  );
+  const branchFile = join(here, 'stock-report-serials-by-branch.pdf');
+  writeFileSync(branchFile, branchBuffer);
+  const branchText = execSync(`pdftotext -layout ${branchFile} -`, { encoding: 'utf8' });
+  for (const needle of [
+    'Central Main Warehouse:',
+    'SN-WH-001',
+    'Shop 1 Uttara:',
+    'SN-UTT-001',
+    'SN-UTT-002',
+    'Shop 2 Dhanmondi:',
+    'SN-DHA-001',
+  ]) {
+    assert(branchText.includes(needle), `branch serial sample contains ${needle}`);
+  }
+  assert(
+    branchText.indexOf('Shop 1 Uttara:') < branchText.indexOf('Shop 2 Dhanmondi:'),
+    'branch serial lines in branch order'
+  );
+  console.log(`wrote ${branchFile} (${(branchBuffer.length / 1024).toFixed(0)} KB)`);
+  console.log('serials by branch OK');
+}
+
 console.log('ALL STOCK REPORT TESTS PASS');
