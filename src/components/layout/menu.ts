@@ -39,6 +39,7 @@ import {
   ChartPie,
   ChartCandlestick,
   ClipboardList,
+  History,
   Grid3x3,
   Gauge,
   Activity,
@@ -105,6 +106,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
         ],
       },
       { label: 'Stock Report', href: '/admin/stock-report', icon: ClipboardList },
+      { label: 'Product History', href: '/admin/product-history', icon: History },
       {
         label: 'Purchases & Procurement',
         href: '/admin/purchases',
