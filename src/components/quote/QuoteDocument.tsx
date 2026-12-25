@@ -22,11 +22,17 @@ let fontsRegistered = false;
 export function registerQuoteFonts() {
   if (fontsRegistered) return;
   const dir = path.join(process.cwd(), 'src', 'assets', 'fonts');
+  // No true italic font files are bundled. Register the upright files as the
+  // italic variants too, so any fontStyle:'italic' in a PDF (e.g. the invoice
+  // SKU/warranty sub-line) resolves instead of throwing
+  // "Could not resolve font for Inter, fontWeight 400, fontStyle italic".
   Font.register({
     family: 'Inter',
     fonts: [
       { src: path.join(dir, 'Inter-Regular.woff') },
       { src: path.join(dir, 'Inter-Bold.woff'), fontWeight: 'bold' },
+      { src: path.join(dir, 'Inter-Regular.woff'), fontStyle: 'italic' },
+      { src: path.join(dir, 'Inter-Bold.woff'), fontWeight: 'bold', fontStyle: 'italic' },
     ],
   });
   Font.register({
@@ -34,6 +40,8 @@ export function registerQuoteFonts() {
     fonts: [
       { src: path.join(dir, 'NotoSansBengali-Regular.ttf') },
       { src: path.join(dir, 'NotoSansBengali-Bold.ttf'), fontWeight: 'bold' },
+      { src: path.join(dir, 'NotoSansBengali-Regular.ttf'), fontStyle: 'italic' },
+      { src: path.join(dir, 'NotoSansBengali-Bold.ttf'), fontWeight: 'bold', fontStyle: 'italic' },
     ],
   });
   // Never hyphenate product names mid-word.
