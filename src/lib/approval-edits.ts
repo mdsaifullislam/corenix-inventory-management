@@ -46,12 +46,16 @@ async function branchName(conn: DbConnection | null, id: any): Promise<string | 
 }
 
 /** Load current editable values + reference/title for one record. */
-export async function loadEditable(kind: EditKind, recordId: number) {
+export type EditSource = 'partner' | 'pos';
+
+/** source disambiguates edit_sale: partner invoice id vs POS order id
+ *  (the two tables' ids can collide). Omitted = legacy partner-first. */
+export async function loadEditable(kind: EditKind, recordId: number, source?: EditSource) {
   await ensureApprovalSchema();
   if (kind === 'edit_purchase' || kind === 'edit_sale') {
     // recordId may be a partner invoice (purchase / sell-to-house) or,
     // for edit_sale, a POS order id prefixed by payload.posOrder.
-    const inv = await queryOne<any>(`SELECT * FROM partner_invoices WHERE id = ?`, [recordId]);
+    const inv = source === 'pos' ? null : await queryOne<any>(`SELECT * FROM partner_invoices WHERE id = ?`, [recordId]);
     if (inv) {
       const lines = await query<any[]>(
         inv.type === 'purchase'
@@ -72,7 +76,7 @@ export async function loadEditable(kind: EditKind, recordId: number) {
         meta: { partnerInvoice: true, type: inv.type, approvalStatus: inv.approval_status, lines: lines || [] },
       };
     }
-    if (kind === 'edit_sale') {
+    if (kind === 'edit_sale' && source !== 'partner') {
       const order = await queryOne<any>(`SELECT * FROM orders WHERE id = ? AND order_type = 'pos'`, [recordId]);
       if (order) {
         let customer: any = {};
@@ -320,13 +324,14 @@ export async function applyEdit(
 export async function requestOrApplyEdit(opts: {
   kind: EditKind;
   recordId: number;
+  source?: EditSource;
   wanted: Record<string, any>;
   user: { id: number; name?: string; role_slug?: string; role_name?: string; role_id?: number; menu_access?: any };
 }) {
   if (!isApprovalExemptAdmin(opts.user as any)) {
     throw new ApprovalError(403, 'Only admin can edit.');
   }
-  const loaded = await loadEditable(opts.kind, opts.recordId);
+  const loaded = await loadEditable(opts.kind, opts.recordId, opts.source);
   const changes = diffOf(loaded.current, opts.wanted);
   if (!Object.keys(changes).length) {
     throw new ApprovalError(400, 'Nothing changed.');

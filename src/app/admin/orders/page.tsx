@@ -523,7 +523,7 @@ export default function AdminOrdersPage() {
         </div>
       )}
       {editOrderId && (
-        <EditRecordModal kind="edit_sale" recordId={editOrderId}
+        <EditRecordModal kind="edit_sale" source="pos" recordId={editOrderId}
           onClose={() => setEditOrderId(null)} onSaved={fetchOrders} />
       )}
     </div>

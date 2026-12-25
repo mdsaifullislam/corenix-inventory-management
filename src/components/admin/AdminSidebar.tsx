@@ -34,6 +34,7 @@ import {
   PanelLeftClose,
   MessageSquareWarning, Star, Settings, Images, Bell,
   BadgePercent,
+  Pencil,
 } from 'lucide-react';
 import { useAdminSidebar } from './AdminSidebarContext';
 
@@ -47,6 +48,7 @@ interface MenuItemDef {
   purchaseManageOnly?: boolean; // Accounts Manager, Admin, HR, Super Admin, Purchase Manager
   financeAccess?: boolean; // Accounts Manager, Admin, HR, Super Admin
   hrOrAdminOnly?: boolean; // Super Admin, Admin, HR Manager
+  adminOnly?: boolean; // Admin / Super Admin only (Edit section)
 }
 
 const rawMenuItems: MenuItemDef[] = [
@@ -83,6 +85,12 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },
   { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu },
   { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, hrOrAdminOnly: true },
+  { label: 'Edit', href: '/admin/edit/purchases', icon: Pencil, adminOnly: true },
+  { label: 'Edit Purchases', href: '/admin/edit/purchases', icon: Truck, indent: true, adminOnly: true },
+  { label: 'Edit Sales', href: '/admin/edit/sales', icon: ShoppingCart, indent: true, adminOnly: true },
+  { label: 'Edit Transfers', href: '/admin/edit/transfers', icon: ArrowRightLeft, indent: true, adminOnly: true },
+  { label: 'Edit Users', href: '/admin/edit/users', icon: Users, indent: true, adminOnly: true },
+  { label: 'Edit Products', href: '/admin/edit/products', icon: Package, indent: true, adminOnly: true },
   { label: 'Approvals', href: '/admin/approvals', icon: CheckSquare },
   { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, indent: true },
   { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, indent: true },
@@ -160,6 +168,7 @@ export default function AdminSidebar() {
 
   const menuItems = rawMenuItems.filter((item) => {
     if (item.superAdminOnly && !isSuperAdmin) return false;
+    if (item.adminOnly && !(isSuperAdmin || roleSlug === 'admin' || roleName.trim() === 'admin')) return false;
     if (item.purchaseManageOnly && !canManagePurchasesRole) return false;
     if (item.purchaseAccess && !canAccessPurchases) return false;
     if (item.financeAccess && !canManagePurchasesRole) return false;

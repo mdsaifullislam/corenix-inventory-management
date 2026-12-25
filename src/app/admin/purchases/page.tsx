@@ -596,6 +596,7 @@ export default function PurchasesPage() {
 {editFor && (
         <EditRecordModal
           kind={editFor.type === 'purchase' ? 'edit_purchase' : 'edit_sale'}
+          source="partner"
           recordId={editFor.id}
           options={{
             branchId: branches.map((b: any) => ({ value: b.id, label: b.name })),

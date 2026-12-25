@@ -219,4 +219,13 @@ check('legacy Approvals tick expands to both split sections', () => {
   assert.equal(isAdminPathAllowed(JSON.stringify(['/admin/approvals/purchase']), '/admin/approvals/transfer', hrefs), false);
 });
 
+check('Edit section paths are governed by their own menu hrefs', () => {
+  const hrefs = ['/admin', '/admin/edit/purchases', '/admin/edit/sales', '/admin/edit/transfers', '/admin/edit/users', '/admin/edit/products'];
+  // Restricted role without an Edit tick cannot open an edit page.
+  assert.equal(isAdminPathAllowed(JSON.stringify(['/admin/pos']), '/admin/edit/purchases', hrefs), false);
+  assert.equal(governingMenuHref('/admin/edit/sales', hrefs), '/admin/edit/sales');
+  // (Admin-only enforcement itself lives in filterMenuByRole/AdminShell/API;
+  // a stored Edit tick is stripped by the roles API and never grants access.)
+});
+
 console.log(`\n${passed} menu-access tests passed`);

@@ -31,12 +31,15 @@ const NUMERIC = /^(branchId|fromBranchId|toBranchId|roleId|discountAmount|linePr
 export default function EditRecordModal({
   kind,
   recordId,
+  source,
   options = {},
   onClose,
   onSaved,
 }: {
   kind: EditKind;
   recordId: number;
+  /** edit_sale only: 'partner' invoice vs 'pos' order (ids can collide). */
+  source?: 'partner' | 'pos';
   options?: Record<string, { value: any; label: string }[]>;
   onClose: () => void;
   onSaved?: () => void;
@@ -51,7 +54,7 @@ export default function EditRecordModal({
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`/api/admin/approvals/edit?kind=${kind}&recordId=${recordId}`);
+        const res = await fetch(`/api/admin/approvals/edit?kind=${kind}&recordId=${recordId}${source ? `&source=${source}` : ''}`);
         const data = await res.json();
         if (!data.success) { setError(data.error || 'Could not load record.'); return; }
         setTitle(data.title || 'Edit');
@@ -60,7 +63,7 @@ export default function EditRecordModal({
       } catch { setError('Could not reach the server.'); }
       finally { setLoading(false); }
     })();
-  }, [kind, recordId]);
+  }, [kind, recordId, source]);
 
   const save = async () => {
     setSaving(true); setError('');
@@ -71,7 +74,7 @@ export default function EditRecordModal({
       }
       const res = await fetch('/api/admin/approvals/edit', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, recordId, wanted }),
+        body: JSON.stringify({ kind, recordId, source, wanted }),
       });
       const data = await res.json();
       if (!data.success) { setError(data.error || 'Could not save edit.'); return; }

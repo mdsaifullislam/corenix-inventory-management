@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
           { status: 503 }
         );
       }
-      const selected = (expandMenuAccess(parseMenuAccess(menuAccess)) || []).filter((href) => ALL_MENU_HREFS.includes(href));
+      const selected = (expandMenuAccess(parseMenuAccess(menuAccess)) || []).filter((href) => ALL_MENU_HREFS.includes(href) && !href.startsWith('/admin/edit'));
       menuAccessValue = serializeMenuAccess(selected);
     }
 
@@ -204,7 +204,7 @@ export async function PATCH(req: NextRequest) {
         menuAccessValue = null;
       } else {
         const selected = (expandMenuAccess(parseMenuAccess(menuAccess)) || []).filter((href) =>
-          ALL_MENU_HREFS.includes(href)
+          ALL_MENU_HREFS.includes(href) && !href.startsWith('/admin/edit')
         );
         menuAccessValue = serializeMenuAccess(selected);
       }

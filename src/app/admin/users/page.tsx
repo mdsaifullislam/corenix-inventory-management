@@ -168,18 +168,20 @@ export default function AdminUsersPage() {
     const subtree = menuSubtreeHrefs(item);
     const state = subtreeCheckState(selectedMenus, subtree);
     const superOnly = Boolean(item.superAdminOnly);
+    const adminOnly = Boolean(item.adminOnly);
+    const locked = superOnly || adminOnly;
     return (
       <li key={`${depth}-${item.label}-${item.href || ''}`}>
         <label
           className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
-            superOnly ? 'opacity-50' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60'
+            locked ? 'opacity-50' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60'
           }`}
           style={{ marginLeft: depth * 18 }}
-          title={superOnly ? 'Super Admin only — cannot be given to other roles' : item.href}
+          title={superOnly ? 'Super Admin only — cannot be given to other roles' : adminOnly ? 'Admin only — cannot be given to other roles' : item.href}
         >
           <input
             type="checkbox"
-            disabled={superOnly}
+            disabled={locked}
             checked={state === 'all'}
             ref={(el) => {
               if (el) el.indeterminate = state === 'some';
@@ -191,6 +193,7 @@ export default function AdminUsersPage() {
             {item.label}
           </span>
           {superOnly && <span className="text-[10px] font-semibold text-slate-400">Super Admin only</span>}
+          {adminOnly && <span className="text-[10px] font-semibold text-slate-400">Admin only</span>}
           {item.href && <span className="ml-auto hidden font-mono text-[10px] text-slate-400 sm:block">{item.href}</span>}
         </label>
         {item.children && item.children.length > 0 && (

@@ -39,6 +39,7 @@ import {
   ChartPie,
   ChartCandlestick,
   ClipboardList,
+  Pencil,
   History,
   Grid3x3,
   Gauge,
@@ -65,6 +66,8 @@ export interface AdminMenuItem {
   hrOrAdminOnly?: boolean;
   /** Approvals section: Admin/Super Admin, or role ticked this menu. */
   approverOnly?: boolean;
+  /** Edit section: Admin/Super Admin only — cannot be ticked for a role. */
+  adminOnly?: boolean;
   children?: AdminMenuItem[];
 }
 
@@ -189,6 +192,19 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     items: [
       { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login edit', hrOrAdminOnly: true },
       {
+        label: 'Edit',
+        icon: Pencil,
+        keywords: 'edit change correct fix record',
+        adminOnly: true,
+        children: [
+          { label: 'Edit Purchases', href: '/admin/edit/purchases', icon: Truck, keywords: 'edit purchase invoice house price', adminOnly: true },
+          { label: 'Edit Sales', href: '/admin/edit/sales', icon: ShoppingCart, keywords: 'edit sale pos sell house invoice customer discount', adminOnly: true },
+          { label: 'Edit Transfers', href: '/admin/edit/transfers', icon: ArrowRightLeft, keywords: 'edit transfer challan branch quantity', adminOnly: true },
+          { label: 'Edit Users', href: '/admin/edit/users', icon: Users, keywords: 'edit user staff role branch phone', adminOnly: true },
+          { label: 'Edit Products', href: '/admin/edit/products', icon: Package, keywords: 'edit product price stock name sku', adminOnly: true },
+        ],
+      },
+      {
         label: 'Approvals',
         icon: CheckSquare,
         keywords: 'approval approve pending purchase transfer sales users',
@@ -312,6 +328,7 @@ export function filterMenuByRole(
   }
   const allowed = (item: AdminMenuItem): boolean => {
     if (item.superAdminOnly && !flags.isSuperAdmin) return false;
+    if (item.adminOnly && !flags.isAdmin) return false;
     if (restricted) return true; // href check happens in walk()
     if (item.purchaseManageOnly && !flags.canManagePurchases) return false;
     if (item.purchaseAccess && !flags.canAccessPurchases) return false;
@@ -329,7 +346,7 @@ export function filterMenuByRole(
         if (restricted) {
           // Keep a parent when any child is ticked, even if the
           // parent's own href was not ticked separately.
-          return hasVisibleChildren || Boolean(item.href && accessSet.has(item.href)) || Boolean(item.approverOnly && flags.isAdmin);
+          return hasVisibleChildren || Boolean(item.href && accessSet.has(item.href)) || Boolean(item.approverOnly && flags.isAdmin) || Boolean(item.adminOnly && flags.isAdmin);
         }
         return Boolean(item.href) || hasVisibleChildren;
       });
