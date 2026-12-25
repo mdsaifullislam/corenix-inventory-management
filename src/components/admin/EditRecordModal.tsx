@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Plus, Trash2, X } from 'lucide-react';
+import { CheckSquare, Copy, Plus, Search, Trash2, X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
 import { useProductSearch, type PickerProduct } from '@/components/admin/useProductSearch';
 
@@ -289,6 +289,210 @@ function fromEditLine(line: EditLine, kind: EditKind): Raw {
   return out;
 }
 
+
+// ---------------------------------------------------------------- serial picker
+
+interface SerialOption {
+  serial: string;
+  status: string;
+  branchName?: string;
+  barcode?: string;
+  current: boolean;
+  available: boolean;
+}
+
+/**
+ * Checkbox picker for one line's serials. Lists serials available for
+ * the product at the source branch (transfer From / sale branch /
+ * purchase branch registry), with the line's current serials pinned
+ * first and pre-checked even when they no longer sit available at
+ * that branch (e.g. a received transfer's units now live at the
+ * destination). Manual textarea entry stays available beside it.
+ */
+function SerialPicker({
+  productId,
+  productName,
+  branchId,
+  branchLabel,
+  currentSerials,
+  takenSerials,
+  targetQty,
+  onApply,
+  onClose,
+}: {
+  productId: number;
+  productName: string;
+  branchId: number | null;
+  branchLabel: string;
+  currentSerials: string[];
+  /** serial -> line number, for serials already used on other lines */
+  takenSerials: Map<string, number>;
+  targetQty: number;
+  onApply: (serials: string[]) => void;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [rows, setRows] = useState<SerialOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [total, setTotal] = useState(0);
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(currentSerials));
+  const currentSet = useMemo(() => new Set(currentSerials), [currentSerials.join('\n')]);
+
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const params = new URLSearchParams({
+          productId: String(productId),
+          status: 'available',
+          limit: '200',
+        });
+        if (branchId) params.set('branchId', String(branchId));
+        if (search.trim()) params.set('search', search.trim());
+        const res = await fetch(`/api/admin/inventory/serials?${params.toString()}`, { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!alive) return;
+        if (!data.success) { setError(data.error || 'Could not load serials.'); setRows([]); return; }
+        const available: SerialOption[] = (Array.isArray(data.serials) ? data.serials : [])
+          .map((r: any) => ({
+            serial: String(r.serial_number || '').trim(),
+            status: String(r.status || 'available'),
+            branchName: r.branch_name || undefined,
+            barcode: r.barcode || undefined,
+            current: currentSet.has(String(r.serial_number || '').trim()),
+            available: true,
+          }))
+          .filter((r: SerialOption) => r.serial);
+        setTotal(num(data.total) || available.length);
+        // Current serials first (even if not available here now),
+        // then available serials in API order (available-first rank).
+        const seen = new Set(available.map((r) => r.serial));
+        const pinned: SerialOption[] = currentSerials
+          .filter((sn) => !seen.has(sn))
+          .filter((sn) => !search.trim() || sn.toLowerCase().includes(search.trim().toLowerCase()))
+          .map((sn) => ({ serial: sn, status: 'current', current: true, available: false }));
+        const currentAvailable = available.filter((r) => r.current);
+        const rest = available.filter((r) => !r.current);
+        setRows([...pinned, ...currentAvailable, ...rest]);
+      } catch {
+        if (alive) { setError('Could not reach the server.'); setRows([]); }
+      } finally {
+        if (alive) setLoading(false);
+      }
+    }, search ? 250 : 0);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId, branchId, search]);
+
+  const toggle = (serial: string) =>
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(serial)) next.delete(serial); else next.add(serial);
+      return next;
+    });
+
+  const selectFirstQty = () => {
+    const picks: string[] = [];
+    for (const r of rows) {
+      if (picks.length >= Math.max(1, targetQty)) break;
+      if (takenSerials.has(r.serial) && !currentSet.has(r.serial)) continue;
+      picks.push(r.serial);
+    }
+    setChecked(new Set(picks));
+  };
+
+  return (
+    <div className="mt-2 rounded-md border border-slate-200 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+        <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+          Select serials{branchLabel ? ` — available at ${branchLabel}` : ' — available in registry'}
+        </span>
+        <span className="text-xs text-slate-500">
+          {checked.size} selected{targetQty > 0 ? ` · line qty ${targetQty}` : ''}
+        </span>
+        <span className="ml-auto flex gap-1">
+          <button type="button" onClick={selectFirstQty}
+            className="h-7 rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+            Select first {Math.max(1, targetQty)}
+          </button>
+          <button type="button" onClick={() => setChecked(new Set())}
+            className="h-7 rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+            Clear
+          </button>
+          <button type="button" onClick={onClose}
+            className="h-7 rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+            Cancel
+          </button>
+          <button type="button" onClick={() => onApply([...checked])}
+            className="h-7 rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white">
+            Apply {checked.size} serial{checked.size === 1 ? '' : 's'}
+          </button>
+        </span>
+      </div>
+      <div className="relative border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+        <Search size={14} className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={`Search serials${productName ? ` for ${productName}` : ''}…`}
+          className="h-8 w-full rounded-md border border-slate-200 bg-white pl-8 pr-2 font-mono text-sm text-slate-900 dark:border-slate-800 dark:bg-navy-950 dark:text-white"
+        />
+      </div>
+      <div className="max-h-56 overflow-y-auto">
+        {loading ? (
+          <p className="px-3 py-3 text-sm text-slate-500">Loading serials…</p>
+        ) : error ? (
+          <p className="px-3 py-3 text-sm text-rose-600">{error}</p>
+        ) : rows.length === 0 ? (
+          <p className="px-3 py-3 text-sm text-slate-500">
+            {search.trim()
+              ? 'No serials match this search.'
+              : `No available serials for this product${branchLabel ? ` at ${branchLabel}` : ''}. Type serials manually below.`}
+          </p>
+        ) : (
+          rows.map((r) => {
+            const takenBy = takenSerials.get(r.serial);
+            const blocked = takenBy != null && !r.current;
+            return (
+              <label
+                key={r.serial}
+                className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 ${blocked ? 'cursor-not-allowed opacity-50' : ''}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked.has(r.serial)}
+                  disabled={blocked}
+                  onChange={() => toggle(r.serial)}
+                  className="h-4 w-4 shrink-0 accent-emerald-600"
+                />
+                <span className="font-mono text-slate-900 dark:text-white">{r.serial}</span>
+                {r.current && (
+                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    Current
+                  </span>
+                )}
+                <span className="text-xs text-slate-500">
+                  {r.available ? 'Available' : 'Not available here now'}
+                  {r.branchName ? ` · ${r.branchName}` : ''}
+                  {blocked ? ` · already on line ${takenBy}` : ''}
+                </span>
+              </label>
+            );
+          })
+        )}
+      </div>
+      {total > 200 && (
+        <p className="border-t border-slate-100 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-800">
+          Showing first 200 of {total} available serials — search to narrow down.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- modal
 
 export default function EditRecordModal({
@@ -315,6 +519,7 @@ export default function EditRecordModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const [serialPickerFor, setSerialPickerFor] = useState<number | null>(null);
   // Transfer lines draw from the From branch and sale lines from the
   // sale branch: product search there must show only products actually
   // in stock at that branch, never total stock from other branches.
@@ -323,9 +528,7 @@ export default function EditRecordModal({
   const sourceBranchRaw =
     kind === 'edit_transfer'
       ? pick(header, ['fromBranchId', 'from_branch_id'])
-      : kind === 'edit_sale'
-        ? pick(header, ['branchId', 'branch_id'])
-        : null;
+      : pick(header, ['branchId', 'branch_id']);
   const sourceBranchId = num(sourceBranchRaw) > 0 ? Math.trunc(num(sourceBranchRaw)) : null;
   const picker = useProductSearch({
     variant: 'list',
@@ -431,8 +634,12 @@ export default function EditRecordModal({
       if (sell > 0) patch.price = String(sell);
       if (num(p.purchase_cost) > 0 && lines[i]?.hasCost) patch.cost = String(p.purchase_cost);
     }
+    // Serials belong to the old product; clear them on a real replace
+    // so the picker/manual list never carries another product's units.
+    if (String(p.id) !== String(lines[i]?.productId || '')) patch.serialsText = '';
     setLine(i, patch);
     setPickerFor(null);
+    setSerialPickerFor(null);
     picker.setSearch('');
   };
 
@@ -870,14 +1077,64 @@ export default function EditRecordModal({
           )}
         </div>
 
-        <label className="mt-2 block">
-          <span className={labelCls}>
-            Serials — one per line or comma separated
+        <div className="mt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={labelCls + ' mb-0'}>
+              Serials — select or type one per line
+            </span>
+            <button
+              type="button"
+              disabled={!num(line.productId)}
+              title={!num(line.productId) ? 'Pick a catalogue product first' : 'Select serials available at the source branch'}
+              onClick={() => setSerialPickerFor(serialPickerFor === i ? null : i)}
+              className="flex h-7 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <CheckSquare size={13} /> Select serials
+            </button>
             {serialCount > 0 && (
-              <span className={serialCount === qty ? ' font-normal text-slate-400' : ' font-normal text-amber-600'}>
-                {` (${serialCount} serial${serialCount === 1 ? '' : 's'} for qty ${qty}${serialCount === qty ? '' : ' — counts differ'})`}
+              <span className={serialCount === qty ? 'text-xs text-slate-400' : 'text-xs font-semibold text-amber-600'}>
+                {`${serialCount} serial${serialCount === 1 ? '' : 's'} for qty ${qty}${serialCount === qty ? '' : ' — counts differ'}`}
               </span>
             )}
+          </div>
+          {serialPickerFor === i && num(line.productId) > 0 && (
+            <SerialPicker
+              key={`${line._key}-${line.productId}-${sourceBranchId ?? 'any'}`}
+              productId={Math.trunc(num(line.productId))}
+              productName={line.productName}
+              branchId={sourceBranchId}
+              branchLabel={sourceBranchLabel}
+              currentSerials={parseSerials(line.serialsText)}
+              takenSerials={new Map(
+                lines.flatMap((other, j) =>
+                  j === i ? [] : parseSerials(other.serialsText).map((sn) => [sn, j + 1] as [string, number])
+                )
+              )}
+              targetQty={qty}
+              onClose={() => setSerialPickerFor(null)}
+              onApply={(serials) => {
+                const patch: Partial<EditLine> = { serialsText: serials.join('\n') };
+                // Qty follows the selected units.
+                if (serials.length > 0) {
+                  patch.quantity = String(serials.length);
+                  if (line.hasReceived) {
+                    const received = Math.trunc(num(line.receivedQty));
+                    const transferReceived =
+                      isTransfer && String(pick(header, ['status']) || '') === 'received';
+                    patch.receivedQty = String(
+                      transferReceived ? serials.length : Math.min(received, serials.length)
+                    );
+                  }
+                }
+                setLine(i, patch);
+                setSerialPickerFor(null);
+              }}
+            />
+          )}
+        </div>
+        <label className="mt-2 block">
+          <span className={labelCls}>
+            Serials (manual) — one per line or comma separated
           </span>
           <textarea
             value={line.serialsText}
