@@ -42,7 +42,7 @@ export async function applyPurchaseOrderStatus(opts: {
     const po = rows?.[0];
     if (!po) return { error: 'Purchase order not found.', code: 404 };
     if (!opts.skipApprovalGate && po.approval_status === 'pending') {
-      return { error: 'This purchase order is waiting for approval. Approve it in Admin → Purchase Approvals first.', code: 409 };
+      return { error: 'This purchase order is waiting for approval. Approve it in Admin → Approvals → Purchase Approvals first.', code: 409 };
     }
     if (po.approval_status === 'rejected') {
       return { error: 'This purchase order was rejected and cannot be changed.', code: 409 };

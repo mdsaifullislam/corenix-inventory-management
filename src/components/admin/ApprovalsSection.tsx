@@ -12,17 +12,17 @@ export type ApprovalsSectionKind = 'purchase' | 'transfer' | 'all';
 const SECTION_META: Record<ApprovalsSectionKind, { title: string; tick: string; empty: string }> = {
   purchase: {
     title: 'Purchase Approvals',
-    tick: 'Purchase Approvals',
+    tick: 'Approvals → Purchase Approvals',
     empty: 'No purchase is waiting for approval.',
   },
   transfer: {
     title: 'Transfer Approvals',
-    tick: 'Transfer Approvals',
+    tick: 'Approvals → Transfer Approvals',
     empty: 'No transfer is waiting for approval.',
   },
   all: {
     title: 'Approvals',
-    tick: 'Purchase Approvals / Transfer Approvals',
+    tick: 'Approvals → Purchase Approvals / Transfer Approvals',
     empty: '{meta.empty}',
   },
 };

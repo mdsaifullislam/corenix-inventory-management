@@ -83,8 +83,9 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },
   { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu },
   { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, hrOrAdminOnly: true },
-  { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare },
-  { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: CheckSquare },
+  { label: 'Approvals', href: '/admin/approvals', icon: CheckSquare },
+  { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, indent: true },
+  { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, indent: true },
   { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw },
   { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, superAdminOnly: true },
 ];

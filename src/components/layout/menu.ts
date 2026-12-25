@@ -188,8 +188,16 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     label: 'System',
     items: [
       { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login', hrOrAdminOnly: true },
-      { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order', approverOnly: true },
-      { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move', approverOnly: true },
+      {
+        label: 'Approvals',
+        icon: CheckSquare,
+        keywords: 'approval approve pending purchase transfer',
+        approverOnly: true,
+        children: [
+          { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order', approverOnly: true },
+          { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move', approverOnly: true },
+        ],
+      },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },
       { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, keywords: 'audit log activity history', superAdminOnly: true },
       { label: 'Database Tables', href: '/admin/db-tables', icon: Database, keywords: 'database table db pgadmin data', superAdminOnly: true },
