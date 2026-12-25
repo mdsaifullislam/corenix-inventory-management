@@ -1,33 +1,296 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, Plus, Trash2, X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
+import { useProductSearch, type PickerProduct } from '@/components/admin/useProductSearch';
 
 export type EditKind = 'edit_purchase' | 'edit_sale' | 'edit_transfer' | 'edit_user';
 
+type Option = { value: any; label: string };
+type Raw = Record<string, any>;
+
+/**
+ * Full-access admin edit modal for purchase / sale / transfer / user.
+ *
+ * Loads `full: { header, lines, options: { branches, houses, roles } }`
+ * from GET /api/admin/approvals/edit and saves
+ * `wanted: { full: { header, lines } }`. Legacy `current` / `meta`
+ * responses (and the `options` prop for branches / roles / houses) are
+ * still accepted as a fallback so callers keep working either way.
+ *
+ * Every header / line key the backend sends is preserved verbatim on
+ * save; the editor only overlays the fields it renders (plus canonical
+ * aliases for new lines), so fields this UI does not know about still
+ * round-trip instead of being dropped. Stock and ledger entries are
+ * reconciled by the backend when the edit applies.
+ */
+
+// ---------------------------------------------------------------- labels
+
 const FIELD_LABELS: Record<string, string> = {
   houseName: 'Partner house',
+  house_name: 'Partner house',
+  houseContact: 'House contact',
+  housePhone: 'House phone',
+  houseAddress: 'House address',
   branchId: 'Branch',
   fromBranchId: 'From branch',
   toBranchId: 'To branch',
-  notes: 'Notes',
+  roleId: 'Role',
+  name: 'Name',
+  email: 'Email',
+  phone: 'Phone',
+  status: 'Status',
+  approvalStatus: 'Approval status',
+  addToInventory: 'Add to inventory',
+  receivedDate: 'Received date',
+  orderStatus: 'Order status',
+  paymentStatus: 'Payment status',
+  paymentMethod: 'Payment method',
+  paymentReference: 'Payment reference',
+  paymentNotes: 'Payment notes',
+  paidAmount: 'Paid amount (৳)',
+  discountAmount: 'Discount (৳)',
+  shippingFee: 'Shipping fee (৳)',
+  taxAmount: 'Tax (৳)',
   customerName: 'Customer name',
   customerPhone: 'Customer phone',
   customerAddress: 'Customer address',
-  discountAmount: 'Discount (৳)',
-  name: 'Name',
-  phone: 'Phone',
-  roleId: 'Role',
+  customerEmail: 'Customer email',
+  invoiceNo: 'Invoice no',
+  orderNumber: 'Order number',
+  transferNumber: 'Transfer number',
+  isLend: 'Lend / due sale',
+  isActive: 'Active',
+  orderType: 'Order type',
+  couponCode: 'Coupon code',
+  notes: 'Notes',
+  createdAt: 'Date / time',
+  date: 'Date',
+  receivedAt: 'Received at',
+  newPassword: 'New password (leave blank to keep current)',
 };
-const NUMERIC = /^(branchId|fromBranchId|toBranchId|roleId|discountAmount|linePrice:\d+|itemQty:\d+)$/;
 
-/**
- * Edit modal for purchase / sale / transfer / user records. Only
- * Admin / Super Admin can edit (buttons hidden for everyone else, API
- * 403s non-admins); the edit applies immediately.
- * options: field -> [{value,label}] renders a select (branches, roles).
- */
+function labelFor(key: string): string {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  const words = key
+    .replace(/_/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/\bId\b/g, 'ID')
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// Header keys never rendered as inputs: identity / audit / secrets, and
+// derived money totals (shown in the summary, recomputed on save).
+const HIDDEN_HEADER = new Set([
+  'id', 'recordId', 'type', 'source', 'approval_status', 'roleName', 'discount', 'tax', 'createdAt',
+  'createdBy', 'created_by', 'updatedAt', 'updated_at',
+  'password', 'passwordHash', 'password_hash', 'avatar',
+  'totalAmount', 'total_amount', 'dueAmount', 'due_amount',
+  'subtotal', 'grossProfit', 'gross_profit', 'cogsTotal', 'cogs_total',
+]);
+
+const TEXTAREA_KEYS = /notes|address|description/i;
+const DATE_KEYS = /(date|At)$/i;
+const NUMERIC_KEYS = /(amount|price|cost|fee|tax|discount|paid|qty|quantity|Id$|_id$)/i;
+
+// Preferred header order; unknown keys follow in backend order, notes last.
+const HEADER_ORDER = [
+  'invoiceNo', 'orderNumber', 'transferNumber', 'createdAt', 'date',
+  'houseName', 'houseContact', 'housePhone', 'houseAddress',
+  'customerName', 'customerPhone', 'customerEmail', 'customerAddress',
+  'name', 'email', 'phone', 'newPassword',
+  'branchId', 'fromBranchId', 'toBranchId', 'roleId',
+  'approvalStatus', 'status', 'orderStatus', 'paymentStatus', 'addToInventory', 'paymentMethod', 'paymentReference',
+  'isLend', 'isActive', 'orderType', 'couponCode',
+  'discountAmount', 'shippingFee', 'taxAmount', 'paidAmount',
+  'receivedAt', 'paymentNotes', 'notes',
+];
+
+const ENUM_OPTIONS: Record<string, string[]> = {
+  status: ['pending', 'in_transit', 'received', 'completed', 'delivered', 'cancelled', 'returned', 'active', 'inactive', 'suspended', 'in_stock', 'sold'],
+  orderStatus: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'],
+  paymentStatus: ['unpaid', 'paid', 'partially_paid', 'refunded', 'lend', 'due'],
+  paymentMethod: ['cash', 'cash_pos', 'cod', 'bkash', 'nagad', 'card', 'bank', 'sslcommerz', 'emi'],
+  orderType: ['pos', 'online'],
+  approvalStatus: ['approved', 'pending', 'rejected'],
+};
+
+// ---------------------------------------------------------------- helpers
+
+const num = (v: any): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const money = (n: number) =>
+  `৳${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const firstKey = (obj: Raw, keys: string[]) => keys.find((k) => k in obj);
+const pick = (obj: Raw, keys: string[]) => {
+  const k = firstKey(obj, keys);
+  return k ? obj[k] : undefined;
+};
+
+function parseSerials(v: any): string[] {
+  if (Array.isArray(v)) return v.map((s) => String(s).trim()).filter(Boolean);
+  if (typeof v === 'string') return v.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
+/** Normalise branches/houses/roles from either {value,label} or {id,name}. */
+function normOptions(rows: any, valueKey: 'id' | 'name'): Option[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map((r) => {
+      if (r == null) return null;
+      if (typeof r !== 'object') return { value: r, label: String(r) };
+      const value = r.value ?? (valueKey === 'name' ? r.name : r.id);
+      const label = r.label ?? r.name ?? String(value ?? '');
+      return value == null || value === '' ? null : { value, label: String(label) };
+    })
+    .filter(Boolean) as Option[];
+}
+
+// ---------------------------------------------------------------- lines
+
+interface EditLine {
+  _key: number;
+  raw: Raw;
+  id: any;
+  productId: string;
+  productName: string;
+  quantity: string;
+  receivedQty: string;
+  price: string;
+  cost: string;
+  serialsText: string;
+  warranty: string;
+  sku: string;
+  barcode: string;
+  brand: string;
+  category: string;
+  model: string;
+  sellingPrice: string;
+  hasReceived: boolean;
+  hasCost: boolean;
+  hasWarranty: boolean;
+  hasSku: boolean;
+  hasBarcode: boolean;
+}
+
+let lineSeq = 1;
+
+function toEditLine(rawIn: any, kind: EditKind): EditLine {
+  const raw: Raw = rawIn && typeof rawIn === 'object' ? { ...rawIn } : {};
+  const priceKeys = ['unitPrice', 'price', 'unit_price', 'sellingPrice', 'selling_price'];
+  const costKeys = ['unitCost', 'costPrice', 'unit_cost', 'cost_price', 'purchaseCost'];
+  // A purchase line's only money field is its cost; show it as the main
+  // price field (labelled "Unit cost") instead of a second empty field.
+  const priceVal = pick(raw, priceKeys);
+  const costVal = pick(raw, costKeys);
+  const mainVal = kind === 'edit_purchase' ? (costVal ?? priceVal) : (priceVal ?? costVal);
+  const serials = parseSerials(
+    pick(raw, ['serials', 'serialNumbers', 'serial_numbers']) ??
+      (raw.serial_number || raw.serialNumber ? [raw.serial_number || raw.serialNumber] : [])
+  );
+  return {
+    _key: lineSeq++,
+    raw,
+    id: raw.id ?? null,
+    productId: pick(raw, ['productId', 'product_id']) ?? '',
+    productName: pick(raw, ['productName', 'product_name', 'name']) ?? '',
+    quantity: String(pick(raw, ['quantity', 'qty']) ?? 1),
+    receivedQty: String(pick(raw, ['receivedQty', 'received_qty', 'received']) ?? ''),
+    price: mainVal == null ? '' : String(mainVal),
+    cost: costVal == null ? '' : String(costVal),
+    serialsText: serials.join('\n'),
+    warranty: pick(raw, ['warranty', 'warrantyPeriod', 'warranty_period', 'warrantyDetails', 'warranty_details']) ?? '',
+    sku: raw.sku ?? '',
+    barcode: raw.barcode ?? '',
+    brand: raw.brand ?? '',
+    category: raw.category ?? '',
+    model: raw.model ?? '',
+    sellingPrice: raw.sellingPrice == null ? '' : String(raw.sellingPrice),
+    hasReceived: kind === 'edit_transfer' || firstKey(raw, ['receivedQty', 'received_qty', 'received']) != null,
+    hasCost:
+      kind !== 'edit_transfer' &&
+      kind !== 'edit_purchase' &&
+      firstKey(raw, costKeys) != null &&
+      firstKey(raw, priceKeys) != null,
+    hasWarranty: firstKey(raw, ['warranty', 'warrantyPeriod', 'warranty_period', 'warrantyDetails', 'warranty_details']) != null,
+    hasSku: 'sku' in raw,
+    hasBarcode: 'barcode' in raw,
+  };
+}
+
+function blankLine(kind: EditKind, template?: EditLine): EditLine {
+  const line = toEditLine({}, kind);
+  // New lines get the optional fields the existing lines carry.
+  if (template) {
+    line.hasReceived = template.hasReceived;
+    line.hasCost = template.hasCost;
+    line.hasWarranty = template.hasWarranty;
+    line.hasSku = template.hasSku;
+    line.hasBarcode = template.hasBarcode;
+  } else if (kind !== 'edit_transfer') {
+    line.hasWarranty = true;
+    line.hasSku = true;
+  }
+  line.quantity = '1';
+  if (line.hasReceived) line.receivedQty = '0';
+  return line;
+}
+
+/** Serialise one line: raw keys preserved, edited fields overlaid. */
+function fromEditLine(line: EditLine, kind: EditKind): Raw {
+  const out: Raw = { ...line.raw };
+  const qty = Math.trunc(num(line.quantity));
+  const price = num(line.price);
+  const serials = parseSerials(line.serialsText);
+  const set = (keys: string[], value: any, canonical: string) => {
+    const present = keys.filter((k) => k in out);
+    if (present.length) present.forEach((k) => { out[k] = value; });
+    else out[canonical] = value;
+  };
+
+  if (line.id != null) out.id = line.id; else delete out.id;
+  set(['productId', 'product_id'], line.productId === '' ? null : num(line.productId), 'productId');
+  set(['productName', 'product_name', 'name'], line.productName.trim(), 'productName');
+  set(['quantity', 'qty'], qty, 'quantity');
+  if (line.hasReceived) {
+    set(['receivedQty', 'received_qty', 'received'], Math.trunc(num(line.receivedQty)), 'receivedQty');
+  }
+  if (kind === 'edit_purchase') {
+    set(['unitCost', 'costPrice', 'unit_cost', 'cost_price', 'purchaseCost', 'price'], price, 'unitCost');
+  } else if (kind === 'edit_sale') {
+    set(['unitPrice', 'price', 'unit_price', 'sellingPrice', 'selling_price'], price, 'unitPrice');
+    if (line.hasCost) {
+      set(['unitCost', 'costPrice', 'unit_cost', 'cost_price', 'purchaseCost'], num(line.cost), 'unitCost');
+    }
+  }
+  set(['serials', 'serialNumbers', 'serial_numbers'], serials, 'serials');
+  if ('serial_number' in out) out.serial_number = serials[0] || '';
+  if ('serialNumber' in out) out.serialNumber = serials[0] || '';
+  if (line.hasWarranty) {
+    set(['warranty', 'warrantyPeriod', 'warranty_period', 'warrantyDetails', 'warranty_details'], line.warranty, 'warranty');
+  }
+  if ('brand' in out || line.brand) out.brand = line.brand;
+  if ('category' in out || line.category) out.category = line.category;
+  if ('model' in out || line.model) out.model = line.model;
+  if (kind === 'edit_purchase' && ('sellingPrice' in out || line.sellingPrice !== '')) out.sellingPrice = num(line.sellingPrice);
+  if (line.hasSku) out.sku = line.sku;
+  if (line.hasBarcode) out.barcode = line.barcode;
+  // Derived line totals, when the backend sent them, follow the edit.
+  const lineTotal = Math.round(qty * price * 100) / 100;
+  for (const k of ['totalAmount', 'total_amount', 'totalPrice', 'total_price', 'totalCost', 'total_cost', 'lineTotal']) {
+    if (k in out) out[k] = lineTotal;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- modal
+
 export default function EditRecordModal({
   kind,
   recordId,
@@ -45,101 +308,677 @@ export default function EditRecordModal({
   onSaved?: () => void;
 }) {
   const [title, setTitle] = useState('Edit');
-  const [values, setValues] = useState<Record<string, any>>({});
-  const [lines, setLines] = useState<any[]>([]);
+  const [header, setHeader] = useState<Raw>({});
+  const [lines, setLines] = useState<EditLine[]>([]);
+  const [fullOptions, setFullOptions] = useState<Raw>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const picker = useProductSearch({ variant: 'list', pageSize: 20, requireTerm: true });
+  const pickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isUser = kind === 'edit_user';
+  const isTransfer = kind === 'edit_transfer';
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       try {
-        const res = await fetch(`/api/admin/approvals/edit?kind=${kind}&recordId=${recordId}${source ? `&source=${source}` : ''}`);
-        const data = await res.json();
+        const res = await fetch(
+          `/api/admin/approvals/edit?kind=${kind}&recordId=${recordId}${source ? `&source=${source}` : ''}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!alive) return;
         if (!data.success) { setError(data.error || 'Could not load record.'); return; }
         setTitle(data.title || 'Edit');
-        setValues(data.current || {});
-        setLines(data.meta?.lines || []);
-      } catch { setError('Could not reach the server.'); }
-      finally { setLoading(false); }
+        if (data.full && typeof data.full === 'object') {
+          setHeader({ ...(data.full.header || {}) });
+          setLines((Array.isArray(data.full.lines) ? data.full.lines : []).map((l: any) => toEditLine(l, kind)));
+          setFullOptions(data.full.options || {});
+        } else {
+          // Legacy current/meta fallback: header = current minus the
+          // flattened linePrice:/itemQty: keys, lines from meta.
+          const current: Raw = { ...(data.current || {}) };
+          const legacyLines: any[] = data.meta?.lines || [];
+          for (const k of Object.keys(current)) {
+            if (k.startsWith('linePrice:') || k.startsWith('itemQty:')) delete current[k];
+          }
+          setHeader(current);
+          setLines(legacyLines.map((l: any) => toEditLine(l, kind)));
+          setFullOptions({});
+        }
+      } catch {
+        if (alive) setError('Could not reach the server.');
+      } finally {
+        if (alive) setLoading(false);
+      }
     })();
+    return () => { alive = false; };
   }, [kind, recordId, source]);
 
-  const save = async () => {
-    setSaving(true); setError('');
-    try {
-      const wanted: Record<string, any> = {};
-      for (const [k, v] of Object.entries(values)) {
-        wanted[k] = NUMERIC.test(k) && v !== '' && v != null ? Number(v) : v;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  // Branches / houses / roles: full.options first, options prop fallback.
+  const branchOptions = useMemo(() => {
+    const fromFull = normOptions(fullOptions.branches, 'id');
+    if (fromFull.length) return fromFull;
+    return options.branchId || options.fromBranchId || options.toBranchId || [];
+  }, [fullOptions, options]);
+  const houseOptions = useMemo(() => {
+    const fromFull = normOptions(fullOptions.houses, 'name');
+    return fromFull.length ? fromFull : options.houseName || [];
+  }, [fullOptions, options]);
+  const roleOptions = useMemo(() => {
+    const fromFull = normOptions(fullOptions.roles, 'id');
+    return fromFull.length ? fromFull : options.roleId || [];
+  }, [fullOptions, options]);
+
+  const headerKeys = useMemo(() => {
+    const keys = Object.keys(header).filter(
+      (k) => !HIDDEN_HEADER.has(k) && (header[k] == null || typeof header[k] !== 'object')
+    );
+    if (isUser && !keys.includes('newPassword')) keys.push('newPassword');
+    const rank = (k: string) => {
+      const i = HEADER_ORDER.indexOf(k);
+      return i === -1 ? HEADER_ORDER.length : i;
+    };
+    return keys.sort((a, b) => rank(a) - rank(b));
+  }, [header, isUser]);
+
+  const setHeaderField = (key: string, value: any) =>
+    setHeader((h) => ({ ...h, [key]: value }));
+  const setLine = (i: number, patch: Partial<EditLine>) =>
+    setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
+  const pickProduct = (i: number, p: PickerProduct) => {
+    const patch: Partial<EditLine> = {
+      productId: String(p.id),
+      productName: p.name,
+      sku: p.sku || lines[i]?.sku || '',
+      hasSku: true,
+    };
+    // Prefill money from the catalogue row when it carries one:
+    // purchase lines take cost, sale lines take selling price.
+    if (kind === 'edit_purchase' && num(p.purchase_cost) > 0) patch.price = String(p.purchase_cost);
+    if (kind === 'edit_sale') {
+      const sell = num(p.discount_price) > 0 ? num(p.discount_price) : num(p.selling_price);
+      if (sell > 0) patch.price = String(sell);
+      if (num(p.purchase_cost) > 0 && lines[i]?.hasCost) patch.cost = String(p.purchase_cost);
+    }
+    setLine(i, patch);
+    setPickerFor(null);
+    picker.setSearch('');
+  };
+
+  const totals = useMemo(() => {
+    const subtotal = lines.reduce((s, l) => s + Math.trunc(num(l.quantity)) * num(l.price), 0);
+    const discount = num(pick(header, ['discountAmount', 'discount_amount']));
+    const shipping = num(pick(header, ['shippingFee', 'shipping_fee']));
+    const tax = num(pick(header, ['taxAmount', 'tax_amount']));
+    const total = Math.round((subtotal - discount + shipping + tax) * 100) / 100;
+    const paid = num(pick(header, ['paidAmount', 'paid_amount']));
+    return {
+      subtotal: Math.round(subtotal * 100) / 100,
+      discount, shipping, tax, total, paid,
+      due: Math.round((total - paid) * 100) / 100,
+      qty: lines.reduce((s, l) => s + Math.trunc(num(l.quantity)), 0),
+      received: lines.reduce((s, l) => s + Math.trunc(num(l.receivedQty)), 0),
+    };
+  }, [lines, header]);
+
+  const validate = (): string => {
+    if (isUser) {
+      if ('name' in header && !String(header.name || '').trim()) return 'Name is required.';
+      if (header.newPassword && String(header.newPassword).length < 6) {
+        return 'New password must be at least 6 characters, or leave it blank to keep the current one.';
       }
+      return '';
+    }
+    if (!lines.length) return 'Add at least one line.';
+    const seenSerials = new Set<string>();
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (!l.productName.trim() && !l.productId) return `Line ${i + 1}: pick a product or enter a product name.`;
+      if ((isTransfer || source === 'pos') && !l.productId) {
+        return `Line ${i + 1}: pick a catalogue product (product ID is required here).`;
+      }
+      const qty = num(l.quantity);
+      if (!Number.isInteger(qty) || qty < 1) return `Line ${i + 1}: quantity must be a whole number of at least 1.`;
+      if (!isTransfer && num(l.price) < 0) return `Line ${i + 1}: price cannot be negative.`;
+      if (l.hasReceived && num(l.receivedQty) < 0) return `Line ${i + 1}: received quantity cannot be negative.`;
+      for (const s of parseSerials(l.serialsText)) {
+        if (seenSerials.has(s)) return `Serial ${s} appears more than once.`;
+        seenSerials.add(s);
+      }
+    }
+    return '';
+  };
+
+  const buildHeader = (): Raw => {
+    const out: Raw = {};
+    for (const [k, v] of Object.entries(header)) {
+      if (k === 'newPassword') {
+        if (v) out[k] = v; // blank = keep current password
+        continue;
+      }
+      if (HIDDEN_HEADER.has(k)) {
+        if (k !== 'password' && k !== 'passwordHash' && k !== 'password_hash') out[k] = v;
+        continue;
+      }
+      if (DATE_KEYS.test(k) && typeof v === 'string') {
+        out[k] = v || null;
+      } else if (typeof v === 'boolean' || k === 'isLend' || k === 'isActive') {
+        const on = v === true || v === 1 || v === '1' || v === 'true';
+        out[k] = typeof header[k] === 'boolean' ? on : on ? 1 : 0;
+      } else if (NUMERIC_KEYS.test(k) || typeof v === 'number') {
+        out[k] = v === '' || v == null ? (/(Id$|_id$)/.test(k) ? null : 0) : num(v);
+      } else {
+        out[k] = v === '' ? null : v;
+      }
+    }
+    if (!isUser && !isTransfer) {
+      // Derived totals follow the edited lines when backend sent them.
+      if ('subtotal' in out) out.subtotal = totals.subtotal;
+      if ('totalAmount' in out) out.totalAmount = totals.total;
+      if ('total_amount' in out) out.total_amount = totals.total;
+      if ('dueAmount' in out) out.dueAmount = totals.due;
+      if ('due_amount' in out) out.due_amount = totals.due;
+    }
+    return out;
+  };
+
+  const save = async () => {
+    const problem = validate();
+    if (problem) { setError(problem); return; }
+    const warning = isUser
+      ? 'Save this user edit? It applies immediately.'
+      : 'Save this edit? It applies immediately — stock quantities, serials and ledger / due amounts will be reconciled to match the edited lines.';
+    if (!window.confirm(warning)) return;
+    setSaving(true);
+    setError('');
+    try {
+      const wanted = {
+        full: {
+          header: buildHeader(),
+          lines: isUser ? [] : lines.map((l) => fromEditLine(l, kind)),
+        },
+      };
       const res = await fetch('/api/admin/approvals/edit', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, recordId, source, wanted }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!data.success) { setError(data.error || 'Could not save edit.'); return; }
       showToast(data.message || 'Edit saved.', 'success');
       onSaved?.();
       onClose();
-    } catch { setError('Could not reach the server.'); }
-    finally { setSaving(false); }
+    } catch {
+      setError('Could not reach the server.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const labelFor = (key: string) => {
-    if (key.startsWith('linePrice:')) {
-      const line = lines.find((l) => String(l.id) === key.split(':')[1]);
-      return `${line?.product_name || 'Line'} — price (৳)`;
+  // -------------------------------------------------------------- fields
+
+  const inputCls =
+    'h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-900 dark:border-slate-800 dark:bg-navy-950 dark:text-white';
+  const labelCls = 'mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300';
+
+  const selectOptionsFor = (key: string): Option[] | null => {
+    if (key === 'branchId' || key === 'fromBranchId' || key === 'toBranchId' || key === 'branch_id') {
+      return branchOptions.length ? branchOptions : null;
     }
-    if (key.startsWith('itemQty:')) {
-      const line = lines.find((l) => String(l.id) === key.split(':')[1]);
-      return `${line?.product_name || 'Item'} — quantity`;
+    if (key === 'roleId' || key === 'role_id') return roleOptions.length ? roleOptions : null;
+    if (key === 'houseName' || key === 'house_name') return houseOptions.length ? houseOptions : null;
+    if (key === 'isLend' || key === 'isActive' || typeof header[key] === 'boolean') {
+      return [
+        { value: '1', label: key === 'isLend' ? 'Yes — lend / due' : 'Yes' },
+        { value: '0', label: key === 'isLend' ? 'No — settled' : 'No' },
+      ];
     }
-    return FIELD_LABELS[key] || key;
+    if (ENUM_OPTIONS[key]) {
+      const values =
+        key === 'status' && isUser
+          ? ['active', 'inactive', 'suspended']
+          : key === 'status' && isTransfer
+            ? ['pending', 'in_transit', 'received', 'cancelled']
+            : [...ENUM_OPTIONS[key]];
+      const current = header[key];
+      if (current && !values.includes(String(current))) values.unshift(String(current));
+      return values.map((v) => ({ value: v, label: v.replace(/_/g, ' ') }));
+    }
+    return null;
   };
 
-  const inputCls = 'h-9 w-full rounded-md border border-slate-200 px-2 text-sm dark:border-slate-800 dark:bg-navy-950';
+  const renderHeaderField = (key: string) => {
+    const value = header[key];
+    const opts = selectOptionsFor(key);
+    const wide = TEXTAREA_KEYS.test(key);
+    let control: React.ReactNode;
+    if (opts) {
+      const current =
+        key === 'isLend' || key === 'isActive' || typeof value === 'boolean'
+          ? value === true || value === 1 || value === '1' || value === 'true' ? '1' : '0'
+          : value ?? '';
+      control = (
+        <select
+          value={current}
+          onChange={(e) => setHeaderField(key, e.target.value)}
+          className={inputCls}
+        >
+          <option value="">—</option>
+          {opts.map((o) => (
+            <option key={String(o.value)} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      );
+    } else if (key === 'newPassword') {
+      control = (
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={value ?? ''}
+          onChange={(e) => setHeaderField(key, e.target.value)}
+          className={inputCls}
+          placeholder="Leave blank to keep current"
+        />
+      );
+    } else if (wide) {
+      control = (
+        <textarea
+          value={value ?? ''}
+          onChange={(e) => setHeaderField(key, e.target.value)}
+          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-900 dark:border-slate-800 dark:bg-navy-950 dark:text-white"
+          rows={2}
+        />
+      );
+    } else if (DATE_KEYS.test(key)) {
+      const raw = value ? String(value) : '';
+      const hasTime = /T\d{2}:\d{2}/.test(raw) || /\d{2}:\d{2}/.test(raw.slice(10));
+      const shown = hasTime ? raw.replace(' ', 'T').slice(0, 16) : raw.slice(0, 10);
+      control = (
+        <input
+          type={hasTime ? 'datetime-local' : 'date'}
+          value={shown}
+          onChange={(e) => setHeaderField(key, e.target.value)}
+          className={inputCls}
+        />
+      );
+    } else {
+      const numeric = NUMERIC_KEYS.test(key) || typeof value === 'number';
+      control = (
+        <input
+          type={numeric ? 'number' : key === 'email' || key.endsWith('Email') ? 'email' : 'text'}
+          step={numeric ? 'any' : undefined}
+          min={numeric ? '0' : undefined}
+          value={value ?? ''}
+          onChange={(e) => setHeaderField(key, e.target.value)}
+          className={inputCls}
+        />
+      );
+    }
+    return (
+      <label key={key} className={wide ? 'block sm:col-span-2 lg:col-span-3' : 'block'}>
+        <span className={labelCls}>{labelFor(key)}</span>
+        {control}
+      </label>
+    );
+  };
+
+  const renderLine = (line: EditLine, i: number) => {
+    const qty = Math.trunc(num(line.quantity));
+    const serialCount = parseSerials(line.serialsText).length;
+    const pickerOpen = pickerFor === i && picker.search.trim().length > 0;
+    return (
+      <div key={line._key} className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            Line {i + 1}{line.id != null ? ` · #${line.id}` : ' · new'}
+          </span>
+          <span className="flex gap-1">
+            <button
+              type="button"
+              title="Duplicate line (serials cleared)"
+              onClick={() =>
+                setLines((ls) => {
+                  const rawCopy: Raw = { ...ls[i].raw };
+                  delete rawCopy.id;
+                  delete rawCopy.serial_number;
+                  delete rawCopy.serialNumber;
+                  const copy: EditLine = {
+                    ...ls[i], _key: lineSeq++, id: null, raw: rawCopy, serialsText: '',
+                  };
+                  return [...ls.slice(0, i + 1), copy, ...ls.slice(i + 1)];
+                })
+              }
+              className="flex h-7 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Copy size={13} /> Duplicate
+            </button>
+            <button
+              type="button"
+              title="Remove line"
+              onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+              className="flex h-7 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-slate-800 dark:hover:bg-rose-950/40"
+            >
+              <Trash2 size={13} /> Remove
+            </button>
+          </span>
+        </div>
+
+        <div className="relative mb-2">
+          <span className={labelCls}>Product — search to replace</span>
+          <input
+            value={pickerFor === i ? picker.search : ''}
+            placeholder={line.productName ? `Current: ${line.productName}` : 'Search product name / SKU…'}
+            onFocus={() => {
+              if (pickerTimer.current) clearTimeout(pickerTimer.current);
+              setPickerFor(i);
+              picker.setSearch('');
+            }}
+            onBlur={() => {
+              pickerTimer.current = setTimeout(() => setPickerFor((p) => (p === i ? null : p)), 150);
+            }}
+            onChange={(e) => { setPickerFor(i); picker.setSearch(e.target.value); }}
+            className={inputCls}
+          />
+          {pickerOpen && (
+            <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-800 dark:bg-navy-900">
+              {picker.searching ? (
+                <p className="px-3 py-2 text-sm text-slate-500">Searching…</p>
+              ) : picker.searchError ? (
+                <p className="px-3 py-2 text-sm text-rose-600">{picker.searchError}</p>
+              ) : picker.products.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-slate-500">No products found.</p>
+              ) : (
+                picker.products.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onMouseDown={(e) => { e.preventDefault(); pickProduct(i, p); }}
+                    className="block w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <span className="block text-sm font-medium text-slate-900 dark:text-white">{p.name}</span>
+                    <span className="block text-xs text-slate-500">
+                      #{p.id}{p.sku ? ` · ${p.sku}` : ''}
+                      {p.brand_name ? ` · ${p.brand_name}` : ''}
+                      {num(p.selling_price) > 0 ? ` · Sell ${money(num(p.discount_price) > 0 ? num(p.discount_price) : num(p.selling_price))}` : ''}
+                      {num(p.purchase_cost) > 0 ? ` · Cost ${money(num(p.purchase_cost))}` : ''}
+                      {p.total_stock != null ? ` · Stock ${p.total_stock}` : ''}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <label className="col-span-2 block">
+            <span className={labelCls}>Product name</span>
+            <input
+              value={line.productName}
+              onChange={(e) => setLine(i, { productName: e.target.value })}
+              className={inputCls}
+            />
+          </label>
+          <label className="block">
+            <span className={labelCls}>Product ID</span>
+            <input
+              type="number"
+              min="0"
+              value={line.productId}
+              onChange={(e) => setLine(i, { productId: e.target.value })}
+              className={inputCls}
+              placeholder="—"
+            />
+          </label>
+          <label className="block">
+            <span className={labelCls}>Quantity</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={line.quantity}
+              onChange={(e) => setLine(i, { quantity: e.target.value })}
+              className={inputCls}
+            />
+          </label>
+          {line.hasReceived && (
+            <label className="block">
+              <span className={labelCls}>Received qty</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={line.receivedQty}
+                onChange={(e) => setLine(i, { receivedQty: e.target.value })}
+                className={inputCls}
+              />
+            </label>
+          )}
+          {!isTransfer && (
+            <label className="block">
+              <span className={labelCls}>{kind === 'edit_purchase' ? 'Unit cost (৳)' : 'Unit price (৳)'}</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.price}
+                onChange={(e) => setLine(i, { price: e.target.value })}
+                className={inputCls}
+              />
+            </label>
+          )}
+          {line.hasCost && (
+            <label className="block">
+              <span className={labelCls}>Unit cost (৳)</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={line.cost}
+                onChange={(e) => setLine(i, { cost: e.target.value })}
+                className={inputCls}
+              />
+            </label>
+          )}
+          {line.hasSku && (
+            <label className="block">
+              <span className={labelCls}>SKU</span>
+              <input value={line.sku} onChange={(e) => setLine(i, { sku: e.target.value })} className={inputCls} />
+            </label>
+          )}
+          {line.hasBarcode && (
+            <label className="block">
+              <span className={labelCls}>Barcode</span>
+              <input value={line.barcode} onChange={(e) => setLine(i, { barcode: e.target.value })} className={inputCls} />
+            </label>
+          )}
+          {line.hasWarranty && (
+            <label className="block">
+              <span className={labelCls}>Warranty</span>
+              <input value={line.warranty} onChange={(e) => setLine(i, { warranty: e.target.value })} className={inputCls} />
+            </label>
+          )}
+          {(kind === 'edit_purchase' || kind === 'edit_sale') && (
+            <>
+              <label className="block"><span className={labelCls}>Brand</span><input value={line.brand} onChange={(e) => setLine(i, { brand: e.target.value })} className={inputCls} /></label>
+              <label className="block"><span className={labelCls}>Category</span><input value={line.category} onChange={(e) => setLine(i, { category: e.target.value })} className={inputCls} /></label>
+              <label className="block"><span className={labelCls}>Model</span><input value={line.model} onChange={(e) => setLine(i, { model: e.target.value })} className={inputCls} /></label>
+            </>
+          )}
+          {kind === 'edit_purchase' && (
+            <label className="block"><span className={labelCls}>Selling price (৳)</span><input type="number" min="0" step="any" value={line.sellingPrice} onChange={(e) => setLine(i, { sellingPrice: e.target.value })} className={inputCls} /></label>
+          )}
+          {!isTransfer && (
+            <div className="block">
+              <span className={labelCls}>Line total</span>
+              <p className="flex h-9 items-center text-sm font-semibold text-slate-900 dark:text-white">
+                {money(qty * num(line.price))}
+              </p>
+            </div>
+          )}
+        </div>
+
+        <label className="mt-2 block">
+          <span className={labelCls}>
+            Serials — one per line or comma separated
+            {serialCount > 0 && (
+              <span className={serialCount === qty ? ' font-normal text-slate-400' : ' font-normal text-amber-600'}>
+                {` (${serialCount} serial${serialCount === 1 ? '' : 's'} for qty ${qty}${serialCount === qty ? '' : ' — counts differ'})`}
+              </span>
+            )}
+          </span>
+          <textarea
+            value={line.serialsText}
+            onChange={(e) => setLine(i, { serialsText: e.target.value })}
+            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 font-mono text-sm text-slate-900 dark:border-slate-800 dark:bg-navy-950 dark:text-white"
+            rows={Math.min(6, Math.max(2, serialCount))}
+            placeholder="SN-001&#10;SN-002"
+          />
+        </label>
+      </div>
+    );
+  };
+
+  // ---------------------------------------------------------------- view
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-4 dark:bg-navy-900" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-1 flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>
-          <button onClick={onClose} className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"><X size={18} /></button>
-        </div>
-        <p className="mb-3 text-xs text-slate-500">
-          {'Admin edit — applies immediately.'}
-          {' '}Quantity, serial and product changes are not editable — delete and re-create instead.
-        </p>
-        {error && <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">{error}</div>}
-        {loading ? (
-          <p className="py-6 text-center text-sm text-slate-500">Loading…</p>
-        ) : (
-          <div className="space-y-3">
-            {Object.keys(values).map((key) => (
-              <label key={key} className="block">
-                <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">{labelFor(key)}</span>
-                {options[key] ? (
-                  <select value={values[key] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} className={inputCls}>
-                    <option value="">—</option>
-                    {options[key].map((o) => <option key={String(o.value)} value={o.value}>{o.label}</option>)}
-                  </select>
-                ) : key === 'notes' || key === 'customerAddress' ? (
-                  <textarea value={values[key] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                    className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm dark:border-slate-800 dark:bg-navy-950" rows={2} />
-                ) : (
-                  <input value={values[key] ?? ''} type={NUMERIC.test(key) ? 'number' : 'text'}
-                    onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} className={inputCls} />
-                )}
-              </label>
-            ))}
-            <div className="flex justify-end gap-2 pt-1">
-              <button onClick={onClose} className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold dark:border-slate-800">Cancel</button>
-              <button disabled={saving} onClick={save} className="h-9 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save edit'}
-              </button>
-            </div>
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3 sm:p-4" onClick={onClose}>
+      <div
+        className={`flex max-h-[92dvh] w-full flex-col rounded-lg bg-white dark:bg-navy-900 ${isUser ? 'max-w-3xl' : 'max-w-5xl'}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Admin full edit — applies immediately.
+              {!isUser && ' Stock, serials and ledger / due amounts will reconcile to the edited lines.'}
+            </p>
           </div>
-        )}
+          <button onClick={onClose} className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          {error && (
+            <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+          {loading ? (
+            <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+          ) : (
+            <div className="space-y-4">
+              <section>
+                <h4 className="mb-2 text-sm font-bold text-slate-900 dark:text-white">
+                  {isUser ? 'User' : 'Header'}
+                </h4>
+                {headerKeys.length === 0 ? (
+                  <p className="text-sm text-slate-500">No header fields returned for this record.</p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {headerKeys.map(renderHeaderField)}
+                  </div>
+                )}
+              </section>
+
+              {!isUser && (
+                <section>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Lines ({lines.length})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setLines((ls) => [...ls, blankLine(kind, ls[0])])}
+                      className="flex h-8 items-center gap-1 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Plus size={14} /> Add line
+                    </button>
+                  </div>
+                  {lines.length === 0 ? (
+                    <p className="rounded-md border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500 dark:border-slate-800">
+                      No lines. Add a line to continue.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">{lines.map(renderLine)}</div>
+                  )}
+                </section>
+              )}
+
+              {!isUser && (
+                <section className="rounded-md border border-slate-200 px-3 py-2 dark:border-slate-800">
+                  {isTransfer ? (
+                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700 dark:text-slate-200">
+                      <span>Total qty: <strong>{totals.qty}</strong></span>
+                      <span>Received: <strong>{totals.received}</strong></span>
+                      <span>Remaining: <strong>{totals.qty - totals.received}</strong></span>
+                    </div>
+                  ) : (
+                    <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700 dark:text-slate-200 sm:grid-cols-3">
+                      <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd className="font-semibold">{money(totals.subtotal)}</dd></div>
+                      {totals.discount > 0 && (
+                        <div className="flex justify-between gap-2"><dt>Discount</dt><dd className="font-semibold">−{money(totals.discount)}</dd></div>
+                      )}
+                      {totals.shipping > 0 && (
+                        <div className="flex justify-between gap-2"><dt>Shipping</dt><dd className="font-semibold">{money(totals.shipping)}</dd></div>
+                      )}
+                      {totals.tax > 0 && (
+                        <div className="flex justify-between gap-2"><dt>Tax</dt><dd className="font-semibold">{money(totals.tax)}</dd></div>
+                      )}
+                      <div className="flex justify-between gap-2"><dt>Total</dt><dd className="font-semibold">{money(totals.total)}</dd></div>
+                      <div className="flex justify-between gap-2"><dt>Paid</dt><dd className="font-semibold">{money(totals.paid)}</dd></div>
+                      <div className="flex justify-between gap-2">
+                        <dt>Due</dt>
+                        <dd className={`font-semibold ${totals.due < 0 ? 'text-rose-600' : ''}`}>{money(totals.due)}</dd>
+                      </div>
+                    </dl>
+                  )}
+                  {!isTransfer && totals.due < 0 && (
+                    <p className="mt-1 text-xs text-rose-600">Paid amount is above the edited total — the server may reject this edit.</p>
+                  )}
+                </section>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+          <p className="hidden text-xs text-slate-500 sm:block">
+            {loading || isUser
+              ? ''
+              : isTransfer
+                ? `${lines.length} line${lines.length === 1 ? '' : 's'} · qty ${totals.qty} · received ${totals.received}`
+                : `${lines.length} line${lines.length === 1 ? '' : 's'} · total ${money(totals.total)} · due ${money(totals.due)}`}
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={onClose}
+              className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-800 dark:text-slate-200"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={saving || loading}
+              onClick={save}
+              className="h-9 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save edit'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
