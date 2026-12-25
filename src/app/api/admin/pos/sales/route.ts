@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
-import { ensureApprovalSchema } from '@/lib/approvals';
+import { ensureApprovalSchema, hasApprovalColumns } from '@/lib/approvals';
 
 const likePattern = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     }
 
     await ensureApprovalSchema();
+    const approvalColumnsReady = await hasApprovalColumns('orders', ['approval_status']);
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('q')?.trim() || '';
     const requestedBranchId = searchParams.get('branchId') ? Number(searchParams.get('branchId')) : null;
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
         o.order_type,
         o.order_status,
         o.payment_status,
-        o.approval_status,
+        ${approvalColumnsReady ? 'o.approval_status' : `'approved' AS approval_status`},
         o.payment_method,
         o.subtotal,
         o.discount_amount,

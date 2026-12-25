@@ -39,6 +39,9 @@ const APPROVAL_COLUMNS = (table: string) => [
   `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS approval_payload TEXT`,
 ];
 
+export const APPROVAL_SCRIPT_COMMAND =
+  '.\\scripts\\run-sql.ps1 scripts\\add-approval-workflow.sql';
+
 export async function ensureApprovalSchema(): Promise<boolean> {
   await ensurePartnerInvoiceTables();
   return ensureSchema(
@@ -92,15 +95,18 @@ export async function ensureApprovalSchema(): Promise<boolean> {
 }
 
 /** True when approval columns exist (script run / ensure succeeded). */
-export async function hasApprovalColumns(table: string): Promise<boolean> {
+export async function hasApprovalColumns(
+  table: string,
+  columns: string[] = ['approval_status', 'approval_kind', 'approval_requested_by']
+): Promise<boolean> {
   try {
     const rows = await query<any[]>(
-      `SELECT 1 AS ok FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = ? AND column_name = 'approval_status'
-       LIMIT 1`,
-      [table]
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = ?
+         AND column_name IN (${columns.map(() => '?').join(', ')})`,
+      [table, ...columns]
     );
-    return Boolean(rows?.length);
+    return (rows?.length || 0) >= columns.length;
   } catch {
     return false;
   }

@@ -8,7 +8,7 @@ import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { expandSerialField, markPartnerSerialsSold, purchaseInventoryCountedQty } from '@/lib/partner-invoices';
 import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
-import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
+import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
 /**
  * POS counter sale.
@@ -256,6 +256,22 @@ export async function POST(req: NextRequest) {
     // stock/serials/payment move only on approval. Admin sells as before.
     const pendingApproval = needsApproval(user);
     await ensureApprovalSchema();
+    // If the app DB user could not ALTER orders (postgres-owned table),
+    // approval columns may still be absent. Admin sale degrades to the
+    // pre-approval insert shape; a non-admin pending sale cannot be
+    // recorded safely without them, so stop with the exact fix.
+    const approvalColumnsReady = await hasApprovalColumns('orders', [
+      'approval_status', 'approval_kind', 'approval_requested_by', 'approval_payload',
+    ]);
+    if (pendingApproval && !approvalColumnsReady) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Sale could not be saved: the approval columns are missing, so a non-admin sale cannot wait for approval. Run ${APPROVAL_SCRIPT_COMMAND} then restart the server and retry. Nothing was sold.`,
+        },
+        { status: 503 }
+      );
+    }
 
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const idemSuffix =
@@ -583,17 +599,17 @@ export async function POST(req: NextRequest) {
           }
 
           // --- Order + payment ---
-          // Approval columns are ensured above for every sale, so one
-          // insert shape serves admin (delivered/paid/approved) and
-          // non-admin (pending_approval/pending, paid 0, due = total).
+          // Approval columns included when present; an admin sale on a
+          // DB where ensure was refused inserts without them instead of
+          // failing on a missing column.
           const [orderRes] = await conn.query<any>(
             `INSERT INTO orders (
               order_number, customer_id, branch_id, order_type, order_status,
               payment_status, payment_method, subtotal, discount_amount, tax_amount,
               total_amount, paid_amount, due_amount, cogs_total, gross_profit,
-              shipping_address_json, notes, created_by, created_at, updated_at,
-              approval_status, approval_kind, approval_requested_by, approval_payload
-            ) VALUES (?, ?, ?, 'pos', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?, ?, ?, ?)`,
+              shipping_address_json, notes, created_by, created_at, updated_at
+              ${approvalColumnsReady ? ', approval_status, approval_kind, approval_requested_by, approval_payload' : ''}
+            ) VALUES (?, ?, ?, 'pos', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()${approvalColumnsReady ? ', ?, ?, ?, ?' : ''})`,
             [
               orderNumber, customerId, branchId,
               pendingApproval ? 'pending_approval' : 'delivered',
@@ -613,16 +629,20 @@ export async function POST(req: NextRequest) {
               }),
               String(notes || '').trim() || 'POS Retail Counter Sale',
               user.id,
-              pendingApproval ? 'pending' : 'approved',
-              pendingApproval ? 'pos_sale' : null,
-              pendingApproval ? user.id : null,
-              pendingApproval ? JSON.stringify({
-                paymentNumber, transactionRef: `POS-TX-${suffix}`,
-                items: validatedItems.map((i: any) => ({
-                  isOtherHouse: i.isOtherHouse, ohId: i.ohId, serialId: i.serialId || null,
-                  productId: i.productId, serialNumber: i.serialNumber, quantity: i.quantity,
-                })),
-              }) : null,
+              ...(approvalColumnsReady
+                ? [
+                    pendingApproval ? 'pending' : 'approved',
+                    pendingApproval ? 'pos_sale' : null,
+                    pendingApproval ? user.id : null,
+                    pendingApproval ? JSON.stringify({
+                      paymentNumber, transactionRef: `POS-TX-${suffix}`,
+                      items: validatedItems.map((i: any) => ({
+                        isOtherHouse: i.isOtherHouse, ohId: i.ohId, serialId: i.serialId || null,
+                        productId: i.productId, serialNumber: i.serialNumber, quantity: i.quantity,
+                      })),
+                    }) : null,
+                  ]
+                : []),
             ]
           );
           const orderId = orderRes.insertId;

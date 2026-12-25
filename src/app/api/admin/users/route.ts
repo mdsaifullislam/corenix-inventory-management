@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin, canManageUsers } from '@/lib/auth';
-import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
+import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 
 export async function GET() {
@@ -85,15 +85,32 @@ export async function POST(req: NextRequest) {
     // sign in) until an approver approves. Admin creates active as before.
     await ensureApprovalSchema();
     const pendingApproval = needsApproval(currentUser);
+    // Same degrade as POS: if ensure could not ALTER users, an admin
+    // creates the user without approval columns; a non-admin pending
+    // user cannot be recorded safely, so stop with the exact fix.
+    const approvalColumnsReady = await hasApprovalColumns('users');
+    if (pendingApproval && !approvalColumnsReady) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `User could not be saved: the approval columns are missing, so a non-admin user cannot wait for approval. Run ${APPROVAL_SCRIPT_COMMAND} then restart the server and retry.`,
+        },
+        { status: 503 }
+      );
+    }
     const result = await query<any>(
-      `INSERT INTO users (name, email, phone, password_hash, role_id, branch_id, status,
-         approval_status, approval_kind, approval_requested_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (name, email, phone, password_hash, role_id, branch_id, status
+         ${approvalColumnsReady ? ', approval_status, approval_kind, approval_requested_by' : ''})
+       VALUES (?, ?, ?, ?, ?, ?, ?${approvalColumnsReady ? ', ?, ?, ?' : ''})`,
       [name.trim(), cleanEmail, phone ? phone.trim() : null, passwordHash, roleId, branchId || null,
        pendingApproval ? 'pending_approval' : 'active',
-       pendingApproval ? 'pending' : 'approved',
-       pendingApproval ? 'new_user' : null,
-       pendingApproval ? currentUser.id : null]
+       ...(approvalColumnsReady
+         ? [
+             pendingApproval ? 'pending' : 'approved',
+             pendingApproval ? 'new_user' : null,
+             pendingApproval ? currentUser.id : null,
+           ]
+         : [])]
     );
 
     const newId = (result as any).insertId;
