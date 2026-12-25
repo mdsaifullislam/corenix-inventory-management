@@ -14,6 +14,8 @@ import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
+import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
+import { showToast } from '@/components/Toast';
 
 interface ProductCardProps {
   product: Product;
@@ -40,11 +42,9 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
       if (Array.isArray(savedWishlist) && savedWishlist.includes(product.id)) {
         setIsWishlisted(true);
       }
-      const savedCompare = JSON.parse(localStorage.getItem('corenix_compare') || '[]');
-      if (Array.isArray(savedCompare) && savedCompare.includes(product.id)) {
-        setIsCompared(true);
-      }
     } catch (e) {}
+    setIsCompared(getCompareIds().includes(product.id));
+    return onCompareChanged((ids) => setIsCompared(ids.includes(product.id)));
   }, [product.id]);
 
   // Pricing calculations
@@ -89,19 +89,16 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
     } catch (e) {}
   };
 
-  // Compare toggle
+  // Compare toggle (shared store: tray + compare page stay in sync)
   const handleCompareToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const nextState = !isCompared;
-    setIsCompared(nextState);
-    try {
-      const saved = JSON.parse(localStorage.getItem('corenix_compare') || '[]');
-      const updated = nextState
-        ? [...new Set([...saved, product.id])]
-        : saved.filter((id: number) => id !== product.id);
-      localStorage.setItem('corenix_compare', JSON.stringify(updated));
-    } catch (e) {}
+    const result = toggleCompare(product.id);
+    if (result.full) {
+      showToast(`Compare list is full (${COMPARE_MAX} products). Remove one first.`, 'error');
+      return;
+    }
+    setIsCompared(result.added);
   };
 
   return (
@@ -132,19 +129,6 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
           aria-label="Wishlist"
         >
           <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current text-rose-500' : ''}`} />
-        </button>
-        <button
-          type="button"
-          onClick={handleCompareToggle}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white transition-colors focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800 ${
-            isCompared
-              ? 'border-slate-400 bg-slate-100 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white'
-              : 'text-slate-500 hover:border-slate-400 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-          }`}
-          title={isCompared ? 'Remove from compare' : 'Add to compare'}
-          aria-label="Compare"
-        >
-          <ArrowLeftRight className="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -261,6 +245,22 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
               variant="compact"
             />
           ) : null}
+
+          {/* Compare: always visible labeled button (was a hover-only
+              icon, so nobody could find it — especially on touch). */}
+          <button
+            type="button"
+            onClick={handleCompareToggle}
+            aria-pressed={isCompared}
+            className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+              isCompared
+                ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
+                : 'border-slate-300 text-slate-600 hover:border-[#047857] hover:text-[#047857] dark:border-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            {isCompared ? 'In Compare — tap to remove' : 'Add to Compare'}
+          </button>
         </div>
       </div>
     </article>

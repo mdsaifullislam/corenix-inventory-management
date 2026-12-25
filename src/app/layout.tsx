@@ -15,6 +15,7 @@ import ToastProvider from '@/components/Toast';
 import { getMenuTree } from '@/lib/menu';
 import { getPublicEmiConfig } from '@/lib/emi-config';
 import EmiConfigProvider from '@/components/EmiConfigProvider';
+import CompareTray from '@/components/compare/CompareTray';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -71,6 +72,7 @@ export default async function RootLayout({
               <MenuProvider initialTree={menuTree}>
                 <EmiConfigProvider initialConfig={emiConfig}>
                   {children}
+                  <CompareTray />
                   <ToastProvider />
                 </EmiConfigProvider>
               </MenuProvider>

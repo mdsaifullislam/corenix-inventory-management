@@ -21,6 +21,7 @@ import { showToast } from '@/components/Toast';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { effectivePrice } from '@/lib/pricing';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
+import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
@@ -44,6 +45,7 @@ export default function ProductActionButtons({
   const [added, setAdded] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [isCompared, setIsCompared] = useState(false);
+  const [compareCount, setCompareCount] = useState(0);
   // Notify-me (restock / launch) interactive dialog state
   const [notifyKind, setNotifyKind] = useState<'restock' | 'launch' | null>(null);
   const [notifyContact, setNotifyContact] = useState('');
@@ -104,9 +106,13 @@ export default function ProductActionButtons({
     try {
       const wl = JSON.parse(localStorage.getItem('corenix_wishlist') || '[]');
       setIsWishlisted(Array.isArray(wl) && wl.includes(product.id));
-      const cmp = JSON.parse(localStorage.getItem('corenix_compare') || '[]');
-      setIsCompared(Array.isArray(cmp) && cmp.includes(product.id));
     } catch (e) {}
+    const sync = (ids: number[]) => {
+      setIsCompared(ids.includes(product.id));
+      setCompareCount(ids.length);
+    };
+    sync(getCompareIds());
+    return onCompareChanged(sync);
   }, [product.id]);
 
   const buildCartItem = () => {
@@ -151,14 +157,13 @@ export default function ProductActionButtons({
   };
 
   const handleCompareToggle = () => {
-    const next = !isCompared;
-    setIsCompared(next);
-    try {
-      const saved = JSON.parse(localStorage.getItem('corenix_compare') || '[]');
-      localStorage.setItem('corenix_compare', JSON.stringify(
-        next ? [...new Set([...saved, product.id])] : saved.filter((id: number) => id !== product.id)
-      ));
-    } catch (e) {}
+    const result = toggleCompare(product.id);
+    if (result.full) {
+      showToast(`Compare list is full (${COMPARE_MAX} products). Remove one first.`, 'error');
+      return;
+    }
+    setIsCompared(result.added);
+    setCompareCount(result.ids.length);
   };
 
   return (
@@ -244,19 +249,30 @@ export default function ProductActionButtons({
         )}
       </div>
 
-      {/* Compare toggle row */}
-      <button
-        type="button"
-        onClick={handleCompareToggle}
-        className={`flex items-center gap-2 text-xs font-medium transition-colors self-start ${
-          isCompared
-            ? 'text-[#047857] dark:text-[#34D399]'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-        }`}
-      >
-        <ArrowLeftRight className="w-3.5 h-3.5" />
-        <span>{isCompared ? 'Remove from Compare' : 'Add to Compare'}</span>
-      </button>
+      {/* Compare: full-width bordered button so it is easy to see */}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleCompareToggle}
+          aria-pressed={isCompared}
+          className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition-colors ${
+            isCompared
+              ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
+              : 'border-slate-300 bg-white text-slate-700 hover:border-[#047857] hover:text-[#047857] dark:border-slate-600 dark:bg-navy-900 dark:text-slate-200'
+          }`}
+        >
+          <ArrowLeftRight className="w-4 h-4" />
+          <span>{isCompared ? 'In Compare — tap to remove' : 'Add to Compare'}</span>
+        </button>
+        {compareCount >= 2 && (
+          <Link
+            href="/compare"
+            className="flex h-10 shrink-0 items-center justify-center rounded-lg bg-[#047857] px-4 text-sm font-bold text-white hover:bg-[#065f46]"
+          >
+            Compare ({compareCount})
+          </Link>
+        )}
+      </div>
 
       {/* PC Builder link */}
       {!!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (

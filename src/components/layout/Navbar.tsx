@@ -17,8 +17,10 @@ import {
   Calculator,
   BatteryCharging,
   CreditCard,
-  BadgePercent
+  BadgePercent,
+  ArrowLeftRight
 } from 'lucide-react';
+import { getCompareIds, onCompareChanged } from '@/lib/compare-store';
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
@@ -40,6 +42,11 @@ export default function Navbar() {
   const emiZero = hasZeroChargeEmi(emiConfig);
   const router = useRouter();
   const { cartCount } = useCart();
+  const [compareCount, setCompareCount] = useState(0);
+  useEffect(() => {
+    setCompareCount(getCompareIds().length);
+    return onCompareChanged((ids) => setCompareCount(ids.length));
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLDivElement>(null);
@@ -564,6 +571,21 @@ export default function Navbar() {
                 <User className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                 <span className="hidden lg:inline-block">Sign In</span>
               </>
+            )}
+          </Link>
+
+          {/* Compare */}
+          <Link
+            href="/compare"
+            title="Compare products"
+            className="relative flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
+          >
+            <ArrowLeftRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+            <span className="hidden lg:inline-block">Compare</span>
+            {compareCount > 0 && (
+              <span className="bg-brand-600 dark:bg-brand-500 text-white dark:text-navy-950 font-bold text-[11px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
+                {compareCount}
+              </span>
             )}
           </Link>
 

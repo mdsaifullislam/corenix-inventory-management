@@ -42,7 +42,7 @@ const RESERVED_SLUGS = new Set([
   'products', 'cart', 'checkout', 'search', 'login', 'register', 'account',
   'pc-builder', 'ups-calculator', 'emi-calculator', 'rma', 'stores',
   'complaint', 'categories', 'category', 'product', 'brand', 'admin', 'offer',
-  'api', 'uploads', 'p',
+  'api', 'uploads', 'p', 'compare',
 ]);
 
 export async function middleware(request: NextRequest) {
