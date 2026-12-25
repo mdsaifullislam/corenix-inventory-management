@@ -58,6 +58,8 @@ export interface QuoteItem {
   productName: string | null; // null = not selected
   unitPrice: number | null; // null/0 = price on request
   qty: number;
+  sku?: string;
+  warranty?: string;
 }
 
 export interface QuoteData {

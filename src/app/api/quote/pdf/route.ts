@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import React from 'react';
-import { renderToBuffer } from '@react-pdf/renderer';
 import { ensureSchema, query, queryOne } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { getSiteName } from '@/lib/site-settings';
-import { quoteConfig, quoteTotals, QuoteItem } from '@/lib/quote-config';
+import { quoteConfig, quoteTotals, amountInWords, QuoteItem } from '@/lib/quote-config';
+import { invoicePdfResponse, fmtPdfDateTime } from '@/lib/pdf/server';
 import { getCurrentUser } from '@/lib/auth';
-import QuoteDocument from '@/components/quote/QuoteDocument';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -63,7 +61,7 @@ export async function POST(req: NextRequest) {
     const ids = [...new Set(selected.map((i) => Number(i.productId)))];
     const placeholders = ids.map(() => '?').join(', ');
     const products = await query<any[]>(
-      `SELECT p.id, p.name, p.selling_price, p.discount_price, sp.special_price
+      `SELECT p.id, p.name, p.sku, p.warranty_period, p.selling_price, p.discount_price, sp.special_price
        FROM products p
        ${LIVE_SPECIAL_PRICE_JOIN}
        WHERE p.id IN (${placeholders}) AND p.status = 'published'`,
@@ -87,6 +85,8 @@ export async function POST(req: NextRequest) {
       items.push({
         component,
         productName: String(p.name),
+        sku: p.sku || undefined,
+        warranty: p.warranty_period || undefined,
         unitPrice: price > 0 ? price : null,
         qty,
       });
@@ -131,33 +131,56 @@ export async function POST(req: NextRequest) {
     const discount = staffAmount(body?.discount);
     const delivery = staffAmount(body?.delivery);
 
-    const buffer = await renderToBuffer(
-      // QuoteDocument returns a <Document>; renderToBuffer's typing wants
-      // the Document element directly, hence the cast.
-      React.createElement(QuoteDocument, {
-        data: {
-          quoteNumber,
-          date: fmtDate(now),
-          validUntil: fmtDate(validUntil),
-          customer,
-          items,
-          discount,
-          delivery,
-          compatibilityNote: body?.compatibilityNote
-            ? String(body.compatibilityNote).slice(0, 200)
-            : undefined,
-          config: { ...quoteConfig, shopName },
-        },
-      }) as React.ReactElement<any>
-    );
-
+    const plain = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const { grandTotal } = quoteTotals(items, discount, delivery);
     const prefix = (quoteConfig.fileNamePrefix || shopName).replace(/[^A-Za-z0-9]+/g, '');
-    return new NextResponse(new Uint8Array(buffer), {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${prefix}-PC-Quote-${quoteNumber}.pdf"`,
-        'X-Quote-Number': quoteNumber,
+    return await invoicePdfResponse({
+      title: 'Quotation',
+      docNumber: quoteNumber,
+      date: fmtPdfDateTime(now),
+      customerTitle: 'Customer Name',
+      customerLines: [customer?.name || 'Valued Customer', ...(customer?.email ? [`Email: ${customer.email}`] : [])],
+      party: {
+        name: customer?.name || 'Valued Customer',
+        contact: customer?.phone,
+        salesPerson: staffUser?.name || undefined,
       },
+      status: 'Quotation',
+      billedBy: staffUser?.name || undefined,
+      challanNo: quoteNumber,
+      salesMode: 'Quotation',
+      printedBy: staffUser?.name || undefined,
+      meta: [{ label: 'Valid Until', value: fmtDate(validUntil) }],
+      items: items.map((item) => {
+        const priced = item.unitPrice !== null && item.unitPrice > 0;
+        return {
+          name: item.productName || 'Not selected',
+          detail: item.component,
+          sku: item.sku,
+          warranty: item.warranty,
+          qty: item.qty,
+          unit: 'PCS',
+          unitPrice: priced ? item.unitPrice! : 0,
+          unitPriceLabel: item.productName && !priced ? 'Price on request' : undefined,
+          discount: 0,
+          total: priced ? item.unitPrice! * item.qty : 0,
+          totalLabel: item.productName && !priced ? 'TBA' : undefined,
+        };
+      }),
+      totals: [
+        { label: 'Subtotal', value: plain(subtotal) },
+        ...(discount ? [{ label: 'Discount', value: `− ${plain(discount)}` }] : []),
+        ...(delivery ? [{ label: 'Delivery / Assembly', value: plain(delivery) }] : []),
+        { label: 'Grand Total', value: plain(grandTotal), bold: true },
+      ],
+      amountInWords: amountInWords(grandTotal),
+      notes: [
+        ...(body?.compatibilityNote ? [String(body.compatibilityNote).slice(0, 200)] : []),
+        ...quoteConfig.terms,
+        ...(quoteConfig.paymentMethods ? [`Payment: ${quoteConfig.paymentMethods}`] : []),
+      ],
+      signatures: ['Prepared By', 'Checked By', 'Authorized By'],
+      filename: `${prefix}-PC-Quote-${quoteNumber}`,
     });
   } catch (error: any) {
     return NextResponse.json(

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, getCurrentCustomer, isSuperAdmin } from '@/lib/auth';
-import { amountInWords, formatTaka } from '@/lib/quote-config';
-import { invoicePdfResponse, fmtPdfDate } from '@/lib/pdf/server';
+import { amountInWords } from '@/lib/quote-config';
+import { invoicePdfResponse, fmtPdfDateTime } from '@/lib/pdf/server';
 import type { PdfTotalLine } from '@/lib/pdf/report-types';
 
 export const dynamic = 'force-dynamic';
@@ -89,27 +89,36 @@ export async function POST(req: NextRequest) {
     );
 
     const isPos = order.order_type === 'pos';
+    let approvedBy: string | undefined;
+    if (order.approval_reviewed_by) {
+      const reviewer = await queryOne<any>('SELECT name FROM users WHERE id = ?', [
+        order.approval_reviewed_by,
+      ]).catch(() => null);
+      approvedBy = reviewer?.name || undefined;
+    } else if (!order.approval_status || order.approval_status === 'approved') {
+      approvedBy = order.cashier_name || undefined;
+    }
     const total = Number(order.total_amount || 0);
     const totals: PdfTotalLine[] = [
-      { label: 'Subtotal', value: formatTaka(Number(order.subtotal || total)) },
+      { label: 'Subtotal', value: Number(order.subtotal || total).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) },
     ];
     if (Number(order.shipping_fee) > 0) {
-      totals.push({ label: 'Delivery Fee', value: formatTaka(Number(order.shipping_fee)) });
+      totals.push({ label: 'Delivery Fee', value: Number(order.shipping_fee).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) });
     }
     if (Number(order.discount_amount) > 0) {
-      totals.push({ label: 'Discount', value: `− ${formatTaka(Number(order.discount_amount))}` });
+      totals.push({ label: 'Discount', value: `− ${Number(order.discount_amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}` });
     }
     if (Number(order.tax_amount) > 0) {
-      totals.push({ label: 'Tax / VAT', value: formatTaka(Number(order.tax_amount)) });
+      totals.push({ label: 'Tax / VAT', value: Number(order.tax_amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) });
     }
     totals.push({
       label: isPos ? 'Total Amount Paid' : 'Grand Total',
-      value: formatTaka(total),
+      value: total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),
       bold: true,
       green: true,
     });
     if (Number(order.due_amount) > 0) {
-      totals.push({ label: 'Due', value: formatTaka(Number(order.due_amount)) });
+      totals.push({ label: 'Due', value: Number(order.due_amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) });
     }
 
     const customerLines = [
@@ -122,14 +131,25 @@ export async function POST(req: NextRequest) {
     ];
 
     return await invoicePdfResponse({
-      title: isPos ? 'Sales Invoice' : 'Purchase Invoice',
+      title: 'Invoice',
       docNumber: String(order.order_number || orderId),
-      date: fmtPdfDate(order.created_at),
-      customerTitle: 'Customer',
+      date: fmtPdfDateTime(order.created_at),
+      customerTitle: 'Customer Name',
       customerLines,
+      party: {
+        name: shipping.full_name || shipping.name || 'Valued Customer',
+        contact: shipping.phone || undefined,
+        address: [shipping.address_line1 || shipping.address, shipping.city].filter(Boolean).join(', ') || undefined,
+        salesPerson: order.cashier_name || undefined,
+      },
+      status: order.approval_status || order.order_status || 'Approved',
+      approvedBy,
+      billedBy: order.cashier_name || undefined,
+      challanNo: String(order.order_number || orderId),
+      salesMode: Number(order.due_amount || 0) > 0 ? 'Credit' : 'Cash',
+      printedBy: staff?.name || order.cashier_name || undefined,
       meta: [
         ...(order.branch_name ? [{ label: 'Branch', value: String(order.branch_name) }] : []),
-        ...(order.cashier_name ? [{ label: 'Cashier', value: String(order.cashier_name) }] : []),
         {
           label: 'Payment',
           value: `${String(order.payment_method || 'cash').replace(/_/g, ' ').toUpperCase()} (${String(order.payment_status || '').toUpperCase()})`,
@@ -137,24 +157,18 @@ export async function POST(req: NextRequest) {
       ],
       items: (items || []).map((it) => ({
         name: String(it.product_name || 'Item'),
-        detail: [
-          it.sku ? `SKU: ${it.sku}` : '',
-          it.serial_number || it.rma_serial ? `Serial: ${it.serial_number || it.rma_serial}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ') || undefined,
+        sku: it.sku || undefined,
+        serials: it.serial_number || it.rma_serial ? [String(it.serial_number || it.rma_serial)] : undefined,
         warranty: it.warranty_details || undefined,
         qty: Number(it.quantity || 1),
+        unit: 'PCS',
         unitPrice: Number(it.unit_price || 0),
+        discount: 0,
         total: Number(it.total_price || Number(it.unit_price || 0) * Number(it.quantity || 1)),
       })),
       totals,
       amountInWords: amountInWords(total),
-      notes: [
-        'All genuine hardware items come with official manufacturer brand replacement warranties.',
-        'For warranty claims or service support, please bring this invoice with serial numbers intact.',
-      ],
-      signatures: isPos ? ['Received By', 'Sold By', 'Authorized By'] : undefined,
+      signatures: ['Received By', 'Checked By', 'Authorized By'],
       filename: `Invoice-${order.order_number || orderId}`,
     });
   } catch (error: any) {

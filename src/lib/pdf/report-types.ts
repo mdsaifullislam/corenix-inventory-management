@@ -61,10 +61,24 @@ export interface PdfReportData {
 export interface PdfInvoiceItem {
   name: string;
   detail?: string;
+  sku?: string;
   warranty?: string;
+  serials?: string[];
   qty: number;
+  unit?: string;
   unitPrice: number;
+  discount?: number;
   total: number;
+  /** Display overrides for quotation lines (e.g. Price on request / TBA). */
+  unitPriceLabel?: string;
+  totalLabel?: string;
+}
+
+export interface PdfInvoiceParty {
+  name?: string;
+  contact?: string;
+  address?: string;
+  salesPerson?: string;
 }
 
 /** Invoice / receipt document (customer invoice, POS receipt, partner invoice). */
@@ -74,6 +88,14 @@ export interface PdfInvoiceData {
   date: string;
   customerTitle?: string;
   customerLines: string[];
+  party?: PdfInvoiceParty;
+  status?: string;
+  approvedBy?: string;
+  billedBy?: string;
+  challanNo?: string;
+  salesMode?: string;
+  printedBy?: string;
+  hideMoney?: boolean;
   meta?: PdfMetaLine[];
   items: PdfInvoiceItem[];
   totals: PdfTotalLine[];

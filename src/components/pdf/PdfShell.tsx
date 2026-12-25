@@ -20,7 +20,14 @@ const INK = '#1f2937';
 const MUTED = '#6b7280';
 const BORDER = '#e5e7eb';
 
-export type PdfConfig = QuoteConfig & { shopName: string };
+export interface PdfBranchBox {
+  label: string;
+  name?: string;
+  address?: string;
+  phone?: string;
+}
+
+export type PdfConfig = QuoteConfig & { shopName: string; branches?: PdfBranchBox[] };
 
 function makeStyles(config: PdfConfig, landscape = false) {
   const green = config.brandGreen;
@@ -81,6 +88,45 @@ function makeStyles(config: PdfConfig, landscape = false) {
     signature: { width: '30%', alignItems: 'center' },
     signatureLine: { borderTopWidth: 1, borderTopColor: INK, width: '100%', paddingTop: 4 },
     signatureText: { fontSize: 8.5, textAlign: 'center', color: INK },
+    invPage: { paddingTop: 28, paddingBottom: 42, paddingHorizontal: 34, fontFamily: ['Inter','NotoSansBengali'], fontSize: 9, color: '#111827', backgroundColor: '#ffffff' },
+    invHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+    invLogoWrap: { width: '31%', paddingTop: 8 },
+    invLogo: { fontSize: 25, fontWeight: 'bold', color: '#111827', letterSpacing: 0.2 },
+    invWebsite: { fontSize: 8, color: '#374151', marginTop: 3 },
+    invBranches: { width: '68%', flexDirection: 'row', gap: 6 },
+    invBranchBox: { flex: 1, borderWidth: 1, borderColor: '#111827', paddingVertical: 5, paddingHorizontal: 6, minHeight: 58 },
+    invBranchLabel: { fontSize: 7.5, fontWeight: 'bold', textAlign: 'center', marginBottom: 2 },
+    invBranchText: { fontSize: 7.4, lineHeight: 1.35, textAlign: 'center' },
+    invRule: { borderBottomWidth: 2, borderBottomColor: '#111827', marginBottom: 12 },
+    invBar: { borderWidth: 1, borderColor: '#111827', backgroundColor: '#e5e7eb', paddingVertical: 5, marginBottom: 0 },
+    invBarText: { fontSize: 15, fontWeight: 'bold', textAlign: 'center' },
+    invInfo: { borderWidth: 1, borderTopWidth: 0, borderColor: '#111827', flexDirection: 'row', paddingVertical: 7, paddingHorizontal: 8, marginBottom: 14 },
+    invInfoLeft: { width: '56%', paddingRight: 12 },
+    invInfoRight: { width: '44%' },
+    invInfoRow: { flexDirection: 'row', marginBottom: 2.5, lineHeight: 1.35 },
+    invInfoLabel: { width: 92, fontSize: 8.8 },
+    invInfoColon: { width: 10, fontSize: 8.8 },
+    invInfoValue: { flex: 1, fontSize: 8.8 },
+    invInfoValueBold: { flex: 1, fontSize: 8.8, fontWeight: 'bold' },
+    invTable: { borderWidth: 1, borderColor: '#111827' },
+    invTr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#111827' },
+    invTh: { fontSize: 8.5, fontWeight: 'bold', paddingVertical: 4, paddingHorizontal: 5, borderRightWidth: 1, borderRightColor: '#111827' },
+    invTd: { fontSize: 8.7, paddingVertical: 4, paddingHorizontal: 5, borderRightWidth: 1, borderRightColor: '#111827', lineHeight: 1.35 },
+    invNoRight: { borderRightWidth: 0 },
+    invProductName: { fontSize: 9, fontWeight: 'bold', lineHeight: 1.35 },
+    invSub: { fontSize: 8.2, fontStyle: 'italic', color: '#374151', marginTop: 1.5 },
+    invSerialBox: { borderWidth: 1, borderColor: '#6b7280', paddingVertical: 2.5, paddingHorizontal: 5, marginTop: 4, fontSize: 8.4 },
+    invTotals: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 5 },
+    invWords: { width: '58%', fontSize: 9, paddingTop: 3 },
+    invTotalBox: { width: '34%' },
+    invTotalRow: { flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#111827', paddingVertical: 3, fontSize: 9.5 },
+    invGrandRow: { flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1.5, borderBottomColor: '#111827', paddingVertical: 4, fontSize: 10.5, fontWeight: 'bold' },
+    invNotes: { marginTop: 10, fontSize: 8.2, color: '#374151', lineHeight: 1.45 },
+    invSignatures: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 58 },
+    invSignature: { width: '24%' },
+    invSignatureLine: { borderTopWidth: 1, borderTopColor: '#111827', paddingTop: 4, fontSize: 8.8 },
+    invWarrantyVoid: { marginTop: 34, fontSize: 8.4, fontWeight: 'bold', textAlign: 'center' },
+    invFooter: { position: 'absolute', bottom: 20, left: 34, right: 34, flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#9ca3af', paddingTop: 5, fontSize: 7.6, color: '#374151' },
     footer: {
       position: 'absolute', bottom: 22, left: landscape ? 34 : 42, right: landscape ? 34 : 42,
       flexDirection: 'row', justifyContent: 'space-between',
@@ -396,57 +442,236 @@ export function ReportDocument({ data, config }: { data: PdfReportData; config: 
   );
 }
 
-/** Invoice / receipt document with item lines and totals. */
+const money2 = (n: number) =>
+  Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const qty2 = (n: number) =>
+  Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const titleCase = (v?: string) =>
+  String(v || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function InvoiceHeader({ config, s }: { config: PdfConfig; s: Styles }) {
+  const branches = (config.branches || []).slice(0, 3);
+  const boxes = branches.length
+    ? branches
+    : [{ label: config.shopName, address: config.address, phone: config.phones[0] }];
+  return (
+    <>
+      <View style={s.invHeader}>
+        <View style={s.invLogoWrap}>
+          {config.logoPath ? (
+            // eslint-disable-next-line jsx-a11y/alt-text
+            <Image src={config.logoPath} style={{ height: 42, objectFit: 'contain' }} />
+          ) : (
+            <Text style={s.invLogo}>{config.logoText || config.shopName}</Text>
+          )}
+          {config.website ? <Text style={s.invWebsite}>{config.website}</Text> : null}
+          {config.email ? <Text style={s.invWebsite}>{config.email}</Text> : null}
+        </View>
+        <View style={s.invBranches}>
+          {boxes.map((b, i) => (
+            <View key={i} style={s.invBranchBox}>
+              <Text style={s.invBranchLabel}>{b.label}</Text>
+              {b.name && b.name !== b.label ? <Text style={s.invBranchText}>{b.name}</Text> : null}
+              {b.address ? <Text style={s.invBranchText}>{b.address}</Text> : null}
+              {b.phone ? <Text style={s.invBranchText}>{b.phone}</Text> : null}
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={s.invRule} />
+    </>
+  );
+}
+
+function InfoRow({ label, value, s, bold }: { label: string; value?: string; s: Styles; bold?: boolean }) {
+  if (!value) return null;
+  return (
+    <View style={s.invInfoRow}>
+      <Text style={s.invInfoLabel}>{label}</Text>
+      <Text style={s.invInfoColon}>:</Text>
+      <Text style={bold ? s.invInfoValueBold : s.invInfoValue}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * Invoice / receipt / quotation / challan document in the reference
+ * printed-invoice layout: logo + branch boxes, title bar, party/document
+ * info box, bordered item table, totals, amount in words, signatures,
+ * warranty-void note and print footer. Used by every invoice type.
+ */
 export function InvoiceDocument({ data, config }: { data: PdfInvoiceData; config: PdfConfig }) {
   registerQuoteFonts();
   const s = makeStyles(config);
-  const section: PdfSection = {
-    columns: [
-      { label: '#', align: 'center', width: 0.4 },
-      { label: 'Product', width: 3.4 },
-      { label: 'Warranty', align: 'center', width: 1.3 },
-      { label: 'Qty', align: 'center', width: 0.6 },
-      { label: 'Unit Price', align: 'right', width: 1.3 },
-      { label: 'Total', align: 'right', width: 1.4 },
-    ],
-    rows: data.items.map((item, i) => [
-      String(i + 1),
-      [item.name, item.detail].filter(Boolean).join('\n'),
-      item.warranty || '—',
-      String(item.qty),
-      formatTaka(item.unitPrice),
-      formatTaka(item.total),
-    ]),
-    emptyText: 'No items on this invoice.',
-  };
+  const party = data.party || {};
+  const partyName = party.name || data.customerLines[0] || '';
+  const partyContact = party.contact || data.customerLines.find((l) => /^Phone:/i.test(l))?.replace(/^Phone:\s*/i, '');
+  const partyAddress =
+    party.address ||
+    data.customerLines.find((l) => l !== partyName && !/^(Phone|Email|Attn):/i.test(l));
+  const extraLeft = data.customerLines.filter(
+    (l) => l !== partyName && l !== partyAddress && !/^Phone:/i.test(l)
+  );
+  const totalQty = data.items.reduce((sum, i) => sum + Number(i.qty || 0), 0);
+  const unit = data.items[0]?.unit || 'PCS';
+  const printDate = new Date().toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    hour12: true, timeZone: 'Asia/Dhaka',
+  });
+  const signatures = data.signatures?.length
+    ? data.signatures
+    : ['Received By', 'Checked By', 'Authorized By'];
+  // Column widths: Index | Product | Qty | Unit | Price/Unit | Disc. | Amount
+  const col = ['7%', '43%', '8%', '8%', '14%', '7%', '13%'];
+  const grand = data.totals.find((t) => t.bold) || data.totals[data.totals.length - 1];
+  const otherTotals = data.totals.filter((t) => t !== grand);
+
   return (
     <Document title={`${data.title} ${data.docNumber}`} author={config.shopName}>
-      <Page size="A4" style={s.page}>
-        <PdfHeader config={config} s={s} />
-        <View style={s.metaRow}>
-          <Text style={s.title}>{data.title}</Text>
-          <View style={s.meta}>
-            <Text>Invoice No. <Text style={s.metaStrong}>{data.docNumber}</Text></Text>
-            <Text>Date: <Text style={s.metaStrong}>{data.date}</Text></Text>
+      <Page size="A4" style={s.invPage}>
+        <InvoiceHeader config={config} s={s} />
+        <View style={s.invBar}>
+          <Text style={s.invBarText}>{data.title}</Text>
+        </View>
+        <View style={s.invInfo}>
+          <View style={s.invInfoLeft}>
+            <InfoRow label={data.customerTitle || 'Customer Name'} value={partyName} s={s} />
+            <InfoRow label="Contact No." value={partyContact} s={s} />
+            <InfoRow label="Address" value={partyAddress} s={s} />
+            <InfoRow label="Sales Person" value={party.salesPerson} s={s} />
+            {extraLeft.map((line, i) => (
+              <InfoRow key={i} label={line.split(':')[0]} value={line.split(':').slice(1).join(':').trim() || line} s={s} />
+            ))}
+          </View>
+          <View style={s.invInfoRight}>
+            <InfoRow label="Invoice No." value={data.docNumber} s={s} />
+            <InfoRow label="Date" value={data.date} s={s} />
+            <InfoRow label="Status" value={titleCase(data.status)} s={s} />
+            <InfoRow label="Approved By" value={data.approvedBy} s={s} />
+            <InfoRow label="Billed By" value={data.billedBy} s={s} />
+            <InfoRow label="Challan No." value={data.challanNo || data.docNumber} s={s} />
             {(data.meta || []).map((m, i) => (
-              <Text key={i}>
-                {m.label}: <Text style={s.metaStrong}>{m.value}</Text>
+              <InfoRow key={i} label={m.label} value={m.value} s={s} />
+            ))}
+            <InfoRow label="Sales Mode" value={data.salesMode} s={s} bold />
+          </View>
+        </View>
+
+        <View style={s.invTable}>
+          <View style={s.invTr} fixed>
+            {['Index', 'Product Name', 'Qty.', 'Unit', 'Price/Unit', 'Disc.', 'Amount (৳)'].map((h, i) => (
+              <Text
+                key={h}
+                style={[
+                  s.invTh,
+                  i === 1 ? {} : i >= 4 ? s.right : s.center,
+                  i === 6 ? s.invNoRight : {},
+                  { width: col[i] },
+                ]}
+              >
+                {h}
               </Text>
             ))}
           </View>
+          {data.items.length === 0 ? (
+            <View style={[s.invTr, { borderBottomWidth: 0 }]}>
+              <Text style={[s.invTd, s.center, s.muted, s.invNoRight, { width: '100%' }]}>
+                No items on this invoice.
+              </Text>
+            </View>
+          ) : (
+            data.items.map((item, i) => (
+              <View key={i} style={s.invTr} wrap={false}>
+                <Text style={[s.invTd, s.center, { width: col[0] }]}>{i + 1}</Text>
+                <View style={[s.invTd, { width: col[1] }]}>
+                  <Text style={s.invProductName}>{item.name}</Text>
+                  {item.sku ? <Text style={s.invSub}>SKU : {item.sku}</Text> : null}
+                  {item.warranty ? (
+                    <Text style={s.invSub}>
+                      Warranty : {/day/i.test(item.warranty) ? item.warranty : `${item.warranty}`}
+                    </Text>
+                  ) : null}
+                  {item.detail ? <Text style={s.invSub}>{item.detail}</Text> : null}
+                  {(item.serials || []).map((serial, j) => (
+                    <Text key={j} style={s.invSerialBox}>{serial}</Text>
+                  ))}
+                </View>
+                <Text style={[s.invTd, s.right, { width: col[2] }]}>{qty2(item.qty)}</Text>
+                <Text style={[s.invTd, s.center, { width: col[3] }]}>{item.unit || 'PCS'}</Text>
+                <Text style={[s.invTd, s.right, { width: col[4] }]}>
+                  {item.unitPriceLabel || money2(item.unitPrice)}
+                </Text>
+                <Text style={[s.invTd, s.right, { width: col[5] }]}>{money2(item.discount || 0)}</Text>
+                <Text style={[s.invTd, s.right, s.invNoRight, { width: col[6] }]}>
+                  {item.totalLabel || money2(item.total)}
+                </Text>
+              </View>
+            ))
+          )}
+          <View style={[s.invTr, { borderBottomWidth: 0 }]} wrap={false}>
+            <Text style={[s.invTd, s.right, { width: '50%', fontWeight: 'bold' }]}>Total Qty.</Text>
+            <Text style={[s.invTd, s.right, { width: col[2], fontWeight: 'bold' }]}>{qty2(totalQty)}</Text>
+            <Text style={[s.invTd, s.center, { width: col[3], fontWeight: 'bold' }]}>{unit}</Text>
+            <Text style={[s.invTd, s.right, { width: '21%', fontWeight: 'bold' }]}>Total</Text>
+            <Text style={[s.invTd, s.right, s.invNoRight, { width: col[6], fontWeight: 'bold' }]}>
+              {data.hideMoney ? '—' : grand?.value || money2(data.items.reduce((sum, i) => sum + i.total, 0))}
+            </Text>
+          </View>
         </View>
-        {data.customerLines.length ? (
-          <View style={s.infoBox}>
-            <Text style={s.label}>{data.customerTitle || 'Customer'}</Text>
-            {data.customerLines.map((line, i) => (
-              <Text key={i} style={i === 0 ? { fontWeight: 'bold' } : {}}>{line}</Text>
+
+        {!data.hideMoney ? (
+        <View style={s.invTotals} wrap={false}>
+          <Text style={s.invWords}>
+            {data.amountInWords ? `In Word : ${data.amountInWords}` : ''}
+          </Text>
+          <View style={s.invTotalBox}>
+            {otherTotals.map((t, i) => (
+              <View key={i} style={s.invTotalRow}>
+                <Text>{t.label}</Text>
+                <Text>{t.value}</Text>
+              </View>
+            ))}
+            {grand ? (
+              <View style={s.invGrandRow}>
+                <Text>Grand Total</Text>
+                <Text>{grand.value}</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        ) : null}
+
+        {data.notes?.length ? (
+          <View style={s.invNotes} wrap={false}>
+            {data.notes.map((n, i) => (
+              <Text key={i}>{n}</Text>
             ))}
           </View>
         ) : null}
-        <SectionTable section={section} s={s} />
-        <TotalsBlock totals={data.totals} amountInWords={data.amountInWords} config={config} s={s} />
-        <NotesAndSignatures notes={data.notes} signatures={data.signatures} s={s} />
-        <PdfFooter config={config} s={s} />
+
+        <View style={s.invSignatures} wrap={false}>
+          {signatures.slice(0, 3).map((sig, i) => (
+            <View key={i} style={s.invSignature}>
+              <Text style={s.invSignatureLine}>{sig}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={s.invWarrantyVoid}>
+          Warranty void : sticker removed items, burned case and physical damaged goods.
+        </Text>
+
+        <View style={s.invFooter} fixed>
+          <Text>
+            Print Date : {printDate}
+            {data.printedBy || data.billedBy ? `, By : ${data.printedBy || data.billedBy}` : ''}
+          </Text>
+          <Text>{config.shopName}</Text>
+          <Text
+            render={({ pageNumber, totalPages }) =>
+              `${data.docNumber} | Page : ${pageNumber} of ${totalPages}`
+            }
+          />
+        </View>
       </Page>
     </Document>
   );

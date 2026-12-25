@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { quoteConfig } from '@/lib/quote-config';
 import { getSiteName } from '@/lib/site-settings';
+import { query } from '@/lib/db';
 import { ReportDocument, InvoiceDocument, PdfConfig } from '@/components/pdf/PdfShell';
 import { StockReportDocument, type StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import { RmaReceiptDocument, type RmaReceiptData } from '@/components/pdf/RmaReceiptDocument';
@@ -11,8 +12,40 @@ import type { PdfReportData, PdfInvoiceData, PdfSection } from './report-types';
 /** Branded config with the live shop name, same as the quote PDF. */
 export async function pdfConfig(): Promise<PdfConfig> {
   const shopName = quoteConfig.shopName || (await getSiteName().catch(() => 'Bytex'));
-  return { ...quoteConfig, shopName };
+  // Branch boxes in the invoice header come from the live branches table
+  // (current store name/settings, never a hard-coded other shop). Order:
+  // warehouse/head office, retail shops, then RMA — three boxes like the
+  // reference printed invoice.
+  let branches: PdfConfig['branches'];
+  try {
+    const rows = await query<any[]>(
+      `SELECT name, code, type, address, phone FROM branches
+       WHERE COALESCE(is_active, 1) = 1
+       ORDER BY CASE type WHEN 'warehouse' THEN 0 WHEN 'shop' THEN 1 WHEN 'rma_center' THEN 2 ELSE 3 END, id ASC
+       LIMIT 3`
+    );
+    branches = (rows || []).map((b) => ({
+      label:
+        b.type === 'warehouse'
+          ? 'Head Office'
+          : b.type === 'rma_center'
+            ? 'RMA & Service Center'
+            : 'Retail Branch',
+      name: b.name || undefined,
+      address: b.address || undefined,
+      phone: b.phone || undefined,
+    }));
+  } catch {
+    branches = undefined;
+  }
+  return { ...quoteConfig, shopName, branches };
 }
+
+export const fmtPdfDateTime = (d: Date | string) =>
+  new Date(d).toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka',
+  });
 
 export const fmtPdfDate = (d: Date | string) =>
   new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });

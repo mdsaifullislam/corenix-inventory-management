@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import { getInvoiceByNo, expandSerialField } from '@/lib/partner-invoices';
 import { getPartnerLedger } from '@/lib/partner-ledger';
-import { amountInWords, formatTaka } from '@/lib/quote-config';
+import { amountInWords } from '@/lib/quote-config';
 import {
   invoicePdfResponse,
   reportPdfResponse,
   fmtPdfDate,
+  fmtPdfDateTime,
   type PdfDisposition,
 } from '@/lib/pdf/server';
 
@@ -178,49 +179,81 @@ async function partnerInvoicePdf(
     }
     const lineTable = invoice.type === 'purchase' ? 'other_house_purchases' : 'other_house_sales';
     const lines = await query<any[]>(
-      `SELECT * FROM ${lineTable} WHERE invoice_id = ? ORDER BY id ASC`,
+      `SELECT l.*, p.sku AS product_sku FROM ${lineTable} l
+       LEFT JOIN products p ON p.id = l.product_id
+       WHERE l.invoice_id = ? ORDER BY l.id ASC`,
       [invoice.id]
     );
+    const people = await queryOne<any>(
+      `SELECT creator.name AS creator_name, b.name AS branch_name
+       FROM partner_invoices pi
+       LEFT JOIN users creator ON creator.id = pi.created_by
+       LEFT JOIN branches b ON b.id = pi.branch_id
+       WHERE pi.id = ?`,
+      [invoice.id]
+    ).catch(() => null);
+    if (invoice.approval_reviewed_by) {
+      const reviewer = await queryOne<any>('SELECT name FROM users WHERE id = ?', [
+        invoice.approval_reviewed_by,
+      ]).catch(() => null);
+      if (people && reviewer?.name) people.reviewer_name = reviewer.name;
+    }
+    const currentUser = await getCurrentUser().catch(() => null);
     const payments = await query<any[]>(
       `SELECT * FROM partner_house_payments WHERE invoice_id = ? ORDER BY created_at ASC, id ASC`,
       [invoice.id]
     );
 
     const isPurchase = invoice.type === 'purchase';
+    const plain = (n: any) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return await invoicePdfResponse({
-      title: isPurchase ? 'Purchase Invoice' : 'Sale Invoice',
+      title: 'Invoice',
       docNumber: String(invoice.invoice_no),
-      date: fmtPdfDate(invoice.created_at),
-      customerTitle: isPurchase ? 'Purchased From' : 'Sold To',
+      date: fmtPdfDateTime(invoice.created_at),
+      customerTitle: isPurchase ? 'Purchased From' : 'Customer Name',
       customerLines: [
         String(invoice.house_name || ''),
-        ...(invoice.house_contact ? [`Attn: ${invoice.house_contact}`] : []),
         ...(invoice.house_phone ? [`Phone: ${invoice.house_phone}`] : []),
-        ...(invoice.house_address ? [`Address: ${invoice.house_address}`] : []),
+        ...(invoice.house_address ? [String(invoice.house_address)] : []),
+        ...(invoice.house_contact ? [`Attn: ${invoice.house_contact}`] : []),
       ],
-      meta: [{ label: 'Terms', value: Number(invoice.is_lend) === 1 ? 'Lend (Credit)' : 'Cash' }],
+      party: {
+        name: String(invoice.house_name || ''),
+        contact: invoice.house_phone || undefined,
+        address: invoice.house_address || undefined,
+        salesPerson: people?.creator_name || undefined,
+      },
+      status: invoice.approval_status || 'Approved',
+      approvedBy: people?.reviewer_name || ((!invoice.approval_status || invoice.approval_status === 'approved') ? people?.creator_name : undefined),
+      billedBy: people?.creator_name || undefined,
+      challanNo: String(invoice.invoice_no),
+      salesMode: Number(invoice.is_lend) === 1 || Number(invoice.due_amount || 0) > 0 ? 'Credit' : 'Cash',
+      printedBy: currentUser?.name || people?.creator_name || undefined,
+      meta: [
+        ...(people?.branch_name ? [{ label: 'Branch', value: String(people.branch_name) }] : []),
+        { label: 'Type', value: isPurchase ? 'Purchase' : 'Sale' },
+        ...(invoice.payment_method ? [{ label: 'Payment', value: String(invoice.payment_method) }] : []),
+      ],
       items: (lines || []).map((l: any) => {
         const serials = expandSerialField(l.serial_number, Number(l.quantity || 1));
         const unit = Number(l.unit_cost != null ? l.unit_cost : l.unit_price || 0);
         const amount = Number(l.total_cost != null ? l.total_cost : l.total_amount || 0);
         return {
           name: `${l.product_name}${l.product_brand ? ` (${l.product_brand})` : ''}`,
-          detail: serials.map((s: string, i: number) => `Serial ${i + 1}: ${s}`).join('\n') || undefined,
+          sku: l.product_sku || undefined,
+          serials: serials.length ? serials : undefined,
           warranty: l.warranty_period || undefined,
           qty: Number(l.quantity || 1),
+          unit: 'PCS',
           unitPrice: unit,
+          discount: 0,
           total: amount,
         };
       }),
       totals: [
-        { label: 'Total', value: formatTaka(Number(invoice.total_amount || 0)) },
-        { label: 'Paid', value: formatTaka(Number(invoice.paid_amount || 0)) },
-        {
-          label: 'Due',
-          value: formatTaka(Number(invoice.due_amount || 0)),
-          bold: true,
-          green: Number(invoice.due_amount || 0) <= 0,
-        },
+        { label: 'Paid', value: plain(invoice.paid_amount) },
+        ...(Number(invoice.due_amount || 0) > 0 ? [{ label: 'Due', value: plain(invoice.due_amount) }] : []),
+        { label: 'Grand Total', value: plain(invoice.total_amount), bold: true },
       ],
       amountInWords: amountInWords(Number(invoice.total_amount || 0)),
       notes: payments?.length
@@ -233,7 +266,7 @@ async function partnerInvoicePdf(
               .join(' · ')}`,
           ]
         : undefined,
-      signatures: ['Received By', 'Authorized Signature'],
+      signatures: ['Received By', 'Checked By', 'Authorized By'],
       filename: `${isPurchase ? 'Purchase' : 'Sale'}-Invoice-${invoice.invoice_no}`,
     },
     disposition

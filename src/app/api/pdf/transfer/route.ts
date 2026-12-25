@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
-import { reportPdfResponse, fmtPdfDate } from '@/lib/pdf/server';
+import { invoicePdfResponse, fmtPdfDateTime } from '@/lib/pdf/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     }
 
     const items = await query<any[]>(
-      `SELECT sti.*, p.name AS product_name, p.sku, p.model, b.name AS brand_name
+      `SELECT sti.*, p.name AS product_name, p.sku, p.model, p.warranty_period, b.name AS brand_name
        FROM stock_transfer_items sti
        JOIN products p ON sti.product_id = p.id
        LEFT JOIN brands b ON p.brand_id = b.id
@@ -50,65 +50,68 @@ export async function POST(req: NextRequest) {
       [transferId]
     );
 
-    const rows = (items || []).map((it, i) => {
-      let serials: string[] = [];
-      if (it.serials_json) {
-        try {
-          serials = typeof it.serials_json === 'string' ? JSON.parse(it.serials_json) : it.serials_json;
-        } catch {
-          serials = [];
-        }
-      }
-      return [
-        String(i + 1),
-        [
-          String(it.product_name || 'Product'),
-          it.sku ? `SKU: ${it.sku}` : '',
-          ...serials.map((s) => `SN: ${s}`),
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        String(it.brand_name || it.model || '—'),
-        `${it.quantity} Unit${Number(it.quantity) > 1 ? 's' : ''}`,
-      ];
-    });
-    const totalQty = (items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+    let approvedBy: string | undefined;
+    if (transfer.approval_reviewed_by) {
+      const reviewer = await queryOne<any>('SELECT name FROM users WHERE id = ?', [
+        transfer.approval_reviewed_by,
+      ]).catch(() => null);
+      approvedBy = reviewer?.name || undefined;
+    } else if (!transfer.approval_status || transfer.approval_status === 'approved') {
+      approvedBy = transfer.created_by_name || undefined;
+    }
 
-    return await reportPdfResponse({
-      title: 'Stock Transfer Challan',
-      subtitle: 'Internal multi-branch stock movement',
+    return await invoicePdfResponse({
+      title: 'Challan',
+      docNumber: String(transfer.transfer_number),
+      date: fmtPdfDateTime(transfer.created_at),
+      customerTitle: 'Received Branch',
+      customerLines: [String(transfer.to_branch_name || '')],
+      party: {
+        name: String(transfer.to_branch_name || ''),
+        address: transfer.to_branch_address || undefined,
+        salesPerson: transfer.created_by_name || undefined,
+      },
+      status: transfer.approval_status || transfer.status || 'Approved',
+      approvedBy,
+      billedBy: transfer.created_by_name || undefined,
+      challanNo: String(transfer.transfer_number),
+      salesMode: 'Transfer',
+      printedBy: user.name || transfer.created_by_name || undefined,
+      hideMoney: true,
       meta: [
-        { label: 'Transfer No.', value: String(transfer.transfer_number) },
-        { label: 'Status', value: String(transfer.status || '').toUpperCase() },
-        { label: 'Date', value: fmtPdfDate(transfer.created_at) },
-      ],
-      infoTitle: 'Route',
-      infoLines: [
-        `From: ${transfer.from_branch_name} (${transfer.from_branch_code})${transfer.from_branch_address ? ` — ${transfer.from_branch_address}` : ''}`,
-        `To: ${transfer.to_branch_name} (${transfer.to_branch_code})${transfer.to_branch_address ? ` — ${transfer.to_branch_address}` : ''}`,
-        ...(transfer.created_by_name ? [`Dispatched by: ${transfer.created_by_name}`] : []),
+        { label: 'From Branch', value: String(transfer.from_branch_name || '') },
+        { label: 'Transfer Status', value: String(transfer.status || '').toUpperCase() },
         ...(transfer.status === 'received' && transfer.received_at
-          ? [`Received: ${fmtPdfDate(transfer.received_at)}`]
+          ? [{ label: 'Received', value: fmtPdfDateTime(transfer.received_at) }]
           : []),
       ],
-      sections: [
-        {
-          columns: [
-            { label: '#', align: 'center', width: 0.4 },
-            { label: 'Product & Serial Numbers', width: 3.6 },
-            { label: 'Brand / Model', width: 1.4 },
-            { label: 'Qty Dispatched', align: 'center', width: 1.2 },
-          ],
-          rows,
-          totalsRow: ['', 'Total', '', `${totalQty} Units`],
-          emptyText: 'No items on this transfer.',
-        },
-      ],
+      items: (items || []).map((it) => {
+        let serials: string[] = [];
+        if (it.serials_json) {
+          try {
+            serials = typeof it.serials_json === 'string' ? JSON.parse(it.serials_json) : it.serials_json;
+          } catch {
+            serials = [];
+          }
+        }
+        return {
+          name: String(it.product_name || 'Product'),
+          detail: [it.brand_name, it.model].filter(Boolean).join(' · ') || undefined,
+          sku: it.sku || undefined,
+          warranty: it.warranty_period || undefined,
+          serials: serials.length ? serials : undefined,
+          qty: Number(it.quantity || 0),
+          unit: 'PCS',
+          unitPrice: 0,
+          unitPriceLabel: '—',
+          discount: 0,
+          total: 0,
+          totalLabel: '—',
+        };
+      }),
+      totals: [],
       notes: transfer.notes ? [`Dispatch notes: ${transfer.notes}`] : undefined,
-      signatures: [
-        `Dispatched By (${transfer.from_branch_name})`,
-        `Received By (${transfer.to_branch_name})`,
-      ],
+      signatures: ['Received By', 'Checked By', 'Authorized By'],
       filename: `Transfer-Challan-${transfer.transfer_number}`,
     });
   } catch (error: any) {
