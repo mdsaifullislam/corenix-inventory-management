@@ -42,15 +42,15 @@ const FIELD_LABELS: Record<string, string> = {
   email: 'Email',
   phone: 'Phone',
   status: 'Status',
-  approvalStatus: 'Approval status',
-  addToInventory: 'Add to inventory',
+  approvalStatus: 'Approval',
+  addToInventory: 'Add stock to inventory',
   receivedDate: 'Received date',
-  orderStatus: 'Order status',
-  paymentStatus: 'Payment status',
+  orderStatus: 'Sale status',
+  paymentStatus: 'Payment',
   paymentMethod: 'Payment method',
   paymentReference: 'Payment reference',
   paymentNotes: 'Payment notes',
-  paidAmount: 'Paid amount (৳)',
+  paidAmount: 'Paid (৳)',
   discountAmount: 'Discount (৳)',
   shippingFee: 'Shipping fee (৳)',
   taxAmount: 'Tax (৳)',
@@ -58,10 +58,10 @@ const FIELD_LABELS: Record<string, string> = {
   customerPhone: 'Customer phone',
   customerAddress: 'Customer address',
   customerEmail: 'Customer email',
-  invoiceNo: 'Invoice no',
+  invoiceNo: 'Invoice number',
   orderNumber: 'Order number',
   transferNumber: 'Transfer number',
-  isLend: 'Lend / due sale',
+  isLend: 'Due / lend',
   isActive: 'Active',
   orderType: 'Order type',
   couponCode: 'Coupon code',
@@ -69,7 +69,7 @@ const FIELD_LABELS: Record<string, string> = {
   createdAt: 'Date / time',
   date: 'Date',
   receivedAt: 'Received at',
-  newPassword: 'New password (leave blank to keep current)',
+  newPassword: 'New password',
 };
 
 function labelFor(key: string): string {
@@ -116,6 +116,30 @@ const ENUM_OPTIONS: Record<string, string[]> = {
   paymentMethod: ['cash', 'cash_pos', 'cod', 'bkash', 'nagad', 'card', 'bank', 'sslcommerz', 'emi'],
   orderType: ['pos', 'online'],
   approvalStatus: ['approved', 'pending', 'rejected'],
+};
+
+type EditTab = 'basic' | 'items' | 'payment' | 'advanced';
+
+const BASIC_KEYS = new Set([
+  'houseName','house_name','houseContact','housePhone','houseAddress',
+  'customerName','customerPhone','customerEmail','customerAddress',
+  'name','email','phone','newPassword','roleId','role_id',
+  'branchId','branch_id','fromBranchId','toBranchId','date','receivedDate','receivedAt','notes','status',
+]);
+const PAYMENT_KEYS = new Set([
+  'paidAmount','paid_amount','paymentMethod','paymentReference','paymentNotes','paymentStatus',
+  'discountAmount','discount_amount','shippingFee','shipping_fee','taxAmount','tax_amount','isLend',
+]);
+function tabForHeaderKey(key: string, isUser: boolean): EditTab {
+  if (isUser) return BASIC_KEYS.has(key) ? 'basic' : 'advanced';
+  if (PAYMENT_KEYS.has(key)) return 'payment';
+  if (BASIC_KEYS.has(key)) return 'basic';
+  return 'advanced';
+}
+const fmtVal = (v: any): string => {
+  if (v == null || v === '') return '—';
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  return String(v).replace(/_/g, ' ');
 };
 
 // ---------------------------------------------------------------- helpers
@@ -518,6 +542,10 @@ export default function EditRecordModal({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<EditTab>('basic');
+  const [confirming, setConfirming] = useState(false);
+  const [expandedLines, setExpandedLines] = useState<Set<number>>(new Set());
+  const originalRef = useRef<{ header: Raw; lines: EditLine[] } | null>(null);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [serialPickerFor, setSerialPickerFor] = useState<number | null>(null);
   // Transfer lines draw from the From branch and sale lines from the
@@ -554,8 +582,10 @@ export default function EditRecordModal({
         if (!data.success) { setError(data.error || 'Could not load record.'); return; }
         setTitle(data.title || 'Edit');
         if (data.full && typeof data.full === 'object') {
-          setHeader({ ...(data.full.header || {}) });
-          setLines((Array.isArray(data.full.lines) ? data.full.lines : []).map((l: any) => toEditLine(l, kind)));
+          const h = { ...(data.full.header || {}) };
+          const ls: EditLine[] = (Array.isArray(data.full.lines) ? data.full.lines : []).map((l: any) => toEditLine(l, kind));
+          setHeader(h); setLines(ls);
+          originalRef.current = { header: { ...h }, lines: ls.map((l) => ({ ...l })) };
           setFullOptions(data.full.options || {});
         } else {
           // Legacy current/meta fallback: header = current minus the
@@ -565,8 +595,9 @@ export default function EditRecordModal({
           for (const k of Object.keys(current)) {
             if (k.startsWith('linePrice:') || k.startsWith('itemQty:')) delete current[k];
           }
-          setHeader(current);
-          setLines(legacyLines.map((l: any) => toEditLine(l, kind)));
+          const ls: EditLine[] = legacyLines.map((l: any) => toEditLine(l, kind));
+          setHeader(current); setLines(ls);
+          originalRef.current = { header: { ...current }, lines: ls.map((l) => ({ ...l })) };
           setFullOptions({});
         }
       } catch {
@@ -659,6 +690,56 @@ export default function EditRecordModal({
     };
   }, [lines, header]);
 
+  const originalTotals = useMemo(() => {
+    const o = originalRef.current;
+    if (!o) return totals;
+    const subtotal = o.lines.reduce((sum, l) => sum + Math.trunc(num(l.quantity)) * num(l.price), 0);
+    const total = Math.round((subtotal - num(pick(o.header, ['discountAmount','discount_amount'])) + num(pick(o.header, ['shippingFee','shipping_fee'])) + num(pick(o.header, ['taxAmount','tax_amount']))) * 100) / 100;
+    const paid = num(pick(o.header, ['paidAmount','paid_amount']));
+    return { ...totals, total, paid, due: Math.round((total - paid) * 100) / 100,
+      qty: o.lines.reduce((sum, l) => sum + Math.trunc(num(l.quantity)), 0) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, header]);
+
+  const changes = useMemo((): { tab: EditTab; text: string }[] => {
+    const o = originalRef.current;
+    if (!o) return [];
+    const out: { tab: EditTab; text: string }[] = [];
+    for (const k of headerKeys) {
+      const before = o.header[k] ?? '';
+      const after = header[k] ?? '';
+      if (String(before) !== String(after)) {
+        out.push({ tab: tabForHeaderKey(k, isUser),
+          text: k === 'newPassword' ? 'Password will be changed' : `${labelFor(k)}: ${fmtVal(before)} → ${fmtVal(after)}` });
+      }
+    }
+    if (!isUser) {
+      const beforeIds = new Set(o.lines.map((l) => l.id).filter((x) => x != null));
+      const afterIds = new Set(lines.map((l) => l.id).filter((x) => x != null));
+      lines.forEach((l, i) => {
+        if (l.id == null || !beforeIds.has(l.id)) {
+          out.push({ tab: 'items', text: `Added item: ${l.productName || 'New item'} × ${Math.trunc(num(l.quantity))}` });
+          return;
+        }
+        const before = o.lines.find((x) => x.id === l.id)!;
+        const bits: string[] = [];
+        if (before.productName !== l.productName) bits.push(`product ${before.productName || '—'} → ${l.productName || '—'}`);
+        if (num(before.quantity) !== num(l.quantity)) bits.push(`qty ${before.quantity} → ${l.quantity}`);
+        if (num(before.price) !== num(l.price)) bits.push(`price ${money(num(before.price))} → ${money(num(l.price))}`);
+        if (before.serialsText !== l.serialsText) bits.push(`serials ${parseSerials(before.serialsText).length} → ${parseSerials(l.serialsText).length}`);
+        if (before.receivedQty !== l.receivedQty) bits.push(`received ${before.receivedQty || 0} → ${l.receivedQty || 0}`);
+        if (bits.length) out.push({ tab: 'items', text: `Item ${i + 1} (${l.productName || before.productName}): ${bits.join(', ')}` });
+      });
+      o.lines.forEach((l) => {
+        if (l.id != null && !afterIds.has(l.id)) out.push({ tab: 'items', text: `Removed item: ${l.productName || 'Item'}` });
+      });
+      if (!isTransfer && originalTotals.total !== totals.total) {
+        out.push({ tab: 'payment', text: `Total: ${money(originalTotals.total)} → ${money(totals.total)} · Due: ${money(originalTotals.due)} → ${money(totals.due)}` });
+      }
+    }
+    return out;
+  }, [header, lines, headerKeys, isUser, isTransfer, totals, originalTotals]);
+
   const validate = (): string => {
     if (isUser) {
       if ('name' in header && !String(header.name || '').trim()) return 'Name is required.';
@@ -722,11 +803,8 @@ export default function EditRecordModal({
 
   const save = async () => {
     const problem = validate();
-    if (problem) { setError(problem); return; }
-    const warning = isUser
-      ? 'Save this user edit? It applies immediately.'
-      : 'Save this edit? It applies immediately — stock quantities, serials and ledger / due amounts will be reconciled to match the edited lines.';
-    if (!window.confirm(warning)) return;
+    if (problem) { setError(problem); setConfirming(false); if (!isUser) setTab('items'); return; }
+    if (!confirming) { setError(''); setConfirming(true); return; }
     setSaving(true);
     setError('');
     try {
@@ -867,10 +945,18 @@ export default function EditRecordModal({
     return (
       <div key={line._key} className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            Line {i + 1}{line.id != null ? ` · #${line.id}` : ' · new'}
+          <span className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+            {i + 1}. {line.productName || 'New item'}
+            {!isTransfer && <span className="ml-2 font-normal text-slate-500">{money(qty * num(line.price))}</span>}
           </span>
           <span className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => setExpandedLines((prev) => { const n = new Set(prev); if (n.has(line._key)) n.delete(line._key); else n.add(line._key); return n; })}
+              className="flex h-7 items-center rounded-md border border-slate-200 px-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {expandedLines.has(line._key) ? 'Less' : 'More details'}
+            </button>
             <button
               type="button"
               title="Duplicate line (serials cleared)"
@@ -978,7 +1064,7 @@ export default function EditRecordModal({
               className={inputCls}
             />
           </label>
-          <label className="block">
+          <label className={expandedLines.has(line._key) ? "block" : "hidden"}>
             <span className={labelCls}>Product ID</span>
             <input
               type="number"
@@ -1027,7 +1113,7 @@ export default function EditRecordModal({
             </label>
           )}
           {line.hasCost && (
-            <label className="block">
+            <label className={expandedLines.has(line._key) ? 'block' : 'hidden'}>
               <span className={labelCls}>Unit cost (৳)</span>
               <input
                 type="number"
@@ -1040,32 +1126,32 @@ export default function EditRecordModal({
             </label>
           )}
           {line.hasSku && (
-            <label className="block">
+            <label className={expandedLines.has(line._key) ? "block" : "hidden"}>
               <span className={labelCls}>SKU</span>
               <input value={line.sku} onChange={(e) => setLine(i, { sku: e.target.value })} className={inputCls} />
             </label>
           )}
           {line.hasBarcode && (
-            <label className="block">
+            <label className={expandedLines.has(line._key) ? "block" : "hidden"}>
               <span className={labelCls}>Barcode</span>
               <input value={line.barcode} onChange={(e) => setLine(i, { barcode: e.target.value })} className={inputCls} />
             </label>
           )}
           {line.hasWarranty && (
-            <label className="block">
+            <label className={expandedLines.has(line._key) ? "block" : "hidden"}>
               <span className={labelCls}>Warranty</span>
               <input value={line.warranty} onChange={(e) => setLine(i, { warranty: e.target.value })} className={inputCls} />
             </label>
           )}
           {(kind === 'edit_purchase' || kind === 'edit_sale') && (
             <>
-              <label className="block"><span className={labelCls}>Brand</span><input value={line.brand} onChange={(e) => setLine(i, { brand: e.target.value })} className={inputCls} /></label>
-              <label className="block"><span className={labelCls}>Category</span><input value={line.category} onChange={(e) => setLine(i, { category: e.target.value })} className={inputCls} /></label>
-              <label className="block"><span className={labelCls}>Model</span><input value={line.model} onChange={(e) => setLine(i, { model: e.target.value })} className={inputCls} /></label>
+              <label className={expandedLines.has(line._key) ? "block" : "hidden"}><span className={labelCls}>Brand</span><input value={line.brand} onChange={(e) => setLine(i, { brand: e.target.value })} className={inputCls} /></label>
+              <label className={expandedLines.has(line._key) ? "block" : "hidden"}><span className={labelCls}>Category</span><input value={line.category} onChange={(e) => setLine(i, { category: e.target.value })} className={inputCls} /></label>
+              <label className={expandedLines.has(line._key) ? "block" : "hidden"}><span className={labelCls}>Model</span><input value={line.model} onChange={(e) => setLine(i, { model: e.target.value })} className={inputCls} /></label>
             </>
           )}
           {kind === 'edit_purchase' && (
-            <label className="block"><span className={labelCls}>Selling price (৳)</span><input type="number" min="0" step="any" value={line.sellingPrice} onChange={(e) => setLine(i, { sellingPrice: e.target.value })} className={inputCls} /></label>
+            <label className={expandedLines.has(line._key) ? "block" : "hidden"}><span className={labelCls}>Selling price (৳)</span><input type="number" min="0" step="any" value={line.sellingPrice} onChange={(e) => setLine(i, { sellingPrice: e.target.value })} className={inputCls} /></label>
           )}
           {!isTransfer && (
             <div className="block">
@@ -1132,9 +1218,20 @@ export default function EditRecordModal({
             />
           )}
         </div>
+        {serialCount > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {parseSerials(line.serialsText).map((sn) => (
+              <span key={sn} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">{sn}</span>
+            ))}
+          </div>
+        )}
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
+            Type serials manually
+          </summary>
         <label className="mt-2 block">
           <span className={labelCls}>
-            Serials (manual) — one per line or comma separated
+            One serial per line or comma separated
           </span>
           <textarea
             value={line.serialsText}
@@ -1144,11 +1241,54 @@ export default function EditRecordModal({
             placeholder="SN-001&#10;SN-002"
           />
         </label>
+        </details>
       </div>
     );
   };
 
   // ---------------------------------------------------------------- view
+
+  const keysFor = (t: EditTab) => headerKeys.filter((k) => tabForHeaderKey(k, isUser) === t);
+  const tabs: { id: EditTab; label: string }[] = [
+    { id: 'basic', label: isUser ? 'User' : 'Basic' },
+    ...(!isUser ? [{ id: 'items' as EditTab, label: `Items (${lines.length})` }] : []),
+    ...(keysFor('payment').length ? [{ id: 'payment' as EditTab, label: 'Payment' }] : []),
+    ...(keysFor('advanced').length ? [{ id: 'advanced' as EditTab, label: 'Advanced' }] : []),
+  ];
+  const who = pick(header, ['customerName', 'houseName', 'house_name', 'name']);
+  const summaryBits = [
+    who ? String(who) : '',
+    isTransfer
+      ? `${branchOptions.find((o) => Number(o.value) === num(pick(header, ['fromBranchId'])))?.label || ''} → ${branchOptions.find((o) => Number(o.value) === num(pick(header, ['toBranchId'])))?.label || ''}`.trim()
+      : sourceBranchLabel,
+    pick(header, ['date', 'receivedDate']) ? String(pick(header, ['date', 'receivedDate'])).slice(0, 10) : '',
+    header.approvalStatus ? `Approval: ${fmtVal(header.approvalStatus)}` : '',
+  ].filter(Boolean);
+
+  const totalsBox = !isUser && (
+    <section className="rounded-md border border-slate-200 px-3 py-2 dark:border-slate-800">
+      {isTransfer ? (
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700 dark:text-slate-200">
+          <span>Total qty: <strong>{totals.qty}</strong></span>
+          <span>Received: <strong>{totals.received}</strong></span>
+          <span>Remaining: <strong>{totals.qty - totals.received}</strong></span>
+        </div>
+      ) : (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700 dark:text-slate-200 sm:grid-cols-3">
+          <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd className="font-semibold">{money(totals.subtotal)}</dd></div>
+          {totals.discount > 0 && <div className="flex justify-between gap-2"><dt>Discount</dt><dd className="font-semibold">−{money(totals.discount)}</dd></div>}
+          {totals.shipping > 0 && <div className="flex justify-between gap-2"><dt>Shipping</dt><dd className="font-semibold">{money(totals.shipping)}</dd></div>}
+          {totals.tax > 0 && <div className="flex justify-between gap-2"><dt>Tax</dt><dd className="font-semibold">{money(totals.tax)}</dd></div>}
+          <div className="flex justify-between gap-2"><dt>Total</dt><dd className="font-semibold">{money(totals.total)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Paid</dt><dd className="font-semibold">{money(totals.paid)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Due</dt><dd className={`font-semibold ${totals.due < 0 ? 'text-rose-600' : ''}`}>{money(totals.due)}</dd></div>
+        </dl>
+      )}
+      {!isTransfer && totals.due < 0 && (
+        <p className="mt-1 text-xs text-rose-600">Paid is above the edited total — the server may reject this edit.</p>
+      )}
+    </section>
+  );
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3 sm:p-4" onClick={onClose}>
@@ -1156,17 +1296,47 @@ export default function EditRecordModal({
         className={`flex max-h-[92dvh] w-full flex-col rounded-lg bg-white dark:bg-navy-900 ${isUser ? 'max-w-3xl' : 'max-w-5xl'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Admin full edit — applies immediately.
-              {!isUser && ' Stock, serials and ledger / due amounts will reconcile to the edited lines.'}
-            </p>
+        <div className="border-b border-slate-100 px-4 pt-3 dark:border-slate-800">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">{title}</h3>
+              <p className="mt-0.5 truncate text-xs text-slate-500">
+                {summaryBits.join(' · ') || 'Admin edit — applies immediately.'}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              {!loading && !isUser && (
+                <p className="text-right text-sm text-slate-600 dark:text-slate-300">
+                  {isTransfer
+                    ? <>Qty <strong className="text-slate-900 dark:text-white">{totals.qty}</strong></>
+                    : <>Total <strong className="text-slate-900 dark:text-white">{money(totals.total)}</strong>
+                        <span className="ml-2">Due <strong className={totals.due < 0 ? 'text-rose-600' : 'text-slate-900 dark:text-white'}>{money(totals.due)}</strong></span></>}
+                </p>
+              )}
+              <button onClick={onClose} aria-label="Close" className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+                <X size={18} />
+              </button>
+            </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
-            <X size={18} />
-          </button>
+          {!loading && !confirming && (
+            <div className="mt-2 flex gap-4 overflow-x-auto" role="tablist">
+              {tabs.map((t) => {
+                const n = changes.filter((c) => c.tab === t.id).length;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    onClick={() => setTab(t.id)}
+                    className={`-mb-px whitespace-nowrap border-b-2 pb-2 text-sm ${tab === t.id ? 'border-emerald-600 font-semibold text-emerald-700 dark:text-emerald-400' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                  >
+                    {t.label}{n > 0 ? ` · ${n} changed` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -1176,104 +1346,82 @@ export default function EditRecordModal({
             </div>
           )}
           {loading ? (
-            <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+            <p className="py-10 text-center text-sm text-slate-500">Loading record…</p>
+          ) : confirming ? (
+            <div className="space-y-3">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Review changes before saving</h4>
+              {changes.length === 0 ? (
+                <p className="text-sm text-slate-500">Nothing changed. Save will keep the record as it is.</p>
+              ) : (
+                <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-200">
+                  {changes.map((c, i) => <li key={i}>{c.text}</li>)}
+                </ul>
+              )}
+              <p className="text-xs text-slate-500">
+                {isUser
+                  ? 'This applies immediately.'
+                  : 'This applies immediately — stock, serials and ledger / due amounts will match the edited items.'}
+              </p>
+              {totalsBox}
+            </div>
+          ) : tab === 'items' && !isUser ? (
+            <section>
+              <div className="mb-2 flex items-center justify-between">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">Items</h4>
+                <button
+                  type="button"
+                  onClick={() => setLines((ls) => [...ls, blankLine(kind, ls[0])])}
+                  className="flex h-8 items-center gap-1 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Plus size={14} /> Add item
+                </button>
+              </div>
+              {lines.length === 0 ? (
+                <p className="rounded-md border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500 dark:border-slate-800">
+                  No items. Add an item to continue.
+                </p>
+              ) : (
+                <div className="space-y-3">{lines.map(renderLine)}</div>
+              )}
+            </section>
           ) : (
             <div className="space-y-4">
-              <section>
-                <h4 className="mb-2 text-sm font-bold text-slate-900 dark:text-white">
-                  {isUser ? 'User' : 'Header'}
-                </h4>
-                {headerKeys.length === 0 ? (
-                  <p className="text-sm text-slate-500">No header fields returned for this record.</p>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {headerKeys.map(renderHeaderField)}
-                  </div>
-                )}
-              </section>
-
-              {!isUser && (
-                <section>
-                  <div className="mb-2 flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Lines ({lines.length})
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setLines((ls) => [...ls, blankLine(kind, ls[0])])}
-                      className="flex h-8 items-center gap-1 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
-                    >
-                      <Plus size={14} /> Add line
-                    </button>
-                  </div>
-                  {lines.length === 0 ? (
-                    <p className="rounded-md border border-dashed border-slate-200 px-3 py-4 text-center text-sm text-slate-500 dark:border-slate-800">
-                      No lines. Add a line to continue.
-                    </p>
-                  ) : (
-                    <div className="space-y-3">{lines.map(renderLine)}</div>
-                  )}
-                </section>
+              {tab === 'advanced' && (
+                <p className="text-xs text-slate-500">
+                  Everything else for this record — record number, approval and status controls. Change only if you are sure.
+                </p>
               )}
-
-              {!isUser && (
-                <section className="rounded-md border border-slate-200 px-3 py-2 dark:border-slate-800">
-                  {isTransfer ? (
-                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700 dark:text-slate-200">
-                      <span>Total qty: <strong>{totals.qty}</strong></span>
-                      <span>Received: <strong>{totals.received}</strong></span>
-                      <span>Remaining: <strong>{totals.qty - totals.received}</strong></span>
-                    </div>
-                  ) : (
-                    <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700 dark:text-slate-200 sm:grid-cols-3">
-                      <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd className="font-semibold">{money(totals.subtotal)}</dd></div>
-                      {totals.discount > 0 && (
-                        <div className="flex justify-between gap-2"><dt>Discount</dt><dd className="font-semibold">−{money(totals.discount)}</dd></div>
-                      )}
-                      {totals.shipping > 0 && (
-                        <div className="flex justify-between gap-2"><dt>Shipping</dt><dd className="font-semibold">{money(totals.shipping)}</dd></div>
-                      )}
-                      {totals.tax > 0 && (
-                        <div className="flex justify-between gap-2"><dt>Tax</dt><dd className="font-semibold">{money(totals.tax)}</dd></div>
-                      )}
-                      <div className="flex justify-between gap-2"><dt>Total</dt><dd className="font-semibold">{money(totals.total)}</dd></div>
-                      <div className="flex justify-between gap-2"><dt>Paid</dt><dd className="font-semibold">{money(totals.paid)}</dd></div>
-                      <div className="flex justify-between gap-2">
-                        <dt>Due</dt>
-                        <dd className={`font-semibold ${totals.due < 0 ? 'text-rose-600' : ''}`}>{money(totals.due)}</dd>
-                      </div>
-                    </dl>
-                  )}
-                  {!isTransfer && totals.due < 0 && (
-                    <p className="mt-1 text-xs text-rose-600">Paid amount is above the edited total — the server may reject this edit.</p>
-                  )}
-                </section>
+              {keysFor(tab).length === 0 ? (
+                <p className="text-sm text-slate-500">Nothing here for this record.</p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {keysFor(tab).map(renderHeaderField)}
+                </div>
               )}
+              {tab === 'payment' && totalsBox}
             </div>
           )}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
-          <p className="hidden text-xs text-slate-500 sm:block">
-            {loading || isUser
-              ? ''
-              : isTransfer
-                ? `${lines.length} line${lines.length === 1 ? '' : 's'} · qty ${totals.qty} · received ${totals.received}`
-                : `${lines.length} line${lines.length === 1 ? '' : 's'} · total ${money(totals.total)} · due ${money(totals.due)}`}
+          <p className="text-xs text-slate-500">
+            {loading ? '' : changes.length === 0 ? 'No changes yet' : `${changes.length} change${changes.length === 1 ? '' : 's'}`}
+            {!loading && !isUser && !isTransfer && <span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">Total {money(totals.total)} · Due {money(totals.due)}</span>}
+            {!loading && isTransfer && <span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">Qty {totals.qty} · Received {totals.received}</span>}
           </p>
           <div className="flex gap-2">
             <button
-              onClick={onClose}
+              onClick={confirming ? () => setConfirming(false) : onClose}
               className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-800 dark:text-slate-200"
             >
-              Cancel
+              {confirming ? 'Back to edit' : 'Cancel'}
             </button>
             <button
               disabled={saving || loading}
               onClick={save}
               className="h-9 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
             >
-              {saving ? 'Saving…' : 'Save edit'}
+              {saving ? 'Saving…' : confirming ? 'Confirm & save' : 'Review & save'}
             </button>
           </div>
         </div>
