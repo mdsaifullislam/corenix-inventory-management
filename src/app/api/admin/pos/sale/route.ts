@@ -612,7 +612,9 @@ export async function POST(req: NextRequest) {
             ) VALUES (?, ?, ?, 'pos', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()${approvalColumnsReady ? ', ?, ?, ?, ?' : ''})`,
             [
               orderNumber, customerId, branchId,
-              pendingApproval ? 'pending_approval' : 'delivered',
+              // 'pending' is DB-allowed (orders_order_status_check);
+              // approval_status='pending' marks it awaiting approval.
+              pendingApproval ? 'pending' : 'delivered',
               pendingApproval ? 'pending' : 'paid',
               paymentMethod,
               subtotal, discount, cleanTax, grandTotal,

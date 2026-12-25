@@ -178,7 +178,7 @@ check('POS effect: approved + fulfilled only', () => {
   assert.equal(posEffect('approved', 'delivered'), 'applied');
   assert.equal(posEffect('approved', 'confirmed'), 'applied');
   assert.equal(posEffect('pending', 'delivered'), 'none');
-  assert.equal(posEffect('pending', 'pending_approval'), 'none');
+  assert.equal(posEffect('pending', 'pending'), 'none');
   assert.equal(posEffect('approved', 'cancelled'), 'none');
   assert.equal(posEffect('approved', 'returned'), 'none');
   assert.equal(posEffect('rejected', 'cancelled'), 'none');

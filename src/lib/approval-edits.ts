@@ -2168,7 +2168,7 @@ async function applyFullPosEdit(
   const approvalStatus = approvalField(header.approvalStatus, oldApproval);
   let orderStatus = String(header.orderStatus ?? order.order_status).toLowerCase().trim();
   const allowedOrderStatuses = [
-    'pending', 'pending_approval', 'confirmed', 'processing', 'shipped',
+    'pending', 'confirmed', 'processing', 'shipped',
     'delivered', 'cancelled', 'returned',
   ];
   if (!allowedOrderStatuses.includes(orderStatus)) {
@@ -2177,9 +2177,9 @@ async function applyFullPosEdit(
   // Approval/status consistency, mirroring create/approve/reject:
   // pending approval parks the order, rejection cancels it, and
   // approving a parked sale delivers it.
-  if (approvalStatus === 'pending') orderStatus = 'pending_approval';
+  if (approvalStatus === 'pending') orderStatus = 'pending';
   else if (approvalStatus === 'rejected') orderStatus = 'cancelled';
-  else if (orderStatus === 'pending_approval') orderStatus = 'delivered';
+  else if (orderStatus === 'pending' || orderStatus === 'pending_approval') orderStatus = 'delivered';
   const oldEffect = posEffect(oldApproval, order.order_status);
   const newEffect = posEffect(approvalStatus, orderStatus);
 

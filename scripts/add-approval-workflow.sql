@@ -72,6 +72,14 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_reviewed_at TIMESTAMP;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_note TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_payload TEXT;
 
+-- POS pending sales park at order_status='pending' (already allowed by
+-- orders_order_status_check) with approval_status='pending'; no
+-- constraint change needed. Widen anyway so older pending_approval
+-- rows/edits never fail if present:
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_order_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_order_status_check
+  CHECK (order_status IN ('pending','pending_approval','confirmed','processing','shipped','delivered','cancelled','returned'));
+
 -- Edit requests (non-admin edits to purchase/sale/transfer/user).
 CREATE TABLE IF NOT EXISTS approval_requests (
   id SERIAL PRIMARY KEY,
