@@ -87,13 +87,27 @@ const blankLine = (): FormLine => ({
   quantity: 1, unitCost: 0, unitPrice: 0, costPrice: 0, warranty: '1 Year Official Warranty',
 });
 
+// Approval state is always shown (legacy rows with no approval_status are
+// approved by default), separately from the payment status below it.
+function ApprovalBadge({ status, note }: { status?: string; note?: string }) {
+  if (status === 'pending') return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Pending approval</span>;
+  if (status === 'rejected') return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" title={note || ''}>Rejected</span>;
+  return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap border border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300">✓ Approved</span>;
+}
+
 function StatusPill({ inv }: { inv: Invoice }) {
-  if (inv.approval_status === 'pending') return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Pending approval</span>;
-  if (inv.approval_status === 'rejected') return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" title={inv.approval_note || ''}>Rejected</span>;
   const due = Number(inv.due_amount);
-  if (due <= 0) return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>;
-  if (Number(inv.paid_amount) > 0) return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>;
-  return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Lend / Due</span>;
+  const payment = due <= 0
+    ? <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>
+    : Number(inv.paid_amount) > 0
+      ? <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>
+      : <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Lend / Due</span>;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <ApprovalBadge status={inv.approval_status} note={inv.approval_note} />
+      {payment}
+    </span>
+  );
 }
 
 export default function PurchasesPage() {
@@ -318,8 +332,8 @@ export default function PurchasesPage() {
       {(tab === 'purchases' || tab === 'sales') && (
         <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1020px] table-fixed text-sm">
-              <colgroup><col className="w-[92px]" /><col className="w-[168px]" /><col className="w-[190px]" /><col /><col className="w-[118px]" /><col className="w-[104px]" /><col className="w-[118px]" /><col className="w-[104px]" /><col className="w-[118px]" /></colgroup>
+            <table className="w-full min-w-[1240px] table-fixed text-sm">
+              <colgroup><col className="w-[92px]" /><col className="w-[168px]" /><col className="w-[180px]" /><col className="w-[210px]" /><col className="w-[112px]" /><col className="w-[104px]" /><col className="w-[112px]" /><col className="w-[152px]" /><col className="w-[110px]" /></colgroup>
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <th className="px-3 py-2 font-semibold">Date</th>
@@ -342,8 +356,8 @@ export default function PurchasesPage() {
                       <div className="text-xs text-slate-400 truncate" title={branchName(inv.branch_id)}>{branchName(inv.branch_id)}</div>
                     </td>
                     <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 truncate" title={inv.house_name}>{inv.house_name}</td>
-                    <td className="px-3 py-2 text-slate-500 dark:text-slate-400">
-                      {inv.line_count} product{inv.line_count === 1 ? '' : 's'}
+                    <td className="px-3 py-2 text-slate-500 dark:text-slate-400 overflow-hidden">
+                      <span className="whitespace-nowrap">{inv.line_count} product{inv.line_count === 1 ? '' : 's'}</span>
                       <div className="text-xs text-slate-400 truncate" title={[...new Set((inv.lines || []).map((l) => l.product_name))].join(', ')}>{[...new Set((inv.lines || []).map((l) => l.product_name))].join(', ')}</div>
                     </td>
                     <td className="px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums">{tk(inv.total_amount)}</td>
@@ -1469,20 +1483,19 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                   <td className="px-3 py-2 text-right text-emerald-600">{tk(po.paid_amount)}</td>
                   <td className="px-3 py-2 text-right text-red-600 dark:text-red-400 font-semibold">{tk(poDue(po))}</td>
                   <td className="px-3 py-2">
-                    {po.approval_status === 'pending' ? (
-                      <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Pending approval</span>
-                    ) : po.approval_status === 'rejected' ? (
-                      <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Rejected</span>
-                    ) : canManage && next.length > 0 ? (
-                      <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
-                        <option value={st}>{LABEL[st] || st}</option>
-                        {next.map((n) => <option key={n} value={n}>{LABEL[n]}</option>)}
-                      </select>
-                    ) : (
-                      <span className={`px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap ${st === 'received' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : st === 'cancelled' ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' : st === 'partial' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-blue-100 text-blue-700'}`}>
-                        {LABEL[st] || st}
-                      </span>
-                    )}
+                    <span className="flex flex-col items-start gap-1">
+                      <ApprovalBadge status={po.approval_status} note={po.approval_note} />
+                      {po.approval_status !== 'pending' && po.approval_status !== 'rejected' && canManage && next.length > 0 ? (
+                        <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
+                          <option value={st}>{LABEL[st] || st}</option>
+                          {next.map((n) => <option key={n} value={n}>{LABEL[n]}</option>)}
+                        </select>
+                      ) : (
+                        <span className={`px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap ${st === 'received' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : st === 'cancelled' ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' : st === 'partial' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-blue-100 text-blue-700'}`}>
+                          {LABEL[st] || st}
+                        </span>
+                      )}
+                    </span>
                   </td>
                   <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{fmtDate(po.created_at)}</td>
                 </tr>

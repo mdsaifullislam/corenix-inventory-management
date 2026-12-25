@@ -1237,18 +1237,29 @@ export default function StockTransferPage() {
                         </td>
 
                         <td className="py-3 px-4 text-center">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide inline-flex items-center gap-1 ${
-                              t.status === 'received'
-                                ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/80'
-                                : t.status === 'in_transit'
-                                ? 'bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800/80'
-                                : 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800/80'
-                            }`}
-                          >
-                            {t.status === 'received' && <CheckCircle2 className="w-3 h-3" />}
-                            {t.status === 'in_transit' && <Truck className="w-3 h-3" />}
-                            <span>{t.approval_status === 'pending' ? 'Pending approval' : t.approval_status === 'rejected' ? 'Rejected' : t.status.replace('_', ' ')}</span>
+                          <span className="flex flex-col items-center gap-1">
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide whitespace-nowrap ${
+                              t.approval_status === 'pending'
+                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                                : t.approval_status === 'rejected'
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                : 'border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                            }`}>
+                              {t.approval_status === 'pending' ? 'Pending approval' : t.approval_status === 'rejected' ? 'Rejected' : '✓ Approved'}
+                            </span>
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide inline-flex items-center gap-1 whitespace-nowrap ${
+                                t.status === 'received'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800/80'
+                                  : t.status === 'in_transit'
+                                  ? 'bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800/80'
+                                  : 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800/80'
+                              }`}
+                            >
+                              {t.status === 'received' && <CheckCircle2 className="w-3 h-3" />}
+                              {t.status === 'in_transit' && <Truck className="w-3 h-3" />}
+                              <span>{t.approval_status === 'pending' ? 'Not moved yet' : t.status.replace('_', ' ')}</span>
+                            </span>
                           </span>
                         </td>
 
@@ -1451,6 +1462,9 @@ export default function StockTransferPage() {
                     }`}
                   >
                     Status: {selectedTransferDetail.status.toUpperCase()}
+                  </span>
+                  <span className="block mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-600 print:text-[9px]">
+                    {selectedTransferDetail.approval_status === 'pending' ? 'Pending approval' : selectedTransferDetail.approval_status === 'rejected' ? 'Rejected' : '✓ Approved'}
                   </span>
                 </div>
               </div>
