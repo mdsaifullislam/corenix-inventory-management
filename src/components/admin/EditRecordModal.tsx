@@ -315,7 +315,24 @@ export default function EditRecordModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [pickerFor, setPickerFor] = useState<number | null>(null);
-  const picker = useProductSearch({ variant: 'list', pageSize: 20, requireTerm: true });
+  // Transfer lines draw from the From branch and sale lines from the
+  // sale branch: product search there must show only products actually
+  // in stock at that branch, never total stock from other branches.
+  // Purchase lines can pick any catalogue product (stock is arriving).
+  const requiresBranchStock = kind === 'edit_transfer' || kind === 'edit_sale';
+  const sourceBranchRaw =
+    kind === 'edit_transfer'
+      ? pick(header, ['fromBranchId', 'from_branch_id'])
+      : kind === 'edit_sale'
+        ? pick(header, ['branchId', 'branch_id'])
+        : null;
+  const sourceBranchId = num(sourceBranchRaw) > 0 ? Math.trunc(num(sourceBranchRaw)) : null;
+  const picker = useProductSearch({
+    variant: 'list',
+    pageSize: 20,
+    requireTerm: true,
+    branchStockId: requiresBranchStock ? (sourceBranchId ?? 0) : null,
+  });
   const pickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isUser = kind === 'edit_user';
@@ -370,6 +387,9 @@ export default function EditRecordModal({
     if (fromFull.length) return fromFull;
     return options.branchId || options.fromBranchId || options.toBranchId || [];
   }, [fullOptions, options]);
+  const sourceBranchLabel =
+    branchOptions.find((o) => Number(o.value) === sourceBranchId)?.label ||
+    (sourceBranchId ? `Branch #${sourceBranchId}` : '');
   const houseOptions = useMemo(() => {
     const fromFull = normOptions(fullOptions.houses, 'name');
     return fromFull.length ? fromFull : options.houseName || [];
@@ -675,10 +695,21 @@ export default function EditRecordModal({
         </div>
 
         <div className="relative mb-2">
-          <span className={labelCls}>Product — search to replace</span>
+          <span className={labelCls}>
+            Product — search to replace
+            {requiresBranchStock && sourceBranchLabel ? ` (in stock at ${sourceBranchLabel} only)` : ''}
+          </span>
           <input
             value={pickerFor === i ? picker.search : ''}
-            placeholder={line.productName ? `Current: ${line.productName}` : 'Search product name / SKU…'}
+            placeholder={
+              line.productName
+                ? `Current: ${line.productName}`
+                : requiresBranchStock
+                  ? sourceBranchLabel
+                    ? `Search products in stock at ${sourceBranchLabel}…`
+                    : 'Select the source branch first…'
+                  : 'Search product name / SKU…'
+            }
             onFocus={() => {
               if (pickerTimer.current) clearTimeout(pickerTimer.current);
               setPickerFor(i);
@@ -697,7 +728,13 @@ export default function EditRecordModal({
               ) : picker.searchError ? (
                 <p className="px-3 py-2 text-sm text-rose-600">{picker.searchError}</p>
               ) : picker.products.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-slate-500">No products found.</p>
+                <p className="px-3 py-2 text-sm text-slate-500">
+                  {requiresBranchStock && !sourceBranchId
+                    ? 'Select the source branch first.'
+                    : requiresBranchStock
+                      ? `No products in stock at ${sourceBranchLabel} match this search.`
+                      : 'No products found.'}
+                </p>
               ) : (
                 picker.products.map((p) => (
                   <button
@@ -712,7 +749,11 @@ export default function EditRecordModal({
                       {p.brand_name ? ` · ${p.brand_name}` : ''}
                       {num(p.selling_price) > 0 ? ` · Sell ${money(num(p.discount_price) > 0 ? num(p.discount_price) : num(p.selling_price))}` : ''}
                       {num(p.purchase_cost) > 0 ? ` · Cost ${money(num(p.purchase_cost))}` : ''}
-                      {p.total_stock != null ? ` · Stock ${p.total_stock}` : ''}
+                      {requiresBranchStock
+                        ? ` · ${sourceBranchLabel} stock ${num(p.branch_stock)}`
+                        : p.total_stock != null
+                          ? ` · Stock ${p.total_stock}`
+                          : ''}
                     </span>
                   </button>
                 ))

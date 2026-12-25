@@ -2,6 +2,7 @@ import { query } from '@/lib/db';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
+import { availableQtySql } from '@/lib/branch-stock';
 
 // Server-side Admin → Products list (perf round 3).
 //
@@ -43,6 +44,11 @@ export interface AdminProductListParams {
   status?: string;
   /** Sort: 'views' = most viewed first (default: newest id first). */
   sort?: string;
+  /**
+   * Picker mode: only products with available stock at this branch.
+   * Rows also carry that branch's available quantity as branch_stock.
+   */
+  branchStockId?: number;
 }
 
 export interface AdminProductListCounts {
@@ -89,7 +95,11 @@ const MISSING_DETAILS_SQL = `(
 // overview / key features / SEO fields are non-empty (missing-details
 // badges), never renders the text. Shipping key_features_json + meta_desc
 // for every row was ~35% of the old payload.
-const LIST_COLUMNS = `
+function listColumns(branchStockId?: number): string {
+  const branchStockColumn = branchStockId
+    ? `(SELECT COALESCE(SUM(${availableQtySql('inventory')}), 0) FROM inventory WHERE product_id = p.id AND branch_id = ${branchStockId}) as branch_stock`
+    : 'NULL as branch_stock';
+  return `
   p.id, p.name, p.slug, p.sku, p.barcode, p.model, p.mpn,
   p.brand_id, p.category_id, p.purchase_cost, p.selling_price,
   p.discount_price, sp.special_price, p.stock_status, p.sync_with_inventory, p.custom_stock_qty, p.status, p.is_featured,
@@ -98,12 +108,19 @@ const LIST_COLUMNS = `
   b.name as brand_name, c.name as category_name,
   (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
   (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock,
+  ${branchStockColumn},
   CASE WHEN pd.overview IS NULL OR length(trim(pd.overview)) = 0 THEN '' ELSE 'has-description' END as overview,
   CASE WHEN ${KEY_FEATURES_PRESENT_SQL} THEN '["has"]' ELSE '[]' END as key_features_json,
   (SELECT COUNT(*) FROM product_specifications ps WHERE ps.product_id = p.id) as specification_count,
   CASE WHEN seo.meta_title IS NULL OR length(trim(seo.meta_title)) = 0 THEN '' ELSE 'has' END as meta_title,
   CASE WHEN seo.meta_desc IS NULL OR length(trim(seo.meta_desc)) = 0 THEN '' ELSE 'has' END as meta_desc,
   CASE WHEN seo.focus_keyword IS NULL OR length(trim(seo.focus_keyword)) = 0 THEN '' ELSE 'has' END as focus_keyword`;
+}
+
+function normalizedBranchStockId(value: unknown): number | undefined {
+  const id = Math.trunc(Number(value));
+  return Number.isInteger(id) && id > 0 ? id : undefined;
+}
 
 function escapeLike(term: string): string {
   return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
@@ -135,6 +152,16 @@ function buildWhere(params: AdminProductListParams): { where: string; values: an
     }
   } else {
     conditions.push("p.status != 'archived'");
+  }
+
+  const branchStockId = normalizedBranchStockId(params.branchStockId);
+  if (branchStockId) {
+    // Source-branch picker (transfer / sale edit): a product stocked
+    // only at another branch must not appear at all. Available stock
+    // excludes reserved units, matching POS and transfer creation.
+    conditions.push(
+      `(SELECT COALESCE(SUM(${availableQtySql('inventory')}), 0) FROM inventory WHERE product_id = p.id AND branch_id = ${branchStockId}) > 0`
+    );
   }
 
   const category = params.category?.trim();
@@ -230,17 +257,18 @@ export async function fetchAdminProductList(
   const page = Math.max(1, Math.floor(params.page) || 1);
   const limit = Math.min(Math.max(1, Math.floor(params.limit) || 48), 5000);
   const offset = (page - 1) * limit;
+  const branchStockId = normalizedBranchStockId(params.branchStockId);
   const { where, values, needsDetailJoins } = buildWhere(params);
 
   const rowsPromise = query<any[]>(
-    `SELECT ${LIST_COLUMNS}
+    `SELECT ${listColumns(branchStockId)}
      FROM products p
      JOIN brands b ON p.brand_id = b.id
      JOIN categories c ON p.category_id = c.id
      ${DETAIL_JOINS}
      ${LIVE_SPECIAL_PRICE_JOIN}
      WHERE ${where}
-     ORDER BY ${params.sort === 'views' ? 'COALESCE(p.views_count, 0) DESC, p.id DESC' : 'p.id DESC'}
+     ORDER BY ${params.sort === 'views' ? 'COALESCE(p.views_count, 0) DESC, p.id DESC' : branchStockId ? 'branch_stock DESC, p.id DESC' : 'p.id DESC'}
      LIMIT ${limit} OFFSET ${offset}`,
     values
   );

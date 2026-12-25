@@ -191,6 +191,7 @@ export async function GET(req: NextRequest) {
           brand: searchParams.get('brand') || undefined,
           status: searchParams.get('status') || undefined,
           sort: searchParams.get('sort') || undefined,
+          branchStockId: parseInt(searchParams.get('branch_stock_id') || '', 10) || undefined,
         },
         { withMeta: paginated }
       );
