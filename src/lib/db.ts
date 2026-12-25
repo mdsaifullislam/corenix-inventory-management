@@ -241,6 +241,12 @@ export function ensurePerfIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_categories_parent_lower_name ON categories (parent_id, lower(name))',
     'CREATE INDEX IF NOT EXISTS idx_product_reviews_product_status_created ON product_reviews (product_id, status, created_at DESC)',
     'CREATE INDEX IF NOT EXISTS idx_search_analytics_query ON search_analytics (query)',
+    // Login lookups match LOWER(email) OR phone; the dump only indexes
+    // plain email (and customers.phone). Fallback if the app user
+    // cannot create these: scripts/add-login-indexes.sql as postgres.
+    'CREATE INDEX IF NOT EXISTS idx_users_lower_email ON users (LOWER(email))',
+    'CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone)',
+    'CREATE INDEX IF NOT EXISTS idx_customers_lower_email ON customers (LOWER(email))',
   ];
   (async () => {
     // One catalog lookup instead of ~33 CREATE INDEX IF NOT EXISTS

@@ -103,8 +103,10 @@ function AccountPageContent() {
         setTimeout(() => identifierRef.current?.focus(), 50);
       }
     } catch {}
-    // Warm both post-login destinations so redirect feels instant.
-    router.prefetch('/admin');
+    // Warm the storefront only. Prefetching /admin before login caches
+    // the middleware redirect back to this page, which then has to be
+    // invalidated after login — that stall kept the Authenticating
+    // spinner up long after the welcome message appeared.
     router.prefetch('/');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -220,11 +222,22 @@ function AccountPageContent() {
 
       // Attach this identity to any cart filled as a guest (Admin
       // abandoned-carts must not keep showing it as Guest).
+      // Staff just proved credentials to the server: let the admin
+      // layout show the shell immediately on first login instead of
+      // blocking on its /api/auth/me re-check (it still re-verifies in
+      // the background and redirects if the session is invalid).
+      try {
+        if (data.userType === 'staff') sessionStorage.setItem('bytex_admin_ok', '1');
+        else sessionStorage.removeItem('bytex_admin_ok');
+      } catch {}
       window.dispatchEvent(new Event('corenix:auth-changed'));
       setLoginSuccessMessage(data.message || 'Welcome back!');
-      // Instant client-side redirect (destinations prefetched on mount).
+      // Instant client-side redirect. No router.refresh() here: it
+      // invalidates the router cache and stalls this navigation,
+      // leaving the login form (and its spinner) on screen while the
+      // dashboard loads. The admin loading skeleton shows instead,
+      // and the navbar updates via the auth-changed event above.
       router.replace(data.redirect || (data.userType === 'staff' ? '/admin' : '/'));
-      router.refresh();
     } catch (err: any) {
       setLoginError('Network problem — check your connection and try again.');
       setLoginLoading(false);
@@ -1222,7 +1235,7 @@ function AccountPageContent() {
                         {loginLoading ? (
                           <>
                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            <span>Authenticating...</span>
+                            <span>{loginSuccessMessage ? 'Opening…' : 'Authenticating...'}</span>
                           </>
                         ) : (
                           <>

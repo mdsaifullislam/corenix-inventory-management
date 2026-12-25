@@ -42,6 +42,11 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function AdminDashboardPage() {
+  // User-independent widgets start immediately, in parallel with the
+  // session lookup and the aggregates below — they used to run as two
+  // extra sequential round trips after everything else.
+  const cartSummaryPromise = getAbandonedCartSummary().catch(() => null);
+  const topViewedPromise = getTopViewedProducts(7, 5).catch(() => []);
   const currentUser = await getCurrentUser();
   const isSuper = isSuperAdmin(currentUser);
   const managerBranchId = !isSuper && currentUser?.branch_id ? currentUser.branch_id : null;
@@ -129,7 +134,7 @@ export default async function AdminDashboardPage() {
        ORDER BY o.created_at DESC
        LIMIT 25`;
 
-  const [salesStats, todayStats, inventoryStats, lowStockRows, rmaStats, branchBreakdown, recentOrders, promoStats, recentAuditLogs] =
+  const [salesStats, todayStats, inventoryStats, lowStockRows, rmaStats, branchBreakdown, recentOrders, promoStats, recentAuditLogs, cartSummary, topViewed] =
     await Promise.all([
       query<any[]>(salesSql, salesParams),
       query<any[]>(todaySalesSql, todayParams),
@@ -168,15 +173,13 @@ export default async function AdminDashboardPage() {
              LIMIT 6`
           )
         : Promise.resolve([] as any[]),
+      cartSummaryPromise,
+      topViewedPromise,
     ]);
   if (inventoryStats[0]) {
     inventoryStats[0].low_stock_count = lowStockRows[0]?.low_stock_count || 0;
   }
 
-  // Abandoned carts: filled carts with no order, idle over the
-  // threshold. Never let tracking break the dashboard.
-  const cartSummary = await getAbandonedCartSummary().catch(() => null);
-  const topViewed = await getTopViewedProducts(7, 5).catch(() => []);
 
   const stats = {
     revenue: Number(salesStats[0]?.total_revenue || 0),

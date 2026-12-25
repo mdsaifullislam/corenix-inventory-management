@@ -79,21 +79,30 @@ export default function Navbar() {
       }
     } catch {}
 
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.authenticated) {
-          setSession(data);
-          try {
-            sessionStorage.setItem('corenix_user_session', JSON.stringify(data));
-          } catch {}
-        } else {
-          try {
-            sessionStorage.removeItem('corenix_user_session');
-          } catch {}
-        }
-      })
-      .catch(() => {});
+    const loadSession = () => {
+      fetch('/api/auth/me')
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.authenticated) {
+            setSession(data);
+            try {
+              sessionStorage.setItem('corenix_user_session', JSON.stringify(data));
+            } catch {}
+          } else {
+            setSession({ authenticated: false, userType: null, user: null });
+            try {
+              sessionStorage.removeItem('corenix_user_session');
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    };
+    loadSession();
+    // Login/logout happen client-side without a full reload; refresh
+    // the navbar identity from this event instead of router.refresh()
+    // on the login page (which stalled the post-login redirect).
+    window.addEventListener('corenix:auth-changed', loadSession);
+    return () => window.removeEventListener('corenix:auth-changed', loadSession);
   }, []);
 
   useEffect(() => {
