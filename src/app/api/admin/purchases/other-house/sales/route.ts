@@ -424,7 +424,7 @@ export async function POST(req: NextRequest) {
             linePaid > 0 ? new Date() : null,
             body.receivedByName?.trim() || user.name || 'Manager',
             body.paymentNotes?.trim() || null,
-            pendingApproval ? 'pending_approval' : 'completed',
+            pendingApproval ? 'cancelled' : 'completed',
             body.notes?.trim() || null, user.id,
           ]
         );

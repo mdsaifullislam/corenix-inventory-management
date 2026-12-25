@@ -653,7 +653,7 @@ async function decideNewKind(
           [user.id, note, id]
         );
         await conn.query(
-          `UPDATE other_house_sales SET status = 'rejected', updated_at = NOW() WHERE invoice_id = ? AND status = 'pending_approval'`, [id]
+          `UPDATE other_house_sales SET status = 'cancelled', updated_at = NOW() WHERE invoice_id = ? AND status IN ('cancelled', 'pending_approval')`, [id]
         );
         await logApprovalEvent(conn, { kind, recordId: id, reference: invoice.invoice_no, action: 'rejected', actorId: user.id, actorName: user.name, note });
       });
@@ -685,7 +685,7 @@ async function decideNewKind(
       revalidateStorefront();
     } else {
       const res: any = await query(
-        `UPDATE orders SET order_status = 'cancelled', payment_status = 'cancelled',
+        `UPDATE orders SET order_status = 'cancelled', payment_status = 'unpaid',
            approval_status = 'rejected', approval_reviewed_by = ?, approval_reviewed_at = NOW(),
            approval_note = ?, updated_at = NOW()
          WHERE id = ? AND approval_status = 'pending'`,
@@ -715,7 +715,7 @@ async function decideNewKind(
     action === 'approve'
       ? `UPDATE users SET status = 'active', approval_status = 'approved', approval_reviewed_by = ?,
            approval_reviewed_at = NOW(), approval_note = ? WHERE id = ? AND approval_status = 'pending'`
-      : `UPDATE users SET status = 'rejected', approval_status = 'rejected', approval_reviewed_by = ?,
+      : `UPDATE users SET status = 'inactive', approval_status = 'rejected', approval_reviewed_by = ?,
            approval_reviewed_at = NOW(), approval_note = ? WHERE id = ? AND approval_status = 'pending'`,
     [user.id, note, id]
   );

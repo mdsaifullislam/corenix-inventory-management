@@ -615,7 +615,7 @@ export async function POST(req: NextRequest) {
               // 'pending' is DB-allowed (orders_order_status_check);
               // approval_status='pending' marks it awaiting approval.
               pendingApproval ? 'pending' : 'delivered',
-              pendingApproval ? 'pending' : 'paid',
+              pendingApproval ? 'unpaid' : 'paid',
               paymentMethod,
               subtotal, discount, cleanTax, grandTotal,
               pendingApproval ? 0 : grandTotal,
@@ -833,7 +833,7 @@ export async function POST(req: NextRequest) {
         tax: cleanTax,
         grandTotal: result.grandTotal,
         paymentMethod,
-        paymentStatus: pendingApproval ? 'pending' : 'paid',
+        paymentStatus: pendingApproval ? 'unpaid' : 'paid',
         approvalStatus: pendingApproval ? 'pending' : 'approved',
         warrantyPolicy: '1-3 Years Official Brand Warranty on Hardware components as indicated on invoice lines.',
         returnPolicy: 'Physical goods once sold can be claimed for warranty or RMA within 7 days with original invoice & serial numbers intact.',

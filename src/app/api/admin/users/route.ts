@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
          ${approvalColumnsReady ? ', approval_status, approval_kind, approval_requested_by' : ''})
        VALUES (?, ?, ?, ?, ?, ?, ?${approvalColumnsReady ? ', ?, ?, ?' : ''})`,
       [name.trim(), cleanEmail, phone ? phone.trim() : null, passwordHash, roleId, branchId || null,
-       pendingApproval ? 'pending_approval' : 'active',
+       pendingApproval ? 'inactive' : 'active',
        ...(approvalColumnsReady
          ? [
              pendingApproval ? 'pending' : 'approved',

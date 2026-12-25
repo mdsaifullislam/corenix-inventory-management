@@ -1208,20 +1208,21 @@ async function applyFullPartnerEdit(
   // reverses that line's effect without touching the others.
   const allowedStatuses = isPurchase
     ? ['in_stock', 'sold', 'returned_to_house', 'cancelled']
-    : ['completed', 'delivered', 'returned_by_house', 'cancelled', 'pending_approval', 'rejected'];
+    : ['completed', 'delivered', 'returned_by_house', 'cancelled'];
   for (const line of lines) {
     if (line.status && !allowedStatuses.includes(line.status)) {
       throw new ApprovalError(400, `"${line.productName}": invalid status "${line.status}".`);
     }
     if (approvalStatus === 'pending') {
-      line.status = isPurchase ? 'cancelled' : 'pending_approval';
+      line.status = 'cancelled';
     } else if (approvalStatus === 'rejected') {
-      line.status = isPurchase ? 'cancelled' : 'rejected';
+      line.status = 'cancelled';
     } else if (!line.status || line.status === 'pending_approval' || line.status === 'rejected') {
       line.status = isPurchase ? 'in_stock' : 'completed';
-    } else if (isPurchase && line.status === 'cancelled' && oldApproval !== 'approved') {
-      // Approving a parked purchase: its lines were stored cancelled.
-      line.status = 'in_stock';
+    } else if (line.status === 'cancelled' && oldApproval !== 'approved') {
+      // Approving a parked purchase/sale: lines were stored cancelled
+      // (the only DB-allowed parked status in the Dec-3 schema).
+      line.status = isPurchase ? 'in_stock' : 'completed';
     }
   }
   const lineEffectActive = (status: string | null) =>
@@ -2251,8 +2252,7 @@ async function applyFullPosEdit(
     throw new ApprovalError(409, `Paid amount ৳${paidAmount.toLocaleString('en-IN')} is above the sale total ৳${totals.total.toLocaleString('en-IN')}.`);
   }
   let paymentStatus = totals.paymentStatus;
-  if (approvalStatus === 'pending') paymentStatus = 'pending';
-  else if (approvalStatus === 'rejected') paymentStatus = 'cancelled';
+  if (approvalStatus === 'pending' || approvalStatus === 'rejected') paymentStatus = 'unpaid';
   else if (wantedPaymentStatus === 'refunded') paymentStatus = 'refunded';
 
   // Stock-identical lines are left untouched (price-only edits on a
@@ -3191,8 +3191,7 @@ async function applyFullUserEdit(
   if (!['active', 'inactive', 'suspended', 'pending_approval', 'rejected'].includes(status)) {
     throw new ApprovalError(400, `Invalid user status "${status}".`);
   }
-  if (approvalStatus === 'pending') status = 'pending_approval';
-  else if (approvalStatus === 'rejected') status = 'rejected';
+  if (approvalStatus === 'pending' || approvalStatus === 'rejected') status = 'inactive';
   else if (status === 'pending_approval' || status === 'rejected') status = 'active';
   const date = header.date !== undefined && header.date !== null && header.date !== ''
     ? dateField(header.date, 'Date', dateOnlyOf(target.created_at))
