@@ -14,28 +14,40 @@ import {
 } from '@/lib/approvals';
 import {
   canApproveRequests,
+  canApproveSection,
   canReviewRequest,
+  approvalSectionForKind,
   isApprovalExemptAdmin,
   type ApprovalKind,
+  type ApprovalSection,
 } from '@/lib/approvals-shared';
 import { approveStockTransfer, TransferError } from '@/lib/stock-transfer';
 import { applyPurchaseOrderStatus } from '@/lib/purchase-orders';
 
 export const dynamic = 'force-dynamic';
 
-// Approvals: who can approve = Admin / Super Admin, or a role ticked
-// "Approvals" in Users & Staff RBAC → Menu Access. Nobody (except
-// Admin) approves their own request.
-async function approverOrError() {
+// Approvals are split: Purchase Approvals (partner purchases, POs,
+// operator change requests) and Transfer Approvals (stock transfers).
+// Who can approve a section = Admin / Super Admin, or a role ticked
+// that section in Users & Staff RBAC → Menu Access (legacy combined
+// Approvals tick grants both). Nobody (except Admin) approves their
+// own request.
+const SECTION_LABEL: Record<ApprovalSection, string> = {
+  purchase: 'Purchase Approvals',
+  transfer: 'Transfer Approvals',
+};
+
+async function approverOrError(section?: ApprovalSection) {
   const user = await requireStaff();
   if (!user) {
     return { user: null, error: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
   }
-  if (!canApproveRequests(user)) {
+  if (!canApproveRequests(user, section)) {
+    const tick = section ? SECTION_LABEL[section] : 'Purchase Approvals / Transfer Approvals';
     return {
       user: null,
       error: NextResponse.json(
-        { success: false, error: 'Forbidden: ask Admin to tick Approvals for your role in Users & Staff RBAC → Menu Access.' },
+        { success: false, error: `Forbidden: ask Admin to tick ${tick} for your role in Users & Staff RBAC → Menu Access.` },
         { status: 403 }
       ),
     };
@@ -43,14 +55,27 @@ async function approverOrError() {
   return { user, error: null };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const { user, error } = await approverOrError();
-    if (error) return error;
+    const sectionParam = req.nextUrl.searchParams.get('section');
+    const section =
+      sectionParam === 'purchase' || sectionParam === 'transfer'
+        ? (sectionParam as ApprovalSection)
+        : undefined;
+    const { user, error } = await approverOrError(section);
+    if (error || !user) return error;
     await ensureApprovalSchema();
 
+    // Only sections this approver is ticked for are loaded/returned.
+    const wantPurchase = (!section || section === 'purchase') && canApproveSection(user, 'purchase');
+    const wantTransfer = (!section || section === 'transfer') && canApproveSection(user, 'transfer');
+    const historyKinds = [
+      ...(wantPurchase ? ['partner_purchase', 'purchase_order', 'purchase_order_receive'] : []),
+      ...(wantTransfer ? ['stock_transfer'] : []),
+    ];
+
     const [purchases, purchaseOrders, transfers, requests, history] = await Promise.all([
-      query<any[]>(
+      wantPurchase ? query<any[]>(
         `SELECT pi.*, b.name AS branch_name, u.name AS requested_by_name, r.name AS requested_by_role
          FROM partner_invoices pi
          LEFT JOIN branches b ON b.id = pi.branch_id
@@ -58,8 +83,8 @@ export async function GET() {
          LEFT JOIN roles r ON r.id = u.role_id
          WHERE pi.type = 'purchase' AND pi.approval_status = 'pending'
          ORDER BY pi.created_at ASC, pi.id ASC`
-      ),
-      query<any[]>(
+      ) : Promise.resolve([]),
+      wantPurchase ? query<any[]>(
         `SELECT po.*, s.name AS supplier_name, b.name AS branch_name,
                 u.name AS requested_by_name, r.name AS requested_by_role
          FROM purchase_orders po
@@ -69,8 +94,8 @@ export async function GET() {
          LEFT JOIN roles r ON r.id = u.role_id
          WHERE po.approval_status = 'pending'
          ORDER BY po.created_at ASC, po.id ASC`
-      ),
-      query<any[]>(
+      ) : Promise.resolve([]),
+      wantTransfer ? query<any[]>(
         `SELECT st.*, fb.name AS from_branch_name, tb.name AS to_branch_name,
                 u.name AS requested_by_name, r.name AS requested_by_role
          FROM stock_transfers st
@@ -80,8 +105,8 @@ export async function GET() {
          LEFT JOIN roles r ON r.id = u.role_id
          WHERE st.approval_status = 'pending'
          ORDER BY st.created_at ASC, st.id ASC`
-      ),
-      query<any[]>(
+      ) : Promise.resolve([]),
+      wantPurchase ? query<any[]>(
         `SELECT cr.*,
                 u.name as requester_name, u.email as requester_email,
                 r.name as requester_role,
@@ -91,10 +116,14 @@ export async function GET() {
          JOIN roles r ON u.role_id = r.id
          LEFT JOIN users rev ON cr.reviewed_by = rev.id
          ORDER BY cr.created_at DESC`
-      ).catch(() => []),
-      query<any[]>(
-        `SELECT * FROM approval_events ORDER BY created_at DESC, id DESC LIMIT 100`
-      ).catch(() => []),
+      ).catch(() => []) : Promise.resolve([]),
+      historyKinds.length
+        ? query<any[]>(
+            `SELECT * FROM approval_events WHERE kind IN (${historyKinds.map(() => '?').join(',')})
+             ORDER BY created_at DESC, id DESC LIMIT 100`,
+            historyKinds
+          ).catch(() => [])
+        : Promise.resolve([]),
     ]);
 
     // Attach lines/items so the approver sees product + qty + location.
@@ -149,7 +178,7 @@ export async function GET() {
         requested_by_name: x.requested_by_name,
         requested_by_role: x.requested_by_role,
         created_at: x.created_at,
-        can_review: canReviewRequest(user, x.approval_requested_by || x.created_by),
+        can_review: canReviewRequest(user, x.approval_requested_by || x.created_by, 'partner_purchase'),
         lines: (pl.get(x.id) || []).map((l: any) => ({
           name: l.product_name, quantity: Number(l.quantity || 1),
           serials: l.serial_number, unit_cost: Number(l.unit_cost || 0),
@@ -173,7 +202,7 @@ export async function GET() {
           requested_by_name: x.requested_by_name,
           requested_by_role: x.requested_by_role,
           created_at: x.created_at,
-          can_review: canReviewRequest(user, x.approval_requested_by || x.created_by),
+          can_review: canReviewRequest(user, x.approval_requested_by || x.created_by, kind),
           lines: (poi.get(x.id) || []).map((l: any) => ({
             name: l.product_name || `Product #${l.product_id}`,
             quantity: Number(l.quantity || 0),
@@ -193,7 +222,7 @@ export async function GET() {
         requested_by_name: x.requested_by_name,
         requested_by_role: x.requested_by_role,
         created_at: x.created_at,
-        can_review: canReviewRequest(user, x.approval_requested_by || x.created_by),
+        can_review: canReviewRequest(user, x.approval_requested_by || x.created_by, 'stock_transfer'),
         lines: (sti.get(x.id) || []).map((l: any) => {
           let serials: string[] = [];
           try {
@@ -214,7 +243,10 @@ export async function GET() {
       pending,
       history: history || [],
       requests: requests || [],
+      section: section || 'all',
       canApprove: true,
+      canApprovePurchase: canApproveSection(user, 'purchase'),
+      canApproveTransfer: canApproveSection(user, 'transfer'),
       isAdmin: isApprovalExemptAdmin(user),
     });
   } catch (err: any) {
@@ -235,7 +267,7 @@ async function decideRecord(
   if (kind === 'partner_purchase') {
     const invoice = await queryOne<any>(`SELECT * FROM partner_invoices WHERE id = ?`, [id]);
     if (!invoice) throw new ApprovalError(404, 'Purchase not found.');
-    if (!canReviewRequest(user, invoice.approval_requested_by || invoice.created_by)) {
+    if (!canReviewRequest(user, invoice.approval_requested_by || invoice.created_by, 'partner_purchase')) {
       throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
     }
     const branch = await queryOne<any>(`SELECT name FROM branches WHERE id = ?`, [invoice.branch_id]);
@@ -292,7 +324,7 @@ async function decideRecord(
       [id]
     );
     if (!transfer) throw new ApprovalError(404, 'Transfer not found.');
-    if (!canReviewRequest(user, transfer.approval_requested_by || transfer.created_by)) {
+    if (!canReviewRequest(user, transfer.approval_requested_by || transfer.created_by, 'stock_transfer')) {
       throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
     }
     const items = await query<any[]>(
@@ -338,7 +370,7 @@ async function decideRecord(
   );
   if (!po) throw new ApprovalError(404, 'Purchase order not found.');
   if (po.approval_status !== 'pending') throw new ApprovalError(409, 'This purchase order is no longer pending.');
-  if (!canReviewRequest(user, po.approval_requested_by || po.created_by)) {
+  if (!canReviewRequest(user, po.approval_requested_by || po.created_by, kind)) {
     throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
   }
   const items = await query<any[]>(
@@ -432,6 +464,13 @@ export async function PATCH(req: NextRequest) {
       if (!['partner_purchase', 'purchase_order', 'purchase_order_receive', 'stock_transfer'].includes(kind)) {
         return NextResponse.json({ success: false, error: 'Unknown approval kind.' }, { status: 400 });
       }
+      const kindSection = approvalSectionForKind(kind);
+      if (!canApproveSection(user, kindSection)) {
+        return NextResponse.json(
+          { success: false, error: `Forbidden: your role is not ticked for ${SECTION_LABEL[kindSection]}.` },
+          { status: 403 }
+        );
+      }
       const result = await decideRecord(user, kind, Number(id), action, note);
       await logAudit({
         userId: user.id, userName: user.name, roleName: (user as any).role_name,
@@ -453,13 +492,20 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
-    // Legacy operator change requests (price/stock/delete).
+    // Legacy operator change requests (price/stock/delete) live under
+    // Purchase Approvals.
+    if (!canApproveSection(user, 'purchase')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: your role is not ticked for Purchase Approvals.' },
+        { status: 403 }
+      );
+    }
     const cr = await queryOne<any>(`SELECT * FROM change_requests WHERE id = ?`, [id]);
     if (!cr) return NextResponse.json({ success: false, error: 'Request not found' }, { status: 404 });
     if (cr.status !== 'pending') {
       return NextResponse.json({ success: false, error: 'This request is already decided.' }, { status: 409 });
     }
-    if (!canReviewRequest(user, cr.requested_by)) {
+    if (!canReviewRequest(user, cr.requested_by, 'purchase')) {
       return NextResponse.json({ success: false, error: 'You cannot approve your own request.' }, { status: 403 });
     }
     if (cr.action_type === 'product_delete' && (user as any).role_slug !== 'super-admin') {

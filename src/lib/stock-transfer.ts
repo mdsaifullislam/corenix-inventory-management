@@ -423,7 +423,7 @@ export async function settleStockTransfer(input: {
       throw new TransferError('This transfer was cancelled and cannot be modified.');
     }
     if (transfer.approval_status === 'pending') {
-      throw new TransferError('This transfer is waiting for approval. Approve it in Admin → Approvals first.');
+      throw new TransferError('This transfer is waiting for approval. Approve it in Admin → Transfer Approvals first.');
     }
     if (transfer.status !== 'in_transit' && transfer.status !== 'pending') {
       throw new TransferError(`Transfer in status "${transfer.status}" cannot be ${action === 'receive' ? 'received' : 'cancelled'}.`);

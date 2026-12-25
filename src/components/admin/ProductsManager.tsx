@@ -491,7 +491,7 @@ export default function ProductsManager({
         adminAlert({
           type: 'warning',
           title: 'Delete requests sent',
-          message: 'Only the Super Admin can delete permanently — the requests are waiting under Approvals.',
+          message: 'Only the Super Admin can delete permanently — the requests are waiting under Purchase Approvals.',
         });
         return;
       }
@@ -590,7 +590,7 @@ export default function ProductsManager({
         adminAlert({
           type: 'warning',
           title: 'Delete request sent',
-          message: 'Only the Super Admin can delete permanently — the request is waiting under Approvals.',
+          message: 'Only the Super Admin can delete permanently — the request is waiting under Purchase Approvals.',
         });
         return;
       }
@@ -645,7 +645,7 @@ export default function ProductsManager({
           adminAlert({
             type: 'warning',
             title: 'Delete requests sent',
-            message: 'Only the Super Admin can delete permanently — the requests are waiting under Approvals.',
+            message: 'Only the Super Admin can delete permanently — the requests are waiting under Purchase Approvals.',
           });
           return;
         }

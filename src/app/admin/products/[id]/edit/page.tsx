@@ -289,7 +289,7 @@ export default function EditProductPage() {
         adminAlert({
           type: 'warning',
           title: 'Delete request sent',
-          message: 'Only the Super Admin can delete permanently — the request is waiting under Approvals.',
+          message: 'Only the Super Admin can delete permanently — the request is waiting under Purchase Approvals.',
         });
         return;
       }

@@ -21,6 +21,8 @@ const require = createRequire(import.meta.url);
 const {
   isApprovalExemptAdmin,
   canApproveRequests,
+  canApproveSection,
+  approvalSectionForKind,
   needsApproval,
   canReviewRequest,
   effectiveApprovalStatus,
@@ -80,6 +82,37 @@ check('legacy rows count as approved', () => {
   assert.equal(effectiveApprovalStatus({ approval_status: 'rejected' }), 'rejected');
   assert.equal(isApprovedRow({ approval_status: 'pending' }), false);
   assert.equal(isApprovedRow({}), true);
+});
+
+const purchaseApprover = { id: 8, role_slug: 'buyer', menu_access: JSON.stringify(['/admin/approvals/purchase']) };
+const transferApprover = { id: 9, role_slug: 'warehouse', menu_access: ['/admin/approvals/transfer'] };
+
+check('split sections: tick grants only its own section', () => {
+  assert.equal(canApproveSection(purchaseApprover, 'purchase'), true);
+  assert.equal(canApproveSection(purchaseApprover, 'transfer'), false);
+  assert.equal(canApproveSection(transferApprover, 'transfer'), true);
+  assert.equal(canApproveSection(transferApprover, 'purchase'), false);
+  assert.equal(canApproveRequests(purchaseApprover), true);
+  assert.equal(canApproveRequests(purchaseApprover, 'transfer'), false);
+  assert.equal(canApproveSection(admin, 'purchase'), true);
+  assert.equal(canApproveSection(admin, 'transfer'), true);
+  assert.equal(canApproveSection(manager, 'purchase'), false);
+});
+
+check('legacy combined Approvals tick grants both sections', () => {
+  assert.equal(canApproveSection(approver, 'purchase'), true);
+  assert.equal(canApproveSection(approver, 'transfer'), true);
+});
+
+check('kind maps to section; review respects section + own request', () => {
+  assert.equal(approvalSectionForKind('partner_purchase'), 'purchase');
+  assert.equal(approvalSectionForKind('purchase_order'), 'purchase');
+  assert.equal(approvalSectionForKind('purchase_order_receive'), 'purchase');
+  assert.equal(approvalSectionForKind('stock_transfer'), 'transfer');
+  assert.equal(canReviewRequest(purchaseApprover, manager.id, 'partner_purchase'), true);
+  assert.equal(canReviewRequest(purchaseApprover, manager.id, 'stock_transfer'), false);
+  assert.equal(canReviewRequest(transferApprover, manager.id, 'stock_transfer'), true);
+  assert.equal(canReviewRequest(transferApprover, transferApprover.id, 'stock_transfer'), false);
 });
 
 console.log(`\n${passed}/${passed} approval tests passed`);

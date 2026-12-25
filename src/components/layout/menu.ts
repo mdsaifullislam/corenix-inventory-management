@@ -63,7 +63,7 @@ export interface AdminMenuItem {
   purchaseManageOnly?: boolean;
   financeAccess?: boolean;
   hrOrAdminOnly?: boolean;
-  /** Approvals: Admin/Super Admin, or role ticked this menu. */
+  /** Approvals section: Admin/Super Admin, or role ticked this menu. */
   approverOnly?: boolean;
   children?: AdminMenuItem[];
 }
@@ -188,7 +188,8 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     label: 'System',
     items: [
       { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login', hrOrAdminOnly: true },
-      { label: 'Approvals', href: '/admin/approvals', icon: CheckSquare, keywords: 'approval approve purchase transfer pending operator', approverOnly: true },
+      { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order', approverOnly: true },
+      { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move', approverOnly: true },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },
       { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, keywords: 'audit log activity history', superAdminOnly: true },
       { label: 'Database Tables', href: '/admin/db-tables', icon: Database, keywords: 'database table db pgadmin data', superAdminOnly: true },
@@ -293,6 +294,12 @@ export function filterMenuByRole(
   // no selection stored (null) keep the legacy flag rules, so existing
   // staff see exactly what they saw before.
   const restricted = !flags.isSuperAdmin && Array.isArray(menuAccess);
+  // Legacy combined Approvals tick grants both split sections.
+  const accessSet = new Set(menuAccess || []);
+  if (accessSet.delete('/admin/approvals')) {
+    accessSet.add('/admin/approvals/purchase');
+    accessSet.add('/admin/approvals/transfer');
+  }
   const allowed = (item: AdminMenuItem): boolean => {
     if (item.superAdminOnly && !flags.isSuperAdmin) return false;
     if (restricted) return true; // href check happens in walk()
@@ -312,7 +319,7 @@ export function filterMenuByRole(
         if (restricted) {
           // Keep a parent when any child is ticked, even if the
           // parent's own href was not ticked separately.
-          return hasVisibleChildren || Boolean(item.href && menuAccess!.includes(item.href)) || Boolean(item.approverOnly && flags.isAdmin);
+          return hasVisibleChildren || Boolean(item.href && accessSet.has(item.href)) || Boolean(item.approverOnly && flags.isAdmin);
         }
         return Boolean(item.href) || hasVisibleChildren;
       });

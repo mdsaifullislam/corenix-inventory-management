@@ -32,6 +32,22 @@ export function parseMenuAccess(value: unknown): string[] | null {
   return null;
 }
 
+/**
+ * Expand a stored selection for checks: the old combined Approvals
+ * tick (/admin/approvals) now grants both split sections, Purchase
+ * Approvals and Transfer Approvals. The legacy href itself is dropped
+ * so counts/selections only ever show real current menus.
+ */
+export function expandMenuAccess(access: string[] | null): string[] | null {
+  if (access === null) return null;
+  const out = new Set(access);
+  if (out.delete('/admin/approvals')) {
+    out.add('/admin/approvals/purchase');
+    out.add('/admin/approvals/transfer');
+  }
+  return [...out];
+}
+
 /** Serialize a selection for storage (deduped, sorted). */
 export function serializeMenuAccess(hrefs: Iterable<string>): string {
   return JSON.stringify([...new Set(hrefs)].sort());
@@ -70,7 +86,7 @@ export function isAdminPathAllowed(
   isSuperAdmin = false
 ): boolean {
   if (isSuperAdmin) return true;
-  const access = parseMenuAccess(menuAccess);
+  const access = expandMenuAccess(parseMenuAccess(menuAccess));
   if (access === null) return true;
   const governing = governingMenuHref(pathname, allHrefs);
   if (!governing) return false;
@@ -79,7 +95,7 @@ export function isAdminPathAllowed(
 
 /** First ticked menu href (for "go to your first allowed page" links). */
 export function firstAllowedHref(menuAccess: unknown, allHrefs: string[]): string | null {
-  const access = parseMenuAccess(menuAccess);
+  const access = expandMenuAccess(parseMenuAccess(menuAccess));
   if (access === null) return '/admin';
   return allHrefs.find((href) => access.includes(href)) || null;
 }

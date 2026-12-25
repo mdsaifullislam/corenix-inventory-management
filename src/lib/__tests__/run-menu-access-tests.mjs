@@ -20,6 +20,7 @@ execSync(
 const require = createRequire(import.meta.url);
 const {
   parseMenuAccess,
+  expandMenuAccess,
   serializeMenuAccess,
   governingMenuHref,
   isAdminPathAllowed,
@@ -203,6 +204,19 @@ check('ticked Users/Settings/Media grant their APIs; unticked do not', () => {
   assert.equal(canUploadMedia(customRole(['/admin/media'])), true);
   assert.equal(canPermanentDelete(customRole(['/admin/media'])), false);
   assert.equal(canUploadMedia(customRole(['/admin/pos'])), false);
+});
+
+
+check('legacy Approvals tick expands to both split sections', () => {
+  assert.deepEqual(
+    expandMenuAccess(['/admin/pos', '/admin/approvals']).sort(),
+    ['/admin/approvals/purchase', '/admin/approvals/transfer', '/admin/pos']
+  );
+  assert.equal(expandMenuAccess(null), null);
+  const hrefs = ['/admin', '/admin/approvals/purchase', '/admin/approvals/transfer'];
+  assert.equal(isAdminPathAllowed(JSON.stringify(['/admin/approvals']), '/admin/approvals/purchase', hrefs), true);
+  assert.equal(isAdminPathAllowed(JSON.stringify(['/admin/approvals']), '/admin/approvals/transfer', hrefs), true);
+  assert.equal(isAdminPathAllowed(JSON.stringify(['/admin/approvals/purchase']), '/admin/approvals/transfer', hrefs), false);
 });
 
 console.log(`\n${passed} menu-access tests passed`);

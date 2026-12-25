@@ -1,9 +1,13 @@
 // Pure approval-workflow rules (no DB imports, unit-testable).
 //
 // Saiful's rule: anyone except Admin purchasing or transferring needs
-// approval. Who can approve is the RBAC menu tick on /admin/approvals
-// (plus Admin / Super Admin always). An approver's own purchase or
-// transfer still waits — nobody approves their own request; Admin can.
+// approval. Who can approve is the RBAC menu tick, split by section:
+// Purchase Approvals (partner purchases + purchase orders + operator
+// change requests) and Transfer Approvals (stock transfers), plus
+// Admin / Super Admin always. A legacy tick on the old combined
+// /admin/approvals menu grants BOTH sections. An approver's own
+// purchase or transfer still waits — nobody approves their own
+// request; Admin can.
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 export type ApprovalKind =
@@ -11,6 +15,19 @@ export type ApprovalKind =
   | 'purchase_order'
   | 'purchase_order_receive'
   | 'stock_transfer';
+
+export type ApprovalSection = 'purchase' | 'transfer';
+
+export const APPROVAL_HREFS = {
+  purchase: '/admin/approvals/purchase',
+  transfer: '/admin/approvals/transfer',
+  /** Old combined menu; a stored tick here grants both sections. */
+  legacy: '/admin/approvals',
+} as const;
+
+export function approvalSectionForKind(kind: ApprovalKind): ApprovalSection {
+  return kind === 'stock_transfer' ? 'transfer' : 'purchase';
+}
 
 export interface ApprovalActor {
   id?: number;
@@ -51,15 +68,34 @@ function parseAccess(raw: ApprovalActor['menu_access']): string[] | null {
 }
 
 /**
- * Who can give approval: Admin / Super Admin always; any other role
- * only when the admin ticked the Approvals menu for that role.
- * A NULL menu selection (legacy role) does NOT grant approval.
+ * Who can give approval for one section: Admin / Super Admin always;
+ * any other role only when the admin ticked that section's menu
+ * (Purchase Approvals / Transfer Approvals) for that role, or the
+ * legacy combined Approvals tick (grants both). A NULL menu selection
+ * (legacy role) does NOT grant approval.
  */
-export function canApproveRequests(user: ApprovalActor | null | undefined): boolean {
+export function canApproveSection(
+  user: ApprovalActor | null | undefined,
+  section: ApprovalSection
+): boolean {
   if (!user) return false;
   if (isApprovalExemptAdmin(user)) return true;
   const access = parseAccess(user.menu_access);
-  return Boolean(access && access.includes('/admin/approvals'));
+  return Boolean(
+    access && (access.includes(APPROVAL_HREFS[section]) || access.includes(APPROVAL_HREFS.legacy))
+  );
+}
+
+/**
+ * Approver at all, or for a specific section when one is given.
+ * Operator change requests live under Purchase Approvals.
+ */
+export function canApproveRequests(
+  user: ApprovalActor | null | undefined,
+  section?: ApprovalSection
+): boolean {
+  if (section) return canApproveSection(user, section);
+  return canApproveSection(user, 'purchase') || canApproveSection(user, 'transfer');
 }
 
 /** Non-admin purchase/transfer must wait for approval. */
@@ -70,9 +106,16 @@ export function needsApproval(user: ApprovalActor | null | undefined): boolean {
 /** Approver may decide, but never their own request (Admin exempt). */
 export function canReviewRequest(
   user: ApprovalActor | null | undefined,
-  requestedBy: number | null | undefined
+  requestedBy: number | null | undefined,
+  sectionOrKind?: ApprovalSection | ApprovalKind
 ): boolean {
-  if (!canApproveRequests(user)) return false;
+  const section =
+    sectionOrKind === 'purchase' || sectionOrKind === 'transfer'
+      ? sectionOrKind
+      : sectionOrKind
+        ? approvalSectionForKind(sectionOrKind)
+        : undefined;
+  if (!canApproveRequests(user, section)) return false;
   if (isApprovalExemptAdmin(user)) return true;
   return Number(requestedBy) !== Number(user?.id);
 }

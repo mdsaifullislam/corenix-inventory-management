@@ -16,7 +16,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { ADMIN_MENU, ALL_MENU_HREFS, menuSubtreeHrefs, type AdminMenuItem } from '@/components/layout/menu';
-import { parseMenuAccess, subtreeCheckState, toggleMenuSubtree } from '@/lib/menu-access-shared';
+import { expandMenuAccess, parseMenuAccess, subtreeCheckState, toggleMenuSubtree } from '@/lib/menu-access-shared';
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -102,8 +102,9 @@ export default function AdminUsersPage() {
     setNewRoleName(role.name || '');
     setNewRoleSlug(role.slug || '');
     setNewRoleDesc(role.description || '');
-    // No stored selection (null) = all menus ticked.
-    const access = parseMenuAccess(role.menu_access);
+    // No stored selection (null) = all menus ticked. Legacy combined
+    // Approvals tick shows as both Purchase + Transfer Approvals.
+    const access = expandMenuAccess(parseMenuAccess(role.menu_access));
     setSelectedMenus(new Set(access === null ? ALL_MENU_HREFS : access));
     setRoleErrorMsg('');
     setIsAddRoleModalOpen(true);
@@ -524,7 +525,7 @@ export default function AdminUsersPage() {
                     Menu access:{' '}
                     {parseMenuAccess(r.menu_access) === null
                       ? 'All menus'
-                      : `${parseMenuAccess(r.menu_access)!.length} of ${ALL_MENU_HREFS.length} menus`}
+                      : `${(expandMenuAccess(parseMenuAccess(r.menu_access)) || []).filter((h) => ALL_MENU_HREFS.includes(h)).length} of ${ALL_MENU_HREFS.length} menus`}
                   </span>
                   {isSuperAdminUser && (
                     <button

@@ -41,7 +41,9 @@ export const MENU_ACCESS_GROUPS = {
   settings: ['/admin/settings'],
   finance: ['/admin/expenses', '/admin/reports'],
   inventory: ['/admin/inventory', '/admin/inventory/transfer', '/admin/branches'],
-  approvals: ['/admin/approvals'],
+  approvals: ['/admin/approvals/purchase', '/admin/approvals/transfer', '/admin/approvals'],
+  purchaseApprovals: ['/admin/approvals/purchase', '/admin/approvals'],
+  transferApprovals: ['/admin/approvals/transfer', '/admin/approvals'],
 } as const;
 
 export type MenuAccessGroup = keyof typeof MENU_ACCESS_GROUPS;
@@ -177,6 +179,10 @@ export function hasPermission(userRole: string, allowedRoles: string[]): boolean
 export {
   isApprovalExemptAdmin,
   canApproveRequests,
+  canApproveSection,
+  approvalSectionForKind,
+  APPROVAL_HREFS,
   needsApproval,
   canReviewRequest,
+  type ApprovalSection,
 } from './approvals-shared';

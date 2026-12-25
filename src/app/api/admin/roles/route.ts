@@ -3,7 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin, requireStaff } from '@/lib/auth';
 import { ensureRoleMenuAccessColumn } from '@/lib/menu-access';
-import { parseMenuAccess, serializeMenuAccess } from '@/lib/menu-access-shared';
+import { expandMenuAccess, parseMenuAccess, serializeMenuAccess } from '@/lib/menu-access-shared';
 import { ALL_MENU_HREFS } from '@/components/layout/menu';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
           { status: 503 }
         );
       }
-      const selected = (parseMenuAccess(menuAccess) || []).filter((href) => ALL_MENU_HREFS.includes(href));
+      const selected = (expandMenuAccess(parseMenuAccess(menuAccess)) || []).filter((href) => ALL_MENU_HREFS.includes(href));
       menuAccessValue = serializeMenuAccess(selected);
     }
 
@@ -203,7 +203,7 @@ export async function PATCH(req: NextRequest) {
       if (isSuperRole || menuAccess === null) {
         menuAccessValue = null;
       } else {
-        const selected = (parseMenuAccess(menuAccess) || []).filter((href) =>
+        const selected = (expandMenuAccess(parseMenuAccess(menuAccess)) || []).filter((href) =>
           ALL_MENU_HREFS.includes(href)
         );
         menuAccessValue = serializeMenuAccess(selected);
