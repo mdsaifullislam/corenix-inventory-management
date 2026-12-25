@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import { normName } from '@/lib/partner-invoices';
+import { ensureApprovalSchema } from '@/lib/approvals';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,7 @@ export async function GET() {
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     if (!canPurchaseProducts(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
 
+    await ensureApprovalSchema();
     const houses = await query<any[]>(`SELECT * FROM partner_houses ORDER BY name ASC`);
     const stats = await query<any[]>(`
       SELECT house_name, type,
@@ -23,7 +25,7 @@ export async function GET() {
         COALESCE(SUM(total_amount), 0) AS total,
         COALESCE(SUM(paid_amount), 0) AS paid,
         COALESCE(SUM(due_amount), 0) AS due
-      FROM partner_invoices GROUP BY house_name, type`);
+      FROM partner_invoices WHERE COALESCE(approval_status, 'approved') = 'approved' GROUP BY house_name, type`);
 
     // Accumulate, don't assign: two raw spellings that normalize to the
     // same house ("Ryans  Ltd" / "Ryans Ltd") arrive as separate GROUP BY

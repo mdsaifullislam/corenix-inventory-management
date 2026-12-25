@@ -63,6 +63,8 @@ export interface AdminMenuItem {
   purchaseManageOnly?: boolean;
   financeAccess?: boolean;
   hrOrAdminOnly?: boolean;
+  /** Approvals: Admin/Super Admin, or role ticked this menu. */
+  approverOnly?: boolean;
   children?: AdminMenuItem[];
 }
 
@@ -186,7 +188,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     label: 'System',
     items: [
       { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login', hrOrAdminOnly: true },
-      { label: 'Operator Approvals', href: '/admin/approvals', icon: CheckSquare, keywords: 'approval approve operator' },
+      { label: 'Approvals', href: '/admin/approvals', icon: CheckSquare, keywords: 'approval approve purchase transfer pending operator', approverOnly: true },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },
       { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, keywords: 'audit log activity history', superAdminOnly: true },
       { label: 'Database Tables', href: '/admin/db-tables', icon: Database, keywords: 'database table db pgadmin data', superAdminOnly: true },
@@ -196,6 +198,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
 
 export interface StaffRoleFlags {
   isSuperAdmin: boolean;
+  isAdmin: boolean;
   canManagePurchases: boolean;
   canAccessPurchases: boolean;
   isHrOrAdmin: boolean;
@@ -242,8 +245,12 @@ export function roleFlagsFromUser(user: {
       roleName.includes('admin') ||
       roleName.includes('hr')
   );
+  const isAdmin = Boolean(
+    isSuperAdmin || roleSlug === 'admin' || roleName.trim() === 'admin'
+  );
   return {
     isSuperAdmin,
+    isAdmin,
     canManagePurchases,
     canAccessPurchases: canManagePurchases || isStoreManager,
     isHrOrAdmin,
@@ -293,6 +300,7 @@ export function filterMenuByRole(
     if (item.purchaseAccess && !flags.canAccessPurchases) return false;
     if (item.financeAccess && !flags.canManagePurchases) return false;
     if (item.hrOrAdminOnly && !flags.isHrOrAdmin) return false;
+    if (item.approverOnly && !flags.isAdmin && !restricted) return false;
     return true;
   };
   const walk = (items: AdminMenuItem[]): AdminMenuItem[] =>
@@ -304,7 +312,7 @@ export function filterMenuByRole(
         if (restricted) {
           // Keep a parent when any child is ticked, even if the
           // parent's own href was not ticked separately.
-          return hasVisibleChildren || Boolean(item.href && menuAccess!.includes(item.href));
+          return hasVisibleChildren || Boolean(item.href && menuAccess!.includes(item.href)) || Boolean(item.approverOnly && flags.isAdmin);
         }
         return Boolean(item.href) || hasVisibleChildren;
       });

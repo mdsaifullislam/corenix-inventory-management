@@ -35,6 +35,7 @@ type Invoice = {
   house_contact?: string; house_phone?: string; house_address?: string; branch_id: number;
   total_amount: number | string; paid_amount: number | string; due_amount: number | string;
   is_lend: number; payment_status: string; payment_method?: string; notes?: string;
+  approval_status?: string; approval_note?: string;
   created_at: string; lines: Line[]; line_count: number;
 };
 type Payment = {
@@ -87,6 +88,8 @@ const blankLine = (): FormLine => ({
 });
 
 function StatusPill({ inv }: { inv: Invoice }) {
+  if (inv.approval_status === 'pending') return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Pending approval</span>;
+  if (inv.approval_status === 'rejected') return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" title={inv.approval_note || ''}>Rejected</span>;
   const due = Number(inv.due_amount);
   if (due <= 0) return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>;
   if (Number(inv.paid_amount) > 0) return <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>;
@@ -235,7 +238,7 @@ export default function PurchasesPage() {
 
   // Open = due > 0; clamp per invoice so an overpaid (negative-due) row
   // can never shrink what other houses are still owed.
-  const totalPayable = purchaseInvoices.reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
+  const totalPayable = purchaseInvoices.filter((i) => !i.approval_status || i.approval_status === 'approved').reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
   const totalReceivable = saleInvoices.reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
 
   const q = search.trim().toLowerCase();
@@ -257,6 +260,7 @@ export default function PurchasesPage() {
   const houseDues = (name: string) => {
     const key = name.replace(/\s+/g, ' ').trim().toLowerCase();
     const dueOf = (invs: Invoice[]) => invs
+      .filter((i) => !i.approval_status || i.approval_status === 'approved')
       .filter((i) => i.house_name.replace(/\s+/g, ' ').trim().toLowerCase() === key)
       .reduce((sum, i) => sum + Math.max(0, Number(i.total_amount || 0) - Number(i.paid_amount || 0)), 0);
     return { payable: dueOf(purchaseInvoices), receivable: dueOf(saleInvoices) };
@@ -271,7 +275,7 @@ export default function PurchasesPage() {
     <div id="pp-page-root" className={`${tab === 'ledger' ? 'p-0 space-y-2' : 'p-4 md:p-5 space-y-3'} text-slate-900 dark:text-slate-100`}>
       {/* Summary */}
       <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
-        <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({purchaseInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
+        <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({purchaseInvoices.filter((i) => Number(i.due_amount) > 0 && (!i.approval_status || i.approval_status === 'approved')).length} open)</span></span>
         <span>Houses owe us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({saleInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
         <span className="text-slate-500 dark:text-slate-400">{houses.length} partner houses · {stock.length} products in partner stock</span>
         <span className="text-slate-500 dark:text-slate-400">{purchaseInvoices.length + saleInvoices.length} invoices ({purchaseInvoices.length} purchases · {saleInvoices.length} sales)</span>
@@ -349,7 +353,7 @@ export default function PurchasesPage() {
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         <button onClick={() => openInvoice(inv)} title="View invoice" className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Eye size={16} /></button>
-                        {Number(inv.due_amount) > 0 && canManage && (
+                        {Number(inv.due_amount) > 0 && canManage && (!inv.approval_status || inv.approval_status === 'approved') && (
                           <button onClick={() => setPayFor(inv)} title={inv.type === 'purchase' ? 'Settle payment' : 'Collect payment'}
                             className="px-2 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold">
                             {inv.type === 'purchase' ? 'Settle' : 'Collect'}
@@ -675,7 +679,7 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
         <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-end gap-2">
           {canManage && <button onClick={onDelete} className="px-3.5 py-2 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm font-semibold mr-auto">Delete Invoice</button>}
           <button onClick={onPrint} className="px-3.5 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold flex items-center gap-1.5"><Printer size={15} /> Print Invoice</button>
-          {Number(inv.due_amount) > 0 && canManage && (
+          {Number(inv.due_amount) > 0 && canManage && (!inv.approval_status || inv.approval_status === 'approved') && (
             <button onClick={onPay} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">
               {inv.type === 'purchase' ? 'Settle Payment' : 'Collect Payment'}
             </button>
@@ -1465,7 +1469,11 @@ function PoSection({ pos, suppliers, branches, canManage, canBuy, userBranchId, 
                   <td className="px-3 py-2 text-right text-emerald-600">{tk(po.paid_amount)}</td>
                   <td className="px-3 py-2 text-right text-red-600 dark:text-red-400 font-semibold">{tk(poDue(po))}</td>
                   <td className="px-3 py-2">
-                    {canManage && next.length > 0 ? (
+                    {po.approval_status === 'pending' ? (
+                      <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Pending approval</span>
+                    ) : po.approval_status === 'rejected' ? (
+                      <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Rejected</span>
+                    ) : canManage && next.length > 0 ? (
                       <select value={st} disabled={statusBusy != null} onChange={(e) => setStatus(po, e.target.value)} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1 text-xs disabled:opacity-50">
                         <option value={st}>{LABEL[st] || st}</option>
                         {next.map((n) => <option key={n} value={n}>{LABEL[n]}</option>)}

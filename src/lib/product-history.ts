@@ -178,6 +178,23 @@ export async function getProductHistory(
   const p = rows[0];
   if (!p) return null;
 
+  const hasApprovalColumns =
+    (
+      await safe<any>(
+        'approval columns check',
+        warnings,
+        `SELECT 1 AS ok FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'partner_invoices'
+            AND column_name = 'approval_status'`
+      )
+    ).length > 0;
+  const approvedOnly = hasApprovalColumns
+    ? ` AND COALESCE(pi.approval_status, 'approved') = 'approved'`
+    : '';
+  const poApprovedOnly = hasApprovalColumns
+    ? ` AND COALESCE(po.approval_status, 'approved') <> 'rejected'
+        AND NOT (po.approval_status = 'pending' AND COALESCE(po.approval_kind, '') = 'purchase_order')`
+    : '';
   const hasPartnerInvoices =
     (
       await safe<any>(
@@ -227,10 +244,10 @@ export async function getProductHistory(
              FROM other_house_purchases ohp
              LEFT JOIN partner_invoices pi ON pi.id = ohp.invoice_id
              LEFT JOIN branches br ON br.id = ohp.branch_id
-            WHERE ohp.product_id = ? ORDER BY ohp.created_at`
+            WHERE ohp.product_id = ?${approvedOnly} ORDER BY ohp.created_at`
         : `SELECT ohp.*, br.name AS branch_name FROM other_house_purchases ohp
              LEFT JOIN branches br ON br.id = ohp.branch_id
-            WHERE ohp.product_id = ? ORDER BY ohp.created_at`,
+            WHERE ohp.product_id = ?${approvedOnly} ORDER BY ohp.created_at`,
       [productId]
     ),
     safe<any>(
@@ -260,7 +277,7 @@ export async function getProductHistory(
          JOIN purchase_orders po ON po.id = poi.purchase_order_id
          LEFT JOIN suppliers s ON s.id = po.supplier_id
          LEFT JOIN branches br ON br.id = po.branch_id
-        WHERE poi.product_id = ? ORDER BY po.created_at`,
+        WHERE poi.product_id = ?${poApprovedOnly} ORDER BY po.created_at`,
       [productId]
     ),
     safe<any>(

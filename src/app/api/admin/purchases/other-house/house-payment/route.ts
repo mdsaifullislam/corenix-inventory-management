@@ -4,6 +4,7 @@ import { logAudit } from '@/lib/audit';
 import {
   applyHousePayment, ensurePartnerInvoiceTables, PartnerPaymentError,
 } from '@/lib/partner-invoices';
+import { ensureApprovalSchema } from '@/lib/approvals';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
       if ('error' in f) return NextResponse.json({ success: false, error: f.error }, { status: 400 });
     }
 
-    await ensurePartnerInvoiceTables();
+    await ensureApprovalSchema();
     const result = await applyHousePayment({
       houseName: typeof body.houseName === 'string' ? body.houseName : '',
       direction: body.direction,

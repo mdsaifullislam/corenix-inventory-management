@@ -513,7 +513,17 @@ export default function AuditTrailManager({ initialLogs }: Props) {
 
                       {/* Summary */}
                       <td className="py-3 px-3 max-w-xs">
-                        {newParsed && typeof newParsed === 'object' ? (
+                        {newParsed && typeof newParsed === 'object' && (newParsed.summary || newParsed.location || newParsed.products) ? (
+                          <div className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                            {newParsed.summary && <div className="font-medium text-slate-700 dark:text-slate-200">{newParsed.summary}</div>}
+                            {!newParsed.summary && newParsed.location && (
+                              <div>Location: <strong>{newParsed.location}</strong></div>
+                            )}
+                            {!newParsed.summary && Array.isArray(newParsed.products) && (
+                              <div>{newParsed.products.map((x: any) => `${x.name} ×${x.quantity}`).join(', ')}</div>
+                            )}
+                          </div>
+                        ) : newParsed && typeof newParsed === 'object' ? (
                           <div className="flex items-center gap-1 flex-wrap font-mono text-[11px] text-slate-600 dark:text-slate-300">
                             {newKeys.slice(0, 3).map((k) => (
                               <span key={k} className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 truncate max-w-[140px]">
@@ -611,6 +621,33 @@ export default function AuditTrailManager({ initialLogs }: Props) {
                   <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">User #{inspectingLog.user_id || '1'}</span>
                 </div>
               </div>
+
+              {/* Location / products (purchase & transfer entries) */}
+              {(() => {
+                const parsed = parsePayload(inspectingLog.new_data_json);
+                if (!parsed || typeof parsed !== 'object') return null;
+                if (!parsed.summary && !parsed.location && !parsed.products) return null;
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
+                    {parsed.summary && <div className="font-semibold text-slate-800 dark:text-slate-100">{parsed.summary}</div>}
+                    {parsed.location && (
+                      <div className="mt-1 text-slate-600 dark:text-slate-300">
+                        Location: <strong>{parsed.location}</strong>
+                      </div>
+                    )}
+                    {Array.isArray(parsed.products) && parsed.products.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-slate-600 dark:text-slate-300">
+                        {parsed.products.map((x: any, i: number) => (
+                          <li key={i}>
+                            {x.name} ×{x.quantity}
+                            {x.serials ? <span className="text-slate-400"> · {Array.isArray(x.serials) ? x.serials.join(', ') : x.serials}</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Data Diff Sections */}
               <div className="space-y-3">

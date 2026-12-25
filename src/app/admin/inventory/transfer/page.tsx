@@ -83,6 +83,7 @@ interface TransferRecord {
   to_branch_name: string;
   to_branch_code: string;
   status: 'pending' | 'in_transit' | 'received' | 'cancelled';
+  approval_status?: string;
   notes?: string;
   created_by_name?: string;
   item_count: number;
@@ -1247,7 +1248,7 @@ export default function StockTransferPage() {
                           >
                             {t.status === 'received' && <CheckCircle2 className="w-3 h-3" />}
                             {t.status === 'in_transit' && <Truck className="w-3 h-3" />}
-                            <span>{t.status.replace('_', ' ')}</span>
+                            <span>{t.approval_status === 'pending' ? 'Pending approval' : t.approval_status === 'rejected' ? 'Rejected' : t.status.replace('_', ' ')}</span>
                           </span>
                         </td>
 

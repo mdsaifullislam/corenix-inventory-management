@@ -197,6 +197,12 @@ export async function applyInvoicePayment(opts: {
     const invoice = rows?.[0];
     if (!invoice) throw new PartnerPaymentError('Invoice not found.', 404, 'invoice_not_found');
     const expectedType = kind === 'purchase_payment' ? 'purchase' : 'sale';
+    if (invoice.approval_status === 'pending') {
+      throw new PartnerPaymentError('This invoice is waiting for approval — payment can be recorded after approval.', 409, 'approval_pending');
+    }
+    if (invoice.approval_status === 'rejected') {
+      throw new PartnerPaymentError('This invoice was rejected.', 409, 'approval_rejected');
+    }
     if (invoice.type !== expectedType) {
       throw new PartnerPaymentError(
         kind === 'purchase_payment'
@@ -265,6 +271,7 @@ export async function applyHousePayment(opts: {
     const [invoices] = await conn.query<any[]>(
       `SELECT * FROM partner_invoices
        WHERE type = ? AND lower(regexp_replace(house_name, '\\s+', ' ', 'g')) = lower(?)
+         AND COALESCE(approval_status, 'approved') = 'approved'
          AND total_amount - paid_amount > 0.005
        ORDER BY created_at ASC, id ASC
        FOR UPDATE`,

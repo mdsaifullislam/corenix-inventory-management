@@ -1,6 +1,7 @@
 import { query, queryOne } from './db';
 import { normName, ensurePartnerInvoiceTables, hasPaymentDateColumn } from './partner-invoices';
 import { buildLedger, PartnerPaymentError } from './partner-money';
+import { ensureApprovalSchema } from './approvals';
 
 /**
  * Partner House Ledger — built ONLY from invoice headers + the payment log,
@@ -29,12 +30,12 @@ export async function getPartnerLedger(opts: {
     throw new PartnerPaymentError('Branch must be a valid branch id.', 400, 'invalid_branch');
   }
 
-  const invWhere: string[] = [`type IN ('purchase', 'sale')`];
+  const invWhere: string[] = [`type IN ('purchase', 'sale')`, `COALESCE(approval_status, 'approved') = 'approved'`];
   const invParams: any[] = [];
   if (!allHouses) { invWhere.push(HOUSE_MATCH); invParams.push(houseKey); }
   if (branchNum != null) { invWhere.push(`branch_id = ?`); invParams.push(branchNum); }
 
-  const payWhere: string[] = [`pay.type IN ('purchase_payment', 'sale_collection')`];
+  const payWhere: string[] = [`pay.type IN ('purchase_payment', 'sale_collection')`, `COALESCE(inv.approval_status, 'approved') = 'approved'`];
   const payParams: any[] = [];
   if (!allHouses) {
     payWhere.push(`lower(regexp_replace(COALESCE(inv.house_name, pay.house_name), '\\s+', ' ', 'g')) = lower(?)`);
@@ -42,6 +43,7 @@ export async function getPartnerLedger(opts: {
   }
   if (branchNum != null) { payWhere.push(`COALESCE(inv.branch_id, pay.branch_id) = ?`); payParams.push(branchNum); }
 
+  await ensureApprovalSchema();
   const invoices = await query<any[]>(
     `SELECT id, invoice_no, type, house_name, total_amount, created_at
      FROM partner_invoices WHERE ${invWhere.join(' AND ')}

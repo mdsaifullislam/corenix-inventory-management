@@ -3,6 +3,7 @@ import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
+import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
 import {
   normName, deriveStatus, getInvoiceByNo, nextPurchaseInvoiceNo, applyInvoicePayment,
   expandSerialField, registerPurchaseSerials, unregisterPurchaseSerials,
@@ -32,7 +33,7 @@ export async function GET() {
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     if (!canPurchaseProducts(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
 
-    await ensurePartnerInvoiceTables();
+    await ensureApprovalSchema();
     const invoices = await query<any[]>(
       `SELECT * FROM partner_invoices WHERE type = 'purchase' ORDER BY created_at DESC, id DESC`
     );
@@ -124,7 +125,8 @@ export async function POST(req: NextRequest) {
     const invoiceTotal = items.reduce((s: number, it: any) => s + it.unitCost * it.quantity, 0);
     const initialPaid = isLend ? Math.min(paidInput, invoiceTotal) : invoiceTotal;
 
-    await ensurePartnerInvoiceTables();
+    await ensureApprovalSchema();
+    const pendingApproval = needsApproval(user);
     const result = await withTransaction(async (conn) => {
       // Serialise stock mutations: invoice numbering, duplicate-serial checks
       // and inserts below cannot interleave with another purchase/sale/delete.
@@ -133,7 +135,7 @@ export async function POST(req: NextRequest) {
       await lockPartnerStock(conn);
 
       const [branchRows] = await conn.query<any[]>(
-        `SELECT id FROM branches WHERE id = ? AND is_active = 1`, [branchId]
+        `SELECT id, name FROM branches WHERE id = ? AND is_active = 1`, [branchId]
       );
       if (!branchRows.length) throw new PartnerStockError(400, 'Selected branch does not exist or is inactive.');
 
@@ -174,7 +176,7 @@ export async function POST(req: NextRequest) {
         throw new PartnerStockError(409, `Serial number ${live[0].serial_number} is already in stock (${live[0].status}) and cannot be purchased again.`);
       }
       const [inStockLines] = await conn.query<any[]>(
-        `SELECT serial_number, quantity FROM other_house_purchases WHERE status = 'in_stock'`
+        `SELECT oh.serial_number, oh.quantity FROM other_house_purchases oh LEFT JOIN partner_invoices pi ON pi.id = oh.invoice_id WHERE oh.status = 'in_stock' OR pi.approval_status = 'pending'`
       );
       const inStockSerials = new Set<string>();
       for (const l of inStockLines) {
@@ -187,8 +189,8 @@ export async function POST(req: NextRequest) {
 
       const invoiceNo = await nextPurchaseInvoiceNo();
       const [headerResult] = await conn.query<any>(
-        `INSERT INTO partner_invoices (invoice_no, type, house_name, house_contact, house_phone, house_address, branch_id, total_amount, paid_amount, due_amount, is_lend, payment_status, payment_method, payment_reference, notes, created_by)
-         VALUES (?, 'purchase', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO partner_invoices (invoice_no, type, house_name, house_contact, house_phone, house_address, branch_id, total_amount, paid_amount, due_amount, is_lend, payment_status, payment_method, payment_reference, notes, created_by, approval_status, approval_kind, approval_requested_by, approval_payload)
+         VALUES (?, 'purchase', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           invoiceNo, canonicalHouse,
           body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
@@ -197,6 +199,10 @@ export async function POST(req: NextRequest) {
           initialPaid > 0 ? (body.paymentMethod || 'Cash') : null,
           body.paymentReference?.trim() || null,
           body.notes?.trim() || null, user.id,
+          pendingApproval ? 'pending' : 'approved',
+          pendingApproval ? 'partner_purchase' : null,
+          pendingApproval ? user.id : null,
+          JSON.stringify({ addToInventory, paymentNotes: body.paymentNotes?.trim() || null }),
         ]
       );
       const invoiceId = headerResult?.insertId;
@@ -223,7 +229,7 @@ export async function POST(req: NextRequest) {
             is_lend, payment_status, paid_amount, due_amount,
             payment_method, payment_reference, paid_at, paid_by_name, payment_notes,
             status, notes, created_by
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             trackingNumber, invoiceNo, invoiceId, canonicalHouse,
             body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
@@ -235,6 +241,7 @@ export async function POST(req: NextRequest) {
             linePaid > 0 ? new Date() : null,
             linePaid > 0 ? (user.name || 'Manager') : null,
             body.paymentNotes?.trim() || null,
+            pendingApproval ? 'cancelled' : 'in_stock',
             body.notes?.trim() || null, user.id,
           ]
         );
@@ -249,7 +256,7 @@ export async function POST(req: NextRequest) {
         // The POS other-house listing skips counted lines, so the unit
         // is listed once, as the regular product. Only an explicit
         // addToInventory: false keeps serials 'reserved' on the line.
-        if (it.productId && addToInventory) {
+        if (!pendingApproval && it.productId && addToInventory) {
           await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'available');
           await addPurchaseInventory(conn, {
             lineId: insertResult.insertId, productId: it.productId, branchId,
@@ -257,12 +264,12 @@ export async function POST(req: NextRequest) {
             invoiceNo, houseName: canonicalHouse,
           });
           inventoryAddedUnits += it.quantity;
-        } else if (it.productId) {
+        } else if (!pendingApproval && it.productId) {
           await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'reserved');
         }
       }
 
-      if (initialPaid > 0) {
+      if (!pendingApproval && initialPaid > 0) {
         await conn.query(
           `INSERT INTO partner_house_payments (house_name, branch_id, type, purchase_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
            VALUES (?, ?, 'purchase_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
@@ -275,20 +282,40 @@ export async function POST(req: NextRequest) {
           ]
         );
       }
-      return { invoiceId, invoiceNo, canonicalHouse, inventoryAddedUnits };
+      return { invoiceId, invoiceNo, canonicalHouse, inventoryAddedUnits, branchName: branchRows[0]?.name || `Branch ${branchId}` };
     });
 
-    await logAudit({ module: 'purchases', action: 'other_house_purchase_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalCost: invoiceTotal, inventoryAddedUnits: result.inventoryAddedUnits } });
-    // Stock changed: purge storefront cache so a synced product page
-    // shows In Stock immediately, not after the 120s cache TTL.
-    revalidateStorefront();
+    await logApprovalEvent(null, {
+      kind: 'partner_purchase', recordId: result.invoiceId, reference: result.invoiceNo,
+      action: pendingApproval ? 'requested' : 'auto_approved', actorId: user.id, actorName: user.name,
+    });
+    await logAudit({
+      module: 'purchases',
+      action: pendingApproval ? 'other_house_purchase_approval_requested' : 'other_house_purchase_created',
+      recordId: result.invoiceId,
+      newData: {
+        summary: `${pendingApproval ? 'Purchase waiting approval' : 'Purchased'} ${items.map((it: any) => `${it.productName} ×${it.quantity}`).join(', ')} at ${result.branchName} from ${result.canonicalHouse} (${result.invoiceNo})`,
+        location: result.branchName,
+        branchId,
+        houseName: result.canonicalHouse,
+        invoiceNo: result.invoiceNo,
+        products: items.map((it: any) => ({ name: it.productName, quantity: it.quantity, serials: it.serials, unitCost: it.unitCost })),
+        totalCost: invoiceTotal,
+        inventoryAddedUnits: result.inventoryAddedUnits,
+        approvalStatus: pendingApproval ? 'pending' : 'approved',
+      },
+    });
+    if (!pendingApproval) revalidateStorefront();
     const stockNote = result.inventoryAddedUnits > 0
       ? `${result.inventoryAddedUnits} unit(s) added to stock` : '';
     return NextResponse.json({
       success: true,
-      message: `${items.length > 1 ? `Purchase invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Purchase recorded successfully'}${stockNote ? ` — ${stockNote}` : ''}`,
+      message: pendingApproval
+        ? `Purchase ${result.invoiceNo} saved — waiting for admin approval. Product will show in stock after approval.`
+        : `${items.length > 1 ? `Purchase invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Purchase recorded successfully'}${stockNote ? ` — ${stockNote}` : ''}`,
       id: result.invoiceId, invoiceNo: result.invoiceNo, trackingNumber: result.invoiceNo,
       inventoryAddedUnits: result.inventoryAddedUnits,
+      approvalStatus: pendingApproval ? 'pending' : 'approved',
     });
   } catch (error: any) {
     if (error instanceof PartnerStockError) {
@@ -311,8 +338,11 @@ export async function PATCH(req: NextRequest) {
     }
     const invoiceNo = body.invoiceNo || body.trackingNumber;
     if (!invoiceNo) return NextResponse.json({ success: false, error: 'Invoice number is required.' }, { status: 400 });
+    await ensureApprovalSchema();
     const invoice = await getInvoiceByNo(invoiceNo);
     if (!invoice || invoice.type !== 'purchase') return NextResponse.json({ success: false, error: 'Purchase invoice not found.' }, { status: 404 });
+    if (invoice.approval_status === 'pending') return NextResponse.json({ success: false, error: 'This purchase is waiting for approval — payment can be recorded after approval.' }, { status: 409 });
+    if (invoice.approval_status === 'rejected') return NextResponse.json({ success: false, error: 'This purchase was rejected.' }, { status: 409 });
 
     const amount = Number(body.amount) || 0;
     if (amount <= 0) return NextResponse.json({ success: false, error: 'Payment amount must be greater than zero.' }, { status: 400 });

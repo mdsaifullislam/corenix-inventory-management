@@ -100,7 +100,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               user.menu_access,
               pathname,
               ALL_MENU_HREFS,
-              roleFlagsFromUser(user).isSuperAdmin
+              roleFlagsFromUser(user).isSuperAdmin ||
+                (roleFlagsFromUser(user).isAdmin && pathname.startsWith('/admin/approvals'))
             ) ? (
               <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-navy-900">
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">No access to this section</h2>

@@ -18,6 +18,11 @@ import {
 
 export default function AdminApprovalsPage() {
   const [requests, setRequests] = useState<any[]>([]);
+  const [pending, setPending] = useState<any[]>([]);
+  const [history, setHistory] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [actionLoading, setActionLoading] = useState<number | null>(null);
@@ -32,12 +37,42 @@ export default function AdminApprovalsPage() {
       const res = await fetch('/api/admin/approvals');
       const data = await res.json();
       if (data.success) {
-        setRequests(data.requests);
+        setRequests(data.requests || []);
+        setPending(data.pending || []);
+        setHistory(data.history || []);
+        setLoadError('');
+      } else {
+        setLoadError(data.error || 'Could not load approvals.');
       }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRecordDecision = async (item: any, action: 'approve' | 'reject') => {
+    const key = `${item.kind}-${item.id}`;
+    const note = (notes[key] || '').trim();
+    if (action === 'reject' && !note) {
+      setActionError('Write a reason for rejecting first.');
+      return;
+    }
+    setActionLoading(item.id);
+    setActionError('');
+    try {
+      const res = await fetch('/api/admin/approvals', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: item.kind, id: item.id, action, note }),
+      });
+      const data = await res.json();
+      if (data.success) fetchRequests();
+      else setActionError(data.error || 'Could not process approval.');
+    } catch {
+      setActionError('Could not reach the server.');
+    } finally {
+      setActionLoading(null);
     }
   };
 
@@ -50,9 +85,8 @@ export default function AdminApprovalsPage() {
         body: JSON.stringify({ id, action }),
       });
       const data = await res.json();
-      if (data.success) {
-        fetchRequests();
-      }
+      if (data.success) fetchRequests();
+      else setActionError(data.error || 'Could not process approval.');
     } catch (err) {
       console.error(err);
     } finally {
@@ -85,14 +119,14 @@ export default function AdminApprovalsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-bold uppercase tracking-wide text-sky-600 dark:text-cyan-400">
-            Governance & Approval Workflow
+            Purchase & Transfer Approval
           </span>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <CheckSquare className="w-6 h-6 text-sky-600 dark:text-cyan-400" />
-            <span>Operator Change Requests & Authorizations</span>
+            <span>Approvals</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Review and authorize price modifications, stock reconciliations, and catalogue revisions submitted by junior operators.
+            Purchase and transfer requests from non-admin staff wait here. Stock moves only after approval. Who can approve is set in Users & Staff RBAC → Role → Menu Access (tick Approvals).
           </p>
         </div>
 
@@ -104,6 +138,118 @@ export default function AdminApprovalsPage() {
           <span>Refresh Queue</span>
         </button>
       </div>
+
+
+      {loadError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          {loadError}
+        </div>
+      )}
+      {actionError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+          {actionError}
+        </div>
+      )}
+
+      {/* Purchase / transfer / PO pending approvals */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          Waiting for approval ({pending.length})
+        </h2>
+        {pending.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-navy-900 dark:text-slate-400">
+            No purchase or transfer is waiting for approval.
+          </div>
+        ) : pending.map((item) => {
+          const key = `${item.kind}-${item.id}`;
+          return (
+            <div key={key} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-navy-900">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">{item.title}</div>
+                  <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {item.reference} · Location: <strong>{item.location}</strong>
+                    {item.total != null && <> · Total ৳{Number(item.total).toLocaleString('en-IN')}</>}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Requested by {item.requested_by_name || 'Staff'}
+                    {item.requested_by_role ? ` (${item.requested_by_role})` : ''} · {new Date(item.created_at).toLocaleString()}
+                  </div>
+                </div>
+                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                  Pending approval
+                </span>
+              </div>
+              <ul className="mt-3 space-y-1 text-sm text-slate-700 dark:text-slate-200">
+                {(item.lines || []).map((l: any, i: number) => (
+                  <li key={i} className="flex flex-wrap gap-x-2">
+                    <span className="font-medium">{l.name}</span>
+                    <span className="text-slate-500">×{l.quantity}</span>
+                    {l.serials && <span className="text-xs text-slate-400">{l.serials}</span>}
+                  </li>
+                ))}
+              </ul>
+              {item.can_review ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    value={notes[key] || ''}
+                    onChange={(e) => setNotes((n) => ({ ...n, [key]: e.target.value }))}
+                    placeholder="Note (required to reject)"
+                    className="min-w-56 flex-1 rounded-md border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-800 dark:bg-navy-950"
+                  />
+                  <button
+                    onClick={() => handleRecordDecision(item, 'reject')}
+                    disabled={actionLoading === item.id}
+                    className="rounded-md border border-rose-200 px-3 py-1.5 text-sm font-semibold text-rose-600 disabled:opacity-50 dark:border-rose-900"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    onClick={() => handleRecordDecision(item, 'approve')}
+                    disabled={actionLoading === item.id}
+                    className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    Approve
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                  Your own request — Admin or another approver must decide it.
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      {history.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Approval history</h2>
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-navy-900">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
+                  <th className="px-3 py-2">Date</th><th className="px-3 py-2">Reference</th>
+                  <th className="px-3 py-2">Type</th><th className="px-3 py-2">Decision</th>
+                  <th className="px-3 py-2">By</th><th className="px-3 py-2">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((h: any) => (
+                  <tr key={h.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-500">{new Date(h.created_at).toLocaleString()}</td>
+                    <td className="px-3 py-2 font-medium">{h.reference || `#${h.record_id}`}</td>
+                    <td className="px-3 py-2">{String(h.kind || '').replaceAll('_', ' ')}</td>
+                    <td className="px-3 py-2 capitalize">{String(h.action || '').replaceAll('_', ' ')}</td>
+                    <td className="px-3 py-2">{h.actor_name || '—'}</td>
+                    <td className="px-3 py-2 text-slate-500">{h.note || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">

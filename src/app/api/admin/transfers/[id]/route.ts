@@ -103,6 +103,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // cannot credit a branch twice (see src/lib/stock-transfer.ts).
     const result = await settleStockTransfer({ transferId, action, userId: user.id });
 
+    const auditTransfer = await queryOne<any>(
+      `SELECT fb.name AS from_name, tb.name AS to_name FROM stock_transfers st
+       LEFT JOIN branches fb ON fb.id = st.from_branch_id
+       LEFT JOIN branches tb ON tb.id = st.to_branch_id WHERE st.id = ?`,
+      [transferId]
+    );
+    const auditItems = await query<any[]>(
+      `SELECT sti.quantity, p.name AS product_name FROM stock_transfer_items sti
+       LEFT JOIN products p ON p.id = sti.product_id WHERE sti.transfer_id = ? ORDER BY sti.id`,
+      [transferId]
+    );
+    const products = (auditItems || []).map((l: any) => ({
+      name: l.product_name || 'Product', quantity: Number(l.quantity || 0),
+    }));
     await logAudit({
       userId: user.id,
       userName: user.name || 'Staff User',
@@ -112,6 +126,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         ? `Received Stock Transfer ${result.transferNumber}`
         : `Cancelled Stock Transfer ${result.transferNumber}`,
       recordId: transferId,
+      newData: {
+        summary: `${action === 'receive' ? 'Received transfer' : 'Cancelled transfer'} ${products.map((x: any) => `${x.name} ×${x.quantity}`).join(', ')} from ${auditTransfer?.from_name} to ${auditTransfer?.to_name} (${result.transferNumber})`,
+        location: `${auditTransfer?.from_name || ''} → ${auditTransfer?.to_name || ''}`,
+        fromBranch: auditTransfer?.from_name,
+        toBranch: auditTransfer?.to_name,
+        products,
+        transferNumber: result.transferNumber,
+      },
     });
 
     return NextResponse.json({

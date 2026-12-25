@@ -196,7 +196,7 @@ async function recordTx(
 export interface CreateTransferResult {
   transferId: number;
   transferNumber: string;
-  status: 'received' | 'in_transit';
+  status: 'received' | 'in_transit' | 'pending';
   fromBranch: any;
   toBranch: any;
   itemCount: number;
@@ -209,6 +209,8 @@ export async function createStockTransfer(input: {
   notes?: string | null;
   status?: string;
   userId: number;
+  /** Non-admin transfer: save pending approval, move nothing. */
+  approvalPending?: boolean;
 }): Promise<CreateTransferResult> {
   const { fromBranchId, toBranchId, userId } = input;
   if (!Number.isInteger(fromBranchId) || fromBranchId <= 0 || !Number.isInteger(toBranchId) || toBranchId <= 0) {
@@ -221,7 +223,8 @@ export async function createStockTransfer(input: {
     throw new TransferError('At least one product item is required for transfer.');
   }
   const lines = aggregateTransferLines(input.items);
-  const finalStatus: 'received' | 'in_transit' = input.status === 'in_transit' ? 'in_transit' : 'received';
+  const desiredStatus: 'received' | 'in_transit' = input.status === 'in_transit' ? 'in_transit' : 'received';
+  const finalStatus: 'received' | 'in_transit' | 'pending' = input.approvalPending ? 'pending' : desiredStatus;
 
   return withTransaction(async (conn) => {
     const [branches] = await conn.query<any[]>(
@@ -301,20 +304,36 @@ export async function createStockTransfer(input: {
     const randCode = Math.floor(1000 + Math.random() * 9000);
     const transferNumber = `TRF-${fromBranch.code || 'SRC'}-${toBranch.code || 'DST'}-${dateStr}-${randCode}`;
 
-    const [inserted] = await conn.query<any>(
-      `INSERT INTO stock_transfers
-         (transfer_number, from_branch_id, to_branch_id, status, notes, created_by, created_at, received_at)
-       VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)`,
-      [
-        transferNumber,
-        fromBranchId,
-        toBranchId,
-        finalStatus,
-        input.notes || null,
-        userId,
-        finalStatus === 'received' ? new Date() : null,
-      ]
-    );
+    const [inserted] = input.approvalPending
+      ? await conn.query<any>(
+          `INSERT INTO stock_transfers
+             (transfer_number, from_branch_id, to_branch_id, status, notes, created_by, created_at, received_at,
+              approval_status, approval_kind, approval_requested_by, approval_payload)
+           VALUES (?, ?, ?, 'pending', ?, ?, NOW(), NULL, 'pending', 'stock_transfer', ?, ?)`,
+          [
+            transferNumber,
+            fromBranchId,
+            toBranchId,
+            input.notes || null,
+            userId,
+            userId,
+            JSON.stringify({ desiredStatus }),
+          ]
+        )
+      : await conn.query<any>(
+          `INSERT INTO stock_transfers
+             (transfer_number, from_branch_id, to_branch_id, status, notes, created_by, created_at, received_at)
+           VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)`,
+          [
+            transferNumber,
+            fromBranchId,
+            toBranchId,
+            finalStatus,
+            input.notes || null,
+            userId,
+            finalStatus === 'received' ? new Date() : null,
+          ]
+        );
     const transferId = Number(inserted.insertId);
 
     for (const line of lines) {
@@ -330,6 +349,7 @@ export async function createStockTransfer(input: {
         ]
       );
 
+      if (input.approvalPending) continue; // stock/serials move only on approval
       const sourceRows = invRows.filter(
         (r) => Number(r.product_id) === line.productId && Number(r.branch_id) === fromBranchId
       );
@@ -401,6 +421,9 @@ export async function settleStockTransfer(input: {
     }
     if (transfer.status === 'cancelled') {
       throw new TransferError('This transfer was cancelled and cannot be modified.');
+    }
+    if (transfer.approval_status === 'pending') {
+      throw new TransferError('This transfer is waiting for approval. Approve it in Admin → Approvals first.');
     }
     if (transfer.status !== 'in_transit' && transfer.status !== 'pending') {
       throw new TransferError(`Transfer in status "${transfer.status}" cannot be ${action === 'receive' ? 'received' : 'cancelled'}.`);
@@ -528,3 +551,150 @@ export async function settleStockTransfer(input: {
 }
 
 export { isRmaBranch };
+
+/**
+ * Approve a pending-approval transfer: re-validate source stock and
+ * serials under lock (they may have moved while waiting), then apply
+ * the movement exactly once — deduct source, credit destination for
+ * 'received' or reserve serials for 'in_transit'. A failed validation
+ * leaves the transfer pending.
+ */
+export async function approveStockTransfer(input: {
+  transferId: number;
+  reviewerId: number;
+  note?: string | null;
+}): Promise<{ transferNumber: string; status: 'received' | 'in_transit' }> {
+  const { transferId, reviewerId } = input;
+  return withTransaction(async (conn) => {
+    const [transfers] = await conn.query<any[]>(
+      'SELECT * FROM stock_transfers WHERE id = ? FOR UPDATE',
+      [transferId]
+    );
+    const transfer = transfers[0];
+    if (!transfer) throw new TransferError('Transfer not found', 404);
+    if (transfer.approval_status !== 'pending') {
+      throw new TransferError(`This transfer is already ${transfer.approval_status || 'approved'}.`, 409);
+    }
+    let desiredStatus: 'received' | 'in_transit' = 'received';
+    try {
+      const payload = typeof transfer.approval_payload === 'string'
+        ? JSON.parse(transfer.approval_payload)
+        : transfer.approval_payload;
+      if (payload?.desiredStatus === 'in_transit') desiredStatus = 'in_transit';
+    } catch { /* default received */ }
+
+    const fromBranchId = Number(transfer.from_branch_id);
+    const toBranchId = Number(transfer.to_branch_id);
+    const [branches] = await conn.query<any[]>(
+      'SELECT id, name, code, type, is_active FROM branches WHERE id IN (?, ?)',
+      [fromBranchId, toBranchId]
+    );
+    const fromBranch = branches.find((b) => Number(b.id) === fromBranchId);
+    const toBranch = branches.find((b) => Number(b.id) === toBranchId);
+    if (!fromBranch || !toBranch) throw new TransferError('Invalid source or destination branch.');
+
+    const [rawItems] = await conn.query<any[]>(
+      'SELECT id, product_id, quantity, serials_json FROM stock_transfer_items WHERE transfer_id = ? ORDER BY id ASC',
+      [transferId]
+    );
+    if (!rawItems.length) throw new TransferError('Transfer has no items.');
+    const lines = aggregateTransferLines(
+      rawItems.map((it) => {
+        let serials: string[] = [];
+        if (it.serials_json) {
+          try {
+            const parsed = typeof it.serials_json === 'string' ? JSON.parse(it.serials_json) : it.serials_json;
+            if (Array.isArray(parsed)) serials = parsed;
+          } catch { /* malformed JSON: no serials */ }
+        }
+        return { product_id: it.product_id, quantity: it.quantity, serial_numbers: serials };
+      })
+    );
+
+    const productIds = lines.map((l) => l.productId);
+    const [products] = await conn.query<any[]>(
+      `SELECT id, name FROM products WHERE id IN (${productIds.map(() => '?').join(',')})`,
+      productIds
+    );
+    const productName = new Map(products.map((x) => [Number(x.id), x.name]));
+
+    await lockInventoryKeys(
+      conn,
+      lines.flatMap((l) => [
+        { productId: l.productId, branchId: fromBranchId },
+        { productId: l.productId, branchId: toBranchId },
+      ])
+    );
+    const invRows = await lockInventoryRows(conn, productIds, [fromBranchId, toBranchId]);
+    for (const line of lines) {
+      const sourceRows = invRows.filter(
+        (r) => Number(r.product_id) === line.productId && Number(r.branch_id) === fromBranchId
+      );
+      const available = sourceRows.reduce((a, r) => a + availableQty(r.quantity, r.reserved_qty), 0);
+      if (available < line.quantity) {
+        throw new TransferError(
+          `Insufficient stock for "${productName.get(line.productId) || 'Product'}" at ${fromBranch.name}. Available: ${Math.max(0, available)}, requested: ${line.quantity}. Transfer stays pending.`,
+          409
+        );
+      }
+    }
+    const allSerials = lines.flatMap((l) => l.serials);
+    const serialRows = await lockSerials(conn, allSerials);
+    const allowedStatuses = transferableSerialStatuses(fromBranchId, toBranchId, fromBranch.type, toBranch.type);
+    for (const line of lines) {
+      for (const sn of line.serials) {
+        const matches = serialRows.filter((r) => r.serial_number === sn);
+        if (matches.length !== 1) throw new TransferError(`Serial number ${sn} cannot be located uniquely; transfer stays pending.`, 409);
+        const row = matches[0];
+        if (Number(row.product_id) !== line.productId || Number(row.branch_id) !== fromBranchId || !allowedStatuses.includes(row.status)) {
+          throw new TransferError(`Serial number ${sn} is no longer available at ${fromBranch.name} (status: ${row.status}); transfer stays pending.`, 409);
+        }
+      }
+    }
+
+    for (const line of lines) {
+      const sourceRows = invRows.filter(
+        (r) => Number(r.product_id) === line.productId && Number(r.branch_id) === fromBranchId
+      );
+      await deductFromRows(conn, sourceRows, line.quantity);
+      await recordTx(conn, line.productId, fromBranchId, 'transfer_out', line.quantity,
+        'stock_transfer', transferId,
+        desiredStatus === 'received'
+          ? `Transferred out to ${toBranch.name} (${transfer.transfer_number})`
+          : `Dispatched in-transit to ${toBranch.name} (${transfer.transfer_number})`,
+        reviewerId);
+      if (desiredStatus === 'received') {
+        await creditBranch(conn, invRows, line.productId, toBranchId, line.quantity);
+        await recordTx(conn, line.productId, toBranchId, 'transfer_in', line.quantity,
+          'stock_transfer', transferId,
+          `Received from ${fromBranch.name} (${transfer.transfer_number})`, reviewerId);
+        for (const sn of line.serials) {
+          await conn.query(
+            'UPDATE product_serials SET branch_id = ?, status = ?, updated_at = NOW() WHERE product_id = ? AND serial_number = ?',
+            [toBranchId, serialStatusAtBranch(toBranchId, toBranch.type), line.productId, sn]
+          );
+        }
+      } else {
+        for (const sn of line.serials) {
+          await conn.query(
+            "UPDATE product_serials SET status = 'reserved', updated_at = NOW() WHERE product_id = ? AND serial_number = ?",
+            [line.productId, sn]
+          );
+        }
+      }
+    }
+    if (desiredStatus === 'received') {
+      for (const item of rawItems) {
+        await conn.query('UPDATE stock_transfer_items SET received_qty = ? WHERE id = ?', [Number(item.quantity), item.id]);
+      }
+    }
+    await conn.query(
+      `UPDATE stock_transfers
+       SET status = ?, received_at = ?, approval_status = 'approved',
+           approval_reviewed_by = ?, approval_reviewed_at = NOW(), approval_note = ?
+       WHERE id = ?`,
+      [desiredStatus, desiredStatus === 'received' ? new Date() : null, reviewerId, input.note || null, transferId]
+    );
+    return { transferNumber: transfer.transfer_number, status: desiredStatus };
+  });
+}
