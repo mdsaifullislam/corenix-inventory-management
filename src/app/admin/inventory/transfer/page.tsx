@@ -2,6 +2,7 @@
 
 import { showToast, confirmDialog } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import EditRecordModal from '@/components/admin/EditRecordModal';
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -122,6 +123,7 @@ export default function StockTransferPage() {
   const [historyStatusFilter, setHistoryStatusFilter] = useState('all');
   const [historySearch, setHistorySearch] = useState('');
   const [selectedTransferDetail, setSelectedTransferDetail] = useState<any | null>(null);
+  const [editTransferId, setEditTransferId] = useState<number | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   // 1. Load branches
@@ -1289,6 +1291,14 @@ export default function StockTransferPage() {
                               <Eye className="w-3 h-3 text-sky-600 dark:text-cyan-400" />
                               <span>View Challan</span>
                             </button>
+                            <button
+                              onClick={() => setEditTransferId(t.id)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-white font-bold text-[11px] flex items-center gap-1 transition-colors border border-slate-200 dark:border-slate-700"
+                              title="Edit transfer (non-admin edit needs approval)"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1573,6 +1583,18 @@ export default function StockTransferPage() {
             </div>
           </div>
         </div>
+      )}
+      {editTransferId && (
+        <EditRecordModal
+          kind="edit_transfer"
+          recordId={editTransferId}
+          options={{
+            fromBranchId: branches.map((b) => ({ value: b.id, label: b.name })),
+            toBranchId: branches.map((b) => ({ value: b.id, label: b.name })),
+          }}
+          onClose={() => setEditTransferId(null)}
+          onSaved={fetchHistory}
+        />
       )}
     </div>
   );

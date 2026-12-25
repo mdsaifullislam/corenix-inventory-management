@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import EditRecordModal from '@/components/admin/EditRecordModal';
 import {
   ShoppingCart,
   Search,
@@ -20,7 +21,8 @@ import {
   User,
   Phone,
   Printer,
-  Download
+  Download,
+  Pencil
 } from 'lucide-react';
 
 // Mirror of ORDER_TRANSITIONS in src/lib/checkout.ts (server enforces;
@@ -36,7 +38,7 @@ const ORDER_NEXT: Record<string, string[]> = {
 };
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Pending', confirmed: 'Confirmed', processing: 'Processing',
-  shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned',
+  shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned', pending_approval: 'Pending approval',
 };
 
 export default function AdminOrdersPage() {
@@ -46,6 +48,7 @@ export default function AdminOrdersPage() {
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [editOrderId, setEditOrderId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchOrders();
@@ -301,6 +304,8 @@ export default function AdminOrdersPage() {
                       </span>
                       <span className="text-[10px] text-slate-400 uppercase font-semibold">
                         {ord.order_type} order
+                        {ord.approval_status === 'pending' && <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 font-bold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Pending approval</span>}
+                        {ord.approval_status === 'rejected' && <span className="ml-1 rounded bg-rose-100 px-1 py-0.5 font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">Rejected</span>}
                       </span>
                     </td>
 
@@ -382,7 +387,16 @@ export default function AdminOrdersPage() {
                       {new Date(ord.created_at).toLocaleDateString()}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      {ord.order_type === 'pos' && (
+                        <button
+                          onClick={() => setEditOrderId(ord.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
+                          title="Edit POS sale (non-admin edit needs approval)"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                      )}
                       <button
                         onClick={() => setSelectedOrder(ord)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
@@ -502,6 +516,10 @@ export default function AdminOrdersPage() {
             </div>
           </div>
         </div>
+      )}
+      {editOrderId && (
+        <EditRecordModal kind="edit_sale" recordId={editOrderId}
+          onClose={() => setEditOrderId(null)} onSaved={fetchOrders} />
       )}
     </div>
   );

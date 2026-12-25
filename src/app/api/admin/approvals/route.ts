@@ -9,15 +9,19 @@ import {
   logApprovalEvent,
   parseApprovalPayload,
   applyPartnerPurchaseApproval,
+  applyPartnerSaleApproval,
+  applyPosSaleApproval,
   lockPartnerStock,
   ApprovalError,
 } from '@/lib/approvals';
+import { applyEdit, describeChanges, type EditKind } from '@/lib/approval-edits';
 import {
   canApproveRequests,
   canApproveSection,
   canReviewRequest,
   approvalSectionForKind,
   isApprovalExemptAdmin,
+  APPROVAL_KINDS,
   type ApprovalKind,
   type ApprovalSection,
 } from '@/lib/approvals-shared';
@@ -35,7 +39,10 @@ export const dynamic = 'force-dynamic';
 const SECTION_LABEL: Record<ApprovalSection, string> = {
   purchase: 'Purchase Approvals',
   transfer: 'Transfer Approvals',
+  sales: 'Sales Approvals',
+  users: 'Users Approvals',
 };
+const SECTIONS: ApprovalSection[] = ['purchase', 'transfer', 'sales', 'users'];
 
 async function approverOrError(section?: ApprovalSection) {
   const user = await requireStaff();
@@ -43,7 +50,7 @@ async function approverOrError(section?: ApprovalSection) {
     return { user: null, error: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
   }
   if (!canApproveRequests(user, section)) {
-    const tick = section ? SECTION_LABEL[section] : 'Purchase Approvals / Transfer Approvals';
+    const tick = section ? SECTION_LABEL[section] : 'an Approvals section';
     return {
       user: null,
       error: NextResponse.json(
@@ -58,23 +65,28 @@ async function approverOrError(section?: ApprovalSection) {
 export async function GET(req: NextRequest) {
   try {
     const sectionParam = req.nextUrl.searchParams.get('section');
-    const section =
-      sectionParam === 'purchase' || sectionParam === 'transfer'
-        ? (sectionParam as ApprovalSection)
-        : undefined;
+    const section = SECTIONS.includes(sectionParam as ApprovalSection)
+      ? (sectionParam as ApprovalSection)
+      : undefined;
     const { user, error } = await approverOrError(section);
     if (error || !user) return error;
     await ensureApprovalSchema();
 
     // Only sections this approver is ticked for are loaded/returned.
-    const wantPurchase = (!section || section === 'purchase') && canApproveSection(user, 'purchase');
-    const wantTransfer = (!section || section === 'transfer') && canApproveSection(user, 'transfer');
+    const want = (sec: ApprovalSection) => (!section || section === sec) && canApproveSection(user, sec);
+    const wantPurchase = want('purchase');
+    const wantTransfer = want('transfer');
+    const wantSales = want('sales');
+    const wantUsers = want('users');
+    const wantedSections = SECTIONS.filter((sec) => want(sec));
     const historyKinds = [
-      ...(wantPurchase ? ['partner_purchase', 'purchase_order', 'purchase_order_receive'] : []),
-      ...(wantTransfer ? ['stock_transfer'] : []),
+      ...(wantPurchase ? ['partner_purchase', 'purchase_order', 'purchase_order_receive', 'edit_purchase'] : []),
+      ...(wantTransfer ? ['stock_transfer', 'edit_transfer'] : []),
+      ...(wantSales ? ['pos_sale', 'partner_sale', 'edit_sale'] : []),
+      ...(wantUsers ? ['new_user', 'edit_user'] : []),
     ];
 
-    const [purchases, purchaseOrders, transfers, requests, history] = await Promise.all([
+    const [purchases, purchaseOrders, transfers, requests, history, posSales, partnerSales, newUsers, editRequests] = await Promise.all([
       wantPurchase ? query<any[]>(
         `SELECT pi.*, b.name AS branch_name, u.name AS requested_by_name, r.name AS requested_by_role
          FROM partner_invoices pi
@@ -124,9 +136,58 @@ export async function GET(req: NextRequest) {
             historyKinds
           ).catch(() => [])
         : Promise.resolve([]),
+      wantSales ? query<any[]>(
+        `SELECT o.*, b.name AS branch_name, u.name AS requested_by_name, r.name AS requested_by_role
+         FROM orders o
+         LEFT JOIN branches b ON b.id = o.branch_id
+         LEFT JOIN users u ON u.id = COALESCE(o.approval_requested_by, o.created_by)
+         LEFT JOIN roles r ON r.id = u.role_id
+         WHERE o.order_type = 'pos' AND o.approval_status = 'pending'
+         ORDER BY o.created_at ASC, o.id ASC`
+      ).catch(() => []) : Promise.resolve([]),
+      wantSales ? query<any[]>(
+        `SELECT pi.*, b.name AS branch_name, u.name AS requested_by_name, r.name AS requested_by_role
+         FROM partner_invoices pi
+         LEFT JOIN branches b ON b.id = pi.branch_id
+         LEFT JOIN users u ON u.id = COALESCE(pi.approval_requested_by, pi.created_by)
+         LEFT JOIN roles r ON r.id = u.role_id
+         WHERE pi.type = 'sale' AND pi.approval_status = 'pending'
+         ORDER BY pi.created_at ASC, pi.id ASC`
+      ).catch(() => []) : Promise.resolve([]),
+      wantUsers ? query<any[]>(
+        `SELECT nu.id, nu.name, nu.email, nu.phone, nu.created_at, nu.approval_requested_by,
+                nr.name AS new_role_name, b.name AS branch_name,
+                u.name AS requested_by_name, r.name AS requested_by_role
+         FROM users nu
+         LEFT JOIN roles nr ON nr.id = nu.role_id
+         LEFT JOIN branches b ON b.id = nu.branch_id
+         LEFT JOIN users u ON u.id = nu.approval_requested_by
+         LEFT JOIN roles r ON r.id = u.role_id
+         WHERE nu.approval_status = 'pending'
+         ORDER BY nu.created_at ASC, nu.id ASC`
+      ).catch(() => []) : Promise.resolve([]),
+      wantedSections.length ? query<any[]>(
+        `SELECT ar.*, u.name AS requested_by_name, r.name AS requested_by_role
+         FROM approval_requests ar
+         LEFT JOIN users u ON u.id = ar.requested_by
+         LEFT JOIN roles r ON r.id = u.role_id
+         WHERE ar.status = 'pending' AND ar.section IN (${wantedSections.map(() => '?').join(',')})
+         ORDER BY ar.created_at ASC, ar.id ASC`,
+        wantedSections
+      ).catch(() => []) : Promise.resolve([]),
     ]);
 
     // Attach lines/items so the approver sees product + qty + location.
+    const posIds = (posSales || []).map((x: any) => x.id);
+    const partnerSaleIds = (partnerSales || []).map((x: any) => x.id);
+    const [posLines, partnerSaleLines] = await Promise.all([
+      posIds.length
+        ? query<any[]>(`SELECT * FROM order_items WHERE order_id IN (${posIds.map(() => '?').join(',')}) ORDER BY id`, posIds)
+        : Promise.resolve([]),
+      partnerSaleIds.length
+        ? query<any[]>(`SELECT * FROM other_house_sales WHERE invoice_id IN (${partnerSaleIds.map(() => '?').join(',')}) ORDER BY id`, partnerSaleIds)
+        : Promise.resolve([]),
+    ]);
     const purchaseIds = (purchases || []).map((x: any) => x.id);
     const poIds = (purchaseOrders || []).map((x: any) => x.id);
     const transferIds = (transfers || []).map((x: any) => x.id);
@@ -163,6 +224,8 @@ export async function GET(req: NextRequest) {
       return map;
     };
     const pl = group(purchaseLines, 'invoice_id');
+    const posl = group(posLines, 'order_id');
+    const psl = group(partnerSaleLines, 'invoice_id');
     const poi = group(poItems, 'purchase_order_id');
     const sti = group(transferItems, 'transfer_id');
 
@@ -236,6 +299,70 @@ export async function GET(req: NextRequest) {
           };
         }),
       })),
+      ...(posSales || []).map((x: any) => {
+        let customer: any = {};
+        try { customer = typeof x.shipping_address_json === 'string' ? JSON.parse(x.shipping_address_json) : x.shipping_address_json || {}; } catch { /* ignore */ }
+        return {
+          kind: 'pos_sale' as ApprovalKind,
+          id: x.id,
+          reference: x.order_number,
+          title: `POS sale to ${customer.full_name || customer.name || 'Walk-in Customer'}`,
+          location: x.branch_name || `Branch ${x.branch_id}`,
+          total: Number(x.total_amount || 0),
+          requested_by: x.approval_requested_by || x.created_by,
+          requested_by_name: x.requested_by_name,
+          requested_by_role: x.requested_by_role,
+          created_at: x.created_at,
+          can_review: canReviewRequest(user, x.approval_requested_by || x.created_by, 'pos_sale'),
+          lines: (posl.get(x.id) || []).map((l: any) => ({
+            name: l.product_name, quantity: Number(l.quantity || 1), serials: l.serial_number,
+          })),
+        };
+      }),
+      ...(partnerSales || []).map((x: any) => ({
+        kind: 'partner_sale' as ApprovalKind,
+        id: x.id,
+        reference: x.invoice_no,
+        title: `Sell to ${x.house_name}`,
+        location: x.branch_name || `Branch ${x.branch_id}`,
+        total: Number(x.total_amount || 0),
+        requested_by: x.approval_requested_by || x.created_by,
+        requested_by_name: x.requested_by_name,
+        requested_by_role: x.requested_by_role,
+        created_at: x.created_at,
+        can_review: canReviewRequest(user, x.approval_requested_by || x.created_by, 'partner_sale'),
+        lines: (psl.get(x.id) || []).map((l: any) => ({
+          name: l.product_name, quantity: Number(l.quantity || 1), serials: l.serial_number,
+        })),
+      })),
+      ...(newUsers || []).map((x: any) => ({
+        kind: 'new_user' as ApprovalKind,
+        id: x.id,
+        reference: x.email,
+        title: `New user ${x.name} (${x.new_role_name || 'role'})`,
+        location: x.branch_name || 'No branch',
+        total: null,
+        requested_by: x.approval_requested_by,
+        requested_by_name: x.requested_by_name,
+        requested_by_role: x.requested_by_role,
+        created_at: x.created_at,
+        can_review: canReviewRequest(user, x.approval_requested_by, 'new_user'),
+        lines: [{ name: x.email, quantity: 1, detail: x.phone || '' }],
+      })),
+      ...(editRequests || []).map((x: any) => ({
+        kind: x.kind as ApprovalKind,
+        id: x.id,
+        reference: x.reference,
+        title: x.title || `Edit ${x.reference || x.record_id}`,
+        location: '—',
+        total: null,
+        requested_by: x.requested_by,
+        requested_by_name: x.requested_by_name,
+        requested_by_role: x.requested_by_role,
+        created_at: x.created_at,
+        can_review: canReviewRequest(user, x.requested_by, x.kind),
+        lines: describeChanges(parseApprovalPayload(x.payload)),
+      })),
     ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
     return NextResponse.json({
@@ -247,6 +374,8 @@ export async function GET(req: NextRequest) {
       canApprove: true,
       canApprovePurchase: canApproveSection(user, 'purchase'),
       canApproveTransfer: canApproveSection(user, 'transfer'),
+      canApproveSales: canApproveSection(user, 'sales'),
+      canApproveUsers: canApproveSection(user, 'users'),
       isAdmin: isApprovalExemptAdmin(user),
     });
   } catch (err: any) {
@@ -361,6 +490,11 @@ async function decideRecord(
     };
   }
 
+  if (kind === 'partner_sale' || kind === 'pos_sale' || kind === 'new_user' ||
+      kind.startsWith('edit_')) {
+    return decideNewKind(user, kind, id, action, note);
+  }
+
   // purchase_order / purchase_order_receive
   const po = await queryOne<any>(
     `SELECT po.*, s.name AS supplier_name, b.name AS branch_name FROM purchase_orders po
@@ -440,6 +574,165 @@ async function decideRecord(
   };
 }
 
+async function decideNewKind(
+  user: any,
+  kind: ApprovalKind,
+  id: number,
+  action: 'approve' | 'reject',
+  note: string | null
+): Promise<{ reference: string; summary: string; location: string; products: any[] }> {
+  // Edit requests live in approval_requests; id is the request id.
+  if (kind.startsWith('edit_')) {
+    const req = await queryOne<any>(`SELECT * FROM approval_requests WHERE id = ?`, [id]);
+    if (!req || req.kind !== kind) throw new ApprovalError(404, 'Edit request not found.');
+    if (req.status !== 'pending') throw new ApprovalError(409, 'This edit request is already decided.');
+    if (!canReviewRequest(user, req.requested_by, kind)) {
+      throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
+    }
+    const payload = parseApprovalPayload(req.payload);
+    let summary = `${action === 'approve' ? 'Approved' : 'Rejected'} edit ${req.reference}`;
+    if (action === 'approve') {
+      const applied = await withTransaction(async (conn) => {
+        const [rows] = await conn.query<any[]>(
+          `SELECT status FROM approval_requests WHERE id = ? FOR UPDATE`, [id]
+        );
+        if (rows?.[0]?.status !== 'pending') throw new ApprovalError(409, 'This edit request is already decided.');
+        const result = await applyEdit(conn, kind as EditKind, req.record_id, payload.changes || {}, payload.meta || {}, user.id);
+        await conn.query(
+          `UPDATE approval_requests SET status = 'approved', reviewed_by = ?, reviewed_at = NOW(),
+             review_note = ?, updated_at = NOW() WHERE id = ?`, [user.id, note, id]
+        );
+        await logApprovalEvent(conn, {
+          kind, recordId: req.record_id, reference: req.reference, action: 'approved',
+          actorId: user.id, actorName: user.name, note,
+        });
+        return result;
+      });
+      summary = applied.summary;
+      revalidateStorefront();
+    } else {
+      await query(
+        `UPDATE approval_requests SET status = 'rejected', reviewed_by = ?, reviewed_at = NOW(),
+           review_note = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'`,
+        [user.id, note, id]
+      );
+      await logApprovalEvent(null, {
+        kind, recordId: req.record_id, reference: req.reference, action: 'rejected',
+        actorId: user.id, actorName: user.name, note,
+      });
+    }
+    return { reference: req.reference, summary, location: '—', products: describeChanges(payload) };
+  }
+
+  if (kind === 'partner_sale') {
+    const invoice = await queryOne<any>(`SELECT * FROM partner_invoices WHERE id = ?`, [id]);
+    if (!invoice || invoice.type !== 'sale') throw new ApprovalError(404, 'Sale invoice not found.');
+    if (!canReviewRequest(user, invoice.approval_requested_by || invoice.created_by, kind)) {
+      throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
+    }
+    const branch = await queryOne<any>(`SELECT name FROM branches WHERE id = ?`, [invoice.branch_id]);
+    const lines = await query<any[]>(
+      `SELECT product_name, quantity, serial_number FROM other_house_sales WHERE invoice_id = ? ORDER BY id`, [id]
+    );
+    const products = (lines || []).map((l: any) => ({ name: l.product_name, quantity: Number(l.quantity || 1), serials: l.serial_number }));
+    const location = branch?.name || `Branch ${invoice.branch_id}`;
+    if (action === 'approve') {
+      await withTransaction(async (conn) => {
+        await lockPartnerStock(conn);
+        await applyPartnerSaleApproval(conn, id, user, note);
+        await logApprovalEvent(conn, { kind, recordId: id, reference: invoice.invoice_no, action: 'approved', actorId: user.id, actorName: user.name, note });
+      });
+      revalidateStorefront();
+    } else {
+      await withTransaction(async (conn) => {
+        const [rows] = await conn.query<any[]>(`SELECT approval_status FROM partner_invoices WHERE id = ? FOR UPDATE`, [id]);
+        if (rows?.[0]?.approval_status !== 'pending') throw new ApprovalError(409, 'This sale is no longer pending.');
+        await conn.query(
+          `UPDATE partner_invoices SET approval_status = 'rejected', approval_reviewed_by = ?,
+             approval_reviewed_at = NOW(), approval_note = ?, updated_at = NOW() WHERE id = ?`,
+          [user.id, note, id]
+        );
+        await conn.query(
+          `UPDATE other_house_sales SET status = 'rejected', updated_at = NOW() WHERE invoice_id = ? AND status = 'pending_approval'`, [id]
+        );
+        await logApprovalEvent(conn, { kind, recordId: id, reference: invoice.invoice_no, action: 'rejected', actorId: user.id, actorName: user.name, note });
+      });
+    }
+    return {
+      reference: invoice.invoice_no, location, products,
+      summary: `${action === 'approve' ? 'Approved sale' : 'Rejected sale'} ${products.map((x: any) => `${x.name} ×${x.quantity}`).join(', ')} at ${location} to ${invoice.house_name} (${invoice.invoice_no})`,
+    };
+  }
+
+  if (kind === 'pos_sale') {
+    const order = await queryOne<any>(`SELECT * FROM orders WHERE id = ?`, [id]);
+    if (!order || order.order_type !== 'pos') throw new ApprovalError(404, 'POS sale not found.');
+    if (!canReviewRequest(user, order.approval_requested_by || order.created_by, kind)) {
+      throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
+    }
+    const branch = await queryOne<any>(`SELECT name FROM branches WHERE id = ?`, [order.branch_id]);
+    const items = await query<any[]>(
+      `SELECT product_name, quantity, serial_number FROM order_items WHERE order_id = ? ORDER BY id`, [id]
+    );
+    const products = (items || []).map((l: any) => ({ name: l.product_name, quantity: Number(l.quantity || 1), serials: l.serial_number }));
+    const location = branch?.name || `Branch ${order.branch_id}`;
+    if (action === 'approve') {
+      await withTransaction(async (conn) => {
+        await lockPartnerStock(conn);
+        await applyPosSaleApproval(conn, id, user, note);
+        await logApprovalEvent(conn, { kind, recordId: id, reference: order.order_number, action: 'approved', actorId: user.id, actorName: user.name, note });
+      });
+      revalidateStorefront();
+    } else {
+      const res: any = await query(
+        `UPDATE orders SET order_status = 'cancelled', payment_status = 'cancelled',
+           approval_status = 'rejected', approval_reviewed_by = ?, approval_reviewed_at = NOW(),
+           approval_note = ?, updated_at = NOW()
+         WHERE id = ? AND approval_status = 'pending'`,
+        [user.id, note, id]
+      );
+      if (!res?.affectedRows) throw new ApprovalError(409, 'This sale is no longer pending.');
+      await logApprovalEvent(null, { kind, recordId: id, reference: order.order_number, action: 'rejected', actorId: user.id, actorName: user.name, note });
+    }
+    return {
+      reference: order.order_number, location, products,
+      summary: `${action === 'approve' ? 'Approved POS sale' : 'Rejected POS sale'} ${products.map((x: any) => `${x.name} ×${x.quantity}`).join(', ')} at ${location} (${order.order_number})`,
+    };
+  }
+
+  // new_user
+  const target = await queryOne<any>(
+    `SELECT nu.*, nr.name AS role_name, b.name AS branch_name FROM users nu
+     LEFT JOIN roles nr ON nr.id = nu.role_id LEFT JOIN branches b ON b.id = nu.branch_id
+     WHERE nu.id = ?`, [id]
+  );
+  if (!target) throw new ApprovalError(404, 'User not found.');
+  if (target.approval_status !== 'pending') throw new ApprovalError(409, 'This user is no longer pending.');
+  if (!canReviewRequest(user, target.approval_requested_by, kind)) {
+    throw new ApprovalError(403, 'You cannot approve your own request. Ask Admin or another approver.');
+  }
+  const res: any = await query(
+    action === 'approve'
+      ? `UPDATE users SET status = 'active', approval_status = 'approved', approval_reviewed_by = ?,
+           approval_reviewed_at = NOW(), approval_note = ? WHERE id = ? AND approval_status = 'pending'`
+      : `UPDATE users SET status = 'rejected', approval_status = 'rejected', approval_reviewed_by = ?,
+           approval_reviewed_at = NOW(), approval_note = ? WHERE id = ? AND approval_status = 'pending'`,
+    [user.id, note, id]
+  );
+  if (!res?.affectedRows) throw new ApprovalError(409, 'This user is no longer pending.');
+  await logApprovalEvent(null, {
+    kind, recordId: id, reference: target.email,
+    action: action === 'approve' ? 'approved' : 'rejected',
+    actorId: user.id, actorName: user.name, note,
+  });
+  return {
+    reference: target.email,
+    location: target.branch_name || 'No branch',
+    products: [{ name: target.name, quantity: 1 }],
+    summary: `${action === 'approve' ? 'Approved new user' : 'Rejected new user'} ${target.name} (${target.email}, ${target.role_name || 'role'})`,
+  };
+}
+
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
@@ -461,7 +754,7 @@ export async function PATCH(req: NextRequest) {
     // New purchase/transfer/PO approvals.
     if (body.kind) {
       const kind = body.kind as ApprovalKind;
-      if (!['partner_purchase', 'purchase_order', 'purchase_order_receive', 'stock_transfer'].includes(kind)) {
+      if (!APPROVAL_KINDS.includes(kind)) {
         return NextResponse.json({ success: false, error: 'Unknown approval kind.' }, { status: 400 });
       }
       const kindSection = approvalSectionForKind(kind);

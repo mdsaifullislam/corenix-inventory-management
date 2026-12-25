@@ -191,11 +191,13 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
       {
         label: 'Approvals',
         icon: CheckSquare,
-        keywords: 'approval approve pending purchase transfer',
+        keywords: 'approval approve pending purchase transfer sales users',
         approverOnly: true,
         children: [
           { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order', approverOnly: true },
           { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move', approverOnly: true },
+          { label: 'Sales Approvals', href: '/admin/approvals/sales', icon: CheckSquare, keywords: 'approval approve sales pos sell house pending', approverOnly: true },
+          { label: 'Users Approvals', href: '/admin/approvals/users', icon: Users, keywords: 'approval approve new user staff pending', approverOnly: true },
         ],
       },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },

@@ -6,6 +6,8 @@ import {
   addPurchaseInventory,
   lockPartnerStock,
   PartnerStockError,
+  markPartnerSerialsSold,
+  purchaseInventoryCountedQty,
 } from '@/lib/partner-invoices';
 import type { ApprovalKind } from '@/lib/approvals-shared';
 
@@ -45,6 +47,27 @@ export async function ensureApprovalSchema(): Promise<boolean> {
       ...APPROVAL_COLUMNS('partner_invoices'),
       ...APPROVAL_COLUMNS('purchase_orders'),
       ...APPROVAL_COLUMNS('stock_transfers'),
+      ...APPROVAL_COLUMNS('orders'),
+      ...APPROVAL_COLUMNS('users'),
+      `CREATE TABLE IF NOT EXISTS approval_requests (
+         id SERIAL PRIMARY KEY,
+         section VARCHAR(20) NOT NULL,
+         kind VARCHAR(40) NOT NULL,
+         record_id INTEGER NOT NULL,
+         reference VARCHAR(100),
+         title VARCHAR(255),
+         payload TEXT,
+         status VARCHAR(20) NOT NULL DEFAULT 'pending',
+         requested_by INTEGER,
+         reviewed_by INTEGER,
+         reviewed_at TIMESTAMP,
+         review_note TEXT,
+         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+       )`,
+      `CREATE INDEX IF NOT EXISTS idx_approval_requests_status ON approval_requests (section, status, created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_orders_approval ON orders (approval_status)`,
+      `CREATE INDEX IF NOT EXISTS idx_users_approval ON users (approval_status)`,
       `CREATE TABLE IF NOT EXISTS approval_events (
          id SERIAL PRIMARY KEY,
          kind VARCHAR(40) NOT NULL,
@@ -267,3 +290,261 @@ export async function applyPartnerPurchaseApproval(
 }
 
 export { lockPartnerStock, PartnerStockError };
+
+const serialKey = (s: string) => s.trim().toLowerCase();
+
+/**
+ * Approve a pending sell-to-house invoice: serials flip sold, counted /
+ * own-stock inventory deducts once, purchase lines flip when their last
+ * unit goes, initial collection enters the ledger. Caller holds
+ * lockPartnerStock. Pending lines are status 'pending_approval', so
+ * nothing counted as sold before this runs.
+ */
+export async function applyPartnerSaleApproval(
+  conn: DbConnection,
+  invoiceId: number,
+  reviewer: { id: number; name?: string | null },
+  note?: string | null
+) {
+  const [invRows] = await conn.query<any[]>(
+    `SELECT * FROM partner_invoices WHERE id = ? FOR UPDATE`, [invoiceId]
+  );
+  const invoice = invRows?.[0];
+  if (!invoice || invoice.type !== 'sale') throw new ApprovalError(404, 'Sale invoice not found.');
+  if (invoice.approval_status !== 'pending') {
+    throw new ApprovalError(409, `This sale is already ${invoice.approval_status || 'approved'}.`);
+  }
+  const [lines] = await conn.query<any[]>(
+    `SELECT * FROM other_house_sales WHERE invoice_id = ? ORDER BY id FOR UPDATE`, [invoiceId]
+  );
+  if (!lines?.length) throw new ApprovalError(409, 'This sale has no product lines.');
+  const payload = parseApprovalPayload(invoice.approval_payload);
+
+  const [inStockLines] = await conn.query<any[]>(
+    `SELECT * FROM other_house_purchases WHERE status = 'in_stock' ORDER BY id FOR UPDATE`
+  );
+  const sourceBySerial = new Map<string, any>();
+  for (const l of inStockLines || []) {
+    for (const s of expandSerialField(l.serial_number, Number(l.quantity || 1))) {
+      sourceBySerial.set(serialKey(s), l);
+    }
+  }
+  const allSerials = lines.flatMap((l: any) => expandSerialField(l.serial_number, Number(l.quantity || 1)));
+  const [registry] = allSerials.length
+    ? await conn.query<any[]>(
+        `SELECT * FROM product_serials WHERE lower(serial_number) IN (${allSerials.map(() => 'lower(?)').join(',')}) FOR UPDATE`,
+        allSerials
+      )
+    : [[]];
+  const registryBySerial = new Map<string, any>((registry || []).map((r: any) => [serialKey(r.serial_number), r]));
+
+  // Completed partner sales after a source line was created claim the unit.
+  const [completed] = await conn.query<any[]>(
+    `SELECT serial_number, quantity, created_at FROM other_house_sales WHERE status = 'completed'`
+  );
+  const soldAt = new Map<string, number>();
+  for (const r of completed || []) {
+    const at = new Date(r.created_at).getTime() || 0;
+    for (const s of expandSerialField(r.serial_number, Number(r.quantity || 1))) {
+      if (at > (soldAt.get(serialKey(s)) || 0)) soldAt.set(serialKey(s), at);
+    }
+  }
+
+  const touchedSources = new Map<number, any>();
+  for (const line of lines) {
+    for (const serial of expandSerialField(line.serial_number, Number(line.quantity || 1))) {
+      const key = serialKey(serial);
+      const source = sourceBySerial.get(key) || null;
+      const reg = registryBySerial.get(key) || null;
+      const claimedAt = soldAt.get(key) || 0;
+      if (claimedAt && ((source && claimedAt > (new Date(source.created_at).getTime() || 0)) || (!source && reg?.status !== 'available'))) {
+        throw new ApprovalError(409, `Serial number ${serial} has already been sold. Sale stays pending.`);
+      }
+      if (source && Number(source.branch_id) !== Number(invoice.branch_id)) {
+        throw new ApprovalError(409, `Serial number ${serial} is in partner stock at a different branch. Sale stays pending.`);
+      }
+      const ownReg = reg && (!source?.product_id || Number(reg.product_id) === Number(source.product_id)) ? reg : null;
+      if (!source && !ownReg) {
+        throw new ApprovalError(409, `Serial number ${serial} was not found in stock. Sale stays pending.`);
+      }
+      if (ownReg && ownReg.status !== 'reserved' && ownReg.status !== 'available') {
+        throw new ApprovalError(409, `Serial number ${serial} is ${ownReg.status} and cannot be sold. Sale stays pending.`);
+      }
+      const counted = source?.product_id ? (await purchaseInventoryCountedQty(conn, source.id)) > 0 : false;
+      const deductProductId = counted ? Number(source.product_id) : !source && ownReg ? Number(ownReg.product_id) : null;
+      if (ownReg) {
+        const [flip] = await conn.query<any>(
+          `UPDATE product_serials SET status = 'sold', sold_at = NOW(), updated_at = NOW()
+           WHERE id = ? AND status IN ('reserved', 'available')`, [ownReg.id]
+        );
+        if (!flip?.affectedRows) throw new ApprovalError(409, `Serial number ${serial} is no longer available. Sale stays pending.`);
+      }
+      if (deductProductId) {
+        const [upd] = await conn.query<any>(
+          `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
+           WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
+          [deductProductId, invoice.branch_id]
+        );
+        if (!upd?.affectedRows) {
+          throw new ApprovalError(409, `Insufficient stock for serial ${serial} at this branch. Sale stays pending.`);
+        }
+        await conn.query(
+          `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by)
+           VALUES (?, ?, 'sale', -1, 'other_house_sale', ?, ?, ?, ?)`,
+          [deductProductId, invoice.branch_id, line.id, Number(line.cost_price || 0), `Sold to partner house - SN: ${serial}`, reviewer.id]
+        );
+      }
+      if (source) touchedSources.set(source.id, source);
+    }
+    await conn.query(
+      `UPDATE other_house_sales SET status = 'completed', updated_at = NOW() WHERE id = ?`, [line.id]
+    );
+  }
+  const soldNow = new Set(allSerials.map(serialKey));
+  for (const source of touchedSources.values()) {
+    const created = new Date(source.created_at).getTime() || 0;
+    const remaining = expandSerialField(source.serial_number, Number(source.quantity || 1))
+      .filter((s) => !soldNow.has(serialKey(s)) && (soldAt.get(serialKey(s)) || 0) <= created);
+    if (!remaining.length) {
+      await conn.query(
+        `UPDATE other_house_purchases SET status = 'sold', updated_at = NOW() WHERE id = ? AND status = 'in_stock'`,
+        [source.id]
+      );
+    }
+  }
+  const initialPaid = Number(invoice.paid_amount || 0);
+  if (initialPaid > 0) {
+    const [existing] = await conn.query<any[]>(
+      `SELECT id FROM partner_house_payments WHERE invoice_id = ? LIMIT 1`, [invoiceId]
+    );
+    if (!existing?.length) {
+      await conn.query(
+        `INSERT INTO partner_house_payments (house_name, branch_id, type, sale_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
+         VALUES (?, ?, 'sale_collection', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        [
+          invoice.house_name, invoice.branch_id, lines[0].id, invoiceId, invoice.invoice_no,
+          lines.length > 1 ? `${lines[0].product_name} +${lines.length - 1} more items` : lines[0].product_name,
+          expandSerialField(lines[0].serial_number, Number(lines[0].quantity || 1))[0] || null,
+          initialPaid, invoice.payment_method || 'Cash', invoice.payment_reference || null,
+          payload.paymentNotes || null, payload.receivedByName || reviewer.name || 'Approver', reviewer.id,
+        ]
+      );
+    }
+  }
+  await conn.query(
+    `UPDATE partner_invoices SET approval_status = 'approved', approval_reviewed_by = ?,
+       approval_reviewed_at = NOW(), approval_note = ?, updated_at = NOW() WHERE id = ?`,
+    [reviewer.id, note || null, invoiceId]
+  );
+  return { invoice };
+}
+
+/**
+ * Approve a pending POS sale: re-validate stock/serials/other-house
+ * units, deduct once, flip serials, write payment, order becomes
+ * delivered+paid (only then it counts in sales reports).
+ */
+export async function applyPosSaleApproval(
+  conn: DbConnection,
+  orderId: number,
+  reviewer: { id: number; name?: string | null },
+  note?: string | null
+) {
+  const [orderRows] = await conn.query<any[]>(`SELECT * FROM orders WHERE id = ? FOR UPDATE`, [orderId]);
+  const order = orderRows?.[0];
+  if (!order || order.order_type !== 'pos') throw new ApprovalError(404, 'POS sale not found.');
+  if (order.approval_status !== 'pending') {
+    throw new ApprovalError(409, `This sale is already ${order.approval_status || 'approved'}.`);
+  }
+  const [items] = await conn.query<any[]>(
+    `SELECT * FROM order_items WHERE order_id = ? ORDER BY id FOR UPDATE`, [orderId]
+  );
+  if (!items?.length) throw new ApprovalError(409, 'This sale has no items.');
+  const payload = parseApprovalPayload(order.approval_payload);
+  const meta: any[] = Array.isArray(payload.items) ? payload.items : [];
+  const metaFor = (item: any, idx: number) =>
+    meta.find((m: any) => Number(m.orderItemId) === Number(item.id)) || meta[idx] || {};
+
+  const qtyByProduct = new Map<number, number>();
+  items.forEach((item: any, idx: number) => {
+    if (!metaFor(item, idx).isOtherHouse) {
+      qtyByProduct.set(Number(item.product_id), (qtyByProduct.get(Number(item.product_id)) || 0) + Number(item.quantity || 1));
+    }
+  });
+  for (const [pid, wanted] of qtyByProduct) {
+    const [upd] = await conn.query<any>(
+      `UPDATE inventory SET quantity = quantity - ?, updated_at = NOW()
+       WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= ?`,
+      [wanted, pid, order.branch_id, wanted]
+    );
+    if (!upd?.affectedRows) {
+      const name = items.find((i: any) => Number(i.product_id) === pid)?.product_name || `Product #${pid}`;
+      throw new ApprovalError(409, `Insufficient stock for "${name}" now. Sale stays pending.`);
+    }
+    const unitCost = Number(items.find((i: any) => Number(i.product_id) === pid)?.unit_cost || 0);
+    await conn.query(
+      `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
+       VALUES (?, ?, 'sale', ?, 'pos_order', ?, ?, ?, ?, NOW())`,
+      [pid, order.branch_id, -wanted, orderId, unitCost, `POS Sale #${order.order_number} (approved)`, reviewer.id]
+    );
+  }
+
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
+    const m = metaFor(item, idx);
+    if (m.isOtherHouse && m.ohId) {
+      const [ohRows] = await conn.query<any[]>(
+        `SELECT * FROM other_house_purchases WHERE id = ? FOR UPDATE`, [m.ohId]
+      );
+      const oh = ohRows?.[0];
+      if (!oh || oh.status !== 'in_stock') {
+        throw new ApprovalError(409, `Other-house item "${item.product_name}" is already sold or unavailable. Sale stays pending.`);
+      }
+      const countedQty = await purchaseInventoryCountedQty(conn, m.ohId);
+      if (countedQty > 0) {
+        const [upd] = await conn.query<any>(
+          `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
+           WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
+          [item.product_id, order.branch_id]
+        );
+        if (!upd?.affectedRows) throw new ApprovalError(409, `Insufficient stock for "${item.product_name}". Sale stays pending.`);
+        await conn.query(
+          `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
+           VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
+          [item.product_id, order.branch_id, orderId, Number(item.unit_cost || 0), `POS Sale #${order.order_number} (partner unit SN: ${item.serial_number})`, reviewer.id]
+        );
+      }
+    }
+    if (item.serial_number) {
+      const [flip] = await conn.query<any>(
+        `UPDATE product_serials SET status = 'sold', order_id = ?, order_item_id = ?, sold_at = NOW(), updated_at = NOW()
+         WHERE lower(serial_number) = lower(?) AND product_id = ? AND status IN ('available', 'reserved')`,
+        [orderId, item.id, item.serial_number, item.product_id]
+      );
+      if (!flip?.affectedRows && !m.isOtherHouse) {
+        throw new ApprovalError(409, `Serial "${item.serial_number}" is no longer available. Sale stays pending.`);
+      }
+      await markPartnerSerialsSold(conn, [item.serial_number]);
+    }
+  }
+
+  const [existingPay] = await conn.query<any[]>(
+    `SELECT id FROM payments WHERE order_id = ? LIMIT 1`, [orderId]
+  );
+  if (!existingPay?.length) {
+    await conn.query(
+      `INSERT INTO payments (order_id, payment_number, method, amount, status, transaction_ref, created_at)
+       VALUES (?, ?, ?, ?, 'completed', ?, NOW())`,
+      [orderId, payload.paymentNumber || `PAY-${order.order_number}`, order.payment_method,
+       Number(order.total_amount || 0), payload.transactionRef || `POS-TX-${order.order_number}`]
+    );
+  }
+  await conn.query(
+    `UPDATE orders SET order_status = 'delivered', payment_status = 'paid',
+       paid_amount = total_amount, due_amount = 0, approval_status = 'approved',
+       approval_reviewed_by = ?, approval_reviewed_at = NOW(), approval_note = ?, updated_at = NOW()
+     WHERE id = ?`,
+    [reviewer.id, note || null, orderId]
+  );
+  return { order };
+}

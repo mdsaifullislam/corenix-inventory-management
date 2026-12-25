@@ -549,6 +549,16 @@ export default function PosPage() {
         return;
       }
 
+      if (data.pendingApproval) {
+        showToast(data.message || 'Sale saved — waiting for Sales approval.', 'warning');
+        setCart([]);
+        setDiscountAmount(0);
+        setNotes('');
+        handleResetCustomer();
+        setIsConfirmModalOpen(false);
+        fetchProducts();
+        return;
+      }
       // Success! Show invoice receipt & clear cart
       setCompletedOrder(data.order);
       setCart([]);

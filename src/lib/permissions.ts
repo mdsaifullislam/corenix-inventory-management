@@ -41,9 +41,11 @@ export const MENU_ACCESS_GROUPS = {
   settings: ['/admin/settings'],
   finance: ['/admin/expenses', '/admin/reports'],
   inventory: ['/admin/inventory', '/admin/inventory/transfer', '/admin/branches'],
-  approvals: ['/admin/approvals/purchase', '/admin/approvals/transfer', '/admin/approvals'],
+  approvals: ['/admin/approvals/purchase', '/admin/approvals/transfer', '/admin/approvals/sales', '/admin/approvals/users', '/admin/approvals'],
   purchaseApprovals: ['/admin/approvals/purchase', '/admin/approvals'],
   transferApprovals: ['/admin/approvals/transfer', '/admin/approvals'],
+  salesApprovals: ['/admin/approvals/sales'],
+  usersApprovals: ['/admin/approvals/users'],
 } as const;
 
 export type MenuAccessGroup = keyof typeof MENU_ACCESS_GROUPS;

@@ -14,20 +14,38 @@ export type ApprovalKind =
   | 'partner_purchase'
   | 'purchase_order'
   | 'purchase_order_receive'
-  | 'stock_transfer';
+  | 'stock_transfer'
+  | 'pos_sale'
+  | 'partner_sale'
+  | 'new_user'
+  | 'edit_purchase'
+  | 'edit_sale'
+  | 'edit_transfer'
+  | 'edit_user';
 
-export type ApprovalSection = 'purchase' | 'transfer';
+export type ApprovalSection = 'purchase' | 'transfer' | 'sales' | 'users';
 
 export const APPROVAL_HREFS = {
   purchase: '/admin/approvals/purchase',
   transfer: '/admin/approvals/transfer',
-  /** Old combined menu; a stored tick here grants both sections. */
+  sales: '/admin/approvals/sales',
+  users: '/admin/approvals/users',
+  /** Old combined menu; a stored tick here grants purchase + transfer only. */
   legacy: '/admin/approvals',
 } as const;
 
 export function approvalSectionForKind(kind: ApprovalKind): ApprovalSection {
-  return kind === 'stock_transfer' ? 'transfer' : 'purchase';
+  if (kind === 'stock_transfer' || kind === 'edit_transfer') return 'transfer';
+  if (kind === 'pos_sale' || kind === 'partner_sale' || kind === 'edit_sale') return 'sales';
+  if (kind === 'new_user' || kind === 'edit_user') return 'users';
+  return 'purchase';
 }
+
+export const APPROVAL_KINDS: ApprovalKind[] = [
+  'partner_purchase', 'purchase_order', 'purchase_order_receive', 'stock_transfer',
+  'pos_sale', 'partner_sale', 'new_user',
+  'edit_purchase', 'edit_sale', 'edit_transfer', 'edit_user',
+];
 
 export interface ApprovalActor {
   id?: number;
@@ -81,9 +99,10 @@ export function canApproveSection(
   if (!user) return false;
   if (isApprovalExemptAdmin(user)) return true;
   const access = parseAccess(user.menu_access);
-  return Boolean(
-    access && (access.includes(APPROVAL_HREFS[section]) || access.includes(APPROVAL_HREFS.legacy))
-  );
+  if (!access) return false;
+  if (access.includes(APPROVAL_HREFS[section])) return true;
+  // Legacy combined tick predates Sales/Users sections: purchase+transfer only.
+  return (section === 'purchase' || section === 'transfer') && access.includes(APPROVAL_HREFS.legacy);
 }
 
 /**
@@ -95,7 +114,7 @@ export function canApproveRequests(
   section?: ApprovalSection
 ): boolean {
   if (section) return canApproveSection(user, section);
-  return canApproveSection(user, 'purchase') || canApproveSection(user, 'transfer');
+  return (['purchase', 'transfer', 'sales', 'users'] as ApprovalSection[]).some((s) => canApproveSection(user, s));
 }
 
 /** Non-admin purchase/transfer must wait for approval. */
@@ -110,7 +129,8 @@ export function canReviewRequest(
   sectionOrKind?: ApprovalSection | ApprovalKind
 ): boolean {
   const section =
-    sectionOrKind === 'purchase' || sectionOrKind === 'transfer'
+    sectionOrKind === 'purchase' || sectionOrKind === 'transfer' ||
+    sectionOrKind === 'sales' || sectionOrKind === 'users'
       ? sectionOrKind
       : sectionOrKind
         ? approvalSectionForKind(sectionOrKind)

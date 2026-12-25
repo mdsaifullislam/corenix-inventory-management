@@ -7,6 +7,7 @@ import {
   expandSerialField, validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock,
   PartnerStockError, PartnerPaymentError,
 } from '@/lib/partner-invoices';
+import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
 export const dynamic = 'force-dynamic';
@@ -254,6 +255,10 @@ export async function POST(req: NextRequest) {
     const initialPaid = isLend ? Math.min(paidInput, invoiceTotal) : invoiceTotal;
 
     await ensurePartnerInvoiceTables();
+    await ensureApprovalSchema();
+    // Non-admin sell-to-house waits for Sales approval: invoice + lines
+    // saved pending, no serial flip / inventory deduct / ledger entry.
+    const pendingApproval = needsApproval(user);
     const result = await withTransaction(async (conn) => {
       // Serialise stock mutations; a double-submit then finds its serials
       // already sold and is rejected instead of selling them twice.
@@ -368,8 +373,8 @@ export async function POST(req: NextRequest) {
 
       const invoiceNo = await nextSaleInvoiceNo();
       const [headerResult] = await conn.query<any>(
-        `INSERT INTO partner_invoices (invoice_no, type, house_name, house_contact, house_phone, house_address, branch_id, total_amount, paid_amount, due_amount, is_lend, payment_status, payment_method, payment_reference, notes, created_by)
-         VALUES (?, 'sale', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO partner_invoices (invoice_no, type, house_name, house_contact, house_phone, house_address, branch_id, total_amount, paid_amount, due_amount, is_lend, payment_status, payment_method, payment_reference, notes, created_by, approval_status, approval_kind, approval_requested_by, approval_payload)
+         VALUES (?, 'sale', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           invoiceNo, canonicalHouse,
           body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
@@ -378,6 +383,10 @@ export async function POST(req: NextRequest) {
           initialPaid > 0 ? (body.paymentMethod || 'Cash') : null,
           body.paymentReference?.trim() || null,
           body.notes?.trim() || null, user.id,
+          pendingApproval ? 'pending' : 'approved',
+          pendingApproval ? 'partner_sale' : null,
+          pendingApproval ? user.id : null,
+          pendingApproval ? JSON.stringify({ paymentNotes: body.paymentNotes?.trim() || null, receivedByName: body.receivedByName?.trim() || null }) : null,
         ]
       );
       const invoiceId = headerResult?.insertId;
@@ -403,7 +412,7 @@ export async function POST(req: NextRequest) {
             is_lend, payment_status, paid_amount, due_amount,
             payment_method, payment_reference, paid_at, received_by_name, payment_notes,
             status, notes, created_by
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             lineInvoiceNo, invoiceId, canonicalHouse,
             body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
@@ -415,6 +424,7 @@ export async function POST(req: NextRequest) {
             linePaid > 0 ? new Date() : null,
             body.receivedByName?.trim() || user.name || 'Manager',
             body.paymentNotes?.trim() || null,
+            pendingApproval ? 'pending_approval' : 'completed',
             body.notes?.trim() || null, user.id,
           ]
         );
@@ -424,7 +434,7 @@ export async function POST(req: NextRequest) {
         const saleLineId = insertResult.insertId;
         insertedIds.push(saleLineId);
 
-        for (const unit of unitsByItem[idx]) {
+        for (const unit of pendingApproval ? [] : unitsByItem[idx]) {
           if (unit.registryRow) {
             const [flip] = await conn.query<any>(
               `UPDATE product_serials SET status = 'sold', sold_at = NOW(), updated_at = NOW()
@@ -446,7 +456,7 @@ export async function POST(req: NextRequest) {
       // goes; partial sales keep it 'in_stock' with the picker offering
       // just the units left.
       const soldInThisSale = new Set<string>(allSerials.map(serialKey));
-      for (const source of touchedSources.values()) {
+      for (const source of pendingApproval ? [] : touchedSources.values()) {
         const sourceCreated = new Date(source.created_at).getTime() || 0;
         const remaining = expandSerialField(source.serial_number, Number(source.quantity || 1))
           .filter((s) => !soldInThisSale.has(serialKey(s)) && (alreadySoldAt.get(serialKey(s)) || 0) <= sourceCreated);
@@ -458,7 +468,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (initialPaid > 0) {
+      if (initialPaid > 0 && !pendingApproval) {
         await conn.query(
           `INSERT INTO partner_house_payments (house_name, branch_id, type, sale_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
            VALUES (?, ?, 'sale_collection', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
@@ -474,10 +484,21 @@ export async function POST(req: NextRequest) {
       return { invoiceId, invoiceNo, canonicalHouse };
     });
 
-    await logAudit({ module: 'purchases', action: 'other_house_sale_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalAmount: invoiceTotal } });
+    if (pendingApproval) {
+      await logApprovalEvent(null, {
+        kind: 'partner_sale', recordId: result.invoiceId, reference: result.invoiceNo,
+        action: 'requested', actorId: user.id, actorName: user.name,
+        note: `Sell to ${result.canonicalHouse}`,
+      });
+    }
+    await logAudit({ module: 'purchases', action: pendingApproval ? 'other_house_sale_approval_requested' : 'other_house_sale_created', recordId: result.invoiceId, newData: { invoiceNo: result.invoiceNo, houseName: result.canonicalHouse, items: items.length, totalAmount: invoiceTotal, summary: `${pendingApproval ? 'Sale waiting approval' : 'Sold'} ${items.map((it: any) => `${it.productName} ×${it.quantity}`).join(', ')} to ${result.canonicalHouse} (${result.invoiceNo})` } });
     return NextResponse.json({
       success: true,
-      message: items.length > 1 ? `Sale invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Sale recorded successfully',
+      pendingApproval,
+      approvalStatus: pendingApproval ? 'pending' : 'approved',
+      message: pendingApproval
+        ? `Sale ${result.invoiceNo} saved — waiting for Sales approval. Stock and ledger update after approval.`
+        : items.length > 1 ? `Sale invoice ${result.invoiceNo} recorded with ${items.length} products` : 'Sale recorded successfully',
       id: result.invoiceId, invoiceNo: result.invoiceNo,
     });
   } catch (error: any) {

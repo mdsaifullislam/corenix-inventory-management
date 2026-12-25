@@ -86,6 +86,8 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Approvals', href: '/admin/approvals', icon: CheckSquare },
   { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, indent: true },
   { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, indent: true },
+  { label: 'Sales Approvals', href: '/admin/approvals/sales', icon: CheckSquare, indent: true },
+  { label: 'Users Approvals', href: '/admin/approvals/users', icon: Users, indent: true },
   { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw },
   { label: 'Enterprise Audit Trail', href: '/admin/activity-log', icon: FileText, superAdminOnly: true },
 ];

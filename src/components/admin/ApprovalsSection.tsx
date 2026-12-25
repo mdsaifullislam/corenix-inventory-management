@@ -7,7 +7,7 @@ const fmtDate = (v: any) => (v ? new Date(v).toLocaleString() : '—');
 const fmtMoney = (v: any) => (v == null ? '—' : `৳${Number(v).toLocaleString('en-IN')}`);
 const label = (v: any) => String(v || '').replaceAll('_', ' ');
 
-export type ApprovalsSectionKind = 'purchase' | 'transfer' | 'all';
+export type ApprovalsSectionKind = 'purchase' | 'transfer' | 'sales' | 'users' | 'all';
 
 const SECTION_META: Record<ApprovalsSectionKind, { title: string; tick: string; empty: string }> = {
   purchase: {
@@ -19,6 +19,16 @@ const SECTION_META: Record<ApprovalsSectionKind, { title: string; tick: string; 
     title: 'Transfer Approvals',
     tick: 'Approvals → Transfer Approvals',
     empty: 'No transfer is waiting for approval.',
+  },
+  sales: {
+    title: 'Sales Approvals',
+    tick: 'Approvals → Sales Approvals',
+    empty: 'No sale is waiting for approval.',
+  },
+  users: {
+    title: 'Users Approvals',
+    tick: 'Approvals → Users Approvals',
+    empty: 'No new user is waiting for approval.',
   },
   all: {
     title: 'Approvals',
@@ -104,7 +114,7 @@ export default function ApprovalsSection({ section = 'all' }: { section?: Approv
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <h1 className="text-lg font-bold text-slate-900 dark:text-white">{meta.title}</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {pending.length} waiting{section !== 'transfer' ? ` · ${counts.pending} operator pending · ${counts.approved} approved · ${counts.rejected} rejected` : ''}
+          {pending.length} waiting{section === 'purchase' || section === 'all' ? ` · ${counts.pending} operator pending · ${counts.approved} approved · ${counts.rejected} rejected` : ''}
           <span className="hidden lg:inline"> · Stock moves only after approval. Approvers: Users &amp; Staff RBAC → Role → Menu Access (tick {meta.tick}).</span>
         </p>
         <button onClick={fetchRequests} className="ml-auto flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800">
@@ -145,6 +155,7 @@ export default function ApprovalsSection({ section = 'all' }: { section?: Approv
                           <div key={i} className="leading-snug">
                             {l.name} <span className="text-slate-500">×{l.quantity}</span>
                             {l.serials && <span className="block text-[11px] text-slate-400">{l.serials}</span>}
+                            {l.detail && <span className="block text-[11px] text-slate-500">{l.detail}</span>}
                           </div>
                         ))}
                       </td>
@@ -202,7 +213,7 @@ export default function ApprovalsSection({ section = 'all' }: { section?: Approv
         )}
 
         {/* Legacy operator change requests — under Purchase Approvals */}
-        {section !== 'transfer' && (
+        {(section === 'purchase' || section === 'all') && (
         <section>
           <div className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">Operator change requests</h2>

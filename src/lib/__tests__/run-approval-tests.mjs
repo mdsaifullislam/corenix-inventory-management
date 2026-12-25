@@ -104,6 +104,23 @@ check('legacy combined Approvals tick grants both sections', () => {
   assert.equal(canApproveSection(approver, 'transfer'), true);
 });
 
+const salesApprover = { id: 10, role_slug: 'sales-lead', menu_access: JSON.stringify(['/admin/approvals/sales']) };
+const usersApprover = { id: 11, role_slug: 'hr-lead', menu_access: ['/admin/approvals/users'] };
+
+check('sales/users sections: tick grants only its own, legacy tick does not', () => {
+  assert.equal(canApproveSection(salesApprover, 'sales'), true);
+  assert.equal(canApproveSection(salesApprover, 'users'), false);
+  assert.equal(canApproveSection(salesApprover, 'purchase'), false);
+  assert.equal(canApproveSection(usersApprover, 'users'), true);
+  assert.equal(canApproveSection(usersApprover, 'sales'), false);
+  // Legacy combined tick = purchase + transfer only (predates sales/users).
+  assert.equal(canApproveSection(approver, 'sales'), false);
+  assert.equal(canApproveSection(approver, 'users'), false);
+  assert.equal(canApproveSection(admin, 'sales'), true);
+  assert.equal(canApproveSection(admin, 'users'), true);
+  assert.equal(canApproveRequests(salesApprover), true);
+});
+
 check('kind maps to section; review respects section + own request', () => {
   assert.equal(approvalSectionForKind('partner_purchase'), 'purchase');
   assert.equal(approvalSectionForKind('purchase_order'), 'purchase');
@@ -113,6 +130,17 @@ check('kind maps to section; review respects section + own request', () => {
   assert.equal(canReviewRequest(purchaseApprover, manager.id, 'stock_transfer'), false);
   assert.equal(canReviewRequest(transferApprover, manager.id, 'stock_transfer'), true);
   assert.equal(canReviewRequest(transferApprover, transferApprover.id, 'stock_transfer'), false);
+  assert.equal(approvalSectionForKind('pos_sale'), 'sales');
+  assert.equal(approvalSectionForKind('partner_sale'), 'sales');
+  assert.equal(approvalSectionForKind('edit_sale'), 'sales');
+  assert.equal(approvalSectionForKind('new_user'), 'users');
+  assert.equal(approvalSectionForKind('edit_user'), 'users');
+  assert.equal(approvalSectionForKind('edit_purchase'), 'purchase');
+  assert.equal(approvalSectionForKind('edit_transfer'), 'transfer');
+  assert.equal(canReviewRequest(salesApprover, manager.id, 'pos_sale'), true);
+  assert.equal(canReviewRequest(salesApprover, salesApprover.id, 'partner_sale'), false);
+  assert.equal(canReviewRequest(usersApprover, manager.id, 'new_user'), true);
+  assert.equal(canReviewRequest(purchaseApprover, manager.id, 'pos_sale'), false);
 });
 
 console.log(`\n${passed}/${passed} approval tests passed`);

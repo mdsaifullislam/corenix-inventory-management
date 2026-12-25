@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { ADMIN_MENU, ALL_MENU_HREFS, menuSubtreeHrefs, type AdminMenuItem } from '@/components/layout/menu';
 import { expandMenuAccess, parseMenuAccess, subtreeCheckState, toggleMenuSubtree } from '@/lib/menu-access-shared';
+import EditRecordModal from '@/components/admin/EditRecordModal';
+import { showToast } from '@/components/Toast';
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -28,6 +30,7 @@ export default function AdminUsersPage() {
   const [activeTab, setActiveTab] = useState<'staff' | 'roles'>('staff');
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editUserId, setEditUserId] = useState<number | null>(null);
 
   // Add Role Modal states
   const [isAddRoleModalOpen, setIsAddRoleModalOpen] = useState(false);
@@ -221,6 +224,7 @@ export default function AdminUsersPage() {
         return;
       }
 
+      showToast(data.message || 'Staff user created successfully', data.pendingApproval ? 'warning' : 'success');
       setName('');
       setEmail('');
       setPhone('');
@@ -453,6 +457,8 @@ export default function AdminUsersPage() {
                                 : 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950 dark:text-rose-300'
                             }`}
                           >
+                            <option value="pending_approval">Pending approval</option>
+                            <option value="rejected">Rejected</option>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
                             <option value="suspended">Suspended</option>
@@ -472,6 +478,12 @@ export default function AdminUsersPage() {
 
                       <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {new Date(u.created_at).toLocaleDateString()}
+                        {canManageUsersUser && (
+                          <button onClick={() => setEditUserId(u.id)} title="Edit user (non-admin edit needs approval)"
+                            className="ml-2 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800">
+                            Edit
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -838,6 +850,18 @@ export default function AdminUsersPage() {
             </form>
           </div>
         </div>
+      )}
+      {editUserId && (
+        <EditRecordModal
+          kind="edit_user"
+          recordId={editUserId}
+          options={{
+            roleId: roles.map((r: any) => ({ value: r.id, label: r.name })),
+            branchId: branches.map((b: any) => ({ value: b.id, label: b.name })),
+          }}
+          onClose={() => setEditUserId(null)}
+          onSaved={fetchUsers}
+        />
       )}
     </div>
   );

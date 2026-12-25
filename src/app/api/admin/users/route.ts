@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin, canManageUsers } from '@/lib/auth';
+import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
 export async function GET() {
   try {
@@ -77,22 +78,47 @@ export async function POST(req: NextRequest) {
 
     const passwordHash = await bcrypt.hash(password, 10);
 
+    // Non-admin adding a user waits for Users approval: account saved
+    // pending_approval (login requires status='active', so it cannot
+    // sign in) until an approver approves. Admin creates active as before.
+    await ensureApprovalSchema();
+    const pendingApproval = needsApproval(currentUser);
     const result = await query<any>(
-      `INSERT INTO users (name, email, phone, password_hash, role_id, branch_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'active')`,
-      [name.trim(), cleanEmail, phone ? phone.trim() : null, passwordHash, roleId, branchId || null]
+      `INSERT INTO users (name, email, phone, password_hash, role_id, branch_id, status,
+         approval_status, approval_kind, approval_requested_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [name.trim(), cleanEmail, phone ? phone.trim() : null, passwordHash, roleId, branchId || null,
+       pendingApproval ? 'pending_approval' : 'active',
+       pendingApproval ? 'pending' : 'approved',
+       pendingApproval ? 'new_user' : null,
+       pendingApproval ? currentUser.id : null]
     );
 
     const newId = (result as any).insertId;
+    if (pendingApproval) {
+      await logApprovalEvent(null, {
+        kind: 'new_user', recordId: newId, reference: cleanEmail,
+        action: 'requested', actorId: currentUser.id, actorName: currentUser.name,
+        note: `New user ${name.trim()}`,
+      });
+    }
 
     await logAudit({
       module: 'users',
-      action: 'create_staff_user',
+      action: pendingApproval ? 'create_staff_user_approval_requested' : 'create_staff_user',
       recordId: newId,
       newData: { name, email: cleanEmail, roleId, branchId },
     });
 
-    return NextResponse.json({ success: true, message: 'Staff user created successfully', userId: newId });
+    return NextResponse.json({
+      success: true,
+      pendingApproval,
+      approvalStatus: pendingApproval ? 'pending' : 'approved',
+      message: pendingApproval
+        ? 'User saved — waiting for Users approval. They can log in after approval.'
+        : 'Staff user created successfully',
+      userId: newId,
+    });
   } catch (error: any) {
     console.error('Create user error:', error);
     return NextResponse.json({ success: false, error: 'Failed to create user' }, { status: 500 });
@@ -129,6 +155,13 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    const targetRow = await queryOne<any>(`SELECT approval_status FROM users WHERE id = ?`, [id]).catch(() => null);
+    if (targetRow?.approval_status === 'pending' && status === 'active') {
+      return NextResponse.json(
+        { success: false, error: 'This user is waiting for Users approval — approve them in Admin → Approvals → Users Approvals.' },
+        { status: 409 }
+      );
+    }
     await query(`UPDATE users SET status = ? WHERE id = ?`, [status, id]);
     await logAudit({ module: 'users', action: 'update_user_status', recordId: id, newData: { status } });
 

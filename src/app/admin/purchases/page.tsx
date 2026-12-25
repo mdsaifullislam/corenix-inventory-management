@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Plus, Search, X, Printer, Eye, Trash2, RefreshCw,
+  Plus, Search, X, Printer, Eye, Trash2, RefreshCw, Pencil,
   Scale, Truck, CheckCircle2,
 } from 'lucide-react';
 import { showToast, confirmDialog } from '@/components/Toast';
@@ -10,6 +10,7 @@ import { useSiteName } from '@/components/SiteNameProvider';
 import { canManagePurchases, canPurchaseProducts } from '@/lib/permissions';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { useProductSearch } from '@/components/admin/useProductSearch';
+import EditRecordModal from '@/components/admin/EditRecordModal';
 
 // ---------------------------------------------------------------------------
 // Purchases & Procurement — rebuilt on the invoice-header model.
@@ -128,6 +129,7 @@ export default function PurchasesPage() {
   const [formMode, setFormMode] = useState<'purchase' | 'sale' | null>(null);
   const [formHouse, setFormHouse] = useState('');
   const [payFor, setPayFor] = useState<Invoice | null>(null);
+  const [editFor, setEditFor] = useState<Invoice | null>(null);
   const [housePayFor, setHousePayFor] = useState<{ name: string; payable: number; receivable: number } | null>(null);
   const [viewInvoice, setViewInvoice] = useState<{ invoice: Invoice; lines: Line[]; payments: Payment[] } | null>(null);
   const [houseForm, setHouseForm] = useState(false);
@@ -367,6 +369,7 @@ export default function PurchasesPage() {
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         <button onClick={() => openInvoice(inv)} title="View invoice" className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Eye size={16} /></button>
+                        <button onClick={() => setEditFor(inv)} title={`Edit ${inv.type} (non-admin edit needs approval)`} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Pencil size={16} /></button>
                         {Number(inv.due_amount) > 0 && canManage && (!inv.approval_status || inv.approval_status === 'approved') && (
                           <button onClick={() => setPayFor(inv)} title={inv.type === 'purchase' ? 'Settle payment' : 'Collect payment'}
                             className="px-2 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold">
@@ -584,6 +587,18 @@ export default function PurchasesPage() {
           onPay={() => { setPayFor(viewInvoice.invoice); }}
           onDelete={() => deleteInvoice(viewInvoice.invoice)}
           onPrint={() => doPrint({ kind: 'invoice', ...viewInvoice })}
+        />
+      )}
+{editFor && (
+        <EditRecordModal
+          kind={editFor.type === 'purchase' ? 'edit_purchase' : 'edit_sale'}
+          recordId={editFor.id}
+          options={{
+            branchId: branches.map((b: any) => ({ value: b.id, label: b.name })),
+            houseName: houses.map((h) => ({ value: h.name, label: h.name })),
+          }}
+          onClose={() => setEditFor(null)}
+          onSaved={loadAll}
         />
       )}
       {payFor && (

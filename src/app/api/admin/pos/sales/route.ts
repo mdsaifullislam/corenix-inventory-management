@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
+import { ensureApprovalSchema } from '@/lib/approvals';
 
 const likePattern = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -15,6 +16,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Forbidden: your role has no POS menu access.' }, { status: 403 });
     }
 
+    await ensureApprovalSchema();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('q')?.trim() || '';
     const requestedBranchId = searchParams.get('branchId') ? Number(searchParams.get('branchId')) : null;
@@ -38,6 +40,7 @@ export async function GET(req: NextRequest) {
         o.order_type,
         o.order_status,
         o.payment_status,
+        o.approval_status,
         o.payment_method,
         o.subtotal,
         o.discount_amount,

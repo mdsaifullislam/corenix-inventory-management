@@ -8,6 +8,7 @@ import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { expandSerialField, markPartnerSerialsSold, purchaseInventoryCountedQty } from '@/lib/partner-invoices';
 import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
+import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
 /**
  * POS counter sale.
@@ -184,6 +185,7 @@ async function receiptFromDb(orderNumber: string) {
     grandTotal: Number(order.total_amount),
     paymentMethod: order.payment_method,
     paymentStatus: order.payment_status,
+    approvalStatus: order.approval_status || 'approved',
     warrantyPolicy: '1-3 Years Official Brand Warranty on Hardware components as indicated on invoice lines.',
     returnPolicy: 'Physical goods once sold can be claimed for warranty or RMA within 7 days with original invoice & serial numbers intact.',
   };
@@ -250,6 +252,10 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureSpecialPriceTable();
+    // Non-admin sale waits for Sales approval: invoice saved pending,
+    // stock/serials/payment move only on approval. Admin sells as before.
+    const pendingApproval = needsApproval(user);
+    await ensureApprovalSchema();
 
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const idemSuffix =
@@ -577,16 +583,25 @@ export async function POST(req: NextRequest) {
           }
 
           // --- Order + payment ---
+          // Approval columns are ensured above for every sale, so one
+          // insert shape serves admin (delivered/paid/approved) and
+          // non-admin (pending_approval/pending, paid 0, due = total).
           const [orderRes] = await conn.query<any>(
             `INSERT INTO orders (
               order_number, customer_id, branch_id, order_type, order_status,
               payment_status, payment_method, subtotal, discount_amount, tax_amount,
               total_amount, paid_amount, due_amount, cogs_total, gross_profit,
-              shipping_address_json, notes, created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, 'pos', 'delivered', 'paid', ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, NOW(), NOW())`,
+              shipping_address_json, notes, created_by, created_at, updated_at,
+              approval_status, approval_kind, approval_requested_by, approval_payload
+            ) VALUES (?, ?, ?, 'pos', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?, ?, ?, ?)`,
             [
-              orderNumber, customerId, branchId, paymentMethod,
-              subtotal, discount, cleanTax, grandTotal, grandTotal,
+              orderNumber, customerId, branchId,
+              pendingApproval ? 'pending_approval' : 'delivered',
+              pendingApproval ? 'pending' : 'paid',
+              paymentMethod,
+              subtotal, discount, cleanTax, grandTotal,
+              pendingApproval ? 0 : grandTotal,
+              pendingApproval ? grandTotal : 0,
               cogsTotal, grossProfit,
               JSON.stringify({
                 full_name: cleanName,
@@ -598,15 +613,27 @@ export async function POST(req: NextRequest) {
               }),
               String(notes || '').trim() || 'POS Retail Counter Sale',
               user.id,
+              pendingApproval ? 'pending' : 'approved',
+              pendingApproval ? 'pos_sale' : null,
+              pendingApproval ? user.id : null,
+              pendingApproval ? JSON.stringify({
+                paymentNumber, transactionRef: `POS-TX-${suffix}`,
+                items: validatedItems.map((i: any) => ({
+                  isOtherHouse: i.isOtherHouse, ohId: i.ohId, serialId: i.serialId || null,
+                  productId: i.productId, serialNumber: i.serialNumber, quantity: i.quantity,
+                })),
+              }) : null,
             ]
           );
           const orderId = orderRes.insertId;
 
-          await conn.query(
-            `INSERT INTO payments (order_id, payment_number, method, amount, status, transaction_ref, created_at)
-             VALUES (?, ?, ?, ?, 'completed', ?, NOW())`,
-            [orderId, paymentNumber, paymentMethod, grandTotal, `POS-TX-${suffix}`]
-          );
+          if (!pendingApproval) {
+            await conn.query(
+              `INSERT INTO payments (order_id, payment_number, method, amount, status, transaction_ref, created_at)
+               VALUES (?, ?, ?, ?, 'completed', ?, NOW())`,
+              [orderId, paymentNumber, paymentMethod, grandTotal, `POS-TX-${suffix}`]
+            );
+          }
 
           // --- Lines, stock, serials, other-house status ---
           const savedItems: any[] = [];
@@ -632,7 +659,9 @@ export async function POST(req: NextRequest) {
             const orderItemId = itemRes.insertId;
             savedItems.push({ ...item, id: orderItemId, orderId });
 
-            if (item.isOtherHouse) {
+            if (pendingApproval) {
+              // Stock/serials move only on Sales approval.
+            } else if (item.isOtherHouse) {
               // Inventory-counted line sold via a stale other-house cart:
               // deduct branch inventory + flip the serial, exactly once,
               // same as a regular sale. Not-counted lines: status only.
@@ -685,7 +714,7 @@ export async function POST(req: NextRequest) {
           }
 
           // One guarded decrement per product, aggregated quantity.
-          for (const pid of productIds) {
+          for (const pid of pendingApproval ? [] : productIds) {
             const wanted = qtyByProduct.get(pid)!;
             const [upd] = await conn.query<any>(
               `UPDATE inventory SET quantity = quantity - ?, updated_at = NOW()
@@ -732,12 +761,19 @@ export async function POST(req: NextRequest) {
     if (!result) throw lastError || new Error('Failed to process POS sale');
 
     const timestamp = new Date();
+    if (pendingApproval) {
+      await logApprovalEvent(null, {
+        kind: 'pos_sale', recordId: result.orderId, reference: result.orderNumber,
+        action: 'requested', actorId: user.id, actorName: user.name,
+        note: `POS sale at ${branch.name}`,
+      });
+    }
     await logAudit({
       userId: user.id,
       userName: user.name,
       roleName: user.role_name || 'Staff',
       module: 'pos',
-      action: 'create_pos_sale',
+      action: pendingApproval ? 'pos_sale_approval_requested' : 'create_pos_sale',
       recordId: result.orderId,
       newData: {
         orderNumber: result.orderNumber,
@@ -756,7 +792,11 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'POS Counter sale completed successfully.',
+      pendingApproval,
+      approvalStatus: pendingApproval ? 'pending' : 'approved',
+      message: pendingApproval
+        ? `Sale ${result.orderNumber} saved — waiting for Sales approval. Stock will deduct after approval.`
+        : 'POS Counter sale completed successfully.',
       order: {
         id: result.orderId,
         orderNumber: result.orderNumber,
@@ -771,7 +811,8 @@ export async function POST(req: NextRequest) {
         tax: cleanTax,
         grandTotal: result.grandTotal,
         paymentMethod,
-        paymentStatus: 'paid',
+        paymentStatus: pendingApproval ? 'pending' : 'paid',
+        approvalStatus: pendingApproval ? 'pending' : 'approved',
         warrantyPolicy: '1-3 Years Official Brand Warranty on Hardware components as indicated on invoice lines.',
         returnPolicy: 'Physical goods once sold can be claimed for warranty or RMA within 7 days with original invoice & serial numbers intact.',
       },
