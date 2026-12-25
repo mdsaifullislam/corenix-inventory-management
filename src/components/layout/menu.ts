@@ -107,7 +107,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
         icon: Warehouse,
         children: [
           { label: 'Inventory', href: '/admin/inventory', keywords: 'stock quantity serial barcode warehouse branch available sold' },
-          { label: 'Stock Transfer', href: '/admin/inventory/transfer', icon: ArrowRightLeft, keywords: 'challan transfer dispatch receive branch serial delivery note' },
+          { label: 'Stock Transfer', href: '/admin/inventory/transfer', icon: ArrowRightLeft, keywords: 'challan transfer dispatch receive branch serial delivery note edit' },
           { label: 'Branches & Locations', href: '/admin/branches', icon: Building2, keywords: 'branch shop warehouse outlet location' },
         ],
       },
@@ -120,7 +120,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
         icon: Truck,
         purchaseAccess: true,
         children: [
-          { label: 'Purchases', href: '/admin/purchases', keywords: 'purchase buy invoice ledger house due payment', purchaseAccess: true },
+          { label: 'Purchases', href: '/admin/purchases', keywords: 'purchase buy invoice ledger house due payment edit', purchaseAccess: true },
           { label: 'Other House & Lend', href: '/admin/purchases/other-house', icon: Store, keywords: 'house ledger lend due payable receivable sell to house purchase invoice payment collection', purchaseAccess: true },
           { label: 'Suppliers Management', href: '/admin/suppliers', icon: Building2, keywords: 'supplier distributor vendor', purchaseManageOnly: true },
         ],
@@ -130,10 +130,10 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
   {
     label: 'Sales',
     items: [
-      { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart, keywords: 'order invoice customer sale online pos receipt print' },
+      { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart, keywords: 'order invoice customer sale online pos receipt print edit' },
       { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket, keywords: 'abandoned cart guest checkout not bought' },
       { label: 'Product Views', href: '/admin/product-views', icon: Eye, keywords: 'views visited traffic popular seen' },
-      { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt, keywords: 'pos counter sale invoice receipt customer serial checkout' },
+      { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt, keywords: 'pos counter sale invoice receipt customer serial checkout edit' },
       { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning, keywords: 'complaint customer issue' },
       { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench, keywords: 'rma warranty service repair received return' },
       { label: 'Expenses & Finance', href: '/admin/expenses', icon: DollarSign, keywords: 'expense finance cost money', financeAccess: true },
@@ -187,17 +187,17 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
   {
     label: 'System',
     items: [
-      { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login', hrOrAdminOnly: true },
+      { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, keywords: 'user staff role permission login edit', hrOrAdminOnly: true },
       {
         label: 'Approvals',
         icon: CheckSquare,
         keywords: 'approval approve pending purchase transfer sales users',
         approverOnly: true,
         children: [
-          { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order', approverOnly: true },
-          { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move', approverOnly: true },
-          { label: 'Sales Approvals', href: '/admin/approvals/sales', icon: CheckSquare, keywords: 'approval approve sales pos sell house pending', approverOnly: true },
-          { label: 'Users Approvals', href: '/admin/approvals/users', icon: Users, keywords: 'approval approve new user staff pending', approverOnly: true },
+          { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order edit', approverOnly: true },
+          { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move edit', approverOnly: true },
+          { label: 'Sales Approvals', href: '/admin/approvals/sales', icon: CheckSquare, keywords: 'approval approve sales pos sell house pending edit', approverOnly: true },
+          { label: 'Users Approvals', href: '/admin/approvals/users', icon: Users, keywords: 'approval approve new user staff pending edit', approverOnly: true },
         ],
       },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },
