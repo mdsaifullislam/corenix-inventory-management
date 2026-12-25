@@ -592,13 +592,26 @@ export default function PosPage() {
     }
   }, [activeTab, selectedBranchId, historySearch, historyDateFilter]);
 
-  // Filter Products by Category
+  // Filter Products by Category. Keep available branch stock first
+  // (highest stock first) in every category/search result.
   const filteredProducts = useMemo(() => {
-    if (selectedCategoryFilter === 'all') return products;
-    if (selectedCategoryFilter === 'pc_builder') return products.filter((p) => p.is_pc_builder);
-    if (selectedCategoryFilter === 'other_house') return products.filter((p) => p.is_other_house);
-    if (selectedCategoryFilter === 'serialized') return products.filter((p) => p.is_serialized);
-    return products.filter((p) => p.pc_builder_component === selectedCategoryFilter);
+    const filtered =
+      selectedCategoryFilter === 'all'
+        ? products
+        : selectedCategoryFilter === 'pc_builder'
+          ? products.filter((p) => p.is_pc_builder)
+          : selectedCategoryFilter === 'other_house'
+            ? products.filter((p) => p.is_other_house)
+            : selectedCategoryFilter === 'serialized'
+              ? products.filter((p) => p.is_serialized)
+              : products.filter((p) => p.pc_builder_component === selectedCategoryFilter);
+
+    return [...filtered].sort(
+      (a, b) =>
+        b.stock_quantity - a.stock_quantity ||
+        Number(Boolean(b.is_pc_builder)) - Number(Boolean(a.is_pc_builder)) ||
+        a.name.localeCompare(b.name)
+    );
   }, [products, selectedCategoryFilter]);
 
   const activeBranchObj = branches.find((b) => b.id === selectedBranchId) || branches[0];

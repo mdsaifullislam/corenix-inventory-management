@@ -52,7 +52,15 @@ export async function GET(req: NextRequest) {
         COALESCE(inv.reserved_qty, 0) as reserved_quantity,
         (SELECT image_url FROM product_images WHERE product_id = p.id ORDER BY is_primary DESC, id ASC LIMIT 1) as primary_image
       FROM products p
-      LEFT JOIN inventory inv ON p.id = inv.product_id AND inv.branch_id = ?
+      LEFT JOIN (
+        SELECT
+          product_id,
+          SUM(quantity) AS quantity,
+          SUM(COALESCE(reserved_qty, 0)) AS reserved_qty
+        FROM inventory
+        WHERE branch_id = ?
+        GROUP BY product_id
+      ) inv ON p.id = inv.product_id
       ${LIVE_SPECIAL_PRICE_JOIN}
       WHERE p.status = 'published'
     `;
@@ -74,7 +82,17 @@ export async function GET(req: NextRequest) {
       productParams.push(wild, wild, wild, wild, branchId, wild);
     }
 
-    productSql += ` ORDER BY p.is_pc_builder DESC, p.name ASC LIMIT 80`;
+    // Available at the selected branch first, highest available stock
+    // first; out-of-stock products follow. Ordering happens before LIMIT
+    // so available products are not crowded out of the POS grid/search.
+    productSql += `
+      ORDER BY
+        GREATEST(COALESCE(inv.quantity, 0) - COALESCE(inv.reserved_qty, 0), 0) DESC,
+        p.is_pc_builder DESC,
+        p.name ASC,
+        p.id ASC
+      LIMIT 80
+    `;
 
     const regularProducts = await query<any[]>(productSql, productParams);
 
@@ -197,10 +215,20 @@ export async function GET(req: NextRequest) {
       primary_image: 'https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=200&q=80',
     }));
 
+    // Other-house units are available stock too, so merge them into the
+    // same available-first/stock-descending order instead of appending
+    // them after out-of-stock regular products.
+    const products = [...enhancedProducts, ...otherHouseProducts].sort(
+      (a, b) =>
+        b.stock_quantity - a.stock_quantity ||
+        Number(Boolean(b.is_pc_builder)) - Number(Boolean(a.is_pc_builder)) ||
+        a.name.localeCompare(b.name)
+    );
+
     return NextResponse.json({
       success: true,
       branchId,
-      products: [...enhancedProducts, ...otherHouseProducts],
+      products,
     });
   } catch (error: any) {
     console.error('POS product search error:', error);
