@@ -250,9 +250,45 @@ export function roleFlagsFromUser(user: {
   };
 }
 
-export function filterMenuByRole(groups: AdminMenuGroup[], flags: StaffRoleFlags): AdminMenuGroup[] {
+/** Every menu href in the tree (deduped, menu order). */
+export const ALL_MENU_HREFS: string[] = (() => {
+  const hrefs: string[] = [];
+  const walk = (items: AdminMenuItem[]) => {
+    for (const item of items) {
+      if (item.href && !hrefs.includes(item.href)) hrefs.push(item.href);
+      if (item.children) walk(item.children);
+    }
+  };
+  ADMIN_MENU.forEach((group) => walk(group.items));
+  return hrefs;
+})();
+
+/** An item's own href plus every descendant href (for checkbox trees). */
+export function menuSubtreeHrefs(item: AdminMenuItem): string[] {
+  const hrefs: string[] = [];
+  const walk = (node: AdminMenuItem) => {
+    if (node.href && !hrefs.includes(node.href)) hrefs.push(node.href);
+    (node.children || []).forEach(walk);
+  };
+  walk(item);
+  return hrefs;
+}
+
+export function filterMenuByRole(
+  groups: AdminMenuGroup[],
+  flags: StaffRoleFlags,
+  menuAccess?: string[] | null
+): AdminMenuGroup[] {
+  // Explicit RBAC menu selection (roles.menu_access) is the authority
+  // for what the sidebar shows — ticking Purchases for a custom role
+  // really grants it. Super-Admin-only sections stay super-only, and
+  // sensitive APIs keep their own server-side role checks. Roles with
+  // no selection stored (null) keep the legacy flag rules, so existing
+  // staff see exactly what they saw before.
+  const restricted = !flags.isSuperAdmin && Array.isArray(menuAccess);
   const allowed = (item: AdminMenuItem): boolean => {
     if (item.superAdminOnly && !flags.isSuperAdmin) return false;
+    if (restricted) return true; // href check happens in walk()
     if (item.purchaseManageOnly && !flags.canManagePurchases) return false;
     if (item.purchaseAccess && !flags.canAccessPurchases) return false;
     if (item.financeAccess && !flags.canManagePurchases) return false;
@@ -263,7 +299,15 @@ export function filterMenuByRole(groups: AdminMenuGroup[], flags: StaffRoleFlags
     items
       .filter(allowed)
       .map((item) => (item.children ? { ...item, children: walk(item.children) } : item))
-      .filter((item) => item.href || (item.children && item.children.length > 0));
+      .filter((item) => {
+        const hasVisibleChildren = Boolean(item.children && item.children.length > 0);
+        if (restricted) {
+          // Keep a parent when any child is ticked, even if the
+          // parent's own href was not ticked separately.
+          return hasVisibleChildren || Boolean(item.href && menuAccess!.includes(item.href));
+        }
+        return Boolean(item.href) || hasVisibleChildren;
+      });
   return groups
     .map((group) => ({ ...group, items: walk(group.items) }))
     .filter((group) => group.items.length > 0);

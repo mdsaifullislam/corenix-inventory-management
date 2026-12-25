@@ -7,6 +7,10 @@ import Topbar from './Topbar';
 import AdminFooter from './AdminFooter';
 import AdminEventAlerts from '@/components/admin/AdminEventAlerts';
 import { applyThemeToDocument, useAdminTheme } from '@/lib/theme-store';
+import { usePathname } from 'next/navigation';
+import Link from 'next/link';
+import { ALL_MENU_HREFS, roleFlagsFromUser } from './menu';
+import { firstAllowedHref, isAdminPathAllowed } from '@/lib/menu-access-shared';
 
 // Lazy-load the customizer so it never bloats the initial admin bundle.
 const ThemeCustomizer = dynamic(() => import('./ThemeCustomizer'), { ssr: false });
@@ -19,6 +23,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const layoutPosition = useAdminTheme((s) => s.layoutPosition);
   const scheme = useAdminTheme((s) => s.scheme);
   const setTheme = useAdminTheme((s) => s.set);
+  const pathname = usePathname() || '/admin';
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -90,7 +95,31 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-5 2xl:p-6"
             id="admin-main"
           >
-            {children}
+            {user &&
+            !isAdminPathAllowed(
+              user.menu_access,
+              pathname,
+              ALL_MENU_HREFS,
+              roleFlagsFromUser(user).isSuperAdmin
+            ) ? (
+              <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-navy-900">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">No access to this section</h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Your role ({user.role_name || 'Staff'}) does not include this menu. Ask the Super
+                  Admin to tick it in Users &amp; Staff RBAC → Role → Menu Access.
+                </p>
+                {firstAllowedHref(user.menu_access, ALL_MENU_HREFS) && (
+                  <Link
+                    href={firstAllowedHref(user.menu_access, ALL_MENU_HREFS)!}
+                    className="mt-4 inline-block rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                  >
+                    Go to my first allowed page
+                  </Link>
+                )}
+              </div>
+            ) : (
+              children
+            )}
           </main>
           <AdminFooter />
         </div>

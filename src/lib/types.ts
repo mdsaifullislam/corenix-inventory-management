@@ -11,6 +11,7 @@ export interface User {
   branch_code?: string;
   status: 'active' | 'inactive' | 'suspended';
   avatar?: string;
+  menu_access?: string | null;
 }
 
 export interface Branch {

@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
+import { ADMIN_MENU, ALL_MENU_HREFS, menuSubtreeHrefs, type AdminMenuItem } from '@/components/layout/menu';
+import { parseMenuAccess, subtreeCheckState, toggleMenuSubtree } from '@/lib/menu-access-shared';
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -33,6 +35,10 @@ export default function AdminUsersPage() {
   const [newRoleDesc, setNewRoleDesc] = useState('');
   const [newRoleSubmitting, setNewRoleSubmitting] = useState(false);
   const [roleErrorMsg, setRoleErrorMsg] = useState('');
+  // RBAC menu access selection: ticked menu hrefs for the role modal.
+  // editingRole = null -> creating; otherwise editing that role.
+  const [editingRole, setEditingRole] = useState<any | null>(null);
+  const [selectedMenus, setSelectedMenus] = useState<Set<string>>(new Set());
   const [roleSuccessToast, setRoleSuccessToast] = useState('');
 
   // Form states
@@ -79,46 +85,111 @@ export default function AdminUsersPage() {
     setNewRoleSlug(generated);
   };
 
-  // Handle Create Role
+  const openCreateRole = () => {
+    setEditingRole(null);
+    setNewRoleName('');
+    setNewRoleSlug('');
+    setNewRoleDesc('');
+    setSelectedMenus(new Set());
+    setRoleErrorMsg('');
+    setIsAddRoleModalOpen(true);
+  };
+
+  const openEditRole = (role: any) => {
+    setEditingRole(role);
+    setNewRoleName(role.name || '');
+    setNewRoleSlug(role.slug || '');
+    setNewRoleDesc(role.description || '');
+    // No stored selection (null) = all menus ticked.
+    const access = parseMenuAccess(role.menu_access);
+    setSelectedMenus(new Set(access === null ? ALL_MENU_HREFS : access));
+    setRoleErrorMsg('');
+    setIsAddRoleModalOpen(true);
+  };
+
+  // Handle Create / Edit Role (with menu access selection)
   const handleCreateRole = async (e: React.FormEvent) => {
     e.preventDefault();
     setRoleErrorMsg('');
     setNewRoleSubmitting(true);
 
     try {
+      const menuAccess = [...selectedMenus];
       const res = await fetch('/api/admin/roles', {
-        method: 'POST',
+        method: editingRole ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newRoleName,
-          slug: newRoleSlug,
-          description: newRoleDesc,
-        }),
+        body: JSON.stringify(
+          editingRole
+            ? { id: editingRole.id, name: newRoleName, description: newRoleDesc, menuAccess }
+            : { name: newRoleName, slug: newRoleSlug, description: newRoleDesc, menuAccess }
+        ),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setRoleErrorMsg(data.error || 'Failed to create role');
+        setRoleErrorMsg(data.error || 'Failed to save role');
         setNewRoleSubmitting(false);
         return;
       }
 
       if (data.role) {
-        setRoles((prev) => [...prev, data.role]);
-        setRoleId(data.role.id);
+        setRoles((prev) =>
+          editingRole
+            ? prev.map((r) => (r.id === data.role.id ? { ...r, ...data.role } : r))
+            : [...prev, data.role]
+        );
+        if (!editingRole) setRoleId(data.role.id);
       }
 
-      setNewRoleName('');
-      setNewRoleSlug('');
-      setNewRoleDesc('');
       setIsAddRoleModalOpen(false);
-      setRoleSuccessToast(`Role "${data.role?.name || newRoleName}" created successfully!`);
+      setEditingRole(null);
+      setRoleSuccessToast(
+        `Role "${data.role?.name || newRoleName}" ${editingRole ? 'updated' : 'created'} — ${menuAccess.length} menu(s) allowed.`
+      );
       setTimeout(() => setRoleSuccessToast(''), 3500);
     } catch (err: any) {
-      setRoleErrorMsg(err.message || 'Failed to create role');
+      setRoleErrorMsg(err.message || 'Failed to save role');
     } finally {
       setNewRoleSubmitting(false);
     }
+  };
+
+  // Menu access checkbox tree (groups -> items -> children).
+  // Parent tick toggles the whole subtree; indeterminate when partial.
+  const renderMenuAccessItem = (item: AdminMenuItem, depth: number): React.ReactNode => {
+    const subtree = menuSubtreeHrefs(item);
+    const state = subtreeCheckState(selectedMenus, subtree);
+    const superOnly = Boolean(item.superAdminOnly);
+    return (
+      <li key={`${depth}-${item.label}-${item.href || ''}`}>
+        <label
+          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
+            superOnly ? 'opacity-50' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60'
+          }`}
+          style={{ marginLeft: depth * 18 }}
+          title={superOnly ? 'Super Admin only — cannot be given to other roles' : item.href}
+        >
+          <input
+            type="checkbox"
+            disabled={superOnly}
+            checked={state === 'all'}
+            ref={(el) => {
+              if (el) el.indeterminate = state === 'some';
+            }}
+            onChange={(e) => setSelectedMenus((prev) => toggleMenuSubtree(prev, subtree, e.target.checked))}
+            className="h-4 w-4 shrink-0 accent-emerald-600"
+          />
+          <span className={`text-xs ${depth === 0 ? 'font-bold text-slate-800 dark:text-slate-100' : 'font-medium text-slate-700 dark:text-slate-300'}`}>
+            {item.label}
+          </span>
+          {superOnly && <span className="text-[10px] font-semibold text-slate-400">Super Admin only</span>}
+          {item.href && <span className="ml-auto hidden font-mono text-[10px] text-slate-400 sm:block">{item.href}</span>}
+        </label>
+        {item.children && item.children.length > 0 && (
+          <ul>{item.children.map((child) => renderMenuAccessItem(child, depth + 1))}</ul>
+        )}
+      </li>
+    );
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -214,7 +285,7 @@ export default function AdminUsersPage() {
           {isSuperAdminUser ? (
             <>
               <button
-                onClick={() => setIsAddRoleModalOpen(true)}
+                onClick={openCreateRole}
                 className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -417,7 +488,7 @@ export default function AdminUsersPage() {
             {isSuperAdminUser && (
               <button
                 type="button"
-                onClick={() => setIsAddRoleModalOpen(true)}
+                onClick={openCreateRole}
                 className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -444,6 +515,23 @@ export default function AdminUsersPage() {
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
                   {r.description || 'Predefined system security role.'}
                 </p>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Menu access:{' '}
+                    {parseMenuAccess(r.menu_access) === null
+                      ? 'All menus'
+                      : `${parseMenuAccess(r.menu_access)!.length} of ${ALL_MENU_HREFS.length} menus`}
+                  </span>
+                  {isSuperAdminUser && (
+                    <button
+                      type="button"
+                      onClick={() => openEditRole(r)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors"
+                    >
+                      Menu Access
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
 
@@ -451,7 +539,7 @@ export default function AdminUsersPage() {
             {isSuperAdminUser && (
               <button
                 type="button"
-                onClick={() => setIsAddRoleModalOpen(true)}
+                onClick={openCreateRole}
                 className="rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 p-5 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800 transition-all min-h-[120px]"
               >
                 <Plus className="w-6 h-6" />
@@ -552,7 +640,7 @@ export default function AdminUsersPage() {
                     </label>
                     <button
                       type="button"
-                      onClick={() => setIsAddRoleModalOpen(true)}
+                      onClick={openCreateRole}
                       className="text-[11px] font-bold text-sky-600 hover:text-sky-500 dark:text-cyan-400 dark:hover:text-cyan-300 flex items-center gap-0.5 hover:underline"
                     >
                       <Plus className="w-3 h-3" />
@@ -573,7 +661,7 @@ export default function AdminUsersPage() {
                     </select>
                     <button
                       type="button"
-                      onClick={() => setIsAddRoleModalOpen(true)}
+                      onClick={openCreateRole}
                       title="Add new role"
                       className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-cyan-400 border border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900 transition-colors flex-shrink-0 cursor-pointer"
                     >
@@ -625,11 +713,11 @@ export default function AdminUsersPage() {
       {/* Create New Role Modal */}
       {isAddRoleModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
+          <div className="bg-white dark:bg-navy-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full max-h-[92dvh] overflow-y-auto p-6 shadow-2xl relative animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-slate-200" />
-                <span>Create New RBAC Role</span>
+                <span>{editingRole ? `Edit Role — ${editingRole.name}` : 'Create New RBAC Role'}</span>
               </h3>
               <button
                 onClick={() => setIsAddRoleModalOpen(false)}
@@ -668,6 +756,7 @@ export default function AdminUsersPage() {
                   type="text"
                   required
                   value={newRoleSlug}
+                  disabled={Boolean(editingRole)}
                   onChange={(e) => setNewRoleSlug(e.target.value)}
                   placeholder="e.g. warehouse-supervisor"
                   className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-slate-900 dark:text-white font-mono focus:outline-none"
@@ -687,6 +776,44 @@ export default function AdminUsersPage() {
                 />
               </div>
 
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700 dark:text-slate-300">
+                    Menu Access — tick what this role can open ({selectedMenus.size} of {ALL_MENU_HREFS.length})
+                  </label>
+                  <span className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMenus(new Set(ALL_MENU_HREFS))}
+                      className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMenus(new Set())}
+                      className="text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:underline"
+                    >
+                      Select none
+                    </button>
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+                  Users with this role see only the ticked menus in the sidebar, and unticked pages
+                  stay blocked even by direct link. Existing roles keep all menus until you edit them here.
+                </p>
+                <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-navy-950/60 p-2">
+                  {ADMIN_MENU.map((group) => (
+                    <div key={group.label} className="mb-2 last:mb-0">
+                      <p className="px-2 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        {group.label}
+                      </p>
+                      <ul>{group.items.map((item) => renderMenuAccessItem(item, 0))}</ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
@@ -700,7 +827,7 @@ export default function AdminUsersPage() {
                   disabled={newRoleSubmitting}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-sm disabled:opacity-50 cursor-pointer"
                 >
-                  {newRoleSubmitting ? 'Creating...' : 'Save & Select Role'}
+                  {newRoleSubmitting ? 'Saving...' : editingRole ? 'Save Menu Access' : 'Save & Select Role'}
                 </button>
               </div>
             </form>

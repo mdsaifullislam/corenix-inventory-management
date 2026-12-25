@@ -12,12 +12,14 @@ import {
   roleFlagsFromUser,
   type AdminMenuItem,
 } from './menu';
+import { parseMenuAccess } from '@/lib/menu-access-shared';
 
 export interface SidebarUser {
   name?: string;
   role_name?: string;
   role_slug?: string;
   role_id?: number;
+  menu_access?: string | null;
 }
 
 interface SidebarProps {
@@ -41,7 +43,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
   const [hovered, setHovered] = useState(false);
 
   const groups = useMemo(() => {
-    const filtered = filterMenuByRole(ADMIN_MENU, roleFlagsFromUser(user));
+    const filtered = filterMenuByRole(ADMIN_MENU, roleFlagsFromUser(user), parseMenuAccess(user?.menu_access));
     const q = menuSearch.trim().toLowerCase();
     if (!q) return filtered;
     const tokens = q.split(/\s+/).filter(Boolean);

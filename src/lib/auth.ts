@@ -4,6 +4,7 @@ import { queryOne } from './db';
 import { User } from './types';
 import { isSuperAdmin } from './permissions';
 import { cartIdentityFromDecoded, type CartIdentity } from './cart-tracking-shared';
+import { ensureRoleMenuAccessColumn } from './menu-access';
 
 /**
  * No fallback secret: this repo is public, so a hardcoded fallback would
@@ -50,6 +51,28 @@ export function verifyToken(token: string): TokenPayload | null {
   }
 }
 
+/**
+ * Staff row incl. the role's RBAC menu selection (roles.menu_access).
+ * The column is ensured first; if the app DB user cannot add it
+ * (postgres-owned roles table, script not run yet) we select without
+ * it and menu_access comes back undefined = unrestricted, so nobody
+ * is locked out by a missing column.
+ */
+async function fetchStaffUser(userId: number): Promise<any | null> {
+  const hasMenuAccess = await ensureRoleMenuAccessColumn().catch(() => false);
+  const user = await queryOne<any>(
+    `SELECT u.id, u.name, u.email, u.phone, u.role_id, r.name as role_name, r.slug as role_slug,
+            ${hasMenuAccess ? 'r.menu_access,' : 'NULL as menu_access,'}
+            u.branch_id, b.name as branch_name, b.code as branch_code, u.status, u.avatar
+     FROM users u
+     JOIN roles r ON u.role_id = r.id
+     LEFT JOIN branches b ON u.branch_id = b.id
+     WHERE u.id = ? AND u.status = 'active'`,
+    [userId]
+  );
+  return user || null;
+}
+
 export async function getCurrentUser(): Promise<User | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get('corenix_token')?.value;
@@ -59,16 +82,7 @@ export async function getCurrentUser(): Promise<User | null> {
   if (!decoded) return null;
 
   if (decoded.type === 'staff') {
-    const user = await queryOne<any>(
-      `SELECT u.id, u.name, u.email, u.phone, u.role_id, r.name as role_name, r.slug as role_slug,
-              u.branch_id, b.name as branch_name, b.code as branch_code, u.status, u.avatar
-       FROM users u
-       JOIN roles r ON u.role_id = r.id
-       LEFT JOIN branches b ON u.branch_id = b.id
-       WHERE u.id = ? AND u.status = 'active'`,
-      [decoded.userId]
-    );
-    return user || null;
+    return fetchStaffUser(decoded.userId);
   }
 
   return null;
@@ -202,15 +216,7 @@ export async function getAuthSession() {
   };
 
   if (decoded?.type === 'staff') {
-    const staff = await queryOne<any>(
-      `SELECT u.id, u.name, u.email, u.phone, u.role_id, r.name as role_name, r.slug as role_slug,
-              u.branch_id, b.name as branch_name, b.code as branch_code, u.status, u.avatar
-       FROM users u
-       JOIN roles r ON u.role_id = r.id
-       LEFT JOIN branches b ON u.branch_id = b.id
-       WHERE u.id = ? AND u.status = 'active'`,
-      [decoded.userId]
-    );
+    const staff = await fetchStaffUser(decoded.userId);
     if (staff) {
       sessionResult = { authenticated: true, userType: 'staff', user: staff };
     }

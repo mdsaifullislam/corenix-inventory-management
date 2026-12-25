@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin, requireStaff } from '@/lib/auth';
+import { ensureRoleMenuAccessColumn } from '@/lib/menu-access';
+import { parseMenuAccess, serializeMenuAccess } from '@/lib/menu-access-shared';
+import { ALL_MENU_HREFS } from '@/components/layout/menu';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -18,6 +21,7 @@ export async function GET() {
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
+    await ensureRoleMenuAccessColumn().catch(() => false);
     const roles = await query<any[]>(
       `SELECT r.*,
               COUNT(DISTINCT u.id) as user_count,
@@ -52,7 +56,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { name, slug, description, permissions } = body;
+    const { name, slug, description, permissions, menuAccess } = body;
 
 
     if (!name || !name.trim()) {
@@ -78,11 +82,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'A role with this name or slug already exists.' }, { status: 409 });
     }
 
+    // RBAC menu selection: only ticked menus, stored as JSON hrefs.
+    // Unknown hrefs are dropped; no selection sent = unrestricted
+    // (legacy behaviour for API callers that do not send the field).
+    const hasMenuAccessColumn = await ensureRoleMenuAccessColumn().catch(() => false);
+    let menuAccessValue: string | null = null;
+    if (menuAccess !== undefined && menuAccess !== null) {
+      if (!hasMenuAccessColumn) {
+        return NextResponse.json(
+          { success: false, error: 'Menu access column is not ready. Run .\\scripts\\run-sql.ps1 scripts\\add-role-menu-access.sql as postgres, restart, then create the role again.' },
+          { status: 503 }
+        );
+      }
+      const selected = (parseMenuAccess(menuAccess) || []).filter((href) => ALL_MENU_HREFS.includes(href));
+      menuAccessValue = serializeMenuAccess(selected);
+    }
+
     // Insert new role
-    const res = await query<any>(
-      `INSERT INTO roles (name, slug, description, is_system) VALUES (?, ?, ?, 0)`,
-      [cleanName, baseSlug, description ? description.trim() : `Custom role: ${cleanName}`]
-    );
+    const res = hasMenuAccessColumn
+      ? await query<any>(
+          `INSERT INTO roles (name, slug, description, is_system, menu_access) VALUES (?, ?, ?, 0, ?)`,
+          [cleanName, baseSlug, description ? description.trim() : `Custom role: ${cleanName}`, menuAccessValue]
+        )
+      : await query<any>(
+          `INSERT INTO roles (name, slug, description, is_system) VALUES (?, ?, ?, 0)`,
+          [cleanName, baseSlug, description ? description.trim() : `Custom role: ${cleanName}`]
+        );
 
     const newRoleId = (res as any).insertId;
 
@@ -103,7 +128,7 @@ export async function POST(req: NextRequest) {
       module: 'roles',
       action: 'create_role',
       recordId: newRoleId,
-      newData: { name: cleanName, slug: baseSlug, description },
+      newData: { name: cleanName, slug: baseSlug, description, menuAccess: menuAccessValue },
     });
 
     const newRole = await queryOne<any>(`SELECT * FROM roles WHERE id = ?`, [newRoleId]);
@@ -116,5 +141,93 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Create role error:', error);
     return NextResponse.json({ success: false, error: error.message || 'Failed to create role' }, { status: 500 });
+  }
+}
+
+/**
+ * Edit a role: name, description and RBAC menu access selection.
+ * Super Admin only. The Super Admin role itself can never be
+ * restricted (menu_access forced back to NULL = all access).
+ * menuAccess: array of menu hrefs = only those menus;
+ *             null = unrestricted (all menus).
+ */
+export async function PATCH(req: NextRequest) {
+  try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser || !isSuperAdmin(currentUser)) {
+      return NextResponse.json(
+        { success: false, error: 'Access Denied: Only Super Administrators can edit roles.' },
+        { status: 403 }
+      );
+    }
+
+    const body = await req.json();
+    const { id, name, description, menuAccess } = body;
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Role id is required.' }, { status: 400 });
+    }
+
+    const role = await queryOne<any>(`SELECT * FROM roles WHERE id = ?`, [id]);
+    if (!role) {
+      return NextResponse.json({ success: false, error: 'Role not found.' }, { status: 404 });
+    }
+
+    const hasMenuAccessColumn = await ensureRoleMenuAccessColumn().catch(() => false);
+    if (menuAccess !== undefined && !hasMenuAccessColumn) {
+      return NextResponse.json(
+        { success: false, error: 'Menu access column is not ready. Run .\\scripts\\run-sql.ps1 scripts\\add-role-menu-access.sql as postgres, restart, then save again.' },
+        { status: 503 }
+      );
+    }
+
+    const isSuperRole =
+      role.id === 1 ||
+      String(role.slug || '').toLowerCase().replace(/_/g, '-') === 'super-admin' ||
+      String(role.name || '').toLowerCase().includes('super admin');
+
+    const sets: string[] = [];
+    const params: any[] = [];
+    if (name !== undefined) {
+      if (!String(name).trim()) {
+        return NextResponse.json({ success: false, error: 'Role name is required.' }, { status: 400 });
+      }
+      sets.push('name = ?');
+      params.push(String(name).trim());
+    }
+    if (description !== undefined) {
+      sets.push('description = ?');
+      params.push(description ? String(description).trim() : null);
+    }
+    let menuAccessValue: string | null | undefined;
+    if (menuAccess !== undefined) {
+      if (isSuperRole || menuAccess === null) {
+        menuAccessValue = null;
+      } else {
+        const selected = (parseMenuAccess(menuAccess) || []).filter((href) =>
+          ALL_MENU_HREFS.includes(href)
+        );
+        menuAccessValue = serializeMenuAccess(selected);
+      }
+      sets.push('menu_access = ?');
+      params.push(menuAccessValue);
+    }
+    if (sets.length === 0) {
+      return NextResponse.json({ success: false, error: 'Nothing to update.' }, { status: 400 });
+    }
+
+    await query(`UPDATE roles SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
+
+    await logAudit({
+      module: 'roles',
+      action: 'update_role',
+      recordId: id,
+      newData: { name, description, menuAccess: menuAccessValue },
+    });
+
+    const updated = await queryOne<any>(`SELECT * FROM roles WHERE id = ?`, [id]);
+    return NextResponse.json({ success: true, message: 'Role updated successfully', role: updated });
+  } catch (error: any) {
+    console.error('Update role error:', error);
+    return NextResponse.json({ success: false, error: error.message || 'Failed to update role' }, { status: 500 });
   }
 }
