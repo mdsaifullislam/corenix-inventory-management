@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
-import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 
 export async function GET(
   req: NextRequest,
@@ -10,6 +10,10 @@ export async function GET(
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    // Explicit RBAC menu selection without POS ticked = no POS API.
+    if (!hasMenuAccess(user, MENU_ACCESS_GROUPS.pos)) {
+      return NextResponse.json({ success: false, error: 'Forbidden: your role has no POS menu access.' }, { status: 403 });
     }
 
     const resolvedParams = await params;

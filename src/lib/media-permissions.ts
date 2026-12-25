@@ -1,5 +1,5 @@
 import type { User } from './types';
-import { isSuperAdmin } from './permissions';
+import { isSuperAdmin, menuAccessDecision, MENU_ACCESS_GROUPS } from './permissions';
 
 // ---------------------------------------------------------------------------
 // Media (Image Manager) RBAC — pure, testable role checks.
@@ -36,7 +36,7 @@ import { isSuperAdmin } from './permissions';
 /** The slice of a staff user these checks need. Partial so tests and
  *  session-shaped objects can pass just the role fields. */
 export type MediaPermissionUser =
-  | Partial<Pick<User, 'role_id' | 'role_name' | 'role_slug'>>
+  | Partial<Pick<User, 'role_id' | 'role_name' | 'role_slug' | 'menu_access'>>
   | null
   | undefined;
 
@@ -77,6 +77,15 @@ export function mediaRoleTier(user: MediaPermissionUser): MediaRoleTier | null {
   if (!user) return null;
   // isSuperAdmin also covers role_id === 1, matching permissions.ts.
   if (isSuperAdmin(user as User)) return 'super-admin';
+
+  // RBAC menu grant: ticking Image Manager gives full media management
+  // (upload/edit/delete/folders; permanent delete stays Super Admin).
+  // Grant-only — unticked keeps the legacy tier, because the media
+  // picker is embedded in product/banner/offer forms whose roles may
+  // not have the Image Manager menu ticked separately.
+  if (menuAccessDecision(user as User, MENU_ACCESS_GROUPS.media) === true) {
+    return 'product-manager';
+  }
 
   const slug = normalisedSlug(user);
   const name = normalisedName(user);

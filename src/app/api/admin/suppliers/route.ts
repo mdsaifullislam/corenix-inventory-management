@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireStaff, getCurrentUser, canManagePurchases } from '@/lib/auth';
+import { requireStaff, getCurrentUser, canManageSuppliers } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    if (!canManagePurchases(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    if (!canManageSuppliers(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     const body = await req.json();
     const { name, code, contactPerson, phone, email, address, paymentTerms = 'Net 30', taxId } = body;
 

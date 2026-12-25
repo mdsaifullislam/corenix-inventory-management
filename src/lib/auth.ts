@@ -196,7 +196,11 @@ export async function getAuthSession() {
   }
 
   const now = Date.now();
-  const cached = sessionCache.get(token);
+  // Staff sessions are never cached: menu_access (and role/status) must
+  // reflect an admin's permission edit on the very next request, not up
+  // to 20s later. Only customer sessions use the cache below.
+  const decodedEarly = verifyToken(token);
+  const cached = decodedEarly?.type === 'staff' ? undefined : sessionCache.get(token);
   if (cached && cached.expiresAt > now) {
     return cached.data;
   }
@@ -208,7 +212,7 @@ export async function getAuthSession() {
     }
   }
 
-  const decoded = verifyToken(token);
+  const decoded = decodedEarly;
   let sessionResult: { authenticated: boolean; userType: 'staff' | 'customer' | null; user: any | null } = {
     authenticated: false,
     userType: null,
@@ -232,16 +236,26 @@ export async function getAuthSession() {
     }
   }
 
-  // Cache session for 20 seconds to eliminate redundant database queries across components
-  sessionCache.set(token, { data: sessionResult, expiresAt: now + 20000 });
+  // Cache customer sessions for 20 seconds; staff always re-read from
+  // the DB so role/menu_access edits apply immediately (see above).
+  if (sessionResult.userType !== 'staff') {
+    sessionCache.set(token, { data: sessionResult, expiresAt: now + 20000 });
+  }
   return sessionResult;
 }
 
 export {
   hasPermission,
+  hasMenuAccess,
+  MENU_ACCESS_GROUPS,
+  menuAccessDecision,
+  canAccessMenuGroup,
   isSuperAdmin,
   canManagePurchases,
   canPurchaseProducts,
+  canManageSuppliers,
+  canManageUsers,
+  canChangeSiteSettings,
   isStoreManagerOnly,
 } from './permissions';
 

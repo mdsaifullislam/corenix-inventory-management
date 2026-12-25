@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireStaff } from '@/lib/auth';
+import { requireStaff, hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import {
@@ -15,6 +15,10 @@ async function staffAuthError(): Promise<NextResponse | null> {
   const user = await requireStaff();
   if (!user) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+  // Explicit RBAC menu selection without Customer Orders ticked = no API.
+  if (!hasMenuAccess(user, MENU_ACCESS_GROUPS.orders)) {
+    return NextResponse.json({ success: false, error: 'Forbidden: your role has no Customer Orders menu access.' }, { status: 403 });
   }
   return null;
 }

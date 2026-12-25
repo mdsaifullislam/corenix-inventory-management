@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { isPosPlaceholderEmail } from '@/lib/pos-sale-shared';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +10,10 @@ export async function GET(request: NextRequest) {
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    // Explicit RBAC menu selection without POS ticked = no POS API.
+    if (!hasMenuAccess(user, MENU_ACCESS_GROUPS.pos)) {
+      return NextResponse.json({ success: false, error: 'Forbidden: your role has no POS menu access.' }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);

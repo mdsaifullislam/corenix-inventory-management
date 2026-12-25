@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash, randomBytes } from 'crypto';
 import bcrypt from 'bcryptjs';
 import { query, queryOne, withTransaction } from '@/lib/db';
-import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
@@ -194,6 +194,10 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+    }
+    // Explicit RBAC menu selection without POS ticked = no POS API.
+    if (!hasMenuAccess(user, MENU_ACCESS_GROUPS.pos)) {
+      return NextResponse.json({ success: false, error: 'Forbidden: your role has no POS menu access.' }, { status: 403 });
     }
 
     const body = await req.json().catch(() => null);

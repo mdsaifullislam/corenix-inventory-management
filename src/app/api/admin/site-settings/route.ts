@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, canChangeSiteSettings } from '@/lib/auth';
 import { getSiteName, setSiteName } from '@/lib/site-settings';
 
 export const dynamic = 'force-dynamic';
@@ -35,9 +35,9 @@ function caseForms(name: string): string[] {
 export async function PUT(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  if (!['super-admin', 'admin'].includes((user as any).role_slug || '')) {
+  if (!canChangeSiteSettings(user)) {
     return NextResponse.json(
-      { success: false, error: 'Only Super Admin / Admin can change the company name.' },
+      { success: false, error: 'Only Super Admin / Admin, or a role given Site Settings menu access, can change the company name.' },
       { status: 403 }
     );
   }

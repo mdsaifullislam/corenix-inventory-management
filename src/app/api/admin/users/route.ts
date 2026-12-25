@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin, canManageUsers } from '@/lib/auth';
 
 export async function GET() {
   try {
@@ -26,6 +26,7 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       isSuperAdmin: isSuper,
+      canManageUsers: canManageUsers(currentUser),
       currentUser: currentUser ? { id: currentUser.id, name: currentUser.name, role_name: currentUser.role_name, role_slug: currentUser.role_slug } : null,
       users: users || [],
       roles: roles || [],
@@ -40,9 +41,9 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const currentUser = await getCurrentUser();
-    if (!currentUser || !isSuperAdmin(currentUser)) {
+    if (!currentUser || !canManageUsers(currentUser)) {
       return NextResponse.json(
-        { success: false, error: 'Access Denied: Only Super Administrators can create new staff users.' },
+        { success: false, error: 'Access Denied: Only Super Administrators, or a role given Users menu access, can create new staff users.' },
         { status: 403 }
       );
     }
@@ -55,6 +56,18 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanEmail = email.toLowerCase().trim();
+
+    if (!isSuperAdmin(currentUser)) {
+      const targetRole = await queryOne<any>(`SELECT id, slug, name FROM roles WHERE id = ?`, [roleId]);
+      const targetSlug = String(targetRole?.slug || '').toLowerCase().replace(/_/g, '-');
+      if (!targetRole || targetRole.id === 1 || targetSlug === 'super-admin' || targetSlug === 'superadmin' ||
+          String(targetRole.name || '').toLowerCase().includes('super admin')) {
+        return NextResponse.json(
+          { success: false, error: 'Access Denied: Only a Super Administrator can assign the Super Admin role.' },
+          { status: 403 }
+        );
+      }
+    }
 
     // Check duplicate email
     const existing = await queryOne<any>(`SELECT id FROM users WHERE LOWER(email) = ?`, [cleanEmail]);
@@ -89,9 +102,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const currentUser = await getCurrentUser();
-    if (!currentUser || !isSuperAdmin(currentUser)) {
+    if (!currentUser || !canManageUsers(currentUser)) {
       return NextResponse.json(
-        { success: false, error: 'Access Denied: Only Super Administrators can modify staff user status.' },
+        { success: false, error: 'Access Denied: Only Super Administrators, or a role given Users menu access, can modify staff user status.' },
         { status: 403 }
       );
     }
@@ -101,6 +114,19 @@ export async function PATCH(req: NextRequest) {
 
     if (!id || !status) {
       return NextResponse.json({ success: false, error: 'ID and status required' }, { status: 400 });
+    }
+
+    if (!isSuperAdmin(currentUser)) {
+      const target = await queryOne<any>(
+        `SELECT u.role_id, r.slug as role_slug, r.name as role_name FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+        [id]
+      );
+      if (target && isSuperAdmin(target)) {
+        return NextResponse.json(
+          { success: false, error: 'Access Denied: Only a Super Administrator can modify a Super Admin account.' },
+          { status: 403 }
+        );
+      }
     }
 
     await query(`UPDATE users SET status = ? WHERE id = ?`, [status, id]);

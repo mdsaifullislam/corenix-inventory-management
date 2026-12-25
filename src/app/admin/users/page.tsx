@@ -24,6 +24,7 @@ export default function AdminUsersPage() {
   const [branches, setBranches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSuperAdminUser, setIsSuperAdminUser] = useState(false);
+  const [canManageUsersUser, setCanManageUsersUser] = useState(false);
   const [activeTab, setActiveTab] = useState<'staff' | 'roles'>('staff');
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -65,6 +66,7 @@ export default function AdminUsersPage() {
         setRoles(data.roles);
         setBranches(data.branches);
         setIsSuperAdminUser(Boolean(data.isSuperAdmin));
+        setCanManageUsersUser(Boolean(data.canManageUsers));
       }
     } catch (err) {
       console.error(err);
@@ -282,8 +284,9 @@ export default function AdminUsersPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {isSuperAdminUser ? (
+          {canManageUsersUser ? (
             <>
+              {isSuperAdminUser && (
               <button
                 onClick={openCreateRole}
                 className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
@@ -291,6 +294,7 @@ export default function AdminUsersPage() {
                 <ShieldCheck className="w-4 h-4" />
                 <span>Add New Role</span>
               </button>
+              )}
 
               <button
                 onClick={() => setIsModalOpen(true)}
@@ -303,7 +307,7 @@ export default function AdminUsersPage() {
           ) : (
             <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-amber-500" />
-              <span>Super Admin access required to add users</span>
+              <span>Users menu access required to add users</span>
             </div>
           )}
         </div>
@@ -438,7 +442,7 @@ export default function AdminUsersPage() {
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        {isSuperAdminUser ? (
+                        {canManageUsersUser ? (
                           <select
                             value={u.status}
                             onChange={(e) => handleStatusChange(u.id, e.target.value)}

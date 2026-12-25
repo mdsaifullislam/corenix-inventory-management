@@ -14,7 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const libDir = join(here, '..');
 const outDir = mkdtempSync(join(tmpdir(), 'bytex-menu-access-tests-'));
 execSync(
-  `npx tsc ${join(libDir, 'menu-access-shared.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
+  `npx tsc ${join(libDir, 'menu-access-shared.ts')} ${join(libDir, 'permissions.ts')} ${join(libDir, 'media-permissions.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
@@ -27,6 +27,18 @@ const {
   toggleMenuSubtree,
   subtreeCheckState,
 } = require(join(outDir, 'menu-access-shared.js'));
+const {
+  menuAccessDecision,
+  hasMenuAccess,
+  canManagePurchases,
+  canPurchaseProducts,
+  canManageSuppliers,
+  canManageUsers,
+  canChangeSiteSettings,
+  isStoreManagerOnly,
+  MENU_ACCESS_GROUPS,
+} = require(join(outDir, 'permissions.js'));
+const { canUploadMedia, canPermanentDelete } = require(join(outDir, 'media-permissions.js'));
 
 const HREFS = [
   '/admin',
@@ -130,6 +142,67 @@ check('subtree check state all/some/none', () => {
   assert.equal(subtreeCheckState(sel, ['/admin/products']), 'all');
   assert.equal(subtreeCheckState(sel, ['/admin/pos']), 'none');
   assert.equal(subtreeCheckState(sel, []), 'none');
+});
+
+// --- Menu tick grants the API behind the section (screenshot bug) ---
+
+const customRole = (menus) => ({
+  role_id: 99, role_slug: 'warehouse-supervisor', role_name: 'Warehouse Supervisor',
+  menu_access: JSON.stringify(menus),
+});
+
+check('ticked Purchases grants purchases APIs to a new custom role', () => {
+  const u = customRole(['/admin/purchases']);
+  assert.equal(canPurchaseProducts(u), true); // partner-houses/purchases/sales/PO list+create
+  assert.equal(canManagePurchases(u), true); // ledger, settle, house-payment, PO manage
+  assert.equal(canManageSuppliers(u), true);
+  assert.equal(isStoreManagerOnly(u), false);
+});
+
+check('ticked Other House alone also grants purchases APIs', () => {
+  const u = customRole(['/admin/purchases/other-house']);
+  assert.equal(canManagePurchases(u), true);
+  assert.equal(canPurchaseProducts(u), true);
+});
+
+check('explicit selection without Purchases denies, even for legacy manager slug', () => {
+  const u = { role_id: 5, role_slug: 'accounts-manager', role_name: 'Accounts Manager', menu_access: '["/admin/pos"]' };
+  assert.equal(canManagePurchases(u), false);
+  assert.equal(canPurchaseProducts(u), false);
+  assert.equal(hasMenuAccess(u, MENU_ACCESS_GROUPS.pos), true);
+  assert.equal(hasMenuAccess(u, MENU_ACCESS_GROUPS.orders), false);
+});
+
+check('NULL selection keeps legacy rules exactly', () => {
+  const acct = { role_id: 5, role_slug: 'accounts-manager', role_name: 'Accounts Manager', menu_access: null };
+  const shop = { role_id: 6, role_slug: 'shop-manager', role_name: 'Shop Manager', menu_access: null };
+  const staff = { role_id: 7, role_slug: 'shop-staff', role_name: 'Shop Staff', menu_access: null };
+  assert.equal(canManagePurchases(acct), true);
+  assert.equal(canPurchaseProducts(shop), true);
+  assert.equal(canManagePurchases(shop), false);
+  assert.equal(isStoreManagerOnly(shop), true);
+  assert.equal(canPurchaseProducts(staff), false);
+  assert.equal(menuAccessDecision(staff, MENU_ACCESS_GROUPS.purchases), null);
+  assert.equal(hasMenuAccess(staff, MENU_ACCESS_GROUPS.pos), true); // legacy staff API unchanged
+});
+
+check('super admin unchanged even with empty selection', () => {
+  const u = { role_id: 1, role_slug: 'super-admin', role_name: 'Super Admin', menu_access: '[]' };
+  assert.equal(canManagePurchases(u), true);
+  assert.equal(canManageUsers(u), true);
+  assert.equal(hasMenuAccess(u, MENU_ACCESS_GROUPS.orders), true);
+});
+
+check('ticked Users/Settings/Media grant their APIs; unticked do not', () => {
+  assert.equal(canManageUsers(customRole(['/admin/users'])), true);
+  assert.equal(canManageUsers(customRole(['/admin/pos'])), false);
+  assert.equal(canManageUsers({ role_id: 7, role_slug: 'shop-staff', role_name: 'Shop Staff', menu_access: null }), false);
+  assert.equal(canChangeSiteSettings(customRole(['/admin/settings'])), true);
+  assert.equal(canChangeSiteSettings(customRole(['/admin/pos'])), false);
+  assert.equal(canChangeSiteSettings({ role_id: 2, role_slug: 'admin', role_name: 'Admin', menu_access: null }), true);
+  assert.equal(canUploadMedia(customRole(['/admin/media'])), true);
+  assert.equal(canPermanentDelete(customRole(['/admin/media'])), false);
+  assert.equal(canUploadMedia(customRole(['/admin/pos'])), false);
 });
 
 console.log(`\n${passed} menu-access tests passed`);
