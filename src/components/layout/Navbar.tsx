@@ -21,6 +21,7 @@ import {
   ArrowLeftRight
 } from 'lucide-react';
 import { getCompareIds, onCompareChanged } from '@/lib/compare-store';
+import CompareButton from '@/components/compare/CompareButton';
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
@@ -51,6 +52,7 @@ export default function Navbar() {
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLDivElement>(null);
   const [suggestions, setSuggestions] = useState<Array<{
+    id?: number;
     text: string;
     type: string;
     slug: string;
@@ -311,11 +313,11 @@ export default function Navbar() {
                         const inStock = status === 'In Stock';
                         const out = status === 'Out Of Stock' || status === 'Out of Stock';
                         return (
-                          <li key={p.id}>
+                          <li key={p.id} className="flex items-center gap-2 pr-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
                             <Link
                               href={`/${p.slug}`}
                               onClick={() => setShowSuggestions(false)}
-                              className="px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center gap-3 transition-colors"
+                              className="px-3.5 py-2 flex items-center gap-3 flex-1 min-w-0"
                             >
                               <span className="w-10 h-10 rounded-md bg-white dark:bg-navy-950 border border-slate-200 dark:border-slate-800 p-1 flex-shrink-0 flex items-center justify-center overflow-hidden">
                                 {p.image ? (
@@ -339,6 +341,7 @@ export default function Navbar() {
                                 </span>
                               </span>
                             </Link>
+                            <CompareButton productId={p.id} compact />
                           </li>
                         );
                       })}
@@ -390,12 +393,12 @@ export default function Navbar() {
               ) : (
               <ul id="search-suggestions-listbox" role="listbox" className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
                 {suggestions.map((item, idx) => (
-                  <li key={idx} id={`search-suggestion-${idx}`} role="option" aria-selected={idx === activeIndex}>
+                  <li key={idx} id={`search-suggestion-${idx}`} role="option" aria-selected={idx === activeIndex} className={`flex items-center gap-2 pr-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors ${idx === activeIndex ? 'bg-slate-50 dark:bg-slate-800/80' : ''}`}>
                     <Link
                       href={item.slug}
                       onClick={() => setShowSuggestions(false)}
                       onMouseEnter={() => setActiveIndex(idx)}
-                      className={`px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/80 flex items-center justify-between transition-colors group gap-3 ${idx === activeIndex ? 'bg-slate-50 dark:bg-slate-800/80' : ''}`}
+                      className="px-3.5 py-2.5 flex items-center justify-between group gap-3 flex-1 min-w-0"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
                         {item.type === 'product' && (
@@ -450,6 +453,7 @@ export default function Navbar() {
                       ) : null}
 
                     </Link>
+                    {item.type === 'product' && item.id ? <CompareButton productId={item.id} compact /> : null}
                   </li>
                 ))}
               </ul>
@@ -624,6 +628,15 @@ export default function Navbar() {
             className="flex items-center justify-between p-3 rounded-md bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/30 text-brand-700 dark:text-brand-300 font-bold text-sm"
           >
             <span>Interactive PC Builder</span>
+          </Link>
+
+          <Link
+            href="/compare"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
+          >
+            <span>Compare Products{compareCount > 0 ? ` (${compareCount})` : ''}</span>
+            <ArrowLeftRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
           </Link>
 
           <Link

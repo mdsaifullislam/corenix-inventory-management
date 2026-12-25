@@ -49,6 +49,7 @@ import {
   Truck,
   PhoneCall,
 } from 'lucide-react';
+import CompareButton from '@/components/compare/CompareButton';
 
 interface ComponentSlot {
   key: string;
@@ -1487,6 +1488,7 @@ export default function PcBuilderPage() {
                         </div>
 
                         <div className="flex items-center gap-3 flex-shrink-0">
+                          {p.id ? <CompareButton productId={Number(p.id)} compact /> : null}
                           <div className="text-right">
                             {effectiveStockStatus(p) === 'Call for Price' ? (
                               <span className="text-xs font-bold text-green-700 dark:text-green-400 block">

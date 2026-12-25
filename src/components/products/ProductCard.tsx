@@ -3,19 +3,14 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import OptimizedImage from '@/components/OptimizedImage';
-import {
-  Heart,
-  ArrowLeftRight,
-  Lock,
-} from 'lucide-react';
+import { Heart, Lock } from 'lucide-react';
 import { Product } from '@/lib/types';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
-import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
-import { showToast } from '@/components/Toast';
+import CompareButton from '@/components/compare/CompareButton';
 
 interface ProductCardProps {
   product: Product;
@@ -33,7 +28,6 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   const autoBlur = revealAt ? new Date(revealAt).getTime() > Date.now() : false;
   const priceBlurred = usePriceBlur(blurPrice || autoBlur, revealAt);
   const [isWishlisted, setIsWishlisted] = useState(false);
-  const [isCompared, setIsCompared] = useState(false);
 
   // Load wishlist and compare status from localStorage
   useEffect(() => {
@@ -43,8 +37,6 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
         setIsWishlisted(true);
       }
     } catch (e) {}
-    setIsCompared(getCompareIds().includes(product.id));
-    return onCompareChanged((ids) => setIsCompared(ids.includes(product.id)));
   }, [product.id]);
 
   // Pricing calculations
@@ -89,17 +81,6 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
     } catch (e) {}
   };
 
-  // Compare toggle (shared store: tray + compare page stay in sync)
-  const handleCompareToggle = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const result = toggleCompare(product.id);
-    if (result.full) {
-      showToast(`Compare list is full (${COMPARE_MAX} products). Remove one first.`, 'error');
-      return;
-    }
-    setIsCompared(result.added);
-  };
 
   return (
     <article
@@ -246,21 +227,9 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
             />
           ) : null}
 
-          {/* Compare: always visible labeled button (was a hover-only
-              icon, so nobody could find it — especially on touch). */}
-          <button
-            type="button"
-            onClick={handleCompareToggle}
-            aria-pressed={isCompared}
-            className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
-              isCompared
-                ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
-                : 'border-slate-300 text-slate-600 hover:border-[#047857] hover:text-[#047857] dark:border-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-            {isCompared ? 'In Compare — tap to remove' : 'Add to Compare'}
-          </button>
+          {/* Compare: always visible labeled button (shared component,
+              same on every card variant). */}
+          <CompareButton productId={product.id} className="mt-3" />
         </div>
       </div>
     </article>

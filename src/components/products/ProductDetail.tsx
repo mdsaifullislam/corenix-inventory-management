@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
+import CompareButton from '@/components/compare/CompareButton';
 import OptimizedImage from '@/components/OptimizedImage';
 import ProductDetailActions from '@/components/products/ProductDetailActions';
 import ProductActionButtons from '@/components/products/ProductActionButtons';
@@ -543,10 +544,10 @@ export default async function ProductDetailPage({ params }: Props) {
               </div>
               <div className="space-y-3">
                 {related.map((rp, idx) => (
+                  <div key={`${rp.id}-${idx}`} className="p-2.5 rounded-xl hover:bg-[#F3F5F8] dark:hover:bg-slate-800 transition-colors">
                   <Link
-                    key={`${rp.id}-${idx}`}
                     href={`/${rp.slug}`}
-                    className="flex gap-3 p-2.5 rounded-xl hover:bg-[#F3F5F8] dark:hover:bg-slate-800 transition-colors group"
+                    className="flex gap-3 group"
                   >
                     <OptimizedImage
                       src={rp.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80'}
@@ -566,6 +567,8 @@ export default async function ProductDetailPage({ params }: Props) {
                       </div>
                     </div>
                   </Link>
+                  <CompareButton productId={rp.id} compact className="mt-2 w-full" />
+                  </div>
                 ))}
               </div>
             </div>
