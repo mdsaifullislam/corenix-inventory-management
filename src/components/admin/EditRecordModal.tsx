@@ -23,9 +23,9 @@ const FIELD_LABELS: Record<string, string> = {
 const NUMERIC = /^(branchId|fromBranchId|toBranchId|roleId|discountAmount|linePrice:\d+|itemQty:\d+)$/;
 
 /**
- * Edit modal for purchase / sale / transfer / user records. Admin edit
- * applies immediately; non-admin edit is saved as a pending approval
- * request (server decides, message says which happened).
+ * Edit modal for purchase / sale / transfer / user records. Only
+ * Admin / Super Admin can edit (buttons hidden for everyone else, API
+ * 403s non-admins); the edit applies immediately.
  * options: field -> [{value,label}] renders a select (branches, roles).
  */
 export default function EditRecordModal({
@@ -44,7 +44,6 @@ export default function EditRecordModal({
   const [title, setTitle] = useState('Edit');
   const [values, setValues] = useState<Record<string, any>>({});
   const [lines, setLines] = useState<any[]>([]);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -58,7 +57,6 @@ export default function EditRecordModal({
         setTitle(data.title || 'Edit');
         setValues(data.current || {});
         setLines(data.meta?.lines || []);
-        setIsAdmin(Boolean(data.isAdmin));
       } catch { setError('Could not reach the server.'); }
       finally { setLoading(false); }
     })();
@@ -77,7 +75,7 @@ export default function EditRecordModal({
       });
       const data = await res.json();
       if (!data.success) { setError(data.error || 'Could not save edit.'); return; }
-      showToast(data.message || 'Edit saved.', data.pending ? 'warning' : 'success');
+      showToast(data.message || 'Edit saved.', 'success');
       onSaved?.();
       onClose();
     } catch { setError('Could not reach the server.'); }
@@ -106,9 +104,7 @@ export default function EditRecordModal({
           <button onClick={onClose} className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"><X size={18} /></button>
         </div>
         <p className="mb-3 text-xs text-slate-500">
-          {isAdmin
-            ? 'Admin edit — applies immediately.'
-            : 'Your edit will wait for approval. Nothing changes until an approver approves it.'}
+          {'Admin edit — applies immediately.'}
           {' '}Quantity, serial and product changes are not editable — delete and re-create instead.
         </p>
         {error && <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">{error}</div>}
@@ -136,7 +132,7 @@ export default function EditRecordModal({
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={onClose} className="h-9 rounded-md border border-slate-200 px-4 text-sm font-semibold dark:border-slate-800">Cancel</button>
               <button disabled={saving} onClick={save} className="h-9 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50">
-                {saving ? 'Saving…' : isAdmin ? 'Save edit' : 'Send for approval'}
+                {saving ? 'Saving…' : 'Save edit'}
               </button>
             </div>
           </div>

@@ -27,6 +27,7 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [isSuperAdminUser, setIsSuperAdminUser] = useState(false);
   const [canManageUsersUser, setCanManageUsersUser] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false); // only admin can edit
   const [activeTab, setActiveTab] = useState<'staff' | 'roles'>('staff');
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -70,6 +71,7 @@ export default function AdminUsersPage() {
         setBranches(data.branches);
         setIsSuperAdminUser(Boolean(data.isSuperAdmin));
         setCanManageUsersUser(Boolean(data.canManageUsers));
+        setIsAdminUser(Boolean(data.isAdmin));
       }
     } catch (err) {
       console.error(err);
@@ -478,8 +480,8 @@ export default function AdminUsersPage() {
 
                       <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {new Date(u.created_at).toLocaleDateString()}
-                        {canManageUsersUser && (
-                          <button onClick={() => setEditUserId(u.id)} title="Edit user (non-admin edit needs approval)"
+                        {isAdminUser && (
+                          <button onClick={() => setEditUserId(u.id)} title="Edit user"
                             className="ml-2 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800">
                             Edit
                           </button>

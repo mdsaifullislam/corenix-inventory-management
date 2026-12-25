@@ -4,6 +4,7 @@ import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin, canManageUsers } from '@/lib/auth';
 import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
+import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 
 export async function GET() {
   try {
@@ -27,6 +28,7 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       isSuperAdmin: isSuper,
+      isAdmin: isApprovalExemptAdmin(currentUser), // only admin can edit users
       canManageUsers: canManageUsers(currentUser),
       currentUser: currentUser ? { id: currentUser.id, name: currentUser.name, role_name: currentUser.role_name, role_slug: currentUser.role_slug } : null,
       users: users || [],

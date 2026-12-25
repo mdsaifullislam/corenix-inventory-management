@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import EditRecordModal from '@/components/admin/EditRecordModal';
+import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import {
   ShoppingCart,
   Search,
@@ -49,6 +50,10 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [editOrderId, setEditOrderId] = useState<number | null>(null);
+  const [canEdit, setCanEdit] = useState(false); // only admin can edit
+  useEffect(() => {
+    fetch('/api/auth/me').then((r) => r.json()).then((d) => setCanEdit(isApprovalExemptAdmin(d.user))).catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetchOrders();
@@ -388,11 +393,11 @@ export default function AdminOrdersPage() {
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      {ord.order_type === 'pos' && (
+                      {ord.order_type === 'pos' && canEdit && (
                         <button
                           onClick={() => setEditOrderId(ord.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
-                          title="Edit POS sale (non-admin edit needs approval)"
+                          title="Edit POS sale"
                         >
                           <Pencil size={16} />
                         </button>

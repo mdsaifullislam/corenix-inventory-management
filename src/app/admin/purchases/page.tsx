@@ -8,6 +8,7 @@ import {
 import { showToast, confirmDialog } from '@/components/Toast';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { canManagePurchases, canPurchaseProducts } from '@/lib/permissions';
+import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { useProductSearch } from '@/components/admin/useProductSearch';
 import EditRecordModal from '@/components/admin/EditRecordModal';
@@ -156,6 +157,7 @@ export default function PurchasesPage() {
 
   const canManage = user ? canManagePurchases(user) : false;
   const canBuy = user ? canPurchaseProducts(user) : false;
+  const canEdit = isApprovalExemptAdmin(user); // only admin can edit
 
   const loadAll = useCallback(async () => {
     try {
@@ -369,7 +371,9 @@ export default function PurchasesPage() {
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         <button onClick={() => openInvoice(inv)} title="View invoice" className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Eye size={16} /></button>
-                        <button onClick={() => setEditFor(inv)} title={`Edit ${inv.type} (non-admin edit needs approval)`} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Pencil size={16} /></button>
+                                                {canEdit && (
+                          <button onClick={() => setEditFor(inv)} title={`Edit ${inv.type}`} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Pencil size={16} /></button>
+                        )}
                         {Number(inv.due_amount) > 0 && canManage && (!inv.approval_status || inv.approval_status === 'approved') && (
                           <button onClick={() => setPayFor(inv)} title={inv.type === 'purchase' ? 'Settle payment' : 'Collect payment'}
                             className="px-2 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold">

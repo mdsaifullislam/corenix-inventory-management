@@ -1,19 +1,14 @@
 import { query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
 import { ensureApprovalSchema, logApprovalEvent, parseApprovalPayload, ApprovalError } from '@/lib/approvals';
-import {
-  approvalSectionForKind,
-  isApprovalExemptAdmin,
-  type ApprovalKind,
-} from '@/lib/approvals-shared';
+import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import { deriveStatus, normName } from '@/lib/partner-invoices';
 
 // ---------------------------------------------------------------------------
 // Edit options for purchase / sale / transfer / user records.
 //
-// Admin edits apply immediately. A non-admin edit is saved as an
-// approval_requests row (section = purchase/sales/transfer/users) with
-// a field-by-field diff; nothing changes until an approver approves,
-// then the same apply function runs. Quantity / serial / product
+// Only Admin / Super Admin can edit; the edit applies immediately.
+// Non-admins see no edit button and the edit API returns 403 — no
+// edit-approval request is created. Quantity / serial / product
 // changes are NOT editable here — stock already moved against them;
 // delete + re-create (which itself goes through approval) instead.
 // Editable: house/customer, branch (only while still pending, before
@@ -316,8 +311,11 @@ export async function applyEdit(
 }
 
 /**
- * Entry point from edit UI: admin applies now; non-admin saves a
- * pending approval request with the diff.
+ * Entry point from edit UI: only Admin / Super Admin can edit, and the
+ * edit applies immediately. Non-admins are refused here too (the API
+ * route already 403s) — no approval request is created for an edit.
+ * Edit requests saved before this rule can still be decided from the
+ * Approvals pages via applyEdit.
  */
 export async function requestOrApplyEdit(opts: {
   kind: EditKind;
@@ -325,40 +323,25 @@ export async function requestOrApplyEdit(opts: {
   wanted: Record<string, any>;
   user: { id: number; name?: string; role_slug?: string; role_name?: string; role_id?: number; menu_access?: any };
 }) {
+  if (!isApprovalExemptAdmin(opts.user as any)) {
+    throw new ApprovalError(403, 'Only admin can edit.');
+  }
   const loaded = await loadEditable(opts.kind, opts.recordId);
   const changes = diffOf(loaded.current, opts.wanted);
   if (!Object.keys(changes).length) {
     throw new ApprovalError(400, 'Nothing changed.');
   }
   validateChanges(opts.kind, loaded.meta, changes);
-  const section = approvalSectionForKind(opts.kind as ApprovalKind);
-
-  if (isApprovalExemptAdmin(opts.user as any)) {
-    const result = await withTransaction(async (conn) => {
-      const applied = await applyEdit(conn, opts.kind, opts.recordId, changes, loaded.meta, opts.user.id);
-      await logApprovalEvent(conn, {
-        kind: opts.kind, recordId: opts.recordId, reference: applied.reference,
-        action: 'auto_approved', actorId: opts.user.id, actorName: opts.user.name || null,
-        note: applied.summary,
-      });
-      return applied;
+  const result = await withTransaction(async (conn) => {
+    const applied = await applyEdit(conn, opts.kind, opts.recordId, changes, loaded.meta, opts.user.id);
+    await logApprovalEvent(conn, {
+      kind: opts.kind, recordId: opts.recordId, reference: applied.reference,
+      action: 'auto_approved', actorId: opts.user.id, actorName: opts.user.name || null,
+      note: applied.summary,
     });
-    return { applied: true, pending: false, reference: result.reference, changes };
-  }
-
-  const payload = { changes, meta: loaded.meta, current: loaded.current };
-  const res: any = await query(
-    `INSERT INTO approval_requests (section, kind, record_id, reference, title, payload, status, requested_by)
-     VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
-    [section, opts.kind, opts.recordId, loaded.reference, loaded.title, JSON.stringify(payload), opts.user.id]
-  );
-  const requestId = res?.insertId;
-  await logApprovalEvent(null, {
-    kind: opts.kind, recordId: opts.recordId, reference: loaded.reference,
-    action: 'requested', actorId: opts.user.id, actorName: opts.user.name || null,
-    note: loaded.title,
+    return applied;
   });
-  return { applied: false, pending: true, requestId, reference: loaded.reference, changes };
+  return { applied: true, pending: false, reference: result.reference, changes };
 }
 
 /** Human-readable diff lines for the approvals list. */
