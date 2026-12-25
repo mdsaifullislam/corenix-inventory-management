@@ -38,7 +38,12 @@ const fmtDate = (d: any) =>
 async function getJson(url: string) {
   const res = await fetch(url, { cache: 'no-store' });
   const data = await res.json().catch(() => ({}));
-  if (!data.success) throw new Error(data.error || `Request failed (${res.status})`);
+  // Some list APIs (e.g. /api/products?fields=list) return their payload
+  // directly — { products, total, … } with no `success` flag. Only an HTTP
+  // error or an explicit success:false is a failure.
+  if (!res.ok || data.success === false) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
   return data;
 }
 
