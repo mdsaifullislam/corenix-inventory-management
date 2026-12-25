@@ -6,10 +6,12 @@
 // marked by an inventory_transactions row (reference_type=
 // 'other_house_purchase', reference_id = purchase line id, quantity =
 // units counted); every sale path deducts that inventory once and flips
-// the serial to 'sold'. Only an explicit addToInventory: false or an
-// unlinked line keeps serials 'reserved' on the purchase line, selling
-// through the other-house path with no inventory deduction. Either way
-// the purchase line flips to 'sold' only when its last unit goes.
+// the serial to 'sold'. A legacy unlinked / addToInventory: false line
+// keeps serials 'reserved' until its first POS sale, which registers
+// the remaining units into the purchase branch's inventory first and
+// then deducts the sold unit — a sale always depends on branch
+// inventory. Either way the purchase line flips to 'sold' only when
+// its last unit goes.
 
 export const serialKey = (s: string) => String(s || '').trim().toLowerCase();
 

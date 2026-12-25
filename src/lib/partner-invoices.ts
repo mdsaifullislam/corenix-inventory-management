@@ -1,5 +1,5 @@
 import { ensureSchema, query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
-import { isLineFullySold, remainingSerials, serialKey } from '@/lib/partner-stock-shared';
+import { isLineFullySold, reconcileAddQty, remainingSerials, serialKey } from '@/lib/partner-stock-shared';
 import {
   deriveStatus, invoiceMoney, roundMoney, validatePaymentAmount, PartnerPaymentError,
   allocateHousePaymentFifo, parseLedgerDate,
@@ -366,10 +366,14 @@ export function expandSerialField(serialField: string | null | undefined, quanti
 // Deleting the purchase reverses the marker quantity; deleting a sale
 // restores what it deducted.
 //
-// Only lines with no catalogue product or addToInventory: false stay
-// out of inventory: serials stay 'reserved' on the invoice line and the
-// unit sells through the POS other-house / partner-sale pickers, with
-// no inventory deduction. Payable/ledger tracking is identical either way.
+// Legacy lines with no catalogue product (or addToInventory: false)
+// may not be counted yet: serials stay 'reserved' on the invoice line.
+// A POS sale never sells around inventory — on auto-link it first
+// registers the line's remaining units into the purchase branch's
+// inventory (ensureOtherHouseLineInventory), then deducts the sold
+// unit under the same availability guard as regular stock, so the net
+// inventory is exactly the units still on hand. Payable/ledger
+// tracking is identical either way.
 // ---------------------------------------------------------------------------
 
 /** Error with an HTTP status, thrown inside stock transactions. */
@@ -729,6 +733,104 @@ export async function purchaseInventoryCountedQty(conn: DbConnection, lineId: nu
     [lineId]
   );
   return Number(rows?.[0]?.qty || 0);
+}
+
+/**
+ * Make a partner purchase line's remaining units real branch inventory
+ * before a POS sale deducts from it. New purchases are counted at
+ * purchase/approval time, so this is a no-op for them; a legacy
+ * unlinked (or addToInventory: false) line is counted here instead —
+ * remaining serials registered 'available' at the purchase branch and
+ * the unsold quantity added with the marker transaction — so the sale
+ * that follows deducts under the normal availability guard and the net
+ * inventory is the units still on hand. Throws when the chosen unit is
+ * already sold / not at this branch, so no stock means no sale.
+ * Caller holds the transaction (and the line row lock).
+ */
+export async function ensureOtherHouseLineInventory(
+  conn: DbConnection,
+  oh: any,
+  opts: { userId: number; chosenSerial?: string | null }
+): Promise<{ countedQty: number; addedQty: number; remainingSerials: string[] }> {
+  if (!oh.product_id) {
+    throw new PartnerStockError(409, `Other-house item "${oh.product_name}" has no catalogue product yet.`);
+  }
+  const productId = Number(oh.product_id);
+  const branchId = Number(oh.branch_id);
+  const lineQty = Math.max(1, Number(oh.quantity || 1));
+  const serials = expandSerialField(oh.serial_number, lineQty);
+  const remaining = serials.length
+    ? remainingSerials(serials, await soldSerialKeys(conn, oh))
+    : [];
+  if (opts.chosenSerial && serials.length &&
+      !remaining.some((s) => serialKey(s) === serialKey(opts.chosenSerial!))) {
+    throw new PartnerStockError(
+      409,
+      `Serial "${opts.chosenSerial}" of "${oh.product_name}" is already sold or unavailable — nothing was sold.`
+    );
+  }
+  const remainingCount = serials.length ? remaining.length : lineQty;
+  if (remainingCount < 1) {
+    throw new PartnerStockError(409, `Other-house item "${oh.product_name}" has no units left in stock.`);
+  }
+
+  const countedQty = await purchaseInventoryCountedQty(conn, oh.id);
+  const addQty = reconcileAddQty(lineQty, lineQty - remainingCount, countedQty);
+  if (addQty < 1) return { countedQty, addedQty: 0, remainingSerials: remaining };
+
+  // Register every remaining unit at the purchase branch. A registry
+  // row left 'reserved' by the not-counted line (or a pending sale)
+  // becomes 'available' now that inventory backs it; a unit sitting at
+  // another branch or in RMA/damaged cannot be sold from here.
+  if (remaining.length) {
+    const [registry] = await conn.query<any[]>(
+      `SELECT id, product_id, branch_id, serial_number, status FROM product_serials
+       WHERE lower(serial_number) IN (${remaining.map(() => 'lower(?)').join(',')}) FOR UPDATE`,
+      remaining
+    );
+    const byKey = new Map<string, any>(
+      (registry || []).map((r: any) => [serialKey(r.serial_number), r])
+    );
+    for (const serial of remaining) {
+      const reg = byKey.get(serialKey(serial));
+      if (!reg) {
+        await conn.query(
+          `INSERT INTO product_serials (product_id, branch_id, serial_number, status)
+           VALUES (?, ?, ?, 'available')`,
+          [productId, branchId, serial]
+        );
+      } else if (reg.status === 'available' || reg.status === 'reserved') {
+        if (Number(reg.branch_id) !== branchId) {
+          throw new PartnerStockError(
+            409,
+            `Serial "${serial}" is in stock at a different branch — it cannot be sold from this branch.`
+          );
+        }
+        await conn.query(
+          `UPDATE product_serials SET product_id = ?, branch_id = ?, status = 'available', updated_at = NOW()
+           WHERE id = ?`,
+          [productId, branchId, reg.id]
+        );
+      } else {
+        throw new PartnerStockError(
+          409,
+          `Serial "${serial}" is ${reg.status} and cannot be sold — nothing was sold.`
+        );
+      }
+    }
+  }
+
+  await addPurchaseInventory(conn, {
+    lineId: oh.id,
+    productId,
+    branchId,
+    quantity: addQty,
+    unitCost: Number(oh.unit_cost || 0),
+    userId: opts.userId,
+    invoiceNo: oh.invoice_no || oh.tracking_number || `OH-${oh.id}`,
+    houseName: oh.house_name,
+  });
+  return { countedQty: countedQty + addQty, addedQty: addQty, remainingSerials: remaining };
 }
 
 async function partnerLinesForSerials(conn: DbConnection, serials: string[], statuses: string[]) {

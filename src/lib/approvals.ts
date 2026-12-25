@@ -9,6 +9,7 @@ import {
   markPartnerSerialsSold,
   purchaseInventoryCountedQty,
   linkOtherHouseLine,
+  ensureOtherHouseLineInventory,
 } from '@/lib/partner-invoices';
 import type { ApprovalKind } from '@/lib/approvals-shared';
 
@@ -524,28 +525,46 @@ export async function applyPosSaleApproval(
       if (!oh || oh.status !== 'in_stock') {
         throw new ApprovalError(409, `Other-house item "${item.product_name}" is already sold or unavailable. Sale stays pending.`);
       }
-      const countedQty = await purchaseInventoryCountedQty(conn, m.ohId);
-      if (countedQty > 0) {
-        const [upd] = await conn.query<any>(
-          `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
-           WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
-          [item.product_id, order.branch_id]
-        );
-        if (!upd?.affectedRows) throw new ApprovalError(409, `Insufficient stock for "${item.product_name}". Sale stays pending.`);
-        await conn.query(
-          `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
-           VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
-          [item.product_id, order.branch_id, orderId, Number(item.unit_cost || 0), `POS Sale #${order.order_number} (partner unit SN: ${item.serial_number})`, reviewer.id]
-        );
+      if (Number(oh.branch_id) !== Number(order.branch_id)) {
+        throw new ApprovalError(409, `Other-house item "${item.product_name}" is in stock at a different branch. Sale stays pending.`);
       }
+      // Sale depends on branch inventory: register a legacy unlinked /
+      // not-counted line into the purchase branch first, then deduct
+      // under the availability guard — no branch stock, no approval.
+      if (!oh.product_id) {
+        await conn.query(
+          `UPDATE other_house_purchases SET product_id = ?, updated_at = NOW() WHERE id = ?`,
+          [item.product_id, oh.id]
+        );
+        oh.product_id = item.product_id;
+      }
+      await ensureOtherHouseLineInventory(conn, oh, {
+        userId: reviewer.id,
+        chosenSerial: item.serial_number || null,
+      });
+      const countedQty = await purchaseInventoryCountedQty(conn, m.ohId);
+      if (countedQty < 1) {
+        throw new ApprovalError(409, `Insufficient stock for "${item.product_name}" — the unit is not in branch inventory. Sale stays pending.`);
+      }
+      const [upd] = await conn.query<any>(
+        `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
+         WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
+        [item.product_id, order.branch_id]
+      );
+      if (!upd?.affectedRows) throw new ApprovalError(409, `Insufficient stock for "${item.product_name}". Sale stays pending.`);
+      await conn.query(
+        `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
+         VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
+        [item.product_id, order.branch_id, orderId, Number(item.unit_cost || 0), `POS Sale #${order.order_number} (partner unit SN: ${item.serial_number})`, reviewer.id]
+      );
     }
     if (item.serial_number) {
       const [flip] = await conn.query<any>(
         `UPDATE product_serials SET status = 'sold', order_id = ?, order_item_id = ?, sold_at = NOW(), updated_at = NOW()
-         WHERE lower(serial_number) = lower(?) AND product_id = ? AND status IN ('available', 'reserved')`,
-        [orderId, item.id, item.serial_number, item.product_id]
+         WHERE lower(serial_number) = lower(?) AND product_id = ? AND branch_id = ? AND status IN ('available', 'reserved')`,
+        [orderId, item.id, item.serial_number, item.product_id, order.branch_id]
       );
-      if (!flip?.affectedRows && !m.isOtherHouse) {
+      if (!flip?.affectedRows) {
         throw new ApprovalError(409, `Serial "${item.serial_number}" is no longer available. Sale stays pending.`);
       }
       await markPartnerSerialsSold(conn, [item.serial_number]);

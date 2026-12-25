@@ -6,7 +6,7 @@ import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from
 import { logAudit } from '@/lib/audit';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
-import { expandSerialField, linkOtherHouseLine, markPartnerSerialsSold, purchaseInventoryCountedQty, registerPurchaseSerials } from '@/lib/partner-invoices';
+import { ensureOtherHouseLineInventory, expandSerialField, linkOtherHouseLine, markPartnerSerialsSold, purchaseInventoryCountedQty, registerPurchaseSerials } from '@/lib/partner-invoices';
 import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
 import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
@@ -446,12 +446,11 @@ export async function POST(req: NextRequest) {
             if (l.serialNumber && !ohSerials.some((x) => x.toUpperCase() === l.serialNumber!.toUpperCase())) {
               throw new PosError(`Serial number does not match other-house item "${oh.product_name}".`);
             }
-            if (!oh.product_id) {
+            const wasUnlinked = !oh.product_id;
+            if (wasUnlinked) {
               // Never block the till on a missing catalogue link:
               // auto-link by exact name, or create the product from the
-              // purchase line. The unit was never inventory-counted, so
-              // no branch stock is deducted below; the serial flips to
-              // sold and the house payable stays owed until settled.
+              // purchase line. The house payable stays owed until settled.
               await linkOtherHouseLine(conn, oh, {
                 createdBy: user.id,
                 stockStatus: 'Out of Stock',
@@ -459,23 +458,24 @@ export async function POST(req: NextRequest) {
                 // from Edit Products if it should list on the website.
                 status: 'draft',
               });
-              const chosen = l.serialNumber
-                ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
-                : ohSerials[0];
-              if (chosen) {
+            }
+            const chosen = l.serialNumber
+              ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
+              : ohSerials[0];
+            if (pendingApproval) {
+              // Stock moves only on Sales approval (which registers any
+              // not-yet-counted inventory first, then deducts). Reserve
+              // the chosen serial of a just-linked line so the approval
+              // flip has a registry row to land on.
+              if (wasUnlinked && chosen) {
                 const [reg] = await conn.query<any[]>(
-                  `SELECT id, product_id, status FROM product_serials
+                  `SELECT id, status FROM product_serials
                    WHERE lower(serial_number) = lower(?) FOR UPDATE`,
                   [chosen]
                 );
                 if (!reg?.length) {
-                  await registerPurchaseSerials(
-                    Number(oh.product_id), branchId, [chosen], conn,
-                    pendingApproval ? 'reserved' : 'available'
-                  );
+                  await registerPurchaseSerials(Number(oh.product_id), branchId, [chosen], conn, 'reserved');
                 } else if (reg[0].status === 'available' || reg[0].status === 'reserved') {
-                  // This physical unit is here; point its registry row at
-                  // the linked product so the sold flip below lands.
                   await conn.query(
                     `UPDATE product_serials SET product_id = ?, branch_id = ?, updated_at = NOW()
                      WHERE id = ?`,
@@ -483,6 +483,16 @@ export async function POST(req: NextRequest) {
                   );
                 }
               }
+            } else {
+              // Sale depends on branch inventory: a legacy unlinked /
+              // not-counted line registers its remaining units into
+              // this branch's inventory first, then the guarded
+              // deduction below takes the sold unit out. No available
+              // branch stock = no sale (whole ticket rolls back).
+              await ensureOtherHouseLineInventory(conn, oh, {
+                userId: user.id,
+                chosenSerial: chosen || null,
+              });
             }
           }
 
@@ -715,34 +725,40 @@ export async function POST(req: NextRequest) {
             if (pendingApproval) {
               // Stock/serials move only on Sales approval.
             } else if (item.isOtherHouse) {
-              // Inventory-counted line sold via a stale other-house cart:
-              // deduct branch inventory + flip the serial, exactly once,
-              // same as a regular sale. Not-counted lines: status only.
-              // paid_at records paying the house, which has not happened
-              // at the till, so it is never touched here.
+              // Other-house unit sold from branch inventory, exactly
+              // like a regular sale: the line was counted at purchase
+              // time, or registered into this branch just above
+              // (legacy unlinked), and the guarded deduction decides —
+              // no available branch stock, no sale. paid_at records
+              // paying the house, which has not happened at the till,
+              // so it is never touched here.
               const countedQty = await purchaseInventoryCountedQty(conn, item.ohId);
-              if (countedQty > 0) {
-                const [invUpd] = await conn.query<any>(
-                  `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
-                   WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
-                  [item.productId, branchId]
-                );
-                if (!invUpd.affectedRows) {
-                  throw new PosError(`Insufficient stock for "${item.productName}" at ${branch.name}.`, 409);
-                }
-                await conn.query(
-                  `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
-                   VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
-                  [item.productId, branchId, orderId, item.unitCost, clip(`POS Sale #${orderNumber} (partner unit SN: ${item.serialNumber})`, 255), user.id]
+              if (countedQty < 1) {
+                throw new PosError(
+                  `Insufficient stock for "${item.productName}" at ${branch.name} — the unit is not in branch inventory.`,
+                  409
                 );
               }
+              const [invUpd] = await conn.query<any>(
+                `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
+                 WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
+                [item.productId, branchId]
+              );
+              if (!invUpd.affectedRows) {
+                throw new PosError(`Insufficient stock for "${item.productName}" at ${branch.name}.`, 409);
+              }
+              await conn.query(
+                `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
+                 VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
+                [item.productId, branchId, orderId, item.unitCost, clip(`POS Sale #${orderNumber} (partner unit SN: ${item.serialNumber})`, 255), user.id]
+              );
               if (item.serialNumber) {
                 const [flip] = await conn.query<any>(
                   `UPDATE product_serials SET status = 'sold', order_id = ?, order_item_id = ?, sold_at = NOW(), updated_at = NOW()
-                   WHERE lower(serial_number) = lower(?) AND product_id = ? AND status IN ('available', 'reserved')`,
-                  [orderId, orderItemId, item.serialNumber, item.productId]
+                   WHERE lower(serial_number) = lower(?) AND product_id = ? AND branch_id = ? AND status IN ('available', 'reserved')`,
+                  [orderId, orderItemId, item.serialNumber, item.productId, branchId]
                 );
-                if (countedQty > 0 && !flip.affectedRows) {
+                if (!flip.affectedRows) {
                   throw new PosError(`Serial "${item.serialNumber}" was just sold.`, 409);
                 }
                 await markPartnerSerialsSold(conn, [item.serialNumber]);

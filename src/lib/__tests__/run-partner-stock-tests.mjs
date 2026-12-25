@@ -63,4 +63,15 @@ check('reconcile adds unsold uncounted units regardless of sync toggle', () => {
   assert.equal(reconcileAddQty(1, 0, 0), 1);
 });
 
+check('legacy unlinked line: register remaining, then POS deduct nets to on-hand', () => {
+  // 7800X3D case: qty 1, never counted -> register 1, deduct 1, net 0.
+  assert.equal(reconcileAddQty(1, 0, 0), 1);
+  // Qty 5, 2 already sold, never counted -> register 3, deduct 1, net 2 on hand.
+  const add = reconcileAddQty(5, 2, 0);
+  assert.equal(add, 3);
+  assert.equal(add - 1, 2);
+  // Second sale of same line: marker now 3, sold 3 -> register 0 more.
+  assert.equal(reconcileAddQty(5, 3, 3), 0);
+});
+
 console.log(`\n${passed} partner-stock tests passed`);
