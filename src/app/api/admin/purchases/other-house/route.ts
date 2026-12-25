@@ -8,6 +8,7 @@ import {
   normName, deriveStatus, getInvoiceByNo, nextPurchaseInvoiceNo, applyInvoicePayment,
   expandSerialField, registerPurchaseSerials, unregisterPurchaseSerials,
   validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock, PartnerStockError, addPurchaseInventory,
+  ensureCatalogueProduct,
   PartnerPaymentError,
 } from '@/lib/partner-invoices';
 
@@ -23,9 +24,10 @@ export const dynamic = 'force-dynamic';
 // serials (marker transaction), so stock qty / stock report update
 // immediately and the unit sells once as regular stock — regardless of
 // the product's sync toggle, which only controls website display.
-// Only `addToInventory: false` or no catalogue product keeps the unit on
-// the invoice line only (serials 'reserved'). Payable/ledger tracking is
-// identical either way.
+// A line with no catalogue pick auto-links by exact name or creates the
+// product, so it counts the same way. Only `addToInventory: false` keeps
+// the unit on the invoice line only (serials 'reserved'). Payable/ledger
+// tracking is identical either way.
 
 export async function GET() {
   try {
@@ -151,6 +153,29 @@ export async function POST(req: NextRequest) {
       }
       const canonicalHouse = houseRows[0].name;
 
+      // No catalogue pick is not a dead end: auto-link by exact name,
+      // or create the product from the line details, so the purchase
+      // counts into inventory/serials like any linked purchase (stock
+      // still waits for approval on a pending purchase).
+      const autoCreatedProductIds: number[] = [];
+      for (const it of items) {
+        if (!it.productId) {
+          const linked = await ensureCatalogueProduct(conn, {
+            productName: it.productName,
+            productBrand: it.productBrand,
+            productCategory: it.productCategory,
+            productModel: it.productModel,
+            unitCost: it.unitCost,
+            sellingPrice: it.sellingPrice,
+            warrantyPeriod: it.warrantyPeriod,
+            status: pendingApproval ? 'draft' : 'published',
+            createdBy: user.id,
+          });
+          it.productId = linked.productId;
+          if (linked.created) autoCreatedProductIds.push(linked.productId);
+        }
+      }
+
       const productIds = [...new Set(items.map((it: any) => it.productId).filter(Boolean))];
       if (productIds.length) {
         const [found] = await conn.query<any[]>(
@@ -202,7 +227,7 @@ export async function POST(req: NextRequest) {
           pendingApproval ? 'pending' : 'approved',
           pendingApproval ? 'partner_purchase' : null,
           pendingApproval ? user.id : null,
-          JSON.stringify({ addToInventory, paymentNotes: body.paymentNotes?.trim() || null }),
+          JSON.stringify({ addToInventory, autoCreatedProductIds, paymentNotes: body.paymentNotes?.trim() || null }),
         ]
       );
       const invoiceId = headerResult?.insertId;

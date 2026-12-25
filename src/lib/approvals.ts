@@ -8,6 +8,7 @@ import {
   PartnerStockError,
   markPartnerSerialsSold,
   purchaseInventoryCountedQty,
+  linkOtherHouseLine,
 } from '@/lib/partner-invoices';
 import type { ApprovalKind } from '@/lib/approvals-shared';
 
@@ -231,6 +232,23 @@ export async function applyPartnerPurchaseApproval(
   let inventoryAddedUnits = 0;
   for (const line of lines) {
     const serials = expandSerialField(line.serial_number, Number(line.quantity || 1));
+    // Legacy unlinked line: auto-link/create instead of approving a
+    // purchase that never reaches inventory or POS as regular stock.
+    let autoCreated = (payload.autoCreatedProductIds || []).map(Number).includes(Number(line.product_id));
+    if (!line.product_id) {
+      const linked = await linkOtherHouseLine(conn, line, { createdBy: reviewer.id });
+      autoCreated = linked.created;
+    }
+    // A product auto-created for this pending purchase was kept draft so
+    // it could not show before approval; publish it now that stock lands.
+    // An intentionally drafted existing product is left alone.
+    if (autoCreated) {
+      await conn.query(
+        `UPDATE products SET status = 'published', updated_at = NOW()
+         WHERE id = ? AND status = 'draft'`,
+        [line.product_id]
+      );
+    }
     if (line.product_id && addToInventory) {
       await registerPurchaseSerials(line.product_id, invoice.branch_id, serials, conn, 'available');
       await addPurchaseInventory(conn, {

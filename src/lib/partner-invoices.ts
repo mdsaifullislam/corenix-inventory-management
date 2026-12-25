@@ -4,6 +4,9 @@ import {
   deriveStatus, invoiceMoney, roundMoney, validatePaymentAmount, PartnerPaymentError,
   allocateHousePaymentFifo, parseLedgerDate,
 } from '@/lib/partner-money';
+import {
+  catalogueSlug, catalogueSku, normalizeCatalogueName, uniqueCatalogueValue,
+} from '@/lib/catalogue-link-shared';
 
 export { deriveStatus, PartnerPaymentError };
 
@@ -480,6 +483,157 @@ export function ensurePartnerInvoiceTables(): Promise<boolean> {
         'run .\scripts\run-sql.ps1 scripts\fix-partner-invoices-permissions.sql as postgres, then restart',
     }
   );
+}
+
+export interface CatalogueLinkInput {
+  productName: string;
+  productBrand?: string | null;
+  productCategory?: string | null;
+  productModel?: string | null;
+  unitCost?: number | null;
+  sellingPrice?: number | null;
+  warrantyPeriod?: string | null;
+  /** Stable SKU seed, e.g. the other-house line id when one exists. */
+  skuHint?: string | null;
+  /** Manual website status for a newly created product. */
+  stockStatus?: string;
+  /** 'draft' keeps a newly created product off the website until approval. */
+  status?: 'published' | 'draft';
+  createdBy?: number | null;
+}
+
+const clipTo = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+
+/** Find a brand/category by exact (normalised) name, creating it if absent. */
+async function ensureBrandOrCategory(
+  conn: DbConnection,
+  table: 'brands' | 'categories',
+  rawName: string | null | undefined,
+  fallback: string
+): Promise<number> {
+  const name = clipTo(rawName, 100) || fallback;
+  await conn.query(`SELECT pg_advisory_xact_lock(hashtext(?))`, [`catalogue-${table}:${normalizeCatalogueName(name)}`]);
+  const [found] = await conn.query<any[]>(
+    `SELECT id FROM ${table}
+     WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = ?
+     ORDER BY id LIMIT 1`,
+    [normalizeCatalogueName(name)]
+  );
+  if (found?.length) return Number(found[0].id);
+  const base = catalogueSlug(name);
+  const [slugs] = await conn.query<any[]>(
+    `SELECT slug FROM ${table} WHERE slug = ? OR slug LIKE ?`, [base, `${base}-%`]
+  );
+  const slug = uniqueCatalogueValue(base, (slugs || []).map((r: any) => r.slug), 120);
+  const [ins] = await conn.query<any>(
+    `INSERT INTO ${table} (name, slug) VALUES (?, ?)`, [name, slug]
+  );
+  if (!ins?.insertId) throw new PartnerStockError(500, `Could not create ${table.slice(0, -1)} "${name}".`);
+  return Number(ins.insertId);
+}
+
+/**
+ * Resolve a partner-house item to a catalogue product, never blocking:
+ * exact normalised name match first (published preferred, brand match
+ * breaks ties), otherwise create the product (and its brand/category
+ * when missing) from the purchase-line details. Runs on the caller's
+ * transaction connection; an advisory lock on the normalised name stops
+ * two tills/purchases creating the same product twice.
+ */
+export async function ensureCatalogueProduct(
+  conn: DbConnection,
+  input: CatalogueLinkInput
+): Promise<{ productId: number; created: boolean }> {
+  const name = clipTo(input.productName, 255);
+  if (!name) throw new PartnerStockError(400, 'Every product needs a name.');
+  const key = normalizeCatalogueName(name);
+  await conn.query(`SELECT pg_advisory_xact_lock(hashtext(?))`, [`catalogue-product:${key}`]);
+
+  const brandName = clipTo(input.productBrand, 100);
+  const [matches] = await conn.query<any[]>(
+    `SELECT p.id FROM products p
+     LEFT JOIN brands b ON b.id = p.brand_id
+     WHERE lower(regexp_replace(p.name, '\\s+', ' ', 'g')) = ?
+     ORDER BY (CASE WHEN ? <> '' AND lower(regexp_replace(COALESCE(b.name, ''), '\\s+', ' ', 'g')) = ? THEN 0 ELSE 1 END),
+              (CASE WHEN p.status = 'published' THEN 0 ELSE 1 END), p.id
+     LIMIT 1`,
+    [key, normalizeCatalogueName(brandName), normalizeCatalogueName(brandName)]
+  );
+  if (matches?.length) return { productId: Number(matches[0].id), created: false };
+
+  const brandId = await ensureBrandOrCategory(conn, 'brands', brandName, 'Generic');
+  const categoryId = await ensureBrandOrCategory(conn, 'categories', input.productCategory, 'Uncategorized');
+  const unitCost = Math.max(0, Number(input.unitCost) || 0);
+  const sellingPrice = Number(input.sellingPrice) > 0
+    ? Number(input.sellingPrice)
+    : Math.round(unitCost * 1.08);
+
+  const slugBase = catalogueSlug(name, 200);
+  const [slugs] = await conn.query<any[]>(
+    `SELECT slug FROM products WHERE slug = ? OR slug LIKE ?`, [slugBase, `${slugBase}-%`]
+  );
+  const slug = uniqueCatalogueValue(slugBase, (slugs || []).map((r: any) => r.slug), 255);
+  const skuBase = catalogueSku(input.skuHint || name);
+  const [skus] = await conn.query<any[]>(
+    `SELECT sku FROM products WHERE upper(sku) = ? OR upper(sku) LIKE ?`,
+    [skuBase, `${skuBase}-%`]
+  );
+  const sku = uniqueCatalogueValue(skuBase, (skus || []).map((r: any) => r.sku), 100);
+
+  // Only Dec-3 dump columns: sync/custom-stock columns may be absent on a
+  // DB where their ensure was refused, and their defaults are correct here.
+  const [ins] = await conn.query<any>(
+    `INSERT INTO products (
+       name, slug, sku, model, brand_id, category_id, warranty_period,
+       status, stock_status, purchase_cost, avg_cost, selling_price,
+       min_selling_price, created_by
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name, slug, sku, clipTo(input.productModel, 100) || null,
+      brandId, categoryId,
+      clipTo(input.warrantyPeriod, 80) || '1 Year Official Warranty',
+      input.status === 'draft' ? 'draft' : 'published',
+      clipTo(input.stockStatus, 50) || 'In Stock',
+      unitCost, unitCost, sellingPrice,
+      unitCost ? Math.round(unitCost * 105) / 100 : 0,
+      input.createdBy || null,
+    ]
+  );
+  if (!ins?.insertId) throw new PartnerStockError(500, `Could not create catalogue product "${name}".`);
+  return { productId: Number(ins.insertId), created: true };
+}
+
+/**
+ * Auto-link an existing other-house purchase line that has no catalogue
+ * product: exact-name match or a newly created product, written back to
+ * the line. Money/payable fields are never touched — the house is still
+ * owed the purchase due until settled.
+ */
+export async function linkOtherHouseLine(
+  conn: DbConnection,
+  oh: any,
+  opts: { createdBy?: number | null; stockStatus?: string; status?: 'published' | 'draft' } = {}
+): Promise<{ productId: number; created: boolean }> {
+  if (oh.product_id) return { productId: Number(oh.product_id), created: false };
+  const { productId, created } = await ensureCatalogueProduct(conn, {
+    productName: oh.product_name,
+    productBrand: oh.product_brand,
+    productCategory: oh.product_category,
+    productModel: oh.product_model,
+    unitCost: Number(oh.unit_cost) || 0,
+    sellingPrice: Number(oh.selling_price) || null,
+    warrantyPeriod: oh.warranty_period,
+    skuHint: `OH-${oh.id}`,
+    stockStatus: opts.stockStatus,
+    status: opts.status,
+    createdBy: opts.createdBy,
+  });
+  await conn.query(
+    `UPDATE other_house_purchases SET product_id = ?, updated_at = NOW() WHERE id = ?`,
+    [productId, oh.id]
+  );
+  oh.product_id = productId;
+  return { productId, created };
 }
 
 // Register purchased units in the central serial registry (product_serials)

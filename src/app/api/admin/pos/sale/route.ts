@@ -6,7 +6,7 @@ import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from
 import { logAudit } from '@/lib/audit';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
-import { expandSerialField, markPartnerSerialsSold, purchaseInventoryCountedQty } from '@/lib/partner-invoices';
+import { expandSerialField, linkOtherHouseLine, markPartnerSerialsSold, purchaseInventoryCountedQty, registerPurchaseSerials } from '@/lib/partner-invoices';
 import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
 import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
@@ -447,11 +447,42 @@ export async function POST(req: NextRequest) {
               throw new PosError(`Serial number does not match other-house item "${oh.product_name}".`);
             }
             if (!oh.product_id) {
-              // order_items.product_id is a real FK; never attribute the
-              // sale to an arbitrary product.
-              throw new PosError(
-                `Other-house item "${oh.product_name}" is not linked to a catalogue product yet. Link it in Purchases before selling it at POS.`
-              );
+              // Never block the till on a missing catalogue link:
+              // auto-link by exact name, or create the product from the
+              // purchase line. The unit was never inventory-counted, so
+              // no branch stock is deducted below; the serial flips to
+              // sold and the house payable stays owed until settled.
+              await linkOtherHouseLine(conn, oh, {
+                createdBy: user.id,
+                stockStatus: 'Out of Stock',
+                // Record-only product from the till; admin publishes it
+                // from Edit Products if it should list on the website.
+                status: 'draft',
+              });
+              const chosen = l.serialNumber
+                ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
+                : ohSerials[0];
+              if (chosen) {
+                const [reg] = await conn.query<any[]>(
+                  `SELECT id, product_id, status FROM product_serials
+                   WHERE lower(serial_number) = lower(?) FOR UPDATE`,
+                  [chosen]
+                );
+                if (!reg?.length) {
+                  await registerPurchaseSerials(
+                    Number(oh.product_id), branchId, [chosen], conn,
+                    pendingApproval ? 'reserved' : 'available'
+                  );
+                } else if (reg[0].status === 'available' || reg[0].status === 'reserved') {
+                  // This physical unit is here; point its registry row at
+                  // the linked product so the sold flip below lands.
+                  await conn.query(
+                    `UPDATE product_serials SET product_id = ?, branch_id = ?, updated_at = NOW()
+                     WHERE id = ?`,
+                    [Number(oh.product_id), branchId, reg[0].id]
+                  );
+                }
+              }
             }
           }
 

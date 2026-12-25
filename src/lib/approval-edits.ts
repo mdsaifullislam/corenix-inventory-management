@@ -2505,7 +2505,12 @@ async function applyFullPosEdit(
           throw new ApprovalError(409, `Other-house item "${oh.product_name}" belongs to a different branch. Sell it from that branch, or edit that purchase's branch first.`);
         }
         if (!oh.product_id) {
-          throw new ApprovalError(400, `Other-house item "${oh.product_name}" is not linked to a catalogue product yet. Link it in Purchases before selling it at POS.`);
+          // Auto-link to this line's catalogue product instead of
+          // blocking the edit/sale on a missing link.
+          await exec(conn,
+            `UPDATE other_house_purchases SET product_id = ?, updated_at = NOW() WHERE id = ?`,
+            [line.productId, oh.id]);
+          oh.product_id = line.productId;
         }
         if (Number(oh.product_id) !== line.productId) {
           throw new ApprovalError(400, `Other-house item "${oh.product_name}" belongs to a different product than this line.`);
