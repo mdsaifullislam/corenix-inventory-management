@@ -10,10 +10,12 @@ import type {
 } from '../../lib/pdf/report-types';
 
 /**
- * Shared branded PDF shell for every report/invoice in the store:
- * shop header (logo text left, address/phones right, green accent line),
- * A4 page, footer with phone/website + "Page X of N" on every page.
- * Shop details come from src/lib/quote-config.ts (one place to edit).
+ * Shared PDF shell for every report/invoice in the store, in Saiful's
+ * printed-photo format (Potaka.Com Current Stock): boxed header — shop
+ * name/address/Phone left, gray title box right — gray group bars,
+ * thin-bordered tables with gray column headers, serials under product
+ * names, footer "Print Date : …, By : …" + "Page : X of Y".
+ * Shop details come from site settings / branches (pdfConfig).
  */
 
 const INK = '#1f2937';
@@ -33,41 +35,55 @@ function makeStyles(config: PdfConfig, landscape = false) {
   const green = config.brandGreen;
   return StyleSheet.create({
     page: {
-      paddingTop: 34,
-      paddingBottom: 46,
-      paddingHorizontal: landscape ? 34 : 42,
+      paddingTop: 30,
+      paddingBottom: 40,
+      paddingHorizontal: landscape ? 30 : 36,
       fontFamily: ['Inter', 'NotoSansBengali'],
       fontSize: 9.5,
       color: INK,
       backgroundColor: '#ffffff',
     },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-    logoText: { fontSize: 20, fontWeight: 'bold', color: green, letterSpacing: 0.5 },
-    shopMeta: { textAlign: 'right', fontSize: 8.5, color: MUTED, lineHeight: 1.5, maxWidth: 320 },
-    shopName: { fontSize: 11, fontWeight: 'bold', color: INK },
-    greenLine: { borderBottomWidth: 2, borderBottomColor: green, marginTop: 8, marginBottom: 10 },
-    metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-    title: { fontSize: 14, fontWeight: 'bold', maxWidth: '62%' },
-    subtitle: { fontSize: 8.8, color: MUTED, marginTop: 2, maxWidth: '62%' },
-    meta: { textAlign: 'right', fontSize: 9, lineHeight: 1.6, color: MUTED },
+    headerBox: { flexDirection: 'row', borderWidth: 0.8, borderColor: '#666666', marginBottom: 10 },
+    headerLeft: { width: '57%', paddingVertical: 8, paddingHorizontal: 10 },
+    logoText: { fontSize: 19, color: '#111111', marginBottom: 4 },
+    shopMeta: { fontSize: 8.5, color: '#111111', lineHeight: 1.5 },
+    headerRight: {
+      width: '43%', borderLeftWidth: 0.8, borderLeftColor: '#666666',
+      alignItems: 'center', paddingVertical: 6, paddingHorizontal: 8,
+    },
+    titleBox: {
+      fontSize: 15, fontWeight: 'bold', backgroundColor: '#d9d9d9',
+      alignSelf: 'stretch', textAlign: 'center', paddingVertical: 3, marginBottom: 4,
+    },
+    subtitle: { fontSize: 9.5, lineHeight: 1.45, textAlign: 'center' },
+    meta: { fontSize: 9.5, lineHeight: 1.45, textAlign: 'center' },
     metaStrong: { color: INK, fontWeight: 'bold' },
     infoBox: {
-      borderWidth: 1, borderColor: BORDER, borderRadius: 6,
-      padding: 7, marginBottom: 9, fontSize: 8.8, lineHeight: 1.45,
+      borderWidth: 0.6, borderColor: '#666666',
+      paddingVertical: 5, paddingHorizontal: 8, marginBottom: 0, fontSize: 9, lineHeight: 1.4,
     },
     label: { fontSize: 7.5, color: MUTED, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 2 },
-    sectionHeading: { fontSize: 10.5, fontWeight: 'bold', marginTop: 10, marginBottom: 5 },
-    table: { borderWidth: 1, borderColor: BORDER, borderRadius: 6, overflow: 'hidden' },
-    tr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: BORDER },
-    th: {
-      backgroundColor: '#f0fdf4', fontWeight: 'bold', fontSize: 8.3,
-      paddingVertical: 5.5, paddingHorizontal: 6, color: INK, fontFamily: 'Helvetica',
+    sectionHeading: {
+      backgroundColor: '#d9d9d9', borderWidth: 0.6, borderColor: '#666666', borderBottomWidth: 0,
+      fontWeight: 'bold', fontSize: 9.5, textAlign: 'center',
+      paddingVertical: 3.5, paddingHorizontal: 6, marginTop: 10,
     },
-    td: { paddingVertical: 3.2, paddingHorizontal: 6, fontSize: 8.4, lineHeight: 1.25, fontFamily: 'Helvetica' },
+    table: { borderWidth: 0.6, borderColor: '#666666' },
+    tr: { flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: '#666666' },
+    th: {
+      backgroundColor: '#e7e7e7', fontWeight: 'bold', fontSize: 8.8,
+      paddingVertical: 4, paddingHorizontal: 5, color: '#111111', fontFamily: 'Helvetica',
+      borderRightWidth: 0.6, borderRightColor: '#666666',
+    },
+    td: {
+      paddingVertical: 3.5, paddingHorizontal: 5, fontSize: 8.8, lineHeight: 1.3,
+      fontFamily: 'Helvetica', color: '#111111',
+      borderRightWidth: 0.6, borderRightColor: '#666666',
+    },
     tdUnicode: { fontFamily: ['Inter', 'NotoSansBengali'] },
     tdLink: { color: '#2563eb', textDecoration: 'underline' },
-    zebra: { backgroundColor: '#fafafa' },
-    totalsRow: { backgroundColor: '#f0fdf4', fontWeight: 'bold' },
+    zebra: {},
+    totalsRow: { backgroundColor: '#d9d9d9', fontWeight: 'bold' },
     right: { textAlign: 'right' },
     center: { textAlign: 'center' },
     muted: { color: MUTED },
@@ -77,7 +93,7 @@ function makeStyles(config: PdfConfig, landscape = false) {
     totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
     grand: {
       flexDirection: 'row', justifyContent: 'space-between',
-      borderTopWidth: 1.5, borderTopColor: green,
+      borderTopWidth: 1, borderTopColor: '#111111',
       paddingTop: 7, marginTop: 5, fontSize: 11.5, fontWeight: 'bold',
     },
     notes: { marginTop: 10, fontSize: 7.8, color: MUTED, lineHeight: 1.45 },
@@ -128,52 +144,95 @@ function makeStyles(config: PdfConfig, landscape = false) {
     invWarrantyVoid: { marginTop: 20, fontSize: 8.4, fontWeight: 'bold', textAlign: 'center' },
     invFooter: { position: 'absolute', bottom: 20, left: 34, right: 34, flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#9ca3af', paddingTop: 5, fontSize: 7.6, color: '#374151' },
     footer: {
-      position: 'absolute', bottom: 22, left: landscape ? 34 : 42, right: landscape ? 34 : 42,
+      position: 'absolute', bottom: 18, left: landscape ? 30 : 36, right: landscape ? 30 : 36,
       flexDirection: 'row', justifyContent: 'space-between',
-      borderTopWidth: 1, borderTopColor: BORDER, paddingTop: 7,
-      fontSize: 8, color: MUTED,
+      fontSize: 8, color: '#444444',
     },
   });
 }
 
 type Styles = ReturnType<typeof makeStyles>;
 
-function PdfHeader({ config, s }: { config: PdfConfig; s: Styles }) {
+/** Photo-format boxed header: shop/address/Phone left, gray title box
+ *  (title, subtitle, meta lines, As On) right. Exported for the RMA
+ *  receipt so every document shares the one header. */
+export function PhotoHeader({
+  config,
+  title,
+  subtitle,
+  meta,
+  s,
+}: {
+  config: PdfConfig;
+  title: string;
+  subtitle?: string;
+  meta?: { label: string; value: string }[];
+  s: Styles;
+}) {
+  const asOn = new Date().toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hour12: true, timeZone: 'Asia/Dhaka',
+  });
   return (
-    <>
-      <View style={s.header}>
-        <View>
-          {config.logoPath ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image src={config.logoPath} style={{ height: 36, objectFit: 'contain' }} />
-          ) : (
-            <Text style={s.logoText}>{config.logoText || config.shopName}</Text>
-          )}
-        </View>
-        <View style={s.shopMeta}>
-          <Text style={s.shopName}>{config.shopName}</Text>
-          {config.address ? <Text>{config.address}</Text> : null}
-          {config.phones.length ? <Text>Mobile: {config.phones.join(', ')}</Text> : null}
-          {config.email ? <Text>{config.email}</Text> : null}
-          {config.website ? <Text>{config.website}</Text> : null}
-        </View>
+    <View style={s.headerBox}>
+      <View style={s.headerLeft}>
+        {config.logoPath ? (
+          // eslint-disable-next-line jsx-a11y/alt-text
+          <Image src={config.logoPath} style={{ height: 34, objectFit: 'contain' }} />
+        ) : (
+          <Text style={s.logoText}>{config.logoText || config.shopName}</Text>
+        )}
+        {config.address ? <Text style={s.shopMeta}>{config.address}</Text> : null}
+        {config.phones.length ? (
+          <Text style={s.shopMeta}>Phone : {config.phones.join(', ')}</Text>
+        ) : null}
+        {config.email ? <Text style={s.shopMeta}>{config.email}</Text> : null}
+        {config.website ? <Text style={s.shopMeta}>{config.website}</Text> : null}
       </View>
-      <View style={s.greenLine} />
-    </>
+      <View style={s.headerRight}>
+        <Text style={s.titleBox}>{title}</Text>
+        {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
+        {(meta || []).map((m, i) => (
+          <Text key={i} style={s.meta}>
+            {m.label} : {m.value}
+          </Text>
+        ))}
+        <Text style={s.meta}>As On {asOn}</Text>
+      </View>
+    </View>
   );
 }
 
-function PdfFooter({ config, s }: { config: PdfConfig; s: Styles }) {
+/** Photo footer: Print Date (+ By) left, shop center, Page : X of Y. */
+export function PhotoFooter({
+  config,
+  printedBy,
+  s,
+}: {
+  config: PdfConfig;
+  printedBy?: string;
+  s: Styles;
+}) {
+  const printDate = new Date().toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hour12: true, timeZone: 'Asia/Dhaka',
+  });
   return (
     <View style={s.footer} fixed>
       <Text>
-        {config.shopName}
-        {config.phones.length ? ` · ${config.phones[0]}` : ''}
-        {config.website ? ` · ${config.website}` : ''}
+        Print Date : {printDate}
+        {printedBy ? `, By : ${printedBy}` : ''}
       </Text>
-      <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+      <Text>{config.shopName}</Text>
+      <Text render={({ pageNumber, totalPages }) => `Page : ${pageNumber} of ${totalPages}`} />
     </View>
   );
+}
+
+export function photoStyles(config: PdfConfig, landscape = false) {
+  return makeStyles(config, landscape);
 }
 
 const UNICODE_CELL = /[\u09F3\u0980-\u09FF]/;
@@ -185,15 +244,17 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
   // react-pdf layout. Table body text uses the built-in Helvetica (no
   // font shaping/subsetting cost); cells containing ৳ or Bangla switch
   // to the embedded Inter/Noto fonts so those glyphs always render.
-  const headerStyles = section.columns.map((c) => [
+  const headerStyles = section.columns.map((c, i) => [
     s.th,
     c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
     { width: `${(((c.width || 1) / totalWeight) * 100).toFixed(2)}%` },
+    i === section.columns.length - 1 ? { borderRightWidth: 0 } : {},
   ]);
-  const cellStyles = section.columns.map((c) => [
+  const cellStyles = section.columns.map((c, i) => [
     s.td,
     c.align === 'right' ? s.right : c.align === 'center' ? s.center : {},
     { width: `${(((c.width || 1) / totalWeight) * 100).toFixed(2)}%` },
+    i === section.columns.length - 1 ? { borderRightWidth: 0 } : {},
   ]);
   const cellUnicodeStyles = cellStyles.map((style) => [...style, s.tdUnicode]);
   const totalsStyles = cellStyles.map((style) => [...style, { fontWeight: 'bold' as const }]);
@@ -205,7 +266,12 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
   const lastIndex = section.rows.length - 1;
   return (
     <View break={section.pageBreakBefore}>
-      {section.heading ? <Text style={s.sectionHeading}>{section.heading}</Text> : null}
+      {section.heading ? (
+        <Text style={s.sectionHeading}>
+          {section.heading}
+          {section.rows.length ? ` - ${section.rows.length} Record(s)` : ''}
+        </Text>
+      ) : null}
       <View style={s.table}>
         <View style={s.tr} fixed>
           {section.columns.map((c, i) => (
@@ -298,7 +364,7 @@ function TotalsBlock({
           t.bold ? (
             <View key={i} style={s.grand}>
               <Text>{t.label}</Text>
-              <Text style={t.green ? { color: config.brandGreen } : {}}>{t.value}</Text>
+              <Text>{t.value}</Text>
             </View>
           ) : (
             <View key={i} style={s.totalRow}>
@@ -346,7 +412,7 @@ function NotesAndSignatures({
   );
 }
 
-/** Full first-page header: shop block, green line, title/meta, info box. */
+/** Full first-page header: photo boxed header + party info box. */
 function ReportHeader({
   data,
   config,
@@ -358,22 +424,7 @@ function ReportHeader({
 }) {
   return (
     <>
-      <PdfHeader config={config} s={s} />
-      <View style={s.metaRow}>
-        <View>
-          <Text style={s.title}>{data.title}</Text>
-          {data.subtitle ? <Text style={s.subtitle}>{data.subtitle}</Text> : null}
-        </View>
-        {data.meta?.length ? (
-          <View style={s.meta}>
-            {data.meta.map((m, i) => (
-              <Text key={i}>
-                {m.label}: <Text style={s.metaStrong}>{m.value}</Text>
-              </Text>
-            ))}
-          </View>
-        ) : null}
-      </View>
+      <PhotoHeader config={config} title={data.title} subtitle={data.subtitle} meta={data.meta} s={s} />
       {data.infoLines?.length ? (
         <View style={s.infoBox}>
           {data.infoTitle ? <Text style={s.label}>{data.infoTitle}</Text> : null}
@@ -435,7 +486,7 @@ export function ReportDocument({ data, config }: { data: PdfReportData; config: 
               <NotesAndSignatures notes={data.notes} signatures={data.signatures} s={s} />
             </>
           ) : null}
-          <PdfFooter config={config} s={s} />
+          <PhotoFooter config={config} printedBy={data.printedBy} s={s} />
         </Page>
       ))}
     </Document>

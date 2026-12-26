@@ -20,8 +20,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
     }
 
+    let printedBy: string | undefined;
     if (body.scope === 'admin') {
       const user = await getCurrentUser();
+      printedBy = (user as any)?.name || undefined;
       if (!user) {
         return NextResponse.json({ error: 'Please log in as staff to print this report.' }, { status: 401 });
       }
@@ -52,7 +54,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return await reportPdfResponse(report);
+    return await reportPdfResponse({ ...report, printedBy });
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || 'Could not generate the PDF.' },

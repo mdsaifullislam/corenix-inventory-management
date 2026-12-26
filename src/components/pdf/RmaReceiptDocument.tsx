@@ -1,7 +1,7 @@
 import React from 'react';
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import { registerQuoteFonts } from '../quote/QuoteDocument';
-import type { PdfConfig } from './PdfShell';
+import { PhotoHeader, PhotoFooter, photoStyles, type PdfConfig } from './PdfShell';
 
 /**
  * Product Received Receipt / Warranty Receiving Slip — handed to the
@@ -32,9 +32,9 @@ export interface RmaReceiptData {
   trackingUrl: string;
 }
 
-const INK = '#1f2937';
-const MUTED = '#6b7280';
-const BORDER = '#e5e7eb';
+const INK = '#111111';
+const MUTED = '#444444';
+const BORDER = '#666666';
 
 export function RmaReceiptDocument({
   data,
@@ -44,22 +44,22 @@ export function RmaReceiptDocument({
   config: PdfConfig;
 }) {
   registerQuoteFonts();
-  const green = config.brandGreen;
+  const photo = photoStyles(config);
   const s = StyleSheet.create({
     page: {
       paddingTop: 28,
       paddingBottom: 40,
-      paddingHorizontal: 42,
+      paddingHorizontal: 36,
       fontFamily: ['Inter', 'NotoSansBengali'],
       fontSize: 9.5,
       color: INK,
       backgroundColor: '#ffffff',
     },
     header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-    logoText: { fontSize: 20, fontWeight: 'bold', color: green, letterSpacing: 0.5 },
+    logoText: { fontSize: 19, color: INK },
     shopMeta: { textAlign: 'right', fontSize: 8.5, color: MUTED, lineHeight: 1.5, maxWidth: 320 },
     shopName: { fontSize: 11, fontWeight: 'bold', color: INK },
-    greenLine: { borderBottomWidth: 2, borderBottomColor: green, marginTop: 8, marginBottom: 9 },
+    greenLine: {},
     titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
     title: { fontSize: 15, fontWeight: 'bold' },
     subtitle: { fontSize: 8.8, color: MUTED, marginTop: 2 },
@@ -67,20 +67,23 @@ export function RmaReceiptDocument({
     metaStrong: { color: INK, fontWeight: 'bold' },
     grid: { flexDirection: 'row', gap: 10, marginBottom: 8 },
     box: {
-      flex: 1, borderWidth: 1, borderColor: BORDER, borderRadius: 6,
+      flex: 1, borderWidth: 0.6, borderColor: BORDER,
       padding: 7, fontSize: 9, lineHeight: 1.45,
     },
     label: { fontSize: 7.5, color: MUTED, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 3 },
     strong: { fontWeight: 'bold' },
-    sectionHeading: { fontSize: 10.5, fontWeight: 'bold', marginTop: 6, marginBottom: 4 },
+    sectionHeading: {
+      backgroundColor: '#d9d9d9', borderWidth: 0.6, borderColor: BORDER, borderBottomWidth: 0,
+      fontWeight: 'bold', fontSize: 9.5, textAlign: 'center', paddingVertical: 3.5, marginTop: 10,
+    },
     fieldBox: {
-      borderWidth: 1, borderColor: BORDER, borderRadius: 6,
+      borderWidth: 0.6, borderColor: BORDER,
       padding: 7, marginBottom: 6, fontSize: 9, lineHeight: 1.45,
     },
     writeLine: { borderBottomWidth: 1, borderBottomColor: '#d1d5db', height: 17 },
     writeLineTall: { borderBottomWidth: 1, borderBottomColor: '#d1d5db', height: 18 },
     tracking: {
-      borderWidth: 1, borderColor: green, borderRadius: 6, backgroundColor: '#f0fdf4',
+      borderWidth: 0.6, borderColor: BORDER, backgroundColor: '#e7e7e7',
       padding: 8, marginTop: 4, fontSize: 9, lineHeight: 1.55,
     },
     signatures: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 38 },
@@ -89,9 +92,9 @@ export function RmaReceiptDocument({
     signatureText: { fontSize: 8.5, textAlign: 'center', color: INK },
     signatureSub: { fontSize: 7.8, textAlign: 'center', color: MUTED, marginTop: 1 },
     footer: {
-      position: 'absolute', bottom: 22, left: 42, right: 42,
+      position: 'absolute', bottom: 18, left: 36, right: 36,
       flexDirection: 'row', justifyContent: 'space-between',
-      borderTopWidth: 1, borderTopColor: BORDER, paddingTop: 7,
+      paddingTop: 0,
       fontSize: 8, color: MUTED,
     },
   });
@@ -122,40 +125,20 @@ export function RmaReceiptDocument({
   return (
     <Document title={`Product Received Receipt ${data.rmaNumber}`} author={config.shopName}>
       <Page size="A4" style={s.page}>
-        <View style={s.header}>
-          <View>
-            {config.logoPath ? (
-              // eslint-disable-next-line jsx-a11y/alt-text
-              <Image src={config.logoPath} style={{ height: 36, objectFit: 'contain' }} />
-            ) : (
-              <Text style={s.logoText}>{config.logoText || config.shopName}</Text>
-            )}
-          </View>
-          <View style={s.shopMeta}>
-            <Text style={s.shopName}>{config.shopName}</Text>
-            {config.address ? <Text>{config.address}</Text> : null}
-            {config.phones.length ? <Text>Mobile: {config.phones.join(', ')}</Text> : null}
-            {config.email ? <Text>{config.email}</Text> : null}
-            {config.website ? <Text>{config.website}</Text> : null}
-          </View>
-        </View>
-        <View style={s.greenLine} />
-
-        <View style={s.titleRow}>
-          <View>
-            <Text style={s.title}>Product Received Receipt</Text>
-            <Text style={s.subtitle}>Warranty Receiving Slip — please keep this receipt for pickup</Text>
-          </View>
-          <View style={s.meta}>
-            <Text>
-              RMA No: <Text style={s.metaStrong}>{data.rmaNumber}</Text>
-            </Text>
-            <Text>Received: {data.receivedAt}</Text>
-            <Text>
-              Status: <Text style={s.metaStrong}>{data.statusLabel}</Text>
-            </Text>
-          </View>
-        </View>
+        <PhotoHeader
+          config={config}
+          title="Product Received Receipt"
+          subtitle="Warranty Receiving Slip"
+          meta={[
+            { label: 'RMA No', value: data.rmaNumber },
+            { label: 'Received', value: data.receivedAt },
+            { label: 'Status', value: data.statusLabel },
+          ]}
+          s={photo}
+        />
+        <Text style={{ fontSize: 8.8, color: MUTED, marginBottom: 8 }}>
+          Please keep this receipt for pickup.
+        </Text>
 
         <View style={s.grid}>
           <View style={s.box}>
@@ -232,14 +215,7 @@ export function RmaReceiptDocument({
           </View>
         </View>
 
-        <View style={s.footer} fixed>
-          <Text>
-            {config.shopName}
-            {config.phones.length ? ` · ${config.phones[0]}` : ''}
-            {config.website ? ` · ${config.website}` : ''}
-          </Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-        </View>
+        <PhotoFooter config={config} printedBy={data.receivedByName || undefined} s={photo} />
       </Page>
     </Document>
   );

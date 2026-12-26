@@ -128,6 +128,7 @@ export async function POST(req: NextRequest) {
           },
         ],
         filename: `Ledger-${house.name || 'All-Houses'}`,
+        printedBy: (await getCurrentUser().catch(() => null))?.name || undefined,
       });
     }
 

@@ -531,8 +531,11 @@ export function StockReportDocument({
               </View>
             ) : null}
             <View style={s.footer} fixed>
-              <Text>Print Date : {data.printedAt}</Text>
-              <Text>{data.printedBy ? `By : ${data.printedBy}` : ''}</Text>
+              <Text>
+                Print Date : {data.printedAt}
+                {data.printedBy ? `, By : ${data.printedBy}` : ''}
+              </Text>
+              <Text>{config.shopName}</Text>
               <Text
                 render={({ pageNumber, totalPages }: any) =>
                   `Page : ${pageNumber} of ${totalPages}`

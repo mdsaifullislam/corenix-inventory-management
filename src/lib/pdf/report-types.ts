@@ -56,6 +56,8 @@ export interface PdfReportData {
   signatures?: string[];
   landscape?: boolean;
   filename?: string;
+  /** Staff name for the photo footer 'By :' (server-set, never client). */
+  printedBy?: string;
 }
 
 export interface PdfInvoiceItem {
