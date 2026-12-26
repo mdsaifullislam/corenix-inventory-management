@@ -13,6 +13,7 @@ import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { effectivePrice } from '@/lib/pricing';
 import { useCart } from '@/context/CartContext';
+import { getWishlistIds, onWishlistChanged, toggleWishlist } from '@/lib/wishlist-store';
 
 interface ProductCardProps {
   product: Product;
@@ -39,14 +40,11 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
     if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
   }, []);
 
-  // Load wishlist status from localStorage
+  // Wishlist status from the shared store (syncs with navbar badge,
+  // product page and /wishlist without a reload).
   useEffect(() => {
-    try {
-      const savedWishlist = JSON.parse(localStorage.getItem('corenix_wishlist') || '[]');
-      if (Array.isArray(savedWishlist) && savedWishlist.includes(product.id)) {
-        setIsWishlisted(true);
-      }
-    } catch (e) {}
+    setIsWishlisted(getWishlistIds().includes(product.id));
+    return onWishlistChanged((ids) => setIsWishlisted(ids.includes(product.id)));
   }, [product.id]);
 
   // Pricing calculations: the shared resolver is also what the cart and
@@ -117,15 +115,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   const handleWishlistToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const nextState = !isWishlisted;
-    setIsWishlisted(nextState);
-    try {
-      const saved = JSON.parse(localStorage.getItem('corenix_wishlist') || '[]');
-      const updated = nextState
-        ? [...new Set([...saved, product.id])]
-        : saved.filter((id: number) => id !== product.id);
-      localStorage.setItem('corenix_wishlist', JSON.stringify(updated));
-    } catch (e) {}
+    setIsWishlisted(toggleWishlist(product.id).added);
   };
 
 

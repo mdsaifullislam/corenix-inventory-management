@@ -18,9 +18,11 @@ import {
   BatteryCharging,
   CreditCard,
   BadgePercent,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Heart
 } from 'lucide-react';
 import { getCompareIds, onCompareChanged } from '@/lib/compare-store';
+import { getWishlistIds, onWishlistChanged } from '@/lib/wishlist-store';
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
@@ -46,6 +48,11 @@ export default function Navbar() {
   useEffect(() => {
     setCompareCount(getCompareIds().length);
     return onCompareChanged((ids) => setCompareCount(ids.length));
+  }, []);
+  const [wishlistCount, setWishlistCount] = useState(0);
+  useEffect(() => {
+    setWishlistCount(getWishlistIds().length);
+    return onWishlistChanged((ids) => setWishlistCount(ids.length));
   }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
@@ -575,6 +582,22 @@ export default function Navbar() {
             )}
           </Link>
 
+          {/* Wishlist */}
+          <Link
+            href="/wishlist"
+            title="My wishlist"
+            aria-label={`My wishlist${wishlistCount > 0 ? ` (${wishlistCount} products)` : ''}`}
+            className="relative flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
+          >
+            <Heart className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-brand-600 dark:text-brand-400'}`} />
+            <span className="hidden lg:inline-block">Wishlist</span>
+            {wishlistCount > 0 && (
+              <span className="bg-rose-500 text-white font-bold text-[11px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
+                {wishlistCount}
+              </span>
+            )}
+          </Link>
+
           {/* Compare */}
           <Link
             href="/compare"
@@ -625,6 +648,15 @@ export default function Navbar() {
             className="flex items-center justify-between p-3 rounded-md bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/30 text-brand-700 dark:text-brand-300 font-bold text-sm"
           >
             <span>Interactive PC Builder</span>
+          </Link>
+
+          <Link
+            href="/wishlist"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
+          >
+            <span>My Wishlist{wishlistCount > 0 ? ` (${wishlistCount})` : ''}</span>
+            <Heart className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-brand-600 dark:text-brand-400'}`} />
           </Link>
 
           <Link

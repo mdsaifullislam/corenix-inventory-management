@@ -22,6 +22,7 @@ import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { effectivePrice } from '@/lib/pricing';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
+import { getWishlistIds, onWishlistChanged, toggleWishlist } from '@/lib/wishlist-store';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
@@ -103,16 +104,15 @@ export default function ProductActionButtons({
   const purchasable = !priceBlurred && !isCallForPrice && !isOutOfStock && !isUpcoming;
 
   useEffect(() => {
-    try {
-      const wl = JSON.parse(localStorage.getItem('corenix_wishlist') || '[]');
-      setIsWishlisted(Array.isArray(wl) && wl.includes(product.id));
-    } catch (e) {}
+    setIsWishlisted(getWishlistIds().includes(product.id));
+    const offWishlist = onWishlistChanged((ids) => setIsWishlisted(ids.includes(product.id)));
     const sync = (ids: number[]) => {
       setIsCompared(ids.includes(product.id));
       setCompareCount(ids.length);
     };
     sync(getCompareIds());
-    return onCompareChanged(sync);
+    const offCompare = onCompareChanged(sync);
+    return () => { offWishlist(); offCompare(); };
   }, [product.id]);
 
   const buildCartItem = () => {
@@ -146,14 +146,7 @@ export default function ProductActionButtons({
   };
 
   const handleWishlistToggle = () => {
-    const next = !isWishlisted;
-    setIsWishlisted(next);
-    try {
-      const saved = JSON.parse(localStorage.getItem('corenix_wishlist') || '[]');
-      localStorage.setItem('corenix_wishlist', JSON.stringify(
-        next ? [...new Set([...saved, product.id])] : saved.filter((id: number) => id !== product.id)
-      ));
-    } catch (e) {}
+    setIsWishlisted(toggleWishlist(product.id).added);
   };
 
   const handleCompareToggle = () => {
