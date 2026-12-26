@@ -1090,11 +1090,95 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             return sub && c.id === formData.category_id;
           });
 
-          const filteredSubs = categorySearch.trim()
-            ? subItems.filter((s: any) =>
-                s.name.toLowerCase().includes(categorySearch.toLowerCase())
-              )
+          // Search matches name or slug ("gaming-headphone" ~ "gaming headphone")
+          const normCat = (v: string) => (v || '').toLowerCase().replace(/[-_]+/g, ' ').trim();
+          const catQuery = normCat(categorySearch);
+          const catMatches = (name: string, slug?: string) =>
+            !catQuery || normCat(name).includes(catQuery) || normCat(slug || '').includes(catQuery);
+
+          const filteredSubs = catQuery
+            ? subItems.filter((s: any) => catMatches(s.name, s.slug))
             : subItems;
+
+          // Step 1 search: matching groups + matching subcategories across
+          // every group, so a category can be selected directly without
+          // first opening its group.
+          const groupItems = (parent: any) =>
+            parent.columns ? parent.columns.flat() : parent.items || [];
+          const matchedGroups = catQuery
+            ? categoryGroups.filter((parent: any) => catMatches(parent.name, parent.slug))
+            : categoryGroups;
+          const matchedSubs = catQuery
+            ? categoryGroups.flatMap((parent: any) =>
+                groupItems(parent)
+                  .filter((sub: any) => catMatches(sub.name, sub.slug))
+                  .map((sub: any) => ({ sub, parent }))
+              )
+            : [];
+
+          const highlightCat = (name: string) => {
+            if (!catQuery) return name;
+            const idx = name.toLowerCase().indexOf(catQuery);
+            if (idx === -1) return name;
+            return (<>
+              {name.slice(0, idx)}
+              <mark className="bg-brand-500/30 text-brand-200 rounded px-0.5">{name.slice(idx, idx + catQuery.length)}</mark>
+              {name.slice(idx + catQuery.length)}
+            </>);
+          };
+
+          // One subcategory card, shared by Step 2 and Step 1 search results.
+          // Clicking selects the category directly.
+          const renderSubCard = (sub: any, parent?: any) => {
+            const dbCat = categories.find((c: any) =>
+              c.slug === sub.slug || c.name?.toLowerCase() === sub.name?.toLowerCase()
+            ) as any;
+            const catId = dbCat?.id ?? null;
+            const isSelected = catId !== null && String(formData.category_id) === String(catId);
+            const childCount = sub.children?.length ?? 0;
+            const specTmpl = getCategorySpecTemplate(catId, sub.slug, sub.name);
+            const fieldCount = specTmpl ? specTmpl.sections.flatMap(s => s.fields).length : 0;
+
+            return (
+              <button
+                key={`${parent?.slug || selectedParentSlug || ''}-${sub.slug}`}
+                type="button"
+                onClick={() => {
+                  if (catId === null) return;
+                  handleChange('category_id', catId);
+                  // Jump into its group so the Selected state is visible;
+                  // the search text stays, and this subcategory matches it.
+                  if (parent) setSelectedParentSlug(parent.slug);
+                }}
+                className={`p-4 rounded-xl border text-left transition-all ${
+                  isSelected
+                    ? 'border-brand-500 bg-brand-500/10 text-brand-300'
+                    : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+                } ${catId === null ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <div className="font-bold text-xs mb-0.5">{highlightCat(sub.name)}</div>
+                {parent && (
+                  <div className="text-[10px] text-slate-500 mt-0.5">in {parent.name}</div>
+                )}
+                {childCount > 0 && (
+                  <div className="text-[10px] text-slate-500 mt-0.5">{childCount} child categories</div>
+                )}
+                {catId === null && (
+                  <div className="text-[10px] text-amber-500 mt-0.5">Not in DB</div>
+                )}
+                {isSelected && (
+                  <div className="text-[10px] text-brand-400 font-semibold flex items-center gap-1 mt-1">
+                    <CheckCircle className="w-3 h-3" /> Selected
+                  </div>
+                )}
+                {fieldCount > 0 && (
+                  <div className="text-[10px] text-brand-400/80 mt-0.5">
+                    {fieldCount} official spec fields
+                  </div>
+                )}
+              </button>
+            );
+          };
 
           return (
             <div className="space-y-5 text-xs">
@@ -1125,51 +1209,79 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     }
                   </p>
                 </div>
-                {/* Search (only in step 2) */}
-                {selectedParentSlug && (
-                  <div className="relative w-48">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={categorySearch}
-                      onChange={e => setCategorySearch(e.target.value)}
-                      placeholder="Filter..."
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-7 pr-7 py-1.5 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-brand-500 transition-colors"
-                    />
-                    {categorySearch && (
-                      <button type="button" onClick={() => setCategorySearch('')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                )}
+                {/* Search — both steps. In Step 1 it finds groups and
+                    subcategories across all groups for direct selection. */}
+                <div className="relative w-52 sm:w-64 shrink-0">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={categorySearch}
+                    onChange={e => setCategorySearch(e.target.value)}
+                    placeholder={selectedParentSlug ? 'Filter...' : 'Search group or category...'}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-7 pr-7 py-1.5 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-brand-500 transition-colors"
+                  />
+                  {categorySearch && (
+                    <button type="button" onClick={() => setCategorySearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* STEP 1 — Parent category cards */}
+              {/* STEP 1 — Parent category cards, or search results across
+                  all groups (groups first, then direct-select categories) */}
               {!selectedParentSlug && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {categoryGroups.map(parent => {
-                    const subCount = parent.columns
-                      ? parent.columns.flat().length
-                      : (parent.items || []).length;
-                    return (
-                      <button
-                        key={parent.slug}
-                        type="button"
-                        onClick={() => { setSelectedParentSlug(parent.slug); setCategorySearch(''); }}
-                        className="p-4 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 text-left transition-all group"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <LayoutGrid className="w-4 h-4 text-slate-500 group-hover:text-brand-400 transition-colors" />
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-brand-400 transition-colors" />
+                catQuery && matchedGroups.length === 0 && matchedSubs.length === 0 ? (
+                  <div className="text-center py-10 text-slate-500">
+                    <Search className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                    <p className="font-semibold">No group or category matches &ldquo;{categorySearch}&rdquo;</p>
+                    <button type="button" onClick={() => setCategorySearch('')}
+                      className="mt-2 text-brand-400 hover:underline text-[11px]">Clear search</button>
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    {matchedGroups.length > 0 && (
+                      <div className="space-y-2">
+                        {catQuery && (
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Groups ({matchedGroups.length})
+                          </p>
+                        )}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                          {matchedGroups.map(parent => {
+                            const subCount = groupItems(parent).length;
+                            return (
+                              <button
+                                key={parent.slug}
+                                type="button"
+                                onClick={() => { setSelectedParentSlug(parent.slug); setCategorySearch(''); }}
+                                className="p-4 rounded-xl border border-slate-700 bg-slate-800/60 text-slate-300 hover:border-brand-500 hover:bg-brand-500/10 hover:text-brand-300 text-left transition-all group"
+                              >
+                                <div className="flex items-center justify-between mb-2">
+                                  <LayoutGrid className="w-4 h-4 text-slate-500 group-hover:text-brand-400 transition-colors" />
+                                  <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-brand-400 transition-colors" />
+                                </div>
+                                <div className="font-bold text-xs">{highlightCat(parent.name)}</div>
+                                <div className="text-[10px] text-slate-500 mt-0.5">{subCount} subcategories</div>
+                              </button>
+                            );
+                          })}
                         </div>
-                        <div className="font-bold text-xs">{parent.name}</div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">{subCount} subcategories</div>
-                      </button>
-                    );
-                  })}
-                </div>
+                      </div>
+                    )}
+                    {catQuery && matchedSubs.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          Categories ({matchedSubs.length}) — click to select directly
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                          {matchedSubs.map(({ sub, parent }: any) => renderSubCard(sub, parent))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
               )}
 
               {/* STEP 2 — Subcategory cards */}
@@ -1184,62 +1296,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                      {filteredSubs.map((sub: any) => {
-                        // Match to db category by slug or name
-                        const dbCat = categories.find((c: any) =>
-                          c.slug === sub.slug || c.name?.toLowerCase() === sub.name?.toLowerCase()
-                        ) as any;
-                        const catId = dbCat?.id ?? null;
-                        const isSelected = catId !== null && formData.category_id === catId;
-                        const childCount = sub.children?.length ?? 0;
-
-                        return (
-                          <button
-                            key={sub.slug}
-                            type="button"
-                            onClick={() => { if (catId !== null) handleChange('category_id', catId); }}
-                            className={`p-4 rounded-xl border text-left transition-all ${
-                              isSelected
-                                ? 'border-brand-500 bg-brand-500/10 text-brand-300'
-                                : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
-                            } ${catId === null ? 'opacity-50 cursor-not-allowed' : ''}`}
-                          >
-                            <div className="font-bold text-xs mb-0.5">
-                              {categorySearch.trim() ? (() => {
-                                const q = categorySearch.toLowerCase();
-                                const name = sub.name;
-                                const idx = name.toLowerCase().indexOf(q);
-                                if (idx === -1) return name;
-                                return (<>
-                                  {name.slice(0, idx)}
-                                  <mark className="bg-brand-500/30 text-brand-200 rounded px-0.5">{name.slice(idx, idx + q.length)}</mark>
-                                  {name.slice(idx + q.length)}
-                                </>);
-                              })() : sub.name}
-                            </div>
-                            {childCount > 0 && (
-                              <div className="text-[10px] text-slate-500 mt-0.5">{childCount} child categories</div>
-                            )}
-                            {catId === null && (
-                              <div className="text-[10px] text-amber-500 mt-0.5">Not in DB</div>
-                            )}
-                            {isSelected && (
-                              <div className="text-[10px] text-brand-400 font-semibold flex items-center gap-1 mt-1">
-                                <CheckCircle className="w-3 h-3" /> Selected
-                              </div>
-                            )}
-                            {(() => {
-                              const specTmpl = getCategorySpecTemplate(catId, sub.slug, sub.name);
-                              const fieldCount = specTmpl ? specTmpl.sections.flatMap(s => s.fields).length : 0;
-                              return fieldCount > 0 ? (
-                                <div className="text-[10px] text-brand-400/80 mt-0.5">
-                                  {fieldCount} official spec fields
-                                </div>
-                              ) : null;
-                            })()}
-                          </button>
-                        );
-                      })}
+                      {filteredSubs.map((sub: any) => renderSubCard(sub))}
                     </div>
                   )}
                 </>
