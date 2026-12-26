@@ -32,7 +32,6 @@ export interface PdfBranchBox {
 export type PdfConfig = QuoteConfig & { shopName: string; branches?: PdfBranchBox[] };
 
 function makeStyles(config: PdfConfig, landscape = false) {
-  const green = config.brandGreen;
   return StyleSheet.create({
     page: {
       paddingTop: 30,

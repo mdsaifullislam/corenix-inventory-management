@@ -51,48 +51,61 @@ export function registerQuoteFonts() {
 
 const INK = '#1f2937';
 const MUTED = '#6b7280';
-const BORDER = '#e5e7eb';
 
 export default function QuoteDocument({ data }: { data: QuoteData }) {
   registerQuoteFonts();
   const { config } = data;
-  const green = config.brandGreen;
   const { subtotal, grandTotal } = quoteTotals(data.items, data.discount, data.delivery);
   const rows = data.items.filter((i) => i.productName || config.showUnselected);
   const hasCustomer = !!(data.customer?.name || data.customer?.phone || data.customer?.email);
 
   const s = StyleSheet.create({
     page: {
-      paddingTop: 34, // ~12mm
-      paddingBottom: 46,
-      paddingHorizontal: 42,
+      paddingTop: 30,
+      paddingBottom: 40,
+      paddingHorizontal: 36,
       fontFamily: ['Inter', 'NotoSansBengali'],
       fontSize: 9.5,
       color: INK,
       backgroundColor: '#ffffff',
     },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-    logoText: { fontSize: 20, fontWeight: 'bold', color: green, letterSpacing: 0.5 },
-    shopMeta: { textAlign: 'right', fontSize: 8.5, color: MUTED, lineHeight: 1.5, maxWidth: 300 },
-    shopName: { fontSize: 11, fontWeight: 'bold', color: INK },
-    greenLine: { borderBottomWidth: 2, borderBottomColor: green, marginTop: 8, marginBottom: 10 },
-    metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-    title: { fontSize: 14, fontWeight: 'bold' },
-    meta: { textAlign: 'right', fontSize: 9, lineHeight: 1.6, color: MUTED },
+    headerBox: { flexDirection: 'row', borderWidth: 0.8, borderColor: '#666666', marginBottom: 10 },
+    headerLeft: { width: '57%', paddingVertical: 8, paddingHorizontal: 10 },
+    logoText: { fontSize: 19, color: '#111111', marginBottom: 4 },
+    shopMeta: { fontSize: 8.5, color: '#111111', lineHeight: 1.5 },
+    headerRight: {
+      width: '43%', borderLeftWidth: 0.8, borderLeftColor: '#666666',
+      alignItems: 'center', paddingVertical: 6, paddingHorizontal: 8,
+    },
+    titleBox: {
+      fontSize: 15, fontWeight: 'bold', backgroundColor: '#d9d9d9',
+      alignSelf: 'stretch', textAlign: 'center', paddingVertical: 3, marginBottom: 4,
+    },
+    meta: { fontSize: 9.5, lineHeight: 1.45, textAlign: 'center' },
     metaStrong: { color: INK, fontWeight: 'bold' },
     customer: {
-      borderWidth: 1, borderColor: BORDER, borderRadius: 6,
-      padding: 7, marginBottom: 9, fontSize: 8.8, lineHeight: 1.45,
+      borderWidth: 0.6, borderColor: '#666666',
+      paddingVertical: 5, paddingHorizontal: 8, marginBottom: 0, fontSize: 9, lineHeight: 1.4,
+    },
+    sectionHeading: {
+      backgroundColor: '#d9d9d9', borderWidth: 0.6, borderColor: '#666666', borderBottomWidth: 0,
+      fontWeight: 'bold', fontSize: 9.5, textAlign: 'center',
+      paddingVertical: 3.5, paddingHorizontal: 6, marginTop: 10,
     },
     label: { fontSize: 7.5, color: MUTED, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 2 },
-    table: { borderWidth: 1, borderColor: BORDER, borderRadius: 6, overflow: 'hidden' },
-    tr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: BORDER },
+    table: { borderWidth: 0.6, borderColor: '#666666' },
+    tr: { flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: '#666666' },
     th: {
-      backgroundColor: '#f0fdf4', fontWeight: 'bold', fontSize: 8.5,
-      paddingVertical: 6, paddingHorizontal: 8, color: INK,
+      backgroundColor: '#e7e7e7', fontWeight: 'bold', fontSize: 8.8,
+      paddingVertical: 4, paddingHorizontal: 5, color: '#111111',
+      borderRightWidth: 0.6, borderRightColor: '#666666',
     },
-    td: { paddingVertical: 3.2, paddingHorizontal: 8, fontSize: 8.5, lineHeight: 1.25 },
-    zebra: { backgroundColor: '#fafafa' },
+    td: {
+      paddingVertical: 3.5, paddingHorizontal: 5, fontSize: 8.8, lineHeight: 1.3,
+      color: '#111111', borderRightWidth: 0.6, borderRightColor: '#666666',
+    },
+    noRight: { borderRightWidth: 0 },
+    zebra: {},
     right: { textAlign: 'right' },
     center: { textAlign: 'center' },
     muted: { color: MUTED },
@@ -102,15 +115,14 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
     totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
     grand: {
       flexDirection: 'row', justifyContent: 'space-between',
-      borderTopWidth: 1.5, borderTopColor: green,
+      borderTopWidth: 1, borderTopColor: '#111111',
       paddingTop: 7, marginTop: 5, fontSize: 12, fontWeight: 'bold',
     },
     notes: { marginTop: 10, fontSize: 7.8, color: MUTED, lineHeight: 1.45 },
     footer: {
-      position: 'absolute', bottom: 22, left: 42, right: 42,
+      position: 'absolute', bottom: 18, left: 36, right: 36,
       flexDirection: 'row', justifyContent: 'space-between',
-      borderTopWidth: 1, borderTopColor: BORDER, paddingTop: 7,
-      fontSize: 8, color: MUTED,
+      fontSize: 8, color: '#444444',
     },
   });
 
@@ -120,33 +132,27 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
   return (
     <Document title={`PC Quote ${data.quoteNumber}`} author={config.shopName}>
       <Page size="A4" style={s.page}>
-        {/* Header */}
-        <View style={s.header}>
-          <View>
+        {/* Boxed header — photo format, same as PdfShell reports */}
+        <View style={s.headerBox}>
+          <View style={s.headerLeft}>
             {config.logoPath ? (
               // eslint-disable-next-line jsx-a11y/alt-text
-              <Image src={config.logoPath} style={{ height: 36, objectFit: 'contain' }} />
+              <Image src={config.logoPath} style={{ height: 34, objectFit: 'contain' }} />
             ) : (
               <Text style={s.logoText}>{config.logoText || config.shopName}</Text>
             )}
+            {config.address ? <Text style={s.shopMeta}>{config.address}</Text> : null}
+            {config.phones.length ? (
+              <Text style={s.shopMeta}>Phone : {config.phones.join(', ')}</Text>
+            ) : null}
+            {config.email ? <Text style={s.shopMeta}>{config.email}</Text> : null}
+            {config.website ? <Text style={s.shopMeta}>{config.website}</Text> : null}
           </View>
-          <View style={s.shopMeta}>
-            <Text style={s.shopName}>{config.shopName}</Text>
-            {config.address ? <Text>{config.address}</Text> : null}
-            {config.phones.length ? <Text>Mobile: {config.phones.join(', ')}</Text> : null}
-            {config.email ? <Text>{config.email}</Text> : null}
-            {config.website ? <Text>{config.website}</Text> : null}
-          </View>
-        </View>
-        <View style={s.greenLine} />
-
-        {/* Title + meta */}
-        <View style={s.metaRow}>
-          <Text style={s.title}>PC Build Quotation</Text>
-          <View style={s.meta}>
-            <Text>Quote No. <Text style={s.metaStrong}>{data.quoteNumber}</Text></Text>
-            <Text>Date: <Text style={s.metaStrong}>{data.date}</Text></Text>
-            <Text>Valid until: <Text style={s.metaStrong}>{data.validUntil}</Text></Text>
+          <View style={s.headerRight}>
+            <Text style={s.titleBox}>PC Build Quotation</Text>
+            <Text style={s.meta}>Quote No. : {data.quoteNumber}</Text>
+            <Text style={s.meta}>Date : {data.date}</Text>
+            <Text style={s.meta}>Valid until : {data.validUntil}</Text>
           </View>
         </View>
 
@@ -161,6 +167,7 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
         )}
 
         {/* Components table */}
+        <Text style={s.sectionHeading}>Components - {rows.length} Record(s)</Text>
         <View style={s.table}>
           <View style={s.tr} fixed>
             <Text style={[s.th, s.center, { width: col.num }]}>#</Text>
@@ -168,7 +175,7 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
             <Text style={[s.th, { width: col.prod }]}>Product Name</Text>
             <Text style={[s.th, s.right, { width: col.unit }]}>Unit Price</Text>
             <Text style={[s.th, s.center, { width: col.qty }]}>Qty</Text>
-            <Text style={[s.th, s.right, { width: col.price }]}>Price</Text>
+            <Text style={[s.th, s.right, s.noRight, { width: col.price }]}>Price</Text>
           </View>
           {rows.map((item, i) => {
             const priced = item.unitPrice !== null && item.unitPrice > 0;
@@ -187,7 +194,7 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
                   {item.productName ? (priced ? formatTaka(item.unitPrice!) : 'Price on request') : '—'}
                 </Text>
                 <Text style={[s.td, s.center, { width: col.qty }]}>{item.productName ? item.qty : '—'}</Text>
-                <Text style={[s.td, s.right, { width: col.price, fontWeight: 'bold' }, !priced ? s.muted : {}]}>
+                <Text style={[s.td, s.right, s.noRight, { width: col.price, fontWeight: 'bold' }, !priced ? s.muted : {}]}>
                   {item.productName ? (priced ? formatTaka(item.unitPrice! * item.qty) : 'TBA') : '—'}
                 </Text>
               </View>
@@ -223,7 +230,7 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
             ) : null}
             <View style={s.grand}>
               <Text>Grand Total</Text>
-              <Text style={{ color: green }}>{formatTaka(grandTotal)}</Text>
+              <Text>{formatTaka(grandTotal)}</Text>
             </View>
           </View>
         </View>
@@ -237,14 +244,18 @@ export default function QuoteDocument({ data }: { data: QuoteData }) {
           {config.paymentMethods ? <Text>• Payment: {config.paymentMethods}</Text> : null}
         </View>
 
-        {/* Footer on every page */}
+        {/* Footer on every page — photo format */}
         <View style={s.footer} fixed>
           <Text>
-            {config.shopName}
-            {config.phones.length ? ` · ${config.phones[0]}` : ''}
-            {config.website ? ` · ${config.website}` : ''}
+            Print Date :{' '}
+            {new Date().toLocaleString('en-GB', {
+              day: '2-digit', month: 'short', year: 'numeric',
+              hour: '2-digit', minute: '2-digit', second: '2-digit',
+              hour12: true, timeZone: 'Asia/Dhaka',
+            })}
           </Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+          <Text>{config.shopName}</Text>
+          <Text render={({ pageNumber, totalPages }) => `Page : ${pageNumber} of ${totalPages}`} />
         </View>
       </Page>
     </Document>
