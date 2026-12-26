@@ -818,6 +818,7 @@ const productSlugs: string[] = [
   "mosalogic-uva-fruit-fly-insect-traps",
   "msi-a520m-a-pro-motherboard",
   "msi-b550m-a-pro-ddr4-amd-am4-micro-atx-motherboard",
+  "msi-b650m-project-zero",
   "msi-bz09-core-i5-14400-mini-tower-pc",
   "msi-cyborg-15-b13wekg-core-i7-rtx-5050-laptop",
   "msi-edgexpert-ms-c931-ai-supercomputer",
