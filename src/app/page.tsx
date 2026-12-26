@@ -126,24 +126,24 @@ export default async function HomePage() {
 
         {/* SERVICE BUTTONS */}
         <div className="bg-white dark:bg-navy-900 border-b border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 sm:py-8 grid grid-cols-3 gap-2 sm:gap-3">
             <Link
               href="/rma"
-              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-2.5 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
             >
               <Wrench className="w-4 h-4 flex-shrink-0" />
               <span className="whitespace-nowrap">RMA Service</span>
             </Link>
             <Link
               href="/complaint"
-              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-2.5 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
             >
               <MessageSquareWarning className="w-4 h-4 flex-shrink-0" />
               <span className="whitespace-nowrap">Complain</span>
             </Link>
             <Link
               href="/emi-calculator"
-              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-2.5 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
             >
               <CreditCard className="w-4 h-4 flex-shrink-0" />
               <span className="whitespace-nowrap">EMI</span>
