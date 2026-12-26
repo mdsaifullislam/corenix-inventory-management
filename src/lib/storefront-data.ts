@@ -109,10 +109,19 @@ export const getProductMeta = unstable_cache(
 export const getCategoryFacets = unstable_cache(
   async (treeRootId: number) => {
     return query<any[]>(
-      `SELECT a.code as code, a.name as name, ps.attribute_value as value, COUNT(DISTINCT ps.product_id) as n
+      `SELECT a.code as code, a.name as name, ps.attribute_value as value, COUNT(DISTINCT ps.product_id) as n,
+              a.is_filterable as "isFilterable", a.order_index as "orderIndex",
+              ca.is_visible_filter as "catVisible", ca.filter_order as "catOrder",
+              (SELECT COUNT(*) FROM products tp WHERE tp.status = 'published' AND tp.category_id IN (
+                 WITH RECURSIVE t AS (
+                   SELECT id FROM categories WHERE id = ?
+                   UNION ALL
+                   SELECT c.id FROM categories c JOIN t ON c.parent_id = t.id
+                 ) SELECT id FROM t)) as total
        FROM product_specifications ps
        JOIN attributes a ON a.id = ps.attribute_id
        JOIN products p ON p.id = ps.product_id
+       LEFT JOIN category_attributes ca ON ca.attribute_id = a.id AND ca.category_id = ?
        WHERE p.status = 'published' AND p.category_id IN (
          WITH RECURSIVE cat_tree AS (
            SELECT id FROM categories WHERE id = ?
@@ -121,11 +130,11 @@ export const getCategoryFacets = unstable_cache(
          )
          SELECT id FROM cat_tree
        )
-       GROUP BY a.code, a.name, ps.attribute_value`,
-      [treeRootId]
+       GROUP BY a.code, a.name, ps.attribute_value, a.is_filterable, a.order_index, ca.is_visible_filter, ca.filter_order`,
+      [treeRootId, treeRootId, treeRootId]
     );
   },
-  ['category-facets-v1'],
+  ['category-facets-v2'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );
 
