@@ -5,7 +5,6 @@ import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
-import CompareButton from '@/components/compare/CompareButton';
 import OptimizedImage from '@/components/OptimizedImage';
 import ProductDetailActions from '@/components/products/ProductDetailActions';
 import ProductActionButtons from '@/components/products/ProductActionButtons';
@@ -567,7 +566,6 @@ export default async function ProductDetailPage({ params }: Props) {
                       </div>
                     </div>
                   </Link>
-                  <CompareButton productId={rp.id} compact className="mt-2 w-full" />
                   </div>
                 ))}
               </div>

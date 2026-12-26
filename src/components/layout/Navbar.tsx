@@ -21,7 +21,6 @@ import {
   ArrowLeftRight
 } from 'lucide-react';
 import { getCompareIds, onCompareChanged } from '@/lib/compare-store';
-import CompareButton from '@/components/compare/CompareButton';
 import CategoryNav from '@/components/layout/CategoryNav';
 import { useMenu } from '@/components/MenuProvider';
 import { useCart } from '@/context/CartContext';
@@ -313,7 +312,7 @@ export default function Navbar() {
                         const inStock = status === 'In Stock';
                         const out = status === 'Out Of Stock' || status === 'Out of Stock';
                         return (
-                          <li key={p.id} className="flex items-center gap-2 pr-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
+                          <li key={p.id} className="flex items-center hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors">
                             <Link
                               href={`/${p.slug}`}
                               onClick={() => setShowSuggestions(false)}
@@ -341,7 +340,6 @@ export default function Navbar() {
                                 </span>
                               </span>
                             </Link>
-                            <CompareButton productId={p.id} compact />
                           </li>
                         );
                       })}
@@ -393,7 +391,7 @@ export default function Navbar() {
               ) : (
               <ul id="search-suggestions-listbox" role="listbox" className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/60">
                 {suggestions.map((item, idx) => (
-                  <li key={idx} id={`search-suggestion-${idx}`} role="option" aria-selected={idx === activeIndex} className={`flex items-center gap-2 pr-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors ${idx === activeIndex ? 'bg-slate-50 dark:bg-slate-800/80' : ''}`}>
+                  <li key={idx} id={`search-suggestion-${idx}`} role="option" aria-selected={idx === activeIndex} className={`flex items-center hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors ${idx === activeIndex ? 'bg-slate-50 dark:bg-slate-800/80' : ''}`}>
                     <Link
                       href={item.slug}
                       onClick={() => setShowSuggestions(false)}
@@ -453,7 +451,6 @@ export default function Navbar() {
                       ) : null}
 
                     </Link>
-                    {item.type === 'product' && item.id ? <CompareButton productId={item.id} compact /> : null}
                   </li>
                 ))}
               </ul>
