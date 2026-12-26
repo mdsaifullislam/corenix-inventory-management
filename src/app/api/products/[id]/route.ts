@@ -11,6 +11,7 @@ import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-shared';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
+import { saveProductSpecs } from '@/lib/product-specs';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -567,34 +568,11 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       }
     }
 
-    // 6. Update Specifications if provided
+    // 6. Update Specifications if provided (shared identity/dedupe
+    // rules: template key wins, no duplicate attributes or rows)
     if (specs && Array.isArray(specs)) {
       await query(`DELETE FROM product_specifications WHERE product_id = ?`, [productId]);
-      for (const s of specs) {
-        const val = s.attribute_value || s.value;
-        const label = s.custom_label || s.label || s.attr_name || s.name;
-        if (!val || !val.toString().trim()) continue;
-
-        let attrId = s.attribute_id;
-        if (!attrId && label) {
-          const code = label.toString().toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 48);
-          const existingAttr = await queryOne<any>(`SELECT id FROM attributes WHERE code = ? LIMIT 1`, [code]);
-          if (existingAttr) {
-            attrId = existingAttr.id;
-          } else {
-            const res = await query<any>(`INSERT INTO attributes (name, code) VALUES (?, ?)`, [label, code]);
-            attrId = (res as any).insertId;
-          }
-        }
-
-        if (attrId) {
-          await query(
-            `INSERT INTO product_specifications (product_id, attribute_id, attribute_value, custom_label)
-             VALUES (?, ?, ?, ?)`,
-            [productId, attrId, val.toString().trim(), label || null]
-          );
-        }
-      }
+      await saveProductSpecs(productId, specs);
     }
 
     // 7. Audit Log

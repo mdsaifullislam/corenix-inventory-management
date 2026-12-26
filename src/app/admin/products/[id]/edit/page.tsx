@@ -18,10 +18,9 @@ import {
   COOLER_SPEC_TEMPLATE,
   MONITOR_SPEC_TEMPLATE,
   LAPTOP_SPEC_TEMPLATE,
+  DESKTOP_PC_SPEC_TEMPLATE,
 } from '@/lib/official-spec-templates';
-
-const normalizeSpecKey = (value: unknown) =>
-  String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+import { splitSavedSpecs } from '@/lib/product-specs-shared';
 
 const ALL_TEMPLATES = [
   MOTHERBOARD_SPEC_TEMPLATE,
@@ -34,6 +33,7 @@ const ALL_TEMPLATES = [
   COOLER_SPEC_TEMPLATE,
   MONITOR_SPEC_TEMPLATE,
   LAPTOP_SPEC_TEMPLATE,
+  DESKTOP_PC_SPEC_TEMPLATE,
 ];
 
 export default function EditProductPage() {
@@ -144,39 +144,15 @@ export default function EditProductPage() {
           } catch {}
         }
 
-        // Seed specifications: rows matching any known template field go
-        // into the template values (by field key); the rest stay as custom
-        // rows with their attribute id preserved.
-        const fieldByNormKey = new Map<string, string>();
-        const templates = [
-          ...ALL_TEMPLATES,
+        // Seed specifications: rows matching a template field (by
+        // attribute code, saved label or attribute name, incl. legacy
+        // duplicate attributes) go into the template inputs; only
+        // genuinely unknown rows stay Custom, deduped. The product's own
+        // category template wins shared keys.
+        const { specs, customSpecs } = splitSavedSpecs(p.specs || [], [
           getCategorySpecTemplate(p.category_id, p.category_slug, p.category_name),
-        ];
-        templates.forEach(t => {
-          if (!t) return;
-          t.sections.flatMap(sec => sec.fields).forEach(f => {
-            if (!fieldByNormKey.has(normalizeSpecKey(f.key))) fieldByNormKey.set(normalizeSpecKey(f.key), f.key);
-            if (!fieldByNormKey.has(normalizeSpecKey(f.label))) fieldByNormKey.set(normalizeSpecKey(f.label), f.key);
-          });
-        });
-        const specs: Record<string, string> = {};
-        const customSpecs: ProductFormInitial['customSpecs'] = [];
-        (p.specs || []).forEach((spec: any, idx: number) => {
-          const candidates = [spec.attr_code, spec.custom_label, spec.attr_name]
-            .map(normalizeSpecKey)
-            .filter(Boolean);
-          const fieldKey = candidates.map(c => fieldByNormKey.get(c)).find(Boolean);
-          if (fieldKey && specs[fieldKey] === undefined) {
-            specs[fieldKey] = spec.attribute_value || '';
-          } else {
-            customSpecs.push({
-              id: `seed_${spec.id ?? idx}`,
-              label: spec.custom_label || spec.attr_name || 'Spec',
-              value: spec.attribute_value || '',
-              attribute_id: spec.attribute_id || undefined,
-            });
-          }
-        });
+          ...ALL_TEMPLATES,
+        ]);
 
         setInitial({
           formData: {

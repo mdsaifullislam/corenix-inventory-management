@@ -14,6 +14,7 @@ import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { stripProductCosts } from '@/lib/public-product';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
+import { saveProductSpecs } from '@/lib/product-specs';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -526,39 +527,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Dynamic Specifications
-    if (specs && Array.isArray(specs)) {
-      for (const s of specs) {
-        const val = s.attribute_value || s.value;
-        const label = s.custom_label || s.label || s.name || s.key;
-        if (!val || !val.toString().trim()) continue;
-
-        let attrId = s.attribute_id;
-        if (!attrId && label) {
-          const code = (s.key || label).toString().toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 48);
-          try {
-            const existing = await query<any[]>(`SELECT id FROM attributes WHERE code = ? LIMIT 1`, [code]);
-            if (existing && existing.length > 0) {
-              attrId = existing[0].id;
-            } else {
-              const res = await query<any>(`INSERT INTO attributes (name, code) VALUES (?, ?)`, [label, code]);
-              attrId = (res as any).insertId;
-            }
-          } catch {
-            // fallback if attributes insert has edge collision
-            const fallback = await query<any[]>(`SELECT id FROM attributes LIMIT 1`);
-            if (fallback && fallback.length > 0) attrId = fallback[0].id;
-          }
-        }
-
-        if (attrId) {
-          await query(
-            `INSERT INTO product_specifications (product_id, attribute_id, attribute_value, custom_label) VALUES (?, ?, ?, ?)`,
-            [productId, attrId, val.toString().trim(), label || null]
-          );
-        }
-      }
-    }
+    // 3. Dynamic Specifications (shared identity/dedupe rules)
+    await saveProductSpecs(productId, specs);
 
     // 4. Structured Product Overview & Description
     // Overview is rendered as HTML on the storefront: allowlist-sanitize

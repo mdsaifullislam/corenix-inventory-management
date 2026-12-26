@@ -41,6 +41,7 @@ import MediaPicker, { MediaSelection } from '@/components/admin/MediaPicker';
 import { adminAlert } from '@/lib/admin-events';
 import ProductOptionsManager, { ProductOptionsPayloadGroup } from '@/components/admin/ProductOptionsManager';
 import ProductSpecialPrices from '@/components/admin/ProductSpecialPrices';
+import { buildSpecPayload, buildSpecFieldMap, normalizeSpecKey } from '@/lib/product-specs-shared';
 
 
 import RichTextEditor from './RichTextEditor';
@@ -482,10 +483,15 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
       const data = await res.json();
       const labels: string[] = Array.isArray(data.fields) ? data.fields : [];
       if (!labels.length) return;
+      // Template fields already have their own inputs above; loading them
+      // again as custom rows is what made template values look "custom".
+      const dbCat: any = (categories as any[]).find((c: any) => String(c.id) === String(catId));
+      const tmpl = getCategorySpecTemplate(catId, dbCat?.slug, dbCat?.name);
+      const templateIdentities = tmpl ? buildSpecFieldMap([tmpl]) : new Map();
       setCustomSpecs((prev) => {
-        const have = new Set(prev.map((r) => r.label.trim().toLowerCase()).filter(Boolean));
+        const have = new Set(prev.map((r) => normalizeSpecKey(r.label)).filter(Boolean));
         const additions = labels
-          .filter((l) => !have.has(l.trim().toLowerCase()))
+          .filter((l) => !have.has(normalizeSpecKey(l)) && !templateIdentities.has(normalizeSpecKey(l)))
           .map((l) => ({ id: `auto-${catId}-${l}`, label: l, value: '' }));
         return [...prev, ...additions];
       });
@@ -517,11 +523,25 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   useEffect(() => {
     const catId = Number((formData as any).category_id);
     if (!catId) return;
+    // Decide only once categories are loaded: deciding on mount (empty
+    // list, legacy-id template guess) loaded the category's spec labels
+    // as Custom rows even for template categories like Processor.
+    if ((categories as any[]).length === 0) return;
     const dbCat: any = (categories as any[]).find((c: any) => String(c.id) === String(catId));
     const tmpl = getCategorySpecTemplate(catId, dbCat?.slug, dbCat?.name);
-    if (!tmpl) loadCategorySpecFields(catId);
+    if (tmpl) {
+      const templateIdentities = buildSpecFieldMap([tmpl]);
+      setCustomSpecs((prev) =>
+        prev.filter(
+          (r) =>
+            !(r.id.startsWith('auto-') && !r.value.trim() && templateIdentities.has(normalizeSpecKey(r.label)))
+        )
+      );
+    } else {
+      loadCategorySpecFields(catId);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [(formData as any).category_id]);
+  }, [(formData as any).category_id, categories]);
 
   useEffect(() => {
     fetch('/api/categories').then(r => r.json()).then(d => { if (d.categories) setCategories(d.categories); }).catch(() => {});
@@ -547,7 +567,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   useEffect(() => {
     if (!isEdit || parentDerivedRef.current || selectedParentSlug || categories.length === 0 || !formData.category_id) return;
     parentDerivedRef.current = true;
-    const cat = categories.find((c: any) => c.id === formData.category_id);
+    const cat = categories.find((c: any) => String(c.id) === String(formData.category_id));
     if (!cat) return;
     for (const parent of categoryGroups) {
       const items = parent.columns ? parent.columns.flat() : parent.items || [];
@@ -641,24 +661,31 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
     }
     setIsSubmitting(true);
     try {
-      // Build dynamic specs array from official template fields & custom rows
-      const dynamicSpecsList = [
-        ...Object.entries(specs)
-          .filter(([_, val]) => val && val.trim())
-          .map(([k, val]) => ({
-            key: k,
-            custom_label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-            attribute_value: val.trim(),
-          })),
-        ...customSpecs
-          .filter(cs => cs.label && cs.label.trim() && cs.value && cs.value.trim())
-          .map(cs => ({
-            key: cs.label.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
-            custom_label: cs.label.trim(),
-            attribute_value: cs.value.trim(),
-            ...(cs.attribute_id ? { attribute_id: cs.attribute_id } : {}),
-          })),
-      ];
+      // Build dynamic specs from template fields & custom rows. Template
+      // rows keep their field key + real label (never a humanized key),
+      // and custom rows naming a template field are folded into it, so
+      // saved values reopen in the template inputs, not as Custom.
+      const submitCat: any = (categories as any[]).find(
+        (c: any) => String(c.id) === String(formData.category_id)
+      );
+      const submitTemplate = getCategorySpecTemplate(
+        Number(formData.category_id) || null,
+        submitCat?.slug,
+        submitCat?.name
+      );
+      const submitFields: SpecField[] = submitTemplate
+        ? submitTemplate.sections.flatMap((sec) => sec.fields)
+        : [
+            MOTHERBOARD_SPEC_TEMPLATE, PROCESSOR_SPEC_TEMPLATE, GPU_SPEC_TEMPLATE,
+            RAM_SPEC_TEMPLATE, SSD_SPEC_TEMPLATE, PSU_SPEC_TEMPLATE,
+            CASING_SPEC_TEMPLATE, COOLER_SPEC_TEMPLATE, MONITOR_SPEC_TEMPLATE,
+            LAPTOP_SPEC_TEMPLATE,
+          ].flatMap((t) => t.sections.flatMap((sec) => sec.fields));
+      const dynamicSpecsList = buildSpecPayload({
+        templateFields: submitFields,
+        specs,
+        customSpecs,
+      });
 
       // Fallback if no specs entered
       const finalSpecs = dynamicSpecsList.length > 0
@@ -1224,7 +1251,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                   <CheckCircle className="w-4 h-4 text-brand-400 flex-shrink-0" />
                   <span>
                     {(() => {
-                      const dbCat = categories.find((c: any) => c.id === formData.category_id) as any;
+                      const dbCat = categories.find((c: any) => String(c.id) === String(formData.category_id)) as any;
                       const tmpl = getCategorySpecTemplate(formData.category_id, dbCat?.slug, dbCat?.name);
                       const fieldCount = tmpl ? tmpl.sections.flatMap(s => s.fields).length : 0;
                       return (<>
@@ -1786,7 +1813,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         {/* TAB 8: DYNAMIC OFFICIAL SPECIFICATIONS */}
         {activeTab === 8 && (() => {
           const catId = formData.category_id;
-          const dbCat = categories.find((c: any) => c.id === catId) as any;
+          const dbCat = categories.find((c: any) => String(c.id) === String(catId)) as any;
           const template = getCategorySpecTemplate(catId, dbCat?.slug, dbCat?.name);
           const catName = dbCat?.name || template?.categoryName || 'Hardware Component';
 
@@ -1794,9 +1821,11 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
           const allTemplateFields: SpecField[] = template
             ? template.sections.flatMap(sec => sec.fields)
             : [];
-          const filledTemplateCount = allTemplateFields.filter(f => specs[f.key]?.trim()).length;
-          const filledCustomCount = customSpecs.filter(cs => cs.label?.trim() && cs.value?.trim()).length;
-          const totalFilledCount = filledTemplateCount + filledCustomCount;
+          const totalFilledCount = buildSpecPayload({
+            templateFields: allTemplateFields,
+            specs,
+            customSpecs,
+          }).length;
           const totalTemplateCount = allTemplateFields.length;
 
           const loadPresetHandler = () => {
@@ -2054,7 +2083,15 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                             </tr>
                           ))}
                         {customSpecs
-                          .filter(cs => cs.label?.trim() && cs.value?.trim())
+                          .filter(cs => {
+                            if (!cs.label?.trim() || !cs.value?.trim()) return false;
+                            // Rows naming a filled template field are
+                            // duplicates of it, not extra custom specs.
+                            const fieldKey = buildSpecFieldMap(template ? [template] : []).get(
+                              normalizeSpecKey(cs.label)
+                            );
+                            return !(fieldKey && specs[fieldKey]?.trim());
+                          })
                           .map(cs => (
                             <tr key={cs.id} className="hover:bg-slate-800/30">
                               <td className="py-2.5 px-3 font-semibold text-brand-400 w-1/3 bg-slate-950/40">
