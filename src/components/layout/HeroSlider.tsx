@@ -357,19 +357,19 @@ export default function HeroSlider({
         {/* ========================================================================= */}
         {/* RIGHT HALF / AREA: 2 COLLAGE PROMOTIONAL PICTURES (LINK ONLY, NO BLUR)   */}
         {/* ========================================================================= */}
-        <div className="grid min-w-0 min-h-0 w-full grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:col-span-5 xl:col-span-4 lg:flex lg:flex-col lg:h-full">
+        <div className="grid min-w-0 min-h-0 w-full grid-cols-2 gap-2.5 sm:gap-4 lg:col-span-5 xl:col-span-4 lg:flex lg:flex-col lg:h-full">
           {displayCollageBanners.map((promo, idx) => (
             <Link
               key={promo.id || idx}
               href={promo.link_url || '/products'}
-              className="group relative block w-full min-w-0 max-w-full aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-navy-950 transition-colors hover:border-brand-400 dark:border-slate-800 dark:hover:border-brand-500/60"
+              className="group relative block w-full min-w-0 max-w-full aspect-[4/3] sm:aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-navy-950 transition-colors hover:border-brand-400 dark:border-slate-800 dark:hover:border-brand-500/60"
             >
               {/* 100% Crisp, Clean Picture - NO TEXT, NO BLACK BLUR */}
               <OptimizedImage
                 src={promo.image_url}
                 alt={promo.title || 'Promotion'}
                 fill
-                sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 1024px) 50vw, (max-width: 1280px) 40vw, (max-width: 1440px) 32vw, 460px"
+                sizes="(max-width: 1024px) calc(50vw - 1.5rem), (max-width: 1280px) 40vw, (max-width: 1440px) 32vw, 460px"
                 className="object-cover object-center"
               />
             </Link>
