@@ -498,6 +498,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
     } catch { /* fields are a convenience; custom rows still work */ }
   };
   const [categorySearch, setCategorySearch] = useState('');
+  const [brandSearch, setBrandSearch] = useState('');
   const [selectedParentSlug, setSelectedParentSlug] = useState<string | null>(null);
 
   const handleSpecChange = (key: string, value: string) => {
@@ -1326,45 +1327,115 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         })()}
 
         {/* TAB 3: BRAND */}
-        {activeTab === 3 && (
-          <div className="space-y-5 text-xs">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white border-b border-slate-800 pb-3">
-              3. Brand Partner Selection
-            </h3>
+        {activeTab === 3 && (() => {
+          const allBrands = brands.length > 0 ? brands : [
+            { id: 1, name: 'MSI', country: 'Taiwan' },
+            { id: 2, name: 'ASUS', country: 'Taiwan' },
+            { id: 3, name: 'Gigabyte', country: 'Taiwan' },
+            { id: 4, name: 'Intel', country: 'USA' },
+            { id: 5, name: 'AMD', country: 'USA' },
+            { id: 6, name: 'Corsair', country: 'USA' },
+            { id: 7, name: 'Samsung', country: 'South Korea' },
+            { id: 8, name: 'WD', country: 'USA' },
+            { id: 9, name: 'Kingston', country: 'USA' },
+            { id: 10, name: 'G.Skill', country: 'Taiwan' },
+          ];
+          // Search matches name, slug or country
+          // ("g skill" ~ "G.Skill", "south korea" ~ country).
+          const normBrand = (v: string) => (v || '').toLowerCase().replace(/[-_.]+/g, ' ').trim();
+          const brandQuery = normBrand(brandSearch);
+          const filteredBrands = brandQuery
+            ? allBrands.filter((b: any) =>
+                normBrand(b.name).includes(brandQuery) ||
+                normBrand(b.slug || '').includes(brandQuery) ||
+                normBrand(b.country || '').includes(brandQuery))
+            : allBrands;
+          const selectedBrand = allBrands.find((b: any) => String(b.id) === String(formData.brand_id));
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {(brands.length > 0 ? brands : [
-                { id: 1, name: 'MSI', country: 'Taiwan' },
-                { id: 2, name: 'ASUS', country: 'Taiwan' },
-                { id: 3, name: 'Gigabyte', country: 'Taiwan' },
-                { id: 4, name: 'Intel', country: 'USA' },
-                { id: 5, name: 'AMD', country: 'USA' },
-                { id: 6, name: 'Corsair', country: 'USA' },
-                { id: 7, name: 'Samsung', country: 'South Korea' },
-                { id: 8, name: 'WD', country: 'USA' },
-                { id: 9, name: 'Kingston', country: 'USA' },
-                { id: 10, name: 'G.Skill', country: 'Taiwan' },
-              ]).map((b: any) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => handleChange('brand_id', b.id)}
-                  className={`p-4 rounded-xl border text-left transition-all ${
-                    formData.brand_id === b.id
-                      ? 'border-brand-500 bg-brand-500/10 text-brand-300'
-                      : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
-                  }`}
-                >
-                  <div className="font-bold text-xs">{b.name}</div>
-                  {b.country && <div className="text-[10px] text-slate-500 mt-0.5">{b.country}</div>}
-                  {formData.brand_id === b.id && (
-                    <div className="text-[10px] text-brand-400 font-semibold flex items-center gap-1 mt-1">
-                      <CheckCircle className="w-3 h-3" /> Selected
-                    </div>
-                  )}
-                </button>
-              ))}
+          const highlightBrand = (name: string) => {
+            if (!brandQuery) return name;
+            const idx = normBrand(name).indexOf(brandQuery);
+            if (idx === -1) return name;
+            return (<>
+              {name.slice(0, idx)}
+              <mark className="bg-brand-500/30 text-brand-200 rounded px-0.5">{name.slice(idx, idx + brandQuery.length)}</mark>
+              {name.slice(idx + brandQuery.length)}
+            </>);
+          };
+
+          return (
+          <div className="space-y-5 text-xs">
+            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  3. Brand Partner Selection
+                </h3>
+                <p className="text-slate-500 text-[11px] mt-0.5">
+                  {brandQuery
+                    ? `${filteredBrands.length} of ${allBrands.length} brands match`
+                    : `${allBrands.length} brands — click to select`}
+                </p>
+              </div>
+              {/* Search — filters the brand grid, click a result to select */}
+              <div className="relative w-52 sm:w-64 shrink-0">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
+                <input
+                  type="text"
+                  value={brandSearch}
+                  onChange={e => setBrandSearch(e.target.value)}
+                  placeholder="Search brand..."
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-7 pr-7 py-1.5 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-brand-500 transition-colors"
+                />
+                {brandSearch && (
+                  <button type="button" onClick={() => setBrandSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
+
+            {filteredBrands.length === 0 ? (
+              <div className="text-center py-10 text-slate-500">
+                <Search className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                <p className="font-semibold">No brand matches &ldquo;{brandSearch}&rdquo;</p>
+                <button type="button" onClick={() => setBrandSearch('')}
+                  className="mt-2 text-brand-400 hover:underline text-[11px]">Clear search</button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {filteredBrands.map((b: any) => {
+                  const isSelected = String(formData.brand_id) === String(b.id);
+                  return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => handleChange('brand_id', b.id)}
+                    className={`p-4 rounded-xl border text-left transition-all ${
+                      isSelected
+                        ? 'border-brand-500 bg-brand-500/10 text-brand-300'
+                        : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="font-bold text-xs">{highlightBrand(b.name)}</div>
+                    {b.country && <div className="text-[10px] text-slate-500 mt-0.5">{b.country}</div>}
+                    {isSelected && (
+                      <div className="text-[10px] text-brand-400 font-semibold flex items-center gap-1 mt-1">
+                        <CheckCircle className="w-3 h-3" /> Selected
+                      </div>
+                    )}
+                  </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedBrand && (
+              <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-brand-500/10 border border-brand-500/30 text-xs text-brand-300">
+                <CheckCircle className="w-4 h-4 text-brand-400 flex-shrink-0" />
+                <span>Brand: <strong>{selectedBrand.name}</strong>{selectedBrand.country && <> ({selectedBrand.country})</>}</span>
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               <Link
@@ -1376,7 +1447,8 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               </Link>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* TAB 4: PRICING & COST MARGIN */}
         {activeTab === 4 && (
