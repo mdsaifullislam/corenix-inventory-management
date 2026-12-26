@@ -269,9 +269,8 @@ a {
   text-decoration: none;
   text-underline-offset: 3px;
 }
-a:hover {
-  text-decoration: underline;
-}
+/* No global hover underline: product/related links stay clean (subtle bg/color
+   hover only). Text links that want it opt in with hover:underline. */
 
 button, input, select, textarea {
   font: inherit;

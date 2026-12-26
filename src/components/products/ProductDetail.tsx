@@ -546,7 +546,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   <div key={`${rp.id}-${idx}`} className="p-2.5 rounded-xl hover:bg-[#F3F5F8] dark:hover:bg-slate-800 transition-colors">
                   <Link
                     href={`/${rp.slug}`}
-                    className="flex gap-3 group"
+                    className="flex gap-3 group no-underline hover:no-underline"
                   >
                     <OptimizedImage
                       src={rp.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80'}
