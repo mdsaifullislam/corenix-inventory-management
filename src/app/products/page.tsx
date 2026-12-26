@@ -5,7 +5,6 @@ import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
 import { query } from '@/lib/db';
 import { Product, Category, Brand } from '@/lib/types';
-import { ArrowUpDown, Filter } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
@@ -14,6 +13,8 @@ import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { getCatalogueSidebar } from '@/lib/storefront-data';
+import FilterDrawer from '@/components/categories/FilterDrawer';
+import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, SortBar, type FilterChip } from '@/components/categories/FilterUI';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -145,6 +146,17 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
     return `/products${str ? `?${str}` : ''}`;
   };
 
+  const activeChips: FilterChip[] = [];
+  if (categoryFilter) {
+    const c = categories.find((x) => x.slug === categoryFilter);
+    activeChips.push({ label: c ? c.name : categoryFilter, href: buildHref({ category: null, page: null }) });
+  }
+  if (brandFilter) {
+    const b = brands.find((x) => x.slug === brandFilter);
+    activeChips.push({ label: b ? b.name : brandFilter, href: buildHref({ brand: null, page: null }) });
+  }
+  if (searchQuery) activeChips.push({ label: `"${searchQuery}"`, href: buildHref({ q: null, page: null }) });
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
       <Navbar />
@@ -163,69 +175,36 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
         </div>
 
         {/* Layout: Sidebar Filter + Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
-          <aside className="lg:col-span-3 space-y-6">
-            <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 text-[13px] font-bold text-slate-900 dark:text-white">
-                <span className="flex items-center gap-1.5">
-                  <Filter className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Filters
-                </span>
-                {(categoryFilter || brandFilter || searchQuery) && (
-                  <Link href="/products" className="text-[11px] text-rose-500 hover:underline font-semibold">
-                    Reset
-                  </Link>
-                )}
-              </div>
-
-              {/* Category Filter */}
-              <div className="space-y-2">
-                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                  Categories
-                </h4>
-                <div className="space-y-1 max-h-56 overflow-y-auto">
-                  {categories.map((c) => (
-                    <Link
-                      key={c.id}
-                      href={buildHref({ category: c.slug, page: null })}
-                      className={`block px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                        categoryFilter === c.slug
-                          ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {c.name}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-
-              {/* Brand Filter */}
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                  Brands
-                </h4>
-                <div className="space-y-1 max-h-56 overflow-y-auto">
-                  {brands.map((b) => (
-                    <Link
-                      key={b.id}
-                      href={buildHref({ brand: b.slug, page: null })}
-                      className={`block px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                        brandFilter === b.slug
-                          ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {b.name}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </aside>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+          <FilterDrawer activeCount={activeChips.length} clearHref={activeChips.length ? '/products' : null}>
+            <FilterCard>
+              <FilterHeader clearHref={activeChips.length ? '/products' : null} />
+              <FilterGroup title="Categories" selectedCount={categoryFilter ? 1 : 0} scroll>
+                {categories.map((c) => (
+                  <FilterOption
+                    key={c.id}
+                    href={buildHref({ category: categoryFilter === c.slug ? null : c.slug, page: null })}
+                    label={c.name}
+                    active={categoryFilter === c.slug}
+                  />
+                ))}
+              </FilterGroup>
+              <FilterGroup title="Brands" selectedCount={brandFilter ? 1 : 0} scroll>
+                {brands.map((b) => (
+                  <FilterOption
+                    key={b.id}
+                    href={buildHref({ brand: brandFilter === b.slug ? null : b.slug, page: null })}
+                    label={b.name}
+                    active={brandFilter === b.slug}
+                  />
+                ))}
+              </FilterGroup>
+            </FilterCard>
+          </FilterDrawer>
 
           {/* Grid */}
           <div className="lg:col-span-9 space-y-6">
-            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs">
+            <div className="px-4 py-3 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
                 Showing <strong className="text-slate-900 dark:text-white font-bold">{totalProducts === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{(currentPage - 1) * PAGE_SIZE + products.length}</strong> of <strong className="text-slate-900 dark:text-white font-bold">{totalProducts}</strong> products
                 {searchQuery && <> for &ldquo;<span className="text-[#047857] dark:text-[#34D399] font-semibold">{searchQuery}</span>&rdquo;</>}
@@ -247,42 +226,16 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                 </button>
               </form>
 
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
-                  <ArrowUpDown className="w-3.5 h-3.5" /> Sort:
-                </span>
-                <Link
-                  href={buildHref({ sort: null, page: null })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    sortBy === 'featured'
-                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  Featured
-                </Link>
-                <Link
-                  href={buildHref({ sort: 'price_asc', page: null })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    sortBy === 'price_asc'
-                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  Price: Low to High
-                </Link>
-                <Link
-                  href={buildHref({ sort: 'price_desc', page: null })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    sortBy === 'price_desc'
-                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  Price: High to Low
-                </Link>
-              </div>
+              <SortBar
+                options={[
+                  { label: 'Featured', href: buildHref({ sort: null, page: null }), active: sortBy === 'featured' },
+                  { label: 'Price: Low to High', href: buildHref({ sort: 'price_asc', page: null }), active: sortBy === 'price_asc' },
+                  { label: 'Price: High to Low', href: buildHref({ sort: 'price_desc', page: null }), active: sortBy === 'price_desc' },
+                ]}
+              />
             </div>
+
+            <FilterChips chips={activeChips} clearHref="/products" />
 
             {products.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-5">

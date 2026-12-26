@@ -41,31 +41,37 @@ export default function PriceFilterForm({
   return (
     <form onSubmit={onSubmit} className="space-y-2">
       <div className="flex items-center gap-2">
-        <input
-          type="number"
-          name="min"
-          min={0}
-          defaultValue={minValue}
-          placeholder={minPlaceholder}
-          className="w-full min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
-        />
-        <span className="text-slate-400 text-xs">—</span>
-        <input
-          type="number"
-          name="max"
-          min={0}
-          defaultValue={maxValue}
-          placeholder={maxPlaceholder}
-          className="w-full min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
-        />
+        <label className="flex-1 min-w-0">
+          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Min (৳)</span>
+          <input
+            type="number"
+            name="min"
+            min={0}
+            defaultValue={minValue}
+            placeholder={minPlaceholder}
+            className="w-full min-w-0 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-2 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/20"
+          />
+        </label>
+        <span className="text-slate-400 text-xs mt-5">–</span>
+        <label className="flex-1 min-w-0">
+          <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Max (৳)</span>
+          <input
+            type="number"
+            name="max"
+            min={0}
+            defaultValue={maxValue}
+            placeholder={maxPlaceholder}
+            className="w-full min-w-0 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-2 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/20"
+          />
+        </label>
       </div>
       <button
         type="submit"
-        className="w-full py-2 rounded-lg bg-[#047857] hover:bg-[#1B32A8] dark:bg-[#34D399] dark:hover:bg-[#3D5BD6] text-white dark:text-white text-xs font-bold transition-colors"
+        className="w-full py-2 rounded-md bg-[#047857] hover:bg-[#065F46] dark:bg-[#34D399] dark:hover:bg-[#6EE7B7] text-white dark:text-navy-950 text-[13px] font-bold transition-colors"
       >
-        Apply Price Filter
+        Apply
       </button>
-      <p className="text-[10px] text-slate-400">{rangeLabel}</p>
+      <p className="text-[11px] text-slate-400 dark:text-slate-500">{rangeLabel}</p>
     </form>
   );
 }

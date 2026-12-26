@@ -4,7 +4,8 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
 import { searchProducts } from '@/lib/search';
-import { Filter, ArrowUpDown } from 'lucide-react';
+import FilterDrawer from '@/components/categories/FilterDrawer';
+import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, SortBar, type FilterChip } from '@/components/categories/FilterUI';
 import type { Metadata } from 'next';
 
 interface Props {
@@ -65,6 +66,23 @@ export default async function SearchPage({ searchParams }: Props) {
     return qs ? `/search?${qs}` : '/search';
   };
 
+  const clearHref = `/search?q=${encodeURIComponent(q)}`;
+  const activeChips: FilterChip[] = [];
+  if (category) {
+    const c = facets.categories.find((x: any) => x.slug === category);
+    activeChips.push({ label: c ? c.name : category, href: buildHref({ category: undefined, page: undefined }) });
+  }
+  if (brand) {
+    const b = facets.brands.find((x: any) => x.slug === brand);
+    activeChips.push({ label: b ? b.name : brand, href: buildHref({ brand: undefined, page: undefined }) });
+  }
+  if (minPrice || maxPrice) {
+    const label = minPrice && maxPrice ? `৳${minPrice.toLocaleString()} – ৳${maxPrice.toLocaleString()}`
+      : minPrice ? `From ৳${minPrice.toLocaleString()}` : `Up to ৳${(maxPrice as number).toLocaleString()}`;
+    activeChips.push({ label, href: buildHref({ min: undefined, max: undefined, page: undefined }) });
+  }
+  if (inStock) activeChips.push({ label: 'In stock only', href: buildHref({ stock: undefined, page: undefined }) });
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
       <Navbar />
@@ -110,143 +128,89 @@ export default async function SearchPage({ searchParams }: Props) {
         )}
 
         {/* Layout: Facets + Results Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
-          {/* Facets Sidebar */}
-          <aside className="lg:col-span-3 space-y-6">
-            <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 text-[13px] font-bold text-slate-900 dark:text-white">
-                <span className="flex items-center gap-1.5">
-                  <Filter className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  Filters
-                </span>
-                {(category || brand || minPrice || maxPrice || inStock) && (
-                  <Link href={`/search?q=${encodeURIComponent(q)}`} className="text-[11px] text-rose-500 hover:underline font-semibold">
-                    Clear
-                  </Link>
-                )}
-              </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+          {/* Facets Sidebar — column on desktop, drawer on mobile */}
+          <FilterDrawer activeCount={activeChips.length} clearHref={activeChips.length ? clearHref : null}>
+            <FilterCard>
+              <FilterHeader clearHref={activeChips.length ? clearHref : null} />
 
-              {/* Category Facet */}
               {facets.categories.length > 0 && (
-                <div className="space-y-2">
-                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                    Categories
-                  </h4>
-                  <div className="space-y-1">
-                    {facets.categories.map((c) => (
-                      <Link
-                        key={c.id}
-                        href={buildHref({ category: category === c.slug ? undefined : c.slug, page: undefined })}
-                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                          category === c.slug
-                            ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span className="truncate">{c.name}</span>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500">({c.count})</span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+                <FilterGroup title="Categories" selectedCount={category ? 1 : 0} scroll={facets.categories.length > 8}>
+                  {facets.categories.map((c) => (
+                    <FilterOption
+                      key={c.id}
+                      href={buildHref({ category: category === c.slug ? undefined : c.slug, page: undefined })}
+                      label={c.name}
+                      count={c.count}
+                      active={category === c.slug}
+                    />
+                  ))}
+                </FilterGroup>
               )}
 
-              {/* Brand Facet */}
               {facets.brands.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                    Brands
-                  </h4>
-                  <div className="space-y-1">
-                    {facets.brands.map((b) => (
-                      <Link
-                        key={b.id}
-                        href={buildHref({ brand: brand === b.slug ? undefined : b.slug, page: undefined })}
-                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                          brand === b.slug
-                            ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>{b.name}</span>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500">({b.count})</span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+                <FilterGroup title="Brands" selectedCount={brand ? 1 : 0} scroll={facets.brands.length > 8}>
+                  {facets.brands.map((b) => (
+                    <FilterOption
+                      key={b.id}
+                      href={buildHref({ brand: brand === b.slug ? undefined : b.slug, page: undefined })}
+                      label={b.name}
+                      count={b.count}
+                      active={brand === b.slug}
+                    />
+                  ))}
+                </FilterGroup>
               )}
 
-              {/* Price + availability */}
-              <form method="get" action="/search" className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                  Price (৳)
-                </h4>
-                <input type="hidden" name="q" value={q} />
-                {category && <input type="hidden" name="category" value={category} />}
-                {brand && <input type="hidden" name="brand" value={brand} />}
-                <div className="flex items-center gap-2">
-                  <input name="min" type="number" min="0" placeholder="Min" defaultValue={sParams.min || ''}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/60 text-xs text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-[#047857]/30" />
-                  <span className="text-slate-400 text-xs">–</span>
-                  <input name="max" type="number" min="0" placeholder="Max" defaultValue={sParams.max || ''}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/60 text-xs text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-[#047857]/30" />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                  <input type="checkbox" name="stock" value="1" defaultChecked={inStock}
-                    className="rounded accent-[#047857]" />
-                  In stock only
-                </label>
-                <button type="submit"
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#047857] hover:bg-[#1B32A8] dark:bg-[#34D399] dark:hover:bg-[#3D5BD6] text-white dark:text-white text-xs font-bold transition-colors">
-                  Apply Filters
-                </button>
-              </form>
-            </div>
-          </aside>
+              <FilterGroup title="Price (৳)" selectedCount={minPrice || maxPrice || inStock ? 1 : 0}>
+                <form method="get" action="/search" className="space-y-2.5">
+                  <input type="hidden" name="q" value={q} />
+                  {category && <input type="hidden" name="category" value={category} />}
+                  {brand && <input type="hidden" name="brand" value={brand} />}
+                  <div className="flex items-center gap-2">
+                    <label className="flex-1 min-w-0">
+                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Min (৳)</span>
+                      <input name="min" type="number" min="0" placeholder="Min" defaultValue={sParams.min || ''}
+                        className="w-full min-w-0 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-2 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/20" />
+                    </label>
+                    <span className="text-slate-400 text-xs mt-5">–</span>
+                    <label className="flex-1 min-w-0">
+                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Max (৳)</span>
+                      <input name="max" type="number" min="0" placeholder="Max" defaultValue={sParams.max || ''}
+                        className="w-full min-w-0 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-2 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/20" />
+                    </label>
+                  </div>
+                  <label className="flex items-center gap-2.5 px-1.5 py-[7px] -mx-1.5 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer text-[13px] text-slate-600 dark:text-slate-300">
+                    <input type="checkbox" name="stock" value="1" defaultChecked={inStock}
+                      className="w-4 h-4 rounded-[4px] accent-[#047857]" />
+                    In stock only
+                  </label>
+                  <button type="submit"
+                    className="w-full py-2 rounded-md bg-[#047857] hover:bg-[#065F46] dark:bg-[#34D399] dark:hover:bg-[#6EE7B7] text-white dark:text-navy-950 text-[13px] font-bold transition-colors">
+                    Apply
+                  </button>
+                </form>
+              </FilterGroup>
+            </FilterCard>
+          </FilterDrawer>
 
           {/* Results Grid & Sorting */}
           <div className="lg:col-span-9 space-y-6">
-            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs">
+            <div className="px-4 py-3 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
                 Displaying <strong className="text-slate-900 dark:text-white font-bold">{products.length}</strong> items
               </span>
 
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
-                  <ArrowUpDown className="w-3.5 h-3.5" /> Sort:
-                </span>
-                <Link
-                  href={buildHref({ sort: undefined, page: undefined })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    sortBy === 'relevance'
-                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  Relevance
-                </Link>
-                <Link
-                  href={buildHref({ sort: 'price_asc', page: undefined })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    sortBy === 'price_asc'
-                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  Price: Low to High
-                </Link>
-                <Link
-                  href={buildHref({ sort: 'price_desc', page: undefined })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    sortBy === 'price_desc'
-                      ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  Price: High to Low
-                </Link>
-              </div>
+              <SortBar
+                options={[
+                  { label: 'Relevance', href: buildHref({ sort: undefined, page: undefined }), active: sortBy === 'relevance' },
+                  { label: 'Price: Low to High', href: buildHref({ sort: 'price_asc', page: undefined }), active: sortBy === 'price_asc' },
+                  { label: 'Price: High to Low', href: buildHref({ sort: 'price_desc', page: undefined }), active: sortBy === 'price_desc' },
+                ]}
+              />
             </div>
+
+            <FilterChips chips={activeChips} clearHref={clearHref} />
 
             {products.length > 0 ? (
               <>

@@ -8,11 +8,13 @@ import SubcategoryPills from './SubcategoryPills';
 import { query, queryOne } from '@/lib/db';
 import { getCategoryFacets, getCategoryAvailability, getCategorySidebar } from '@/lib/storefront-data';
 import { Category, Product, Brand } from '@/lib/types';
-import { Filter, ArrowUpDown, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import PriceFilterForm from '@/components/categories/PriceFilterForm';
+import FilterDrawer from '@/components/categories/FilterDrawer';
+import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, SortBar, type FilterChip } from '@/components/categories/FilterUI';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
@@ -332,7 +334,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   });
   const PAGE_SIZE = 18;
   const pageParam = Math.max(1, Number(sParams.page) || 1);
-  const hasActiveFilters = selectedBrands.length > 0 || minParam !== null || maxParam !== null || stockOnly || availabilitySel.length > 0 || facetSelections.size > 0;
+  const hasActiveFilters = (!forcedBrandSlug && selectedBrands.length > 0) || minParam !== null || maxParam !== null || stockOnly || availabilitySel.length > 0 || facetSelections.size > 0;
 
   const buildHref = (overrides: Record<string, string | null>) => {
     const params = new URLSearchParams();
@@ -449,6 +451,35 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   await Promise.all([ensureOfferTables(), ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
 
   const { availableBrands, priceBounds, subcategories } = sidebar;
+
+  // Active filter chips (removable) — built from the same toggle hrefs.
+  const activeChips: FilterChip[] = [];
+  if (!forcedBrandSlug) {
+    selectedBrands.forEach((bSlug) => {
+      const b = availableBrands.find((x) => x.slug === bSlug);
+      activeChips.push({ label: b ? b.name : bSlug, href: toggleBrandHref(bSlug) });
+    });
+  }
+  if (minParam !== null || maxParam !== null) {
+    const label = minParam !== null && maxParam !== null
+      ? `৳${minParam.toLocaleString()} – ৳${maxParam.toLocaleString()}`
+      : minParam !== null ? `From ৳${minParam.toLocaleString()}` : `Up to ৳${(maxParam as number).toLocaleString()}`;
+    activeChips.push({ label, href: buildHref({ min: null, max: null }) });
+  }
+  availabilitySel.forEach((key) => {
+    const label = key === 'in-stock' ? 'In Stock' : key === 'pre-order' ? 'Pre Order' : 'Up Coming';
+    activeChips.push({ label, href: toggleAvailabilityHref(key) });
+  });
+  facetSelections.forEach((selected, key) => {
+    const g = facetGroups.find((x) => x.key === key);
+    if (!g) return;
+    selected.forEach((optKey) => {
+      const o = g.options.find((x) => x.key === optKey);
+      activeChips.push({ label: `${g.label}: ${o ? o.label : optKey}`, href: toggleFacetHref(key, optKey) });
+    });
+  });
+
+
   const fetchProducts = (page: number) =>
     query<Product[]>(
       `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
@@ -557,31 +588,22 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
 
         {/* Main Content Layout: Filters Sidebar + Products Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6">
-          {/* Filters Sidebar */}
-          <aside className="lg:col-span-3 space-y-6">
-            <div className="p-5 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-[13px] font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-slate-500 dark:text-slate-400" /> Filters
-                </span>
-                {hasActiveFilters && (
-                  <Link href={`/${category.slug}`} scroll={false} className="text-[11px] text-rose-500 hover:underline font-semibold">
-                    Clear Filters
-                  </Link>
-                )}
-              </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
+          {/* Filters Sidebar — column on desktop, drawer on mobile */}
+          <FilterDrawer activeCount={activeChips.length} clearHref={hasActiveFilters ? `/${category.slug}` : null}>
+            <FilterCard>
+              <FilterHeader clearHref={hasActiveFilters ? `/${category.slug}` : null} />
 
               {/* Brand page notice — this page IS one brand inside the parent category */}
               {forcedBrandSlug && parentCategory && (
-                <div className="space-y-3">
+                <div className="px-4 py-3 space-y-2">
                   <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">Brand</h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                     Showing <strong className="text-slate-700 dark:text-slate-200">{category.name}</strong> only.
                   </p>
                   <Link
                     href={`/${parentCategory.slug}`}
-                    className="inline-flex px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800 dark:text-slate-300 text-xs font-semibold transition-colors"
+                    className="inline-flex px-3 py-2 rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                   >
                     View all brands in {parentCategory.name}
                   </Link>
@@ -590,39 +612,22 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
               {/* Brands Filter — multi-select */}
               {availableBrands.length > 0 && !forcedBrandSlug && (
-                <div className="space-y-3">
-                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                    Brand {selectedBrands.length > 0 && <span className="text-slate-400 normal-case font-semibold">({selectedBrands.length} selected)</span>}
-                  </h4>
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                    {availableBrands.map((b) => {
-                      const active = selectedBrands.includes(b.slug);
-                      return (
-                        <Link
-                          key={b.id}
-                          href={toggleBrandHref(b.slug)} scroll={false}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors ${
-                            active
-                              ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-[#047857] border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
-                          <span className="flex-1">{b.name}</span>
-                          <span className={`text-[10px] ${active ? 'opacity-80' : 'text-slate-400'}`}>{b.product_count}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
+                <FilterGroup title="Brand" selectedCount={selectedBrands.length} scroll>
+                  {availableBrands.map((b) => (
+                    <FilterOption
+                      key={b.id}
+                      href={toggleBrandHref(b.slug)}
+                      label={b.name}
+                      count={b.product_count}
+                      active={selectedBrands.includes(b.slug)}
+                    />
+                  ))}
+                </FilterGroup>
               )}
 
               {/* Price Range Filter */}
               {priceMax > 0 && (
-                <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                    Price Range
-                  </h4>
+                <FilterGroup title="Price Range" selectedCount={minParam !== null || maxParam !== null ? 1 : 0}>
                   <PriceFilterForm
                     slug={category.slug}
                     hiddenFields={[
@@ -640,117 +645,66 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                     maxValue={maxParam !== null ? String(maxParam) : ''}
                     rangeLabel={`Range in this category: ৳${Math.floor(priceMin).toLocaleString()} – ৳${Math.ceil(priceMax).toLocaleString()}`}
                   />
-                </div>
+                </FilterGroup>
               )}
 
               {/* Availability Filter */}
-              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                  Availability
-                </h4>
-                <div className="space-y-1.5">
-                  {[
-                    { key: 'in-stock', label: 'In Stock', count: availabilityCounts.inStock },
-                    { key: 'pre-order', label: 'Pre Order', count: availabilityCounts.preOrder },
-                    { key: 'upcoming', label: 'Up Coming', count: availabilityCounts.upcoming },
-                  ].filter((o) => o.count > 0 || availabilitySel.includes(o.key)).map((o) => {
-                    const active = availabilitySel.includes(o.key);
-                    return (
-                      <Link
-                        key={o.key}
-                        href={toggleAvailabilityHref(o.key)} scroll={false}
-                        className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors ${
-                          active
-                            ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-[#047857] border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
-                        <span className="flex-1">{o.label}</span>
-                        <span className={`text-[10px] ${active ? 'opacity-80' : 'text-slate-400'}`}>{o.count}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
+              <FilterGroup title="Availability" selectedCount={availabilitySel.length}>
+                {[
+                  { key: 'in-stock', label: 'In Stock', count: availabilityCounts.inStock },
+                  { key: 'pre-order', label: 'Pre Order', count: availabilityCounts.preOrder },
+                  { key: 'upcoming', label: 'Up Coming', count: availabilityCounts.upcoming },
+                ].filter((o) => o.count > 0 || availabilitySel.includes(o.key)).map((o) => (
+                  <FilterOption
+                    key={o.key}
+                    href={toggleAvailabilityHref(o.key)}
+                    label={o.label}
+                    count={o.count}
+                    active={availabilitySel.includes(o.key)}
+                  />
+                ))}
+              </FilterGroup>
 
               {/* Specification Filters — built from this category's real product specs */}
               {facetGroups.map((g) => (
-                <div key={g.key} className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                    {g.label}
-                  </h4>
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                    {g.options.map((o) => {
-                      const active = (facetSelections.get(g.key) || []).includes(o.key);
-                      return (
-                        <Link
-                          key={o.key}
-                          href={toggleFacetHref(g.key, o.key)} scroll={false}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors ${
-                            active
-                              ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white font-bold'
-                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${active ? 'bg-white text-[#047857] border-white dark:text-navy-900 font-black' : 'border-slate-400 dark:border-slate-500'}`}>{active ? '✓' : ''}</span>
-                          <span className="flex-1">{o.label}</span>
-                          <span className={`text-[10px] ${active ? 'opacity-80' : 'text-slate-400'}`}>{o.count}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
+                <FilterGroup
+                  key={g.key}
+                  title={g.label}
+                  selectedCount={(facetSelections.get(g.key) || []).length}
+                  scroll={g.options.length > 8}
+                >
+                  {g.options.map((o) => (
+                    <FilterOption
+                      key={o.key}
+                      href={toggleFacetHref(g.key, o.key)}
+                      label={o.label}
+                      count={o.count}
+                      active={(facetSelections.get(g.key) || []).includes(o.key)}
+                    />
+                  ))}
+                </FilterGroup>
               ))}
-            </div>
-          </aside>
+            </FilterCard>
+          </FilterDrawer>
 
           {/* Products Grid & Sorting */}
           <div className="lg:col-span-9 space-y-6">
             {/* Top Toolbar: Result Count & Sort Options */}
-            <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-4 text-xs">
+            <div className="px-4 py-3 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
                 Showing <strong className="text-slate-900 dark:text-white font-bold">{totalProducts === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{(currentPage - 1) * PAGE_SIZE + products.length}</strong> of <strong className="text-slate-900 dark:text-white font-bold">{totalProducts}</strong> items in <span className="text-[#047857] dark:text-[#34D399] font-semibold">{category.name}</span>
               </span>
 
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
-                  <ArrowUpDown className="w-3.5 h-3.5" /> Sort:
-                </span>
-                <div className="flex items-center gap-1">
-                  <Link
-                    href={buildHref({ sort: null })} scroll={false}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      sortBy === 'featured'
-                        ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    Featured
-                  </Link>
-                  <Link
-                    href={buildHref({ sort: 'price_asc' })} scroll={false}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      sortBy === 'price_asc'
-                        ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    Price: Low to High
-                  </Link>
-                  <Link
-                    href={buildHref({ sort: 'price_desc' })} scroll={false}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                      sortBy === 'price_desc'
-                        ? 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-white'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    Price: High to Low
-                  </Link>
-                </div>
-              </div>
+              <SortBar
+                options={[
+                  { label: 'Featured', href: buildHref({ sort: null }), active: sortBy === 'featured' },
+                  { label: 'Price: Low to High', href: buildHref({ sort: 'price_asc' }), active: sortBy === 'price_asc' },
+                  { label: 'Price: High to Low', href: buildHref({ sort: 'price_desc' }), active: sortBy === 'price_desc' },
+                ]}
+              />
             </div>
+
+            <FilterChips chips={activeChips} clearHref={`/${category.slug}`} />
 
             {/* Products Grid */}
             {products.length > 0 ? (
