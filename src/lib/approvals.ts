@@ -12,6 +12,9 @@ import {
   ensureOtherHouseLineInventory,
 } from '@/lib/partner-invoices';
 import type { ApprovalKind } from '@/lib/approvals-shared';
+import {
+  assertPaidWithinTotal, initialPaymentLogDiff, MONEY_EPS, PartnerPaymentError, roundMoney,
+} from '@/lib/partner-money';
 
 export * from '@/lib/approvals-shared';
 
@@ -165,6 +168,80 @@ export class ApprovalError extends Error {
 }
 
 /**
+ * Reconcile the initial payment log at approval by SUM DIFF, not by
+ * existence: header paid must be within the total, and the correct-type
+ * payment rows must sum to it. A partial log (edited pending invoice,
+ * earlier partial write) is topped up by exactly the missing diff; a
+ * log already exceeding the header paid blocks approval instead of
+ * entering the ledger double-counted. Caller holds the transaction.
+ */
+async function reconcileInitialPaymentLog(
+  conn: DbConnection,
+  opts: {
+    invoice: any;
+    kind: 'purchase_payment' | 'sale_collection';
+    lines: any[];
+    paymentNotes?: string | null;
+    receivedByName: string;
+    reviewer: { id: number; name?: string | null };
+  }
+) {
+  const { invoice, lines } = opts;
+  let money: { total_amount: number; paid_amount: number };
+  try {
+    money = assertPaidWithinTotal(
+      invoice.total_amount, invoice.paid_amount,
+      opts.kind === 'purchase_payment' ? 'Paid amount' : 'Collected amount'
+    );
+  } catch (e) {
+    if (e instanceof PartnerPaymentError) {
+      throw new ApprovalError(409, `${e.message} Fix the invoice amounts before approving.`);
+    }
+    throw e;
+  }
+  const [existing] = await conn.query<any[]>(
+    `SELECT amount FROM partner_house_payments
+     WHERE invoice_id = ? AND type = ? ORDER BY created_at ASC, id ASC FOR UPDATE`,
+    [invoice.id, opts.kind]
+  );
+  const logged = roundMoney(
+    (existing || []).reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0)
+  );
+  const diff = initialPaymentLogDiff(money.paid_amount, (existing || []).map((r: any) => r.amount));
+  if (diff < -MONEY_EPS) {
+    throw new ApprovalError(
+      409,
+      `Payment log for ${invoice.invoice_no} already totals ${logged.toFixed(2)}, above the invoice paid amount of ${money.paid_amount.toFixed(2)}. Fix the payment log before approving.`
+    );
+  }
+  if (diff > MONEY_EPS) {
+    await conn.query(
+      `INSERT INTO partner_house_payments (house_name, branch_id, type, purchase_id, sale_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [
+        invoice.house_name,
+        invoice.branch_id,
+        opts.kind,
+        opts.kind === 'purchase_payment' ? lines[0].id : null,
+        opts.kind === 'sale_collection' ? lines[0].id : null,
+        invoice.id,
+        invoice.invoice_no,
+        lines.length > 1
+          ? `${lines[0].product_name} +${lines.length - 1} more items`
+          : lines[0].product_name,
+        expandSerialField(lines[0].serial_number, Number(lines[0].quantity || 1))[0] || null,
+        diff,
+        invoice.payment_method || 'Cash',
+        invoice.payment_reference || null,
+        opts.paymentNotes || null,
+        opts.receivedByName,
+        opts.reviewer.id,
+      ]
+    );
+  }
+}
+
+/**
  * Approve a pending partner purchase inside the caller's transaction:
  * serials + inventory applied once, lines go in_stock, initial payment
  * log written, header flips approved. Caller holds lockPartnerStock.
@@ -194,6 +271,15 @@ export async function applyPartnerPurchaseApproval(
 
   const payload = parseApprovalPayload(invoice.approval_payload);
   const addToInventory = payload.addToInventory !== false;
+
+  // Money guard + initial payment log first (rolls back with the
+  // transaction if stock validation below fails): paid within total,
+  // log topped up by the exact missing diff.
+  await reconcileInitialPaymentLog(conn, {
+    invoice, kind: 'purchase_payment', lines,
+    paymentNotes: payload.paymentNotes || null,
+    receivedByName: reviewer.name || 'Approver', reviewer,
+  });
 
   // Re-validate serials at approval time: another approved purchase may
   // have taken a serial while this one waited.
@@ -272,38 +358,6 @@ export async function applyPartnerPurchaseApproval(
     );
   }
 
-  // Initial payment enters the ledger only now.
-  const initialPaid = Number(invoice.paid_amount || 0);
-  if (initialPaid > 0) {
-    const [existing] = await conn.query<any[]>(
-      `SELECT id FROM partner_house_payments WHERE invoice_id = ? LIMIT 1`,
-      [invoiceId]
-    );
-    if (!existing?.length) {
-      await conn.query(
-        `INSERT INTO partner_house_payments (house_name, branch_id, type, purchase_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
-         VALUES (?, ?, 'purchase_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-        [
-          invoice.house_name,
-          invoice.branch_id,
-          lines[0].id,
-          invoiceId,
-          invoice.invoice_no,
-          lines.length > 1
-            ? `${lines[0].product_name} +${lines.length - 1} more items`
-            : lines[0].product_name,
-          expandSerialField(lines[0].serial_number, Number(lines[0].quantity || 1))[0] || null,
-          initialPaid,
-          invoice.payment_method || 'Cash',
-          invoice.payment_reference || null,
-          payload.paymentNotes || null,
-          reviewer.name || 'Approver',
-          reviewer.id,
-        ]
-      );
-    }
-  }
-
   await conn.query(
     `UPDATE partner_invoices
      SET approval_status = 'approved', approval_reviewed_by = ?,
@@ -344,6 +398,15 @@ export async function applyPartnerSaleApproval(
   );
   if (!lines?.length) throw new ApprovalError(409, 'This sale has no product lines.');
   const payload = parseApprovalPayload(invoice.approval_payload);
+
+  // Money guard + initial collection log first (rolls back with the
+  // transaction if stock validation below fails): collected within
+  // total, log topped up by the exact missing diff.
+  await reconcileInitialPaymentLog(conn, {
+    invoice, kind: 'sale_collection', lines,
+    paymentNotes: payload.paymentNotes || null,
+    receivedByName: payload.receivedByName || reviewer.name || 'Approver', reviewer,
+  });
 
   const [inStockLines] = await conn.query<any[]>(
     `SELECT * FROM other_house_purchases WHERE status = 'in_stock' ORDER BY id FOR UPDATE`
@@ -434,25 +497,6 @@ export async function applyPartnerSaleApproval(
       await conn.query(
         `UPDATE other_house_purchases SET status = 'sold', updated_at = NOW() WHERE id = ? AND status = 'in_stock'`,
         [source.id]
-      );
-    }
-  }
-  const initialPaid = Number(invoice.paid_amount || 0);
-  if (initialPaid > 0) {
-    const [existing] = await conn.query<any[]>(
-      `SELECT id FROM partner_house_payments WHERE invoice_id = ? LIMIT 1`, [invoiceId]
-    );
-    if (!existing?.length) {
-      await conn.query(
-        `INSERT INTO partner_house_payments (house_name, branch_id, type, sale_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
-         VALUES (?, ?, 'sale_collection', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-        [
-          invoice.house_name, invoice.branch_id, lines[0].id, invoiceId, invoice.invoice_no,
-          lines.length > 1 ? `${lines[0].product_name} +${lines.length - 1} more items` : lines[0].product_name,
-          expandSerialField(lines[0].serial_number, Number(lines[0].quantity || 1))[0] || null,
-          initialPaid, invoice.payment_method || 'Cash', invoice.payment_reference || null,
-          payload.paymentNotes || null, payload.receivedByName || reviewer.name || 'Approver', reviewer.id,
-        ]
       );
     }
   }

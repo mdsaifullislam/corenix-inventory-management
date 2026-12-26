@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCurrentUser, canPurchaseProducts } from '@/lib/auth';
 import { getInvoiceByNo } from '@/lib/partner-invoices';
-import { invoiceMoney, roundMoney } from '@/lib/partner-money';
+import { invoiceMoney, sumInvoicePayments } from '@/lib/partner-money';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
 export const dynamic = 'force-dynamic';
@@ -35,9 +35,10 @@ export async function GET(req: NextRequest) {
     // Derive due/status from total+paid so a drifted stored due/status can
     // never disagree with the settle modal, the list, or the ledger.
     const money = invoiceMoney(invoice.total_amount, invoice.paid_amount);
-    const paymentsTotal = roundMoney(
-      (payments || []).reduce((s: number, p: any) => s + (Number(p.amount) || 0), 0)
-    );
+    // Only rows of the correct type for this invoice count toward its
+    // paid total (purchase_payment / sale_collection); a mismatched or
+    // legacy-typed row in the history must not inflate payments_total.
+    const paymentsTotal = sumInvoicePayments(invoice.type, payments || []);
 
     return NextResponse.json({
       success: true,

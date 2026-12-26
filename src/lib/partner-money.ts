@@ -36,6 +36,130 @@ export class PartnerPaymentError extends Error {
   }
 }
 
+/** The one payment-log type that belongs to an invoice type. A row of any
+ *  other type tied to the invoice (legacy/mismatched) is not money against
+ *  it and must never count in totals or the ledger. */
+export function paymentKindForInvoiceType(
+  invoiceType: any
+): 'purchase_payment' | 'sale_collection' | null {
+  if (invoiceType === 'purchase') return 'purchase_payment';
+  if (invoiceType === 'sale') return 'sale_collection';
+  return null;
+}
+
+/** Sum only the payment rows of the correct type for this invoice. */
+export function sumInvoicePayments(invoiceType: any, payments: { type?: any; amount?: any }[]): number {
+  const kind = paymentKindForInvoiceType(invoiceType);
+  if (!kind) return 0;
+  return roundMoney(
+    (payments || [])
+      .filter((p) => p?.type === kind)
+      .reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  );
+}
+
+/** Guard: header paid must never exceed header total (paisa dust aside).
+ *  Returns the rounded pair, paid clamped only for that dust. */
+export function assertPaidWithinTotal(totalRaw: any, paidRaw: any, label = 'Paid amount') {
+  const total_amount = roundMoney(Number(totalRaw));
+  const paidRounded = roundMoney(Number(paidRaw));
+  if (!Number.isFinite(total_amount) || total_amount < 0) {
+    throw new PartnerPaymentError('Invoice total cannot be negative.', 400, 'invalid_total');
+  }
+  if (!Number.isFinite(paidRounded) || paidRounded < 0) {
+    throw new PartnerPaymentError(`${label} cannot be negative.`, 400, 'invalid_payment');
+  }
+  if (paidRounded > total_amount + MONEY_EPS) {
+    throw new PartnerPaymentError(
+      `${label} ${paidRounded.toFixed(2)} exceeds the invoice total of ${total_amount.toFixed(2)}.`,
+      400,
+      'overpayment'
+    );
+  }
+  return { total_amount, paid_amount: Math.min(paidRounded, total_amount) };
+}
+
+/** Initial paid at invoice creation. Overpayment is REJECTED, never
+ *  silently capped to the total (capping hid typos and logged a payment
+ *  the user never confirmed). Non-lend means paid in full. */
+export function validateInitialPaid(
+  totalRaw: any,
+  paidRaw: any,
+  opts: { isLend?: boolean; label?: string } = {}
+) {
+  const { total_amount, paid_amount } = assertPaidWithinTotal(totalRaw, paidRaw, opts.label);
+  const initialPaid = opts.isLend === false ? total_amount : paid_amount;
+  return invoiceMoney(total_amount, initialPaid);
+}
+
+/** How much of the header paid is still missing from the payment log:
+ *  paid - SUM(existing correct-type rows), rounded. Existence of a row
+ *  proves nothing — a partial/edited log must be topped up by exactly
+ *  this diff (negative = log already exceeds the header). */
+export function initialPaymentLogDiff(paidRaw: any, existingAmounts: any[]): number {
+  const paid = roundMoney(Number(paidRaw) || 0);
+  const logged = roundMoney(
+    (existingAmounts || []).reduce((s, a) => s + (Number(a) || 0), 0)
+  );
+  return roundMoney(paid - logged);
+}
+
+// ---------------------------------------------------------------------------
+// Line allocation
+// A payment spreads over an invoice's lines in id order. Each line's due
+// is DERIVED (total - paid, clamped at 0), never the stored due_amount,
+// which can drift; cancelled/returned lines take no money at all.
+// ---------------------------------------------------------------------------
+
+export const EXCLUDED_LINE_STATUSES = [
+  'cancelled', 'returned', 'returned_to_house', 'returned_by_house',
+] as const;
+
+export interface LineForAllocation {
+  id: number;
+  total_amount: any;
+  paid_amount: any;
+  status?: string | null;
+}
+export interface LineAllocation {
+  id: number;
+  amount: number;
+  paid_after: number;
+  due_after: number;
+  payment_status: string;
+}
+
+export function planLineAllocation(
+  lines: LineForAllocation[],
+  amountRaw: any
+): LineAllocation[] {
+  let remaining = roundMoney(Number(amountRaw) || 0);
+  const allocations: LineAllocation[] = [];
+  const ordered = [...(lines || [])].sort((a, b) => Number(a.id) - Number(b.id));
+  for (const line of ordered) {
+    if (remaining <= MONEY_EPS) break;
+    const status = String(line.status || '').trim().toLowerCase();
+    if ((EXCLUDED_LINE_STATUSES as readonly string[]).includes(status)) continue;
+    const total = Math.max(0, roundMoney(Number(line.total_amount) || 0));
+    const paid = Math.max(0, roundMoney(Number(line.paid_amount) || 0));
+    const due = roundMoney(Math.max(0, total - paid));
+    if (due <= MONEY_EPS) continue;
+    const pay = roundMoney(Math.min(remaining, due));
+    if (pay <= 0) continue;
+    remaining = roundMoney(remaining - pay);
+    const paid_after = roundMoney(paid + pay);
+    const due_after = roundMoney(Math.max(0, total - paid_after));
+    allocations.push({
+      id: Number(line.id),
+      amount: pay,
+      paid_after,
+      due_after,
+      payment_status: deriveStatus(paid_after, due_after),
+    });
+  }
+  return allocations;
+}
+
 /** Validate a settle/collect amount against the amount actually due.
  *  Overpayment is rejected (never silently capped): capping would log a
  *  payment row larger than the header movement and break the ledger. */
@@ -173,6 +297,11 @@ export interface LedgerPaymentRow {
   payment_id?: number | null;
   /** Activity (display) date chosen by the user; created_at is input time. */
   payment_date?: any;
+  /** Linkage from the invoice join, when the caller provides it: a row
+   *  linked to a missing invoice (orphan) or to an invoice of the wrong
+   *  type for its payment type never enters the ledger. */
+  invoice_id?: number | null;
+  invoice_type?: string | null;
 }
 export interface LedgerActivity {
   ts: number;
@@ -205,6 +334,26 @@ export function parseLedgerDate(value: string, label: string): Date {
     throw new PartnerPaymentError(`${label} is not a real calendar date.`, 400, 'invalid_date');
   }
   return dt;
+}
+
+/** Today's calendar date in Asia/Dhaka (YYYY-MM-DD), whatever the server
+ *  timezone is — a UTC server is still on yesterday during Dhaka's first
+ *  six hours, and must not reject a payment dated Dhaka-today. */
+export function dhakaToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(now);
+}
+
+/** Validate a house-payment activity date: real YYYY-MM-DD, not after
+ *  Dhaka today. Returns the date string unchanged. */
+export function validateHousePaymentDate(dateRaw: any, now: Date = new Date()): string {
+  const date = String(dateRaw || '');
+  parseLedgerDate(date, 'Payment date');
+  if (date > dhakaToday(now)) {
+    throw new PartnerPaymentError('Payment date cannot be in the future.', 400, 'invalid_date');
+  }
+  return date;
 }
 
 export function buildLedger(
@@ -258,6 +407,16 @@ export function buildLedger(
     // Only real money movements count. Legacy rows typed
     // purchase_invoice/sale_invoice would double-count the header.
     if (pay.type !== 'purchase_payment' && pay.type !== 'sale_collection') continue;
+    // Orphan / mismatched rows never count: linked to an invoice that no
+    // longer exists (invoice_id set, joined type missing), or a payment
+    // type that does not belong to its invoice's type (a sale_collection
+    // on a purchase invoice would flip the ledger sign). The ledger SQL
+    // already excludes both; this guards direct callers too.
+    if (pay.invoice_type != null) {
+      if (paymentKindForInvoiceType(pay.invoice_type) !== pay.type) continue;
+    } else if (pay.invoice_id != null) {
+      continue;
+    }
     const isCollection = pay.type === 'sale_collection';
     const amount = roundMoney(Number(pay.amount) || 0);
     // Strict input-time sequence: created_at is when the payment was

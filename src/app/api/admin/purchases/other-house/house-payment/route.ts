@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureApprovalSchema();
+    await ensurePartnerInvoiceTables();
     const result = await applyHousePayment({
       houseName: typeof body.houseName === 'string' ? body.houseName : '',
       direction: body.direction,

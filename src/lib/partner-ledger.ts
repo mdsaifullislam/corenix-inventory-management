@@ -7,8 +7,9 @@ import { ensureApprovalSchema } from './approvals';
  * Partner House Ledger — built ONLY from invoice headers + the payment log,
  * so it always foots (see buildLedger in partner-money.ts for Dr/Cr rules).
  * House names match whitespace- and case-insensitively everywhere, and a
- * payment linked to an invoice is attributed to that invoice's house/branch
- * even if the payment row's own house_name is an older spelling variant.
+ * payment is attributed to its invoice's house/branch even if the payment
+ * row's own house_name is an older spelling variant. Orphan payments (no
+ * live invoice) and type-mismatched payments are excluded entirely.
  * Shared by the ledger API route and the ledger PDF route.
  */
 export async function getPartnerLedger(opts: {
@@ -35,13 +36,21 @@ export async function getPartnerLedger(opts: {
   if (!allHouses) { invWhere.push(HOUSE_MATCH); invParams.push(houseKey); }
   if (branchNum != null) { invWhere.push(`branch_id = ?`); invParams.push(branchNum); }
 
-  const payWhere: string[] = [`pay.type IN ('purchase_payment', 'sale_collection')`, `COALESCE(inv.approval_status, 'approved') = 'approved'`];
+  // Only payments linked to a real invoice of the matching type count:
+  // orphan rows (invoice_id NULL or pointing at a deleted invoice) and
+  // mismatched rows (e.g. sale_collection on a purchase invoice) would
+  // move the ledger with no invoice due to offset, breaking the footing.
+  const payWhere: string[] = [
+    `((inv.type = 'purchase' AND pay.type = 'purchase_payment')
+      OR (inv.type = 'sale' AND pay.type = 'sale_collection'))`,
+    `COALESCE(inv.approval_status, 'approved') = 'approved'`,
+  ];
   const payParams: any[] = [];
   if (!allHouses) {
-    payWhere.push(`lower(regexp_replace(COALESCE(inv.house_name, pay.house_name), '\\s+', ' ', 'g')) = lower(?)`);
+    payWhere.push(`lower(regexp_replace(inv.house_name, '\\s+', ' ', 'g')) = lower(?)`);
     payParams.push(houseKey);
   }
-  if (branchNum != null) { payWhere.push(`COALESCE(inv.branch_id, pay.branch_id) = ?`); payParams.push(branchNum); }
+  if (branchNum != null) { payWhere.push(`inv.branch_id = ?`); payParams.push(branchNum); }
 
   await ensureApprovalSchema();
   const invoices = await query<any[]>(
@@ -56,10 +65,10 @@ export async function getPartnerLedger(opts: {
   const paymentDateCol = (await hasPaymentDateColumn()) ? 'pay.payment_date' : 'NULL';
   const payments = await query<any[]>(
     `SELECT pay.id AS payment_id, pay.reference_no, pay.type, pay.payment_method, pay.payment_reference, pay.notes,
-            COALESCE(inv.house_name, pay.house_name) AS house_name,
+            inv.house_name AS house_name, pay.invoice_id, inv.type AS invoice_type,
             pay.amount, pay.created_at, ${paymentDateCol} AS payment_date, inv.invoice_no AS invoice_no
      FROM partner_house_payments pay
-     LEFT JOIN partner_invoices inv ON inv.id = pay.invoice_id
+     JOIN partner_invoices inv ON inv.id = pay.invoice_id
      WHERE ${payWhere.join(' AND ')}
      ORDER BY pay.created_at ASC, pay.id ASC`,
     payParams

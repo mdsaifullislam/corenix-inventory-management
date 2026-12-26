@@ -20,7 +20,9 @@ execSync(
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
-const { deriveStatus, invoiceMoney, validatePaymentAmount, buildLedger, roundMoney, allocateHousePaymentFifo } =
+const { deriveStatus, invoiceMoney, validatePaymentAmount, buildLedger, roundMoney, allocateHousePaymentFifo,
+  validateInitialPaid, assertPaidWithinTotal, sumInvoicePayments, initialPaymentLogDiff,
+  planLineAllocation, validateHousePaymentDate, dhakaToday } =
   require(join(outDir, 'partner-money.js'));
 
 let passed = 0;
@@ -255,5 +257,97 @@ check('ledger same-instant ties use invoice-before-payment then database id', ()
   ]);
 });
 
+
+check('validateInitialPaid: paid>total rejected (lend and non-lend), rounding, non-lend full', () => {
+  assert.deepEqual(validateInitialPaid(1000.1, 333.33, { isLend: true }), {
+    total_amount: 1000.1, paid_amount: 333.33, due_amount: 666.77, payment_status: 'partially_paid',
+  });
+  assert.throws(() => validateInitialPaid(1000, 1000.01, { isLend: true }),
+    /Paid amount 1000\.01 exceeds the invoice total of 1000\.00/);
+  assert.throws(() => validateInitialPaid(1000, 1500, { isLend: false, label: 'Collected amount' }),
+    /Collected amount 1500\.00 exceeds the invoice total/);
+  assert.throws(() => validateInitialPaid(1000, -1, { isLend: true }), /cannot be negative/);
+  assert.throws(() => validateInitialPaid(1000, 'abc', { isLend: true }), /cannot be negative/);
+  // Paisa dust above the total clamps; non-lend is paid in full.
+  assert.equal(validateInitialPaid(1000, 1000.004, { isLend: true }).paid_amount, 1000);
+  assert.deepEqual(validateInitialPaid(1000, 0, { isLend: false }), {
+    total_amount: 1000, paid_amount: 1000, due_amount: 0, payment_status: 'paid',
+  });
+  assert.throws(() => assertPaidWithinTotal(500, 600), /exceeds the invoice total of 500\.00/);
+  assert.deepEqual(assertPaidWithinTotal('500.00', '500.004'), { total_amount: 500, paid_amount: 500 });
+});
+
+check('sumInvoicePayments counts only the correct type for the invoice', () => {
+  const rows = [
+    { type: 'purchase_payment', amount: 100.1 },
+    { type: 'sale_collection', amount: 999 },
+    { type: 'purchase_invoice', amount: 500 },
+    { type: 'purchase_payment', amount: 0.2 },
+  ];
+  assert.equal(sumInvoicePayments('purchase', rows), 100.3);
+  assert.equal(sumInvoicePayments('sale', rows), 999);
+  assert.equal(sumInvoicePayments('weird', rows), 0);
+  assert.equal(sumInvoicePayments('purchase', []), 0);
+});
+
+check('initialPaymentLogDiff reconciles by sum, not existence', () => {
+  assert.equal(initialPaymentLogDiff(50000, []), 50000);
+  assert.equal(initialPaymentLogDiff(50000, [50000]), 0);
+  assert.equal(initialPaymentLogDiff(50000, [20000, 10000.1]), 19999.9); // partial log topped up
+  assert.equal(initialPaymentLogDiff(50000, [60000]), -10000); // log exceeds header
+  assert.equal(initialPaymentLogDiff(0, []), 0);
+});
+
+check('planLineAllocation: derived line due, cancelled/returned excluded, drift healed', () => {
+  const lines = [
+    // Stored due would say plenty; derived due is 0 (already paid).
+    { id: 1, total_amount: 1000, paid_amount: 1000, status: 'in_stock' },
+    { id: 2, total_amount: 2000, paid_amount: 500, status: 'cancelled' },
+    { id: 3, total_amount: 2000, paid_amount: 0, status: 'returned_to_house' },
+    { id: 4, total_amount: 2000, paid_amount: 0, status: 'returned_by_house' },
+    { id: 5, total_amount: 3000.1, paid_amount: 1000, status: 'sold' },
+    { id: 6, total_amount: 1000, paid_amount: 1200, status: 'completed' }, // overpaid: due clamps 0
+    { id: 7, total_amount: 800, paid_amount: 0, status: 'completed' },
+  ];
+  const plan = planLineAllocation(lines, 2500);
+  assert.deepEqual(plan.map((a) => [a.id, a.amount, a.paid_after, a.due_after, a.payment_status]), [
+    [5, 2000.1, 3000.1, 0, 'paid'],
+    [7, 499.9, 499.9, 300.1, 'partially_paid'],
+  ]);
+  assert.equal(plan.reduce((s, a) => s + a.amount, 0), 2500);
+  assert.deepEqual(planLineAllocation(lines, 0), []);
+});
+
+check('ledger excludes orphan and type-mismatched payments', () => {
+  const l = buildLedger(
+    [{ ...inv('P1', 'purchase', 50000, '2026-12-01T10:00:00'), id: 1 },
+     { ...inv('S1', 'sale', 30000, '2026-12-02T10:00:00'), id: 2 }],
+    [
+      { ...pay('purchase_payment', 20000, '2026-12-03T10:00:00', 'P1'), payment_id: 11, invoice_id: 1, invoice_type: 'purchase' },
+      // Mismatched: collection against a purchase invoice.
+      { ...pay('sale_collection', 9999, '2026-12-03T11:00:00', 'P1'), payment_id: 12, invoice_id: 1, invoice_type: 'purchase' },
+      // Orphan: linked invoice no longer exists.
+      { ...pay('purchase_payment', 8888, '2026-12-03T12:00:00', 'GONE'), payment_id: 13, invoice_id: 999, invoice_type: null },
+      { ...pay('sale_collection', 30000, '2026-12-04T10:00:00', 'S1'), payment_id: 14, invoice_id: 2, invoice_type: 'sale' },
+    ]
+  );
+  assert.deepEqual(l.activities.map((a) => a.type_display),
+    ['PURCHASE', 'SALE TO HOUSE', 'PAYMENT', 'COLLECTION']);
+  assert.equal(l.closing_balance, -30000); // sale due 0 - purchase due 30000
+});
+
+check('house payment date: future judged by Dhaka today, not server today', () => {
+  // 19:30 UTC on 26 Dec = 01:30 Dhaka on 27 Dec: Dhaka-today allowed.
+  const earlyDhaka = new Date('2026-12-26T19:30:00Z');
+  assert.equal(dhakaToday(earlyDhaka), '2026-12-27');
+  assert.equal(validateHousePaymentDate('2026-12-27', earlyDhaka), '2026-12-27');
+  assert.throws(() => validateHousePaymentDate('2026-12-28', earlyDhaka), /cannot be in the future/);
+  // 17:00 UTC = 23:00 Dhaka same day: tomorrow still future.
+  const lateDhaka = new Date('2026-12-26T17:00:00Z');
+  assert.equal(dhakaToday(lateDhaka), '2026-12-26');
+  assert.throws(() => validateHousePaymentDate('2026-12-27', lateDhaka), /cannot be in the future/);
+  assert.throws(() => validateHousePaymentDate('2026-02-30', lateDhaka), /not a real calendar date/);
+  assert.throws(() => validateHousePaymentDate('27-12-2026', lateDhaka), /YYYY-MM-DD/);
+});
 
 console.log(`\nAll ${passed} partner-money tests passed.`);

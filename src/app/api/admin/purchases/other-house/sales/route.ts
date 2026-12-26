@@ -5,7 +5,7 @@ import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/a
 import {
   normName, deriveStatus, getInvoiceByNo, nextSaleInvoiceNo, applyInvoicePayment,
   expandSerialField, validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock,
-  PartnerStockError, PartnerPaymentError,
+  PartnerStockError, PartnerPaymentError, roundMoney, validateInitialPaid,
 } from '@/lib/partner-invoices';
 import { ensureApprovalSchema, logApprovalEvent, needsApproval } from '@/lib/approvals';
 
@@ -208,8 +208,8 @@ export async function POST(req: NextRequest) {
       serialNumber: String(it.serialNumber || '').trim(),
       serialNumbers: Array.isArray(it.serialNumbers) ? it.serialNumbers.map((s: any) => String(s ?? '')) : [],
       quantity: Number(it.quantity ?? 1),
-      costPrice: Number(it.costPrice ?? 0),
-      unitPrice: Number(it.unitPrice ?? 0),
+      costPrice: roundMoney(Number(it.costPrice ?? 0)),
+      unitPrice: roundMoney(Number(it.unitPrice ?? 0)),
       warrantyPeriod: it.warrantyPeriod?.trim() || '1 Year Official Warranty',
       serials: [] as string[],
     }));
@@ -251,8 +251,14 @@ export async function POST(req: NextRequest) {
     }
 
     const isLend = body.isLend !== false;
-    const invoiceTotal = items.reduce((s: number, it: any) => s + it.unitPrice * it.quantity, 0);
-    const initialPaid = isLend ? Math.min(paidInput, invoiceTotal) : invoiceTotal;
+    // Header total = sum of rounded line totals, so header, lines and the
+    // initial collection log foot to the paisa. Collected above the total
+    // is rejected (validateInitialPaid), never silently capped.
+    const invoiceTotal = roundMoney(
+      items.reduce((s: number, it: any) => s + roundMoney(it.unitPrice * it.quantity), 0)
+    );
+    const initialMoney = validateInitialPaid(invoiceTotal, paidInput, { isLend, label: 'Collected amount' });
+    const initialPaid = initialMoney.paid_amount;
 
     await ensurePartnerInvoiceTables();
     await ensureApprovalSchema();
@@ -366,7 +372,7 @@ export async function POST(req: NextRequest) {
         }
         if (!it.productId && productIds.size === 1) it.productId = [...productIds][0] as number;
         if (!it.costPrice && units.every((u) => u.source) && new Set(units.map((u) => u.source.id)).size === 1) {
-          it.costPrice = Number(units[0].source.unit_cost || 0);
+          it.costPrice = roundMoney(Number(units[0].source.unit_cost || 0));
         }
         unitsByItem.push(units);
       }
@@ -378,8 +384,8 @@ export async function POST(req: NextRequest) {
         [
           invoiceNo, canonicalHouse,
           body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
-          branchId, invoiceTotal, initialPaid, invoiceTotal - initialPaid,
-          isLend ? 1 : 0, deriveStatus(initialPaid, invoiceTotal - initialPaid),
+          branchId, invoiceTotal, initialPaid, initialMoney.due_amount,
+          isLend ? 1 : 0, initialMoney.payment_status,
           initialPaid > 0 ? (body.paymentMethod || 'Cash') : null,
           body.paymentReference?.trim() || null,
           body.notes?.trim() || null, user.id,
@@ -397,10 +403,10 @@ export async function POST(req: NextRequest) {
       const touchedSources = new Map<number, any>();
       for (let idx = 0; idx < items.length; idx++) {
         const it = items[idx];
-        const lineTotal = it.unitPrice * it.quantity;
-        const linePaid = Math.min(remainingPaid, lineTotal);
-        remainingPaid -= linePaid;
-        const lineDue = lineTotal - linePaid;
+        const lineTotal = roundMoney(it.unitPrice * it.quantity);
+        const linePaid = roundMoney(Math.min(remainingPaid, lineTotal));
+        remainingPaid = roundMoney(remainingPaid - linePaid);
+        const lineDue = roundMoney(lineTotal - linePaid);
         // other_house_sales.invoice_no carries a unique index from the old
         // one-line-per-invoice schema; suffix multi-line invoices per line.
         const lineInvoiceNo = items.length > 1 ? `${invoiceNo}-${idx + 1}` : invoiceNo;
@@ -502,7 +508,7 @@ export async function POST(req: NextRequest) {
       id: result.invoiceId, invoiceNo: result.invoiceNo,
     });
   } catch (error: any) {
-    if (error instanceof PartnerStockError) {
+    if (error instanceof PartnerStockError || error instanceof PartnerPaymentError) {
       return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     }
     console.error('Create other house sale error:', error);

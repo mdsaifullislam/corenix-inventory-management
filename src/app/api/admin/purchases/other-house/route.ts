@@ -9,7 +9,7 @@ import {
   expandSerialField, registerPurchaseSerials, unregisterPurchaseSerials,
   validateUnitSerials, ensurePartnerInvoiceTables, lockPartnerStock, PartnerStockError, addPurchaseInventory,
   ensureCatalogueProduct,
-  PartnerPaymentError,
+  PartnerPaymentError, roundMoney, validateInitialPaid,
 } from '@/lib/partner-invoices';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
       serialNumber: String(it.serialNumber || '').trim(),
       serialNumbers: Array.isArray(it.serialNumbers) ? it.serialNumbers.map((s: any) => String(s ?? '')) : [],
       quantity: Number(it.quantity ?? 1),
-      unitCost: Number(it.unitCost ?? 0),
-      sellingPrice: it.sellingPrice != null && it.sellingPrice !== '' ? Number(it.sellingPrice) : null,
+      unitCost: roundMoney(Number(it.unitCost ?? 0)),
+      sellingPrice: it.sellingPrice != null && it.sellingPrice !== '' ? roundMoney(Number(it.sellingPrice)) : null,
       warrantyPeriod: it.warrantyPeriod?.trim() || '1 Year Official Warranty',
       serials: [] as string[],
     }));
@@ -124,8 +124,14 @@ export async function POST(req: NextRequest) {
 
     const addToInventory = body.addToInventory !== false;
     const isLend = body.isLend !== false;
-    const invoiceTotal = items.reduce((s: number, it: any) => s + it.unitCost * it.quantity, 0);
-    const initialPaid = isLend ? Math.min(paidInput, invoiceTotal) : invoiceTotal;
+    // Header total = sum of rounded line totals, so header, lines and the
+    // initial payment log foot to the paisa. Paid above the total is
+    // rejected (validateInitialPaid), never silently capped.
+    const invoiceTotal = roundMoney(
+      items.reduce((s: number, it: any) => s + roundMoney(it.unitCost * it.quantity), 0)
+    );
+    const initialMoney = validateInitialPaid(invoiceTotal, paidInput, { isLend, label: 'Paid amount' });
+    const initialPaid = initialMoney.paid_amount;
 
     await ensureApprovalSchema();
     const pendingApproval = needsApproval(user);
@@ -219,8 +225,8 @@ export async function POST(req: NextRequest) {
         [
           invoiceNo, canonicalHouse,
           body.houseContact?.trim() || null, body.housePhone?.trim() || null, body.houseAddress?.trim() || null,
-          branchId, invoiceTotal, initialPaid, invoiceTotal - initialPaid,
-          isLend ? 1 : 0, deriveStatus(initialPaid, invoiceTotal - initialPaid),
+          branchId, invoiceTotal, initialPaid, initialMoney.due_amount,
+          isLend ? 1 : 0, initialMoney.payment_status,
           initialPaid > 0 ? (body.paymentMethod || 'Cash') : null,
           body.paymentReference?.trim() || null,
           body.notes?.trim() || null, user.id,
@@ -241,10 +247,10 @@ export async function POST(req: NextRequest) {
       let inventoryAddedUnits = 0;
       for (let idx = 0; idx < items.length; idx++) {
         const it = items[idx];
-        const lineTotal = it.unitCost * it.quantity;
-        const linePaid = Math.min(remainingPaid, lineTotal);
-        remainingPaid -= linePaid;
-        const lineDue = lineTotal - linePaid;
+        const lineTotal = roundMoney(it.unitCost * it.quantity);
+        const linePaid = roundMoney(Math.min(remainingPaid, lineTotal));
+        remainingPaid = roundMoney(remainingPaid - linePaid);
+        const lineDue = roundMoney(lineTotal - linePaid);
         const trackingNumber = items.length > 1 ? `${invoiceNo}-${idx + 1}` : invoiceNo;
         const [insertResult] = await conn.query<any>(
           `INSERT INTO other_house_purchases (
@@ -343,7 +349,7 @@ export async function POST(req: NextRequest) {
       approvalStatus: pendingApproval ? 'pending' : 'approved',
     });
   } catch (error: any) {
-    if (error instanceof PartnerStockError) {
+    if (error instanceof PartnerStockError || error instanceof PartnerPaymentError) {
       return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     }
     console.error('Create other house purchase error:', error);

@@ -2,13 +2,13 @@ import { ensureSchema, query, queryOne, withTransaction, type DbConnection } fro
 import { isLineFullySold, reconcileAddQty, remainingSerials, serialKey } from '@/lib/partner-stock-shared';
 import {
   deriveStatus, invoiceMoney, roundMoney, validatePaymentAmount, PartnerPaymentError,
-  allocateHousePaymentFifo, parseLedgerDate,
+  allocateHousePaymentFifo, validateHousePaymentDate, planLineAllocation, validateInitialPaid,
 } from '@/lib/partner-money';
 import {
   catalogueSlug, catalogueSku, normalizeCatalogueName, uniqueCatalogueValue,
 } from '@/lib/catalogue-link-shared';
 
-export { deriveStatus, PartnerPaymentError };
+export { deriveStatus, PartnerPaymentError, roundMoney, validateInitialPaid };
 
 // Shared helpers for the Partner House (Purchases & Procurement) module.
 // Model: partner_invoices is the invoice HEADER and the single source of
@@ -43,10 +43,13 @@ export async function nextSaleInvoiceNo(): Promise<string> {
 }
 
 // Distribute a payment across an invoice's lines in id order, keeping each
-// line's paid/due/status in step with the header. Runs on the caller's
-// transaction connection when given one. Returns how much landed on lines
-// (less than `amount` only if line dues had already drifted below the
-// header due — the header + payment log stay authoritative).
+// line's paid/due/status in step with the header. Each line's due is
+// DERIVED from its total - paid (clamped at 0), never the stored
+// due_amount, and cancelled/returned lines take no money — see
+// planLineAllocation. Runs on the caller's transaction connection when
+// given one. Returns how much landed on lines (less than `amount` only
+// if derived line dues had already drifted below the header due — the
+// header + payment log stay authoritative).
 export async function allocateToLines(
   table: 'other_house_purchases' | 'other_house_sales',
   invoiceId: number,
@@ -55,25 +58,21 @@ export async function allocateToLines(
 ): Promise<number> {
   const run = async (sql: string, params: any[] = []) =>
     conn ? (await conn.query(sql, params))[0] : query(sql, params);
+  const totalCol = table === 'other_house_purchases' ? 'total_cost' : 'total_amount';
   const lines = await run(
-    `SELECT id, due_amount FROM ${table} WHERE invoice_id = ? AND due_amount > 0 ORDER BY id ASC FOR UPDATE`,
+    `SELECT id, ${totalCol} AS total_amount, paid_amount, status
+     FROM ${table} WHERE invoice_id = ? ORDER BY id ASC FOR UPDATE`,
     [invoiceId]
   );
-  let remaining = roundMoney(amount);
   let allocated = 0;
-  for (const line of lines || []) {
-    if (remaining <= 0) break;
-    const pay = roundMoney(Math.min(remaining, Number(line.due_amount)));
-    if (pay <= 0) continue;
-    remaining = roundMoney(remaining - pay);
-    allocated = roundMoney(allocated + pay);
+  for (const alloc of planLineAllocation(lines || [], amount)) {
+    allocated = roundMoney(allocated + alloc.amount);
     await run(
       `UPDATE ${table}
-       SET paid_amount = paid_amount + ?, due_amount = GREATEST(0, due_amount - ?),
-           payment_status = CASE WHEN due_amount - ? <= 0.005 THEN 'paid' ELSE 'partially_paid' END,
+       SET paid_amount = ?, due_amount = ?, payment_status = ?,
            paid_at = NOW(), updated_at = NOW()
        WHERE id = ?`,
-      [pay, pay, pay, line.id]
+      [alloc.paid_after, alloc.due_after, alloc.payment_status, alloc.id]
     );
   }
   return allocated;
@@ -119,8 +118,10 @@ async function applyPaymentToLockedInvoice(
   const after = invoiceMoney(before.total_amount, before.paid_amount + amount);
   await conn.query(
     `UPDATE partner_invoices SET paid_amount = ?, due_amount = ?, payment_status = ?,
-       payment_method = COALESCE(?, payment_method), updated_at = NOW() WHERE id = ?`,
-    [after.paid_amount, after.due_amount, after.payment_status, opts.paymentMethod || null, invoice.id]
+       payment_method = COALESCE(?, payment_method),
+       payment_reference = COALESCE(?, payment_reference), updated_at = NOW() WHERE id = ?`,
+    [after.paid_amount, after.due_amount, after.payment_status,
+     opts.paymentMethod || null, opts.paymentReference || null, invoice.id]
   );
   const allocated = await allocateToLines(
     opts.kind === 'purchase_payment' ? 'other_house_purchases' : 'other_house_sales',
@@ -249,17 +250,17 @@ export async function applyHousePayment(opts: {
   validatePaymentAmount(opts.amount, Number.MAX_SAFE_INTEGER);
   let paymentDate: string | null = null;
   if (opts.paymentDate) {
-    const dt = parseLedgerDate(String(opts.paymentDate), 'Payment date');
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-    if (dt.getTime() > today.getTime()) {
-      throw new PartnerPaymentError('Payment date cannot be in the future.', 400, 'invalid_date');
-    }
+    // Future check against Dhaka today, not server-local today: a UTC
+    // server would otherwise reject Dhaka-today for six hours a day.
     // Activity/display date only. created_at stays NOW() (input time) in
     // applyPaymentToLockedInvoice, so sequence is strict input order even
     // for a backdated payment entered last.
-    paymentDate = String(opts.paymentDate);
+    paymentDate = validateHousePaymentDate(opts.paymentDate);
   }
+  // Tables/columns (partner_invoices, payment invoice_id/payment_date)
+  // must exist before the transaction locks/updates them, whichever
+  // route called us. Cached after first success.
+  await ensurePartnerInvoiceTables();
   const type = opts.direction === 'pay' ? 'purchase' : 'sale';
   const kind = opts.direction === 'pay' ? 'purchase_payment' : 'sale_collection';
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import { normName } from '@/lib/partner-invoices';
+import { roundMoney } from '@/lib/partner-money';
 import { ensureApprovalSchema } from '@/lib/approvals';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
@@ -19,12 +20,16 @@ export async function GET() {
 
     await ensureApprovalSchema();
     const houses = await query<any[]>(`SELECT * FROM partner_houses ORDER BY name ASC`);
+    // Due is DERIVED per invoice (total - paid, clamped at 0), never the
+    // stored due_amount: a drifted/overpaid header must not inflate or
+    // negate a house's due. Clamp per invoice before summing, so one
+    // overpaid invoice cannot offset another invoice's real due.
     const stats = await query<any[]>(`
       SELECT house_name, type,
         COUNT(*)::int AS invoices,
         COALESCE(SUM(total_amount), 0) AS total,
         COALESCE(SUM(paid_amount), 0) AS paid,
-        COALESCE(SUM(due_amount), 0) AS due
+        COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) AS due
       FROM partner_invoices WHERE COALESCE(approval_status, 'approved') = 'approved' GROUP BY house_name, type`);
 
     // Accumulate, don't assign: two raw spellings that normalize to the
@@ -51,14 +56,14 @@ export async function GET() {
       return {
         ...h,
         total_purchase_invoices: Number(p.invoices || 0),
-        total_purchase_amount: Number(p.total || 0),
-        total_purchase_paid: Number(p.paid || 0),
-        total_lend_due: Number(p.due || 0),
-        current_due: Number(p.due || 0),
+        total_purchase_amount: roundMoney(Number(p.total || 0)),
+        total_purchase_paid: roundMoney(Number(p.paid || 0)),
+        total_lend_due: roundMoney(Number(p.due || 0)),
+        current_due: roundMoney(Number(p.due || 0)),
         total_sales_invoices: Number(s.invoices || 0),
-        total_sales_amount: Number(s.total || 0),
-        total_sales_paid: Number(s.paid || 0),
-        total_sales_due: Number(s.due || 0),
+        total_sales_amount: roundMoney(Number(s.total || 0)),
+        total_sales_paid: roundMoney(Number(s.paid || 0)),
+        total_sales_due: roundMoney(Number(s.due || 0)),
         total_transactions: Number(p.invoices || 0) + Number(s.invoices || 0),
       };
     });
@@ -80,14 +85,14 @@ export async function GET() {
         contact_person: null, phone: null, address: null, notes: null,
         unregistered: true,
         total_purchase_invoices: Number(p.invoices || 0),
-        total_purchase_amount: Number(p.total || 0),
-        total_purchase_paid: Number(p.paid || 0),
-        total_lend_due: Number(p.due || 0),
-        current_due: Number(p.due || 0),
+        total_purchase_amount: roundMoney(Number(p.total || 0)),
+        total_purchase_paid: roundMoney(Number(p.paid || 0)),
+        total_lend_due: roundMoney(Number(p.due || 0)),
+        current_due: roundMoney(Number(p.due || 0)),
         total_sales_invoices: Number(s.invoices || 0),
-        total_sales_amount: Number(s.total || 0),
-        total_sales_paid: Number(s.paid || 0),
-        total_sales_due: Number(s.due || 0),
+        total_sales_amount: roundMoney(Number(s.total || 0)),
+        total_sales_paid: roundMoney(Number(s.paid || 0)),
+        total_sales_due: roundMoney(Number(s.due || 0)),
         total_transactions: Number(p.invoices || 0) + Number(s.invoices || 0),
       });
     }

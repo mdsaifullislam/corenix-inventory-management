@@ -84,6 +84,16 @@ function expandSerials(serialField: string | null | undefined, qty: number): str
   return [raw];
 }
 
+// Due is always derived from the header (total - paid), never the stored
+// due_amount, which can go stale. Negative = overpaid = advance.
+const invDue = (inv: Invoice) => Number(inv.total_amount || 0) - Number(inv.paid_amount || 0);
+const isApprovedInv = (inv: Invoice) => !inv.approval_status || inv.approval_status === 'approved';
+// Zero balance carries no Dr/Cr suffix.
+const fmtBalance = (n: any) => {
+  const v = Number(n || 0);
+  return Math.abs(v) < 0.005 ? tk2(0) : `${tk2(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`;
+};
+
 const blankLine = (): FormLine => ({
   productId: null, productName: '', brand: '', category: '', model: '', serials: [''],
   quantity: 1, unitCost: 0, unitPrice: 0, costPrice: 0, warranty: '1 Year Official Warranty',
@@ -98,8 +108,10 @@ function ApprovalBadge({ status, note }: { status?: string; note?: string }) {
 }
 
 function StatusPill({ inv }: { inv: Invoice }) {
-  const due = Number(inv.due_amount);
-  const payment = due <= 0
+  const due = invDue(inv);
+  const payment = due < -0.005
+    ? <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300">Advance {tk(Math.abs(due))}</span>
+    : due <= 0.005
     ? <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paid</span>
     : Number(inv.paid_amount) > 0
       ? <span className="px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Partial</span>
@@ -256,8 +268,15 @@ export default function PurchasesPage() {
 
   // Open = due > 0; clamp per invoice so an overpaid (negative-due) row
   // can never shrink what other houses are still owed.
-  const totalPayable = purchaseInvoices.filter((i) => !i.approval_status || i.approval_status === 'approved').reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
-  const totalReceivable = saleInvoices.reduce((s, i) => s + Math.max(0, Number(i.due_amount || 0)), 0);
+  const grossDue = (invs: Invoice[]) => invs.filter(isApprovedInv).reduce((s, i) => s + Math.max(0, invDue(i)), 0);
+  const grossAdvance = (invs: Invoice[]) => invs.filter(isApprovedInv).reduce((s, i) => s + Math.max(0, -invDue(i)), 0);
+  const totalPayable = grossDue(purchaseInvoices);
+  const totalReceivable = grossDue(saleInvoices);
+  const advancePaid = grossAdvance(purchaseInvoices); // overpaid purchases: house holds our advance
+  const advanceCollected = grossAdvance(saleInvoices); // overpaid sales: we hold the house's advance
+  // Net position: positive = houses owe us net, negative = we owe net.
+  const netPosition = totalReceivable - totalPayable + advancePaid - advanceCollected;
+  const openCount = (invs: Invoice[]) => invs.filter((i) => isApprovedInv(i) && invDue(i) > 0.005).length;
 
   const q = search.trim().toLowerCase();
   const matchSearch = (inv: Invoice) =>
@@ -277,11 +296,16 @@ export default function PurchasesPage() {
   // per invoice) — the same figures the server allocates against FIFO.
   const houseDues = (name: string) => {
     const key = name.replace(/\s+/g, ' ').trim().toLowerCase();
-    const dueOf = (invs: Invoice[]) => invs
-      .filter((i) => !i.approval_status || i.approval_status === 'approved')
-      .filter((i) => i.house_name.replace(/\s+/g, ' ').trim().toLowerCase() === key)
-      .reduce((sum, i) => sum + Math.max(0, Number(i.total_amount || 0) - Number(i.paid_amount || 0)), 0);
-    return { payable: dueOf(purchaseInvoices), receivable: dueOf(saleInvoices) };
+    const mine = (invs: Invoice[]) => invs
+      .filter(isApprovedInv)
+      .filter((i) => i.house_name.replace(/\s+/g, ' ').trim().toLowerCase() === key);
+    const dueOf = (invs: Invoice[]) => mine(invs).reduce((sum, i) => sum + Math.max(0, invDue(i)), 0);
+    const advOf = (invs: Invoice[]) => mine(invs).reduce((sum, i) => sum + Math.max(0, -invDue(i)), 0);
+    const payable = dueOf(purchaseInvoices);
+    const receivable = dueOf(saleInvoices);
+    const advPaid = advOf(purchaseInvoices);
+    const advCollected = advOf(saleInvoices);
+    return { payable, receivable, advPaid, advCollected, net: receivable - payable + advPaid - advCollected };
   };
   const openHousePayment = (name: string) => setHousePayFor({ name, ...houseDues(name) });
 
@@ -293,8 +317,16 @@ export default function PurchasesPage() {
     <div id="pp-page-root" className={`${tab === 'ledger' ? 'p-0 space-y-2' : 'p-4 md:p-5 space-y-3'} text-slate-900 dark:text-slate-100`}>
       {/* Summary */}
       <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
-        <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({purchaseInvoices.filter((i) => Number(i.due_amount) > 0 && (!i.approval_status || i.approval_status === 'approved')).length} open)</span></span>
-        <span>Houses owe us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({saleInvoices.filter((i) => Number(i.due_amount) > 0).length} open)</span></span>
+        <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({openCount(purchaseInvoices)} open)</span></span>
+        <span>Owes us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({openCount(saleInvoices)} open)</span></span>
+        <span>Net position: {Math.abs(netPosition) < 0.005
+          ? <strong>Settled</strong>
+          : netPosition > 0
+            ? <>Owes us <strong className="text-emerald-600">{tk(netPosition)}</strong></>
+            : <>We owe <strong className="text-red-600 dark:text-red-400">{tk(Math.abs(netPosition))}</strong></>}
+          <span className="text-slate-400"> (gross all-time dues above, not netted)</span></span>
+        {advancePaid > 0.005 && <span>Advance paid <strong className="text-sky-600">{tk(advancePaid)}</strong></span>}
+        {advanceCollected > 0.005 && <span>Advance collected <strong className="text-sky-600">{tk(advanceCollected)}</strong></span>}
         <span className="text-slate-500 dark:text-slate-400">{houses.length} partner houses · {stock.length} products in partner stock</span>
         <span className="text-slate-500 dark:text-slate-400">{purchaseInvoices.length + saleInvoices.length} invoices ({purchaseInvoices.length} purchases · {saleInvoices.length} sales)</span>
       </div>
@@ -322,7 +354,7 @@ export default function PurchasesPage() {
           </div>
         )}
         {tab === 'purchases' && canBuy && (
-          <button onClick={() => setFormMode('purchase')} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> New Purchase</button>
+          <button onClick={() => { setFormHouse(''); setFormMode('purchase'); }} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> New Purchase</button>
         )}
         {tab === 'sales' && canBuy && (
           <button onClick={() => { setFormHouse(''); setFormMode('sale'); }} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> Sell to House</button>
@@ -366,7 +398,7 @@ export default function PurchasesPage() {
                     </td>
                     <td className="px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums">{tk(inv.total_amount)}</td>
                     <td className="px-3 py-2 text-right text-emerald-600 whitespace-nowrap tabular-nums">{tk(inv.paid_amount)}</td>
-                    <td className="px-3 py-2 text-right text-red-600 dark:text-red-400 font-semibold whitespace-nowrap tabular-nums">{tk(inv.due_amount)}</td>
+                    <td className={`px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums ${invDue(inv) < -0.005 ? 'text-sky-600' : invDue(inv) > 0.005 ? 'text-red-600 dark:text-red-400' : 'text-slate-400'}`}>{invDue(inv) < -0.005 ? `Advance ${tk(Math.abs(invDue(inv)))}` : tk(Math.max(0, invDue(inv)))}</td>
                     <td className="px-3 py-2 whitespace-nowrap"><StatusPill inv={inv} /></td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
@@ -374,10 +406,10 @@ export default function PurchasesPage() {
                                                 {canEdit && (
                           <button onClick={() => setEditFor(inv)} title={`Edit ${inv.type}`} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><Pencil size={16} /></button>
                         )}
-                        {Number(inv.due_amount) > 0 && canManage && (!inv.approval_status || inv.approval_status === 'approved') && (
-                          <button onClick={() => setPayFor(inv)} title={inv.type === 'purchase' ? 'Settle payment' : 'Collect payment'}
+                        {invDue(inv) > 0.005 && canManage && isApprovedInv(inv) && (
+                          <button onClick={() => setPayFor(inv)} title={inv.type === 'purchase' ? 'Pay House' : 'Collect'}
                             className="px-2 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold">
-                            {inv.type === 'purchase' ? 'Settle' : 'Collect'}
+                            {inv.type === 'purchase' ? 'Pay House' : 'Collect'}
                           </button>
                         )}
                         {canManage && (
@@ -428,14 +460,21 @@ export default function PurchasesPage() {
                 <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2">
                   <div className="text-[11px] uppercase tracking-wide text-slate-400">Purchases ({h.total_purchase_invoices || 0})</div>
                   <div className="font-semibold">{tk(h.total_purchase_amount)}</div>
-                  <div className="text-xs text-red-600 dark:text-red-400">Due {tk(h.total_lend_due)}</div>
+                  <div className="text-xs text-red-600 dark:text-red-400">We owe {tk(houseDues(h.name).payable)}</div>
+                  {houseDues(h.name).advPaid > 0.005 && <div className="text-xs text-sky-600">Advance paid {tk(houseDues(h.name).advPaid)}</div>}
                 </div>
                 <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2">
                   <div className="text-[11px] uppercase tracking-wide text-slate-400">Sales ({h.total_sales_invoices || 0})</div>
                   <div className="font-semibold">{tk(h.total_sales_amount)}</div>
-                  <div className="text-xs text-red-600 dark:text-red-400">Due {tk(h.total_sales_due)}</div>
+                  <div className="text-xs text-emerald-600">Owes us {tk(houseDues(h.name).receivable)}</div>
+                  {houseDues(h.name).advCollected > 0.005 && <div className="text-xs text-sky-600">Advance collected {tk(houseDues(h.name).advCollected)}</div>}
                 </div>
               </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Net position: {Math.abs(houseDues(h.name).net) < 0.005
+                ? <b>Settled</b>
+                : houseDues(h.name).net > 0
+                  ? <>Owes us <b className="text-emerald-600">{tk(houseDues(h.name).net)}</b></>
+                  : <>We owe <b className="text-red-600 dark:text-red-400">{tk(Math.abs(houseDues(h.name).net))}</b></>}</div>
               {canManage && !h.unregistered && (
                 <button disabled={!!busyAction} onClick={async () => {
                   if (busyAction) return;
@@ -482,7 +521,7 @@ export default function PurchasesPage() {
               <button onClick={() => { setFormHouse(ledgerHouse); setFormMode('sale'); }} title="Sell our stock to a house — sale and due appear in this ledger"
                 className="h-9 px-3 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={15} /> Sell to House</button>
             )}
-            {canManage && ledgerHouse && (
+            {canManage && ledgerHouse && (houseDues(ledgerHouse).payable > 0.005 || houseDues(ledgerHouse).receivable > 0.005) && (
               <button onClick={() => openHousePayment(ledgerHouse)} title="Record a payment for this house (allocated oldest invoice first)"
                 className="h-9 px-3 rounded-md bg-emerald-600 text-white text-sm font-semibold whitespace-nowrap">Record Payment</button>
             )}
@@ -495,11 +534,11 @@ export default function PurchasesPage() {
           {ledgerData && (
             <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
               <div className="px-3 py-1.5 flex flex-nowrap items-center gap-4 overflow-x-auto whitespace-nowrap text-[13px] border-b border-slate-100 dark:border-slate-800">
-                <span>Opening Balance: <b>{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
+                <span>Opening Balance: <b>{fmtBalance(ledgerData.opening_balance)}</b></span>
                 <span>Total Debit: <b>{tk2(ledgerData.total_debit)}</b></span>
                 <span>Total Credit: <b>{tk2(ledgerData.total_credit)}</b></span>
-                <span>Closing Balance: <b>{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</b></span>
-                <span className="text-slate-400 text-xs self-center">First to last · Dr = house owes {siteName} · Cr = {siteName} owes the house</span>
+                <span>Closing Balance: <b>{fmtBalance(ledgerData.closing_balance)}</b></span>
+                <span className="text-slate-400 text-xs self-center">First to last · Dr = house owes {siteName} · Cr = {siteName} owes the house{ledgerHouse ? ` · Gross open (all-time, not netted): We owe ${tk(houseDues(ledgerHouse).payable)} · Owes us ${tk(houseDues(ledgerHouse).receivable)}` : ' · Gross all-time dues are not netted in the summary above'}</span>
               </div>
               <div className="overflow-auto h-[calc(100dvh-318px)] min-h-[220px]">
                 <table className="w-full min-w-[820px] text-sm">
@@ -519,7 +558,7 @@ export default function PurchasesPage() {
                       <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
                       <td className="px-3 py-1.5 text-right text-slate-400">—</td>
                       <td className="px-3 py-1.5 text-right text-slate-400">—</td>
-                      <td className="px-3 py-1.5 text-right font-semibold">{tk2(Math.abs(ledgerData.opening_balance))} {ledgerData.opening_balance >= 0 ? 'Dr' : 'Cr'}</td>
+                      <td className="px-3 py-1.5 text-right font-semibold">{fmtBalance(ledgerData.opening_balance)}</td>
                     </tr>
                     {(ledgerData.activities || []).map((a: any, i: number) => (
                       <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
@@ -542,7 +581,7 @@ export default function PurchasesPage() {
                         {(!ledgerHouse) && <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400">{a.house_name}</td>}
                         <td className="px-3 py-1.5 text-right">{a.debit ? tk2(a.debit) : '—'}</td>
                         <td className="px-3 py-1.5 text-right">{a.credit ? tk2(a.credit) : '—'}</td>
-                        <td className="px-3 py-1.5 text-right font-medium">{tk2(Math.abs(a.balance))} {a.balance >= 0 ? 'Dr' : 'Cr'}</td>
+                        <td className="px-3 py-1.5 text-right font-medium">{fmtBalance(a.balance)}</td>
                       </tr>
                     ))}
                     {(ledgerData.activities || []).length === 0 && (
@@ -552,7 +591,7 @@ export default function PurchasesPage() {
                       <td className="px-3 py-2 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Closing Balance</td>
                       <td className="px-3 py-2 text-right">{tk2(ledgerData.total_debit)}</td>
                       <td className="px-3 py-2 text-right">{tk2(ledgerData.total_credit)}</td>
-                      <td className="px-3 py-2 text-right">{tk2(Math.abs(ledgerData.closing_balance))} {ledgerData.closing_balance >= 0 ? 'Dr' : 'Cr'}</td>
+                      <td className="px-3 py-2 text-right">{fmtBalance(ledgerData.closing_balance)}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -693,7 +732,7 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
             <div className="w-64 space-y-1 text-sm">
               <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Total</span><b>{tk2(inv.total_amount)}</b></div>
               <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Paid</span><span className="text-emerald-600 font-semibold">{tk2(inv.paid_amount)}</span></div>
-              <div className="flex justify-between border-t border-slate-200 dark:border-slate-800 pt-1"><span className="text-slate-500 dark:text-slate-400">Due</span><span className="text-red-600 dark:text-red-400 font-bold">{tk2(inv.due_amount)}</span></div>
+              <div className="flex justify-between border-t border-slate-200 dark:border-slate-800 pt-1"><span className="text-slate-500 dark:text-slate-400">{invDue(inv) < -0.005 ? 'Advance' : 'Due'}</span><span className={`font-bold ${invDue(inv) < -0.005 ? 'text-sky-600' : 'text-red-600 dark:text-red-400'}`}>{tk2(Math.abs(invDue(inv)))}</span></div>
             </div>
           </div>
           {payments.length > 0 && (
@@ -713,9 +752,9 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
         <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-end gap-2">
           {canManage && <button onClick={onDelete} className="px-3.5 py-2 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-sm font-semibold mr-auto">Delete Invoice</button>}
           <button onClick={onPrint} className="px-3.5 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold flex items-center gap-1.5"><Printer size={15} /> Print Invoice</button>
-          {Number(inv.due_amount) > 0 && canManage && (!inv.approval_status || inv.approval_status === 'approved') && (
+          {invDue(inv) > 0.005 && canManage && isApprovedInv(inv) && (
             <button onClick={onPay} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">
-              {inv.type === 'purchase' ? 'Settle Payment' : 'Collect Payment'}
+              {inv.type === 'purchase' ? 'Pay House' : 'Collect'}
             </button>
           )}
           <button onClick={onClose} className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-sm font-semibold">Close</button>
@@ -730,7 +769,8 @@ function InvoiceViewModal({ data, siteName, canManage, onClose, onPay, onDelete,
 // ---------------------------------------------------------------------------
 function PaymentModal({ invoice, onClose, onSaved }: any) {
   const inv: Invoice = invoice;
-  const [amount, setAmount] = useState(String(Number(inv.due_amount)));
+  const due = Math.max(0, invDue(inv));
+  const [amount, setAmount] = useState(''); // blank: never prefill full due (accidental full payment)
   const [method, setMethod] = useState('Cash');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
@@ -741,7 +781,7 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
     if (saving) return;
     const amt = Number(amount);
     if (!amt || amt <= 0) { showToast('Enter a valid amount', 'error'); return; }
-    if (amt > Number(inv.due_amount) + 0.001) { showToast('Amount exceeds the invoice due', 'error'); return; }
+    if (amt > due + 0.001) { showToast('Amount exceeds the invoice due', 'error'); return; }
     setSaving(true);
     try {
       const r = await fetch(isPurchase ? '/api/admin/purchases/other-house' : '/api/admin/purchases/other-house/sales', {
@@ -765,17 +805,20 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
     <div className="fixed inset-0 z-[70] bg-slate-950/60 flex items-center justify-center p-4 print:hidden">
       <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-md shadow-xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="font-bold">{isPurchase ? 'Settle Payment' : 'Collect Payment'} — {inv.invoice_no}</div>
+          <div className="font-bold">{isPurchase ? 'Pay House' : 'Collect'} — {inv.invoice_no}</div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
         </div>
         <div className="px-5 py-4 space-y-3 text-sm">
           <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-3 flex justify-between">
             <span className="text-slate-500 dark:text-slate-400">{inv.house_name}</span>
-            <span>Due: <b className="text-red-600 dark:text-red-400">{tk2(inv.due_amount)}</b></span>
+            <span>{isPurchase ? 'We owe' : 'Owes us'}: <b className="text-red-600 dark:text-red-400">{tk2(due)}</b></span>
           </div>
           <label className="block">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount (৳)</span>
-            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
+            <div className="mt-1 flex gap-2">
+              <input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount" className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
+              <button type="button" onClick={() => setAmount(String(due))} className="shrink-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold">Full due</button>
+            </div>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
@@ -816,7 +859,7 @@ function HousePaymentModal({ house, onClose, onSaved }: any) {
   const bothOpen = payable > 0 && receivable > 0;
   const [direction, setDirection] = useState<'pay' | 'collect'>(payable > 0 ? 'pay' : 'collect');
   const due = direction === 'pay' ? payable : receivable;
-  const [amount, setAmount] = useState(String(due));
+  const [amount, setAmount] = useState(''); // blank: never prefill full due (accidental full payment)
   const [method, setMethod] = useState('Cash');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
@@ -826,10 +869,8 @@ function HousePaymentModal({ house, onClose, onSaved }: any) {
   );
   const [saving, setSaving] = useState(false);
 
-  const pickDirection = (d: 'pay' | 'collect') => {
-    setDirection(d);
-    setAmount(String(d === 'pay' ? payable : receivable));
-  };
+  // Toggling direction preserves any amount already typed.
+  const pickDirection = (d: 'pay' | 'collect') => setDirection(d);
 
   const submit = async () => {
     if (saving) return;
@@ -874,19 +915,22 @@ function HousePaymentModal({ house, onClose, onSaved }: any) {
               </button>
               <button onClick={() => pickDirection('collect')}
                 className={`px-3 py-2 rounded-lg text-sm font-semibold border ${direction === 'collect' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}>
-                Collect from House<div className="text-xs font-normal opacity-80">Owes us {tk2(receivable)}</div>
+                Collect<div className="text-xs font-normal opacity-80">Owes us {tk2(receivable)}</div>
               </button>
             </div>
           ) : (
             <div className="bg-slate-50 dark:bg-slate-800/60 rounded-lg p-3 flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">{direction === 'pay' ? 'We owe this house' : 'This house owes us'}</span>
+              <span className="text-slate-500 dark:text-slate-400">{direction === 'pay' ? 'Pay House — We owe' : 'Collect — Owes us'}</span>
               <span>Total due: <b className="text-red-600 dark:text-red-400">{tk2(due)}</b></span>
             </div>
           )}
           <p className="text-xs text-slate-400">Allocated to the oldest open {direction === 'pay' ? 'purchase' : 'sale'} invoices first.</p>
           <label className="block">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount (৳)</span>
-            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
+            <div className="mt-1 flex gap-2">
+              <input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount" className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
+              <button type="button" onClick={() => setAmount(String(due))} className="shrink-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold">Full due</button>
+            </div>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
