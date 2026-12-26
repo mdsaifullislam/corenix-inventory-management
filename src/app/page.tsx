@@ -65,7 +65,7 @@ export default async function HomePage() {
       `SELECT id, name, slug, logo, country, short_desc
        FROM brands
        WHERE is_active = 1
-       ORDER BY is_featured DESC, name ASC LIMIT 10`
+       ORDER BY is_featured DESC, name ASC LIMIT 13`
     ),
   ]);
 
@@ -387,13 +387,16 @@ export default async function HomePage() {
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Direct procurement with verifiable serial numbers and manufacturer warranties.</p>
             </div>
 
-            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 sm:gap-3.5">
+            {/* Reference-style brand wall: one bordered grid, no gaps between
+                cells. Mobile shows 7 brands + View All Brands (4 x 2);
+                desktop shows 13 brands + View All Brands (7 x 2). */}
+            <div className="grid grid-cols-4 lg:grid-cols-7 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
               {brands.map((b, i) => (
                 <Link
                   key={b.id}
                   href={`/brand/${b.slug}`}
                   title={b.name}
-                  className={`h-16 p-2 sm:h-24 sm:p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500/60 transition-colors text-center group items-center justify-center ${i >= 8 ? 'hidden sm:flex' : 'flex'}`}
+                  className={`h-16 p-2 sm:h-20 sm:p-3 lg:h-[104px] lg:p-4 bg-white dark:bg-navy-900 transition-colors text-center group items-center justify-center hover:bg-slate-50 dark:hover:bg-navy-800 ${i >= 7 ? 'hidden lg:flex' : 'flex'}`}
                 >
                   <div className="w-full h-full flex items-center justify-center">
                     {b.logo ? (
@@ -403,7 +406,7 @@ export default async function HomePage() {
                         width={140}
                         height={48}
                         sizes="(max-width: 640px) 80px, 140px"
-                        className="max-h-7 sm:max-h-10 max-w-full sm:max-w-[130px] object-contain"
+                        className="max-h-7 sm:max-h-9 lg:max-h-10 max-w-full lg:max-w-[130px] object-contain"
                       />
                     ) : (
                       <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
@@ -413,10 +416,11 @@ export default async function HomePage() {
                   </div>
                 </Link>
               ))}
-            </div>
-            <div className="mt-5 text-center">
-              <Link href="/brands" className="text-sm font-bold text-brand-700 dark:text-brand-400 hover:underline">
-                View all brands
+              <Link
+                href="/brands"
+                className="flex h-16 items-center justify-center bg-slate-900 p-2 text-center text-xs font-bold text-white transition-colors hover:bg-brand-700 sm:h-20 sm:p-3 sm:text-sm lg:h-[104px] lg:p-4 dark:bg-slate-950 dark:hover:bg-brand-700"
+              >
+                View All Brands
               </Link>
             </div>
           </div>
