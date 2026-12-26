@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { withTransaction } from '@/lib/db';
+import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentCustomer, getCartIdentity } from '@/lib/auth';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { isInventorySynced } from '@/lib/inventory-sync-shared';
-import { validateCheckoutInput, priceOrder } from '@/lib/checkout';
+import {
+  validateCheckoutInput,
+  priceOrder,
+  shippingFeesFromSettings,
+  DEFAULT_SHIPPING_FEES,
+  type ShippingFees,
+} from '@/lib/checkout';
 import { createHash } from 'crypto';
 import { markCartConverted } from '@/lib/cart-tracking';
 import { isValidCartSessionKey } from '@/lib/cart-tracking-shared';
@@ -36,6 +42,33 @@ import { isValidCartSessionKey } from '@/lib/cart-tracking-shared';
  * created. Only a logged-in customer's order is linked to their
  * account.
  */
+
+/**
+ * Shipping fees from site_settings (Admin → Site Settings:
+ * shipping_inside_dhaka / shipping_outside_dhaka), read directly here
+ * so the charged fee never comes from the browser. Missing table/keys
+ * fall back to the seed defaults (70/130), which are also seeded
+ * best-effort so the keys exist for editing.
+ */
+async function loadShippingFees(): Promise<ShippingFees> {
+  try {
+    await query(
+      `INSERT INTO site_settings (key, value) VALUES
+         ('shipping_inside_dhaka', ?), ('shipping_outside_dhaka', ?)
+       ON CONFLICT (key) DO NOTHING`,
+      [String(DEFAULT_SHIPPING_FEES.inside_dhaka), String(DEFAULT_SHIPPING_FEES.outside_dhaka)]
+    ).catch(() => undefined);
+    const rows = await query<any[]>(
+      `SELECT key, value FROM site_settings
+       WHERE key IN ('shipping_inside_dhaka', 'shipping_outside_dhaka')`
+    );
+    const map: Record<string, string> = {};
+    for (const r of rows || []) map[String(r.key)] = String(r.value ?? '');
+    return shippingFeesFromSettings(map);
+  } catch {
+    return { ...DEFAULT_SHIPPING_FEES };
+  }
+}
 
 class CheckoutError extends Error {
   status: number;
@@ -69,7 +102,11 @@ export async function POST(req: NextRequest) {
       customerId = null;
     }
 
-    await Promise.all([ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
+    const [, , shippingFees] = await Promise.all([
+      ensureSpecialPriceTable(),
+      ensureInventorySyncColumn(),
+      loadShippingFees(),
+    ]);
 
     const explicitKey =
       req.headers.get('idempotency-key') ||
@@ -204,7 +241,8 @@ export async function POST(req: NextRequest) {
               product: productById.get(line.productId),
               quantity: line.quantity,
             })),
-            input.deliveryType
+            input.deliveryType,
+            shippingFees
           );
 
           const [orderRes] = await conn.query<any>(
@@ -233,7 +271,7 @@ export async function POST(req: NextRequest) {
                 name: input.customerName,
                 email: input.customerEmail,
               }),
-              `Online order placed via CORENIX portal. Delivery: ${input.deliveryType} [checkout-v2] ${idemTag}`,
+              `Online order placed via the online store. Delivery: ${input.deliveryType} [checkout-v2] ${idemTag}`,
             ]
           );
           const orderId = orderRes.insertId;

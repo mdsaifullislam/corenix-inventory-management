@@ -2,8 +2,10 @@ import { effectivePrice } from './pricing';
 
 /**
  * Online checkout truth: the single server-side source for delivery
- * options, shipping fees, branch mapping, input validation and order
- * pricing. The browser sends only product ids + quantities and the
+ * options, branch mapping, input validation and order pricing.
+ * Shipping fees live in site_settings (shipping_inside_dhaka /
+ * shipping_outside_dhaka, editable in Admin → Site Settings); the
+ * constants below are only the seed/fallback defaults. The browser sends only product ids + quantities and the
  * customer's details; every price, total and stock decision is made
  * here / in the orders API from database rows. Client-sent prices,
  * subtotals, shipping fees and discounts are ignored entirely.
@@ -15,17 +17,66 @@ import { effectivePrice } from './pricing';
 export const DELIVERY_TYPES = ['shop1', 'shop2', 'inside_dhaka', 'outside_dhaka'] as const;
 export type DeliveryType = (typeof DELIVERY_TYPES)[number];
 
-/** Shipping fee in taka per delivery type. Pickup is free. */
-export const SHIPPING_FEES: Record<DeliveryType, number> = {
+/** Seed/fallback shipping fees (taka) when site_settings has no value. Pickup is free. */
+export const DEFAULT_SHIPPING_FEES: Record<DeliveryType, number> = {
   shop1: 0,
   shop2: 0,
   inside_dhaka: 70,
   outside_dhaka: 130,
 };
 
+/** @deprecated Use DEFAULT_SHIPPING_FEES / fees resolved from site_settings. */
+export const SHIPPING_FEES = DEFAULT_SHIPPING_FEES;
+
+export type ShippingFees = Record<DeliveryType, number>;
+
+function feeOrDefault(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && value !== '' && value !== null && value !== undefined
+    ? Math.round(n * 100) / 100
+    : fallback;
+}
+
+/**
+ * Resolve shipping fees from a site_settings map / /api/site-settings
+ * payload (flat or nested under `settings`). Missing/invalid values
+ * fall back to the seed defaults; pickup is always free.
+ */
+export function shippingFeesFromSettings(data: unknown): ShippingFees {
+  const root = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const nested =
+    root.settings && typeof root.settings === 'object'
+      ? (root.settings as Record<string, unknown>)
+      : {};
+  const pick = (key: string) => (key in nested ? nested[key] : root[key]);
+  return {
+    shop1: 0,
+    shop2: 0,
+    inside_dhaka: feeOrDefault(
+      pick('shipping_inside_dhaka'),
+      DEFAULT_SHIPPING_FEES.inside_dhaka
+    ),
+    outside_dhaka: feeOrDefault(
+      pick('shipping_outside_dhaka'),
+      DEFAULT_SHIPPING_FEES.outside_dhaka
+    ),
+  };
+}
+
+/** Client-side: current fees from /api/site-settings (defaults on failure). */
+export async function fetchShippingFees(): Promise<ShippingFees> {
+  try {
+    const res = await fetch('/api/site-settings');
+    if (!res.ok) return { ...DEFAULT_SHIPPING_FEES };
+    return shippingFeesFromSettings(await res.json());
+  } catch {
+    return { ...DEFAULT_SHIPPING_FEES };
+  }
+}
+
 /**
  * Branch whose stock an online order reserves against, per delivery
- * type (Shop 1 Uttara = 2, Shop 2 Dhanmondi = 3; home delivery is
+ * type (Shop 1 = branch 2, Shop 2 = branch 3; home delivery is
  * dispatched from Shop 1). Derived server-side — a client-sent
  * branchId is never trusted.
  */
@@ -205,7 +256,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  */
 export function priceOrder(
   rows: { product: PricedProductRow; quantity: number }[],
-  deliveryType: DeliveryType
+  deliveryType: DeliveryType,
+  // Fees resolved by the caller from site_settings (server) — never
+  // from the browser. Omitted = seed defaults (unit tests, fallback).
+  fees: ShippingFees = DEFAULT_SHIPPING_FEES
 ): PricedOrder {
   const lines: PricedLine[] = rows.map(({ product, quantity }) => {
     const unitPrice = round2(
@@ -232,7 +286,10 @@ export function priceOrder(
 
   const subtotal = round2(lines.reduce((sum, l) => sum + l.totalPrice, 0));
   const cogsTotal = round2(lines.reduce((sum, l) => sum + l.totalCost, 0));
-  const shippingFee = SHIPPING_FEES[deliveryType];
+  const shippingFee =
+    deliveryType === 'shop1' || deliveryType === 'shop2'
+      ? 0
+      : feeOrDefault(fees?.[deliveryType], DEFAULT_SHIPPING_FEES[deliveryType]);
   const discountAmount = 0;
 
   return {

@@ -2,16 +2,44 @@ import React from 'react';
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { quoteConfig } from '@/lib/quote-config';
-import { getSiteName } from '@/lib/site-settings';
+import { getSiteName, DEFAULT_SITE_NAME } from '@/lib/site-settings';
+import { settingValue, type SiteSettingsMap } from '@/lib/site';
 import { query } from '@/lib/db';
 import { ReportDocument, InvoiceDocument, PdfConfig } from '@/components/pdf/PdfShell';
 import { StockReportDocument, type StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import { RmaReceiptDocument, type RmaReceiptData } from '@/components/pdf/RmaReceiptDocument';
 import type { PdfReportData, PdfInvoiceData, PdfSection } from './report-types';
 
+/**
+ * Direct site_settings read for PDF/quote details (phone, website,
+ * address, email, terms…). The generic getSiteSettings() helper is
+ * owned elsewhere; until it lands this reads the table directly and
+ * treats a missing table/key as blank — never a placeholder.
+ */
+export async function readPdfSiteSettings(): Promise<SiteSettingsMap> {
+  try {
+    const rows = await query<any[]>(`SELECT key, value FROM site_settings`);
+    const map: SiteSettingsMap = {};
+    for (const r of rows || []) map[String(r.key)] = String(r.value ?? '').trim();
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+function parseTerms(raw: string): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.map((t) => String(t).trim()).filter(Boolean);
+  } catch { /* plain text: one term per line */ }
+  return raw.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+}
+
 /** Branded config with the live shop name, same as the quote PDF. */
 export async function pdfConfig(): Promise<PdfConfig> {
-  const shopName = quoteConfig.shopName || (await getSiteName().catch(() => 'Bytex'));
+  const shopName = quoteConfig.shopName || (await getSiteName().catch(() => DEFAULT_SITE_NAME));
+  const settings = await readPdfSiteSettings();
   // Branch boxes in the invoice header come from the live branches table
   // (current store name/settings, never a hard-coded other shop). Order:
   // warehouse/head office, retail shops, then RMA — three boxes like the
@@ -38,7 +66,39 @@ export async function pdfConfig(): Promise<PdfConfig> {
   } catch {
     branches = undefined;
   }
-  return { ...quoteConfig, shopName, branches };
+  // Shop details from site_settings; address/phone fall back to the
+  // live branches table. Anything unset stays blank and the PDF
+  // shell hides it — no placeholder phone/website/address prints.
+  const branchAddress = (branches || [])
+    .map((b) => b.address)
+    .filter(Boolean)
+    .join(' · ');
+  const branchPhones = (branches || []).map((b) => b.phone).filter(Boolean) as string[];
+  const phone = settingValue(settings, 'phone', 'hotline', 'contact_phone');
+  const validity = Number(settingValue(settings, 'quote_validity_days'));
+  return {
+    ...quoteConfig,
+    shopName,
+    branches,
+    address:
+      quoteConfig.address ||
+      settingValue(settings, 'address', 'contact_address', 'shop_address') ||
+      branchAddress,
+    phones: quoteConfig.phones.length
+      ? quoteConfig.phones
+      : phone
+        ? [phone]
+        : branchPhones.slice(0, 1),
+    website: quoteConfig.website || settingValue(settings, 'website', 'site_url'),
+    email: quoteConfig.email || settingValue(settings, 'email', 'contact_email'),
+    terms: quoteConfig.terms.length
+      ? quoteConfig.terms
+      : parseTerms(settingValue(settings, 'quote_terms', 'terms')),
+    paymentMethods:
+      quoteConfig.paymentMethods || settingValue(settings, 'payment_methods', 'quote_payment_methods'),
+    validityDays:
+      Number.isFinite(validity) && validity > 0 ? Math.floor(validity) : quoteConfig.validityDays,
+  };
 }
 
 export const fmtPdfDateTime = (d: Date | string) =>

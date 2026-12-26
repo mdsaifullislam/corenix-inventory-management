@@ -52,13 +52,12 @@ interface TopbarProps {
   sidebarExpanded?: boolean;
 }
 
-const BRANCHES: Array<[string, string]> = [
-  ['all', 'All Locations (Head Office)'],
-  ['shop1', 'Shop 1 (Uttara)'],
-  ['shop2', 'Shop 2 (Dhanmondi)'],
-  ['wh', 'Main Warehouse'],
-  ['rma', 'RMA Service Hub'],
-];
+interface BranchOption {
+  /** 'all', or the branches.id as a string (the notifications API accepts
+   *  a numeric branch id). */
+  value: string;
+  label: string;
+}
 
 const MEGA_MENU: Array<{ heading: string; links: Array<[string, string]> }> = [
   {
@@ -131,6 +130,32 @@ export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: Topba
   const scheme = useAdminTheme((s) => s.scheme);
   const setTheme = useAdminTheme((s) => s.set);
   const [activeBranch, setActiveBranch] = useState('all');
+  // Branch options come from the branches table via the staff API —
+  // never a hard-coded list. Until it loads (or if it fails) only the
+  // generic "All Locations" entry is shown.
+  const [branchOptions, setBranchOptions] = useState<BranchOption[]>([
+    { value: 'all', label: 'All Locations' },
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/admin/branches')
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled || !d?.success || !Array.isArray(d.branches)) return;
+        const active = d.branches.filter(
+          (b: any) => b?.id != null && b?.name && Number(b.is_active ?? 1) !== 0
+        );
+        setBranchOptions([
+          { value: 'all', label: 'All Locations' },
+          ...active.map((b: any) => ({ value: String(b.id), label: String(b.name) })),
+        ]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [search, setSearch] = useState('');
   const [language, setLanguage] = useState('en');
   const [openPanel, setOpenPanel] = useState<'mega' | 'apps' | 'lang' | 'user' | null>(null);
@@ -257,16 +282,16 @@ export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: Topba
                 aria-label="Select active location"
               >
                 <span className="max-w-[104px] truncate 2xl:hidden">
-                  {BRANCHES.find(([v]) => v === activeBranch)?.[1].split(' (')[0]}
+                  {branchOptions.find((b) => b.value === activeBranch)?.label ?? 'All Locations'}
                 </span>
                 <span className="hidden whitespace-nowrap 2xl:inline">
-                  {BRANCHES.find(([v]) => v === activeBranch)?.[1]}
+                  {branchOptions.find((b) => b.value === activeBranch)?.label ?? 'All Locations'}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              {BRANCHES.map(([value, label]) => (
+              {branchOptions.map(({ value, label }) => (
                 <DropdownMenuItem
                   key={value}
                   onSelect={() => setActiveBranch(value)}

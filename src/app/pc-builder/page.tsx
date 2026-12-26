@@ -9,6 +9,8 @@ import Footer from '@/components/layout/Footer';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
 import { effectiveStockStatus, websiteStockQty } from '@/lib/inventory-sync-shared';
 import { amountInWords } from '@/lib/quote-config';
+import { fetchSiteSettings, settingValue, type SiteSettingsMap } from '@/lib/site';
+import { useSiteName } from '@/components/SiteNameProvider';
 import { useCart } from '@/context/CartContext';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { lowestEmiMonthly } from '@/lib/emi-config-shared';
@@ -102,6 +104,18 @@ function slotPrice(product: any): number {
 }
 
 export default function PcBuilderPage() {
+  const siteName = useSiteName();
+  // Shop website/address/phone for the quotation header/footer come
+  // from Admin → Site Settings; blank = hidden, never hard-coded.
+  const [siteSettings, setSiteSettings] = useState<SiteSettingsMap>({});
+  useEffect(() => {
+    let cancelled = false;
+    fetchSiteSettings().then((s) => { if (!cancelled) setSiteSettings(s); });
+    return () => { cancelled = true; };
+  }, []);
+  const shopWebsite = settingValue(siteSettings, 'website', 'site_url');
+  const shopAddress = settingValue(siteSettings, 'address', 'contact_address', 'shop_address');
+  const shopPhone = settingValue(siteSettings, 'phone', 'hotline', 'contact_phone');
   const [slots, setSlots] = useState<ComponentSlot[]>([
     { key: 'cpu', name: 'Processor (CPU)', categoryLabel: 'Processor', icon: Cpu, required: true, product: null, baseWattage: 125 },
     { key: 'motherboard', name: 'Motherboard', categoryLabel: 'Motherboard', icon: Layers, required: true, product: null, baseWattage: 50 },
@@ -876,7 +890,7 @@ export default function PcBuilderPage() {
   const handleCopyQuotationText = () => {
     const lines = [
       '========================================',
-      'CORENIX COMPUTERS & TECH LTD. - PC BUILD QUOTATION',
+      `${siteName} - PC BUILD QUOTATION`,
       `Quotation Ref: ${quotationRefNumber} | Date: ${quotationDate}`,
       `Customer: ${quotationCustomerName} ${quotationCustomerPhone ? `(${quotationCustomerPhone})` : ''}`,
       '========================================',
@@ -898,7 +912,9 @@ export default function PcBuilderPage() {
     lines.push('----------------------------------------');
     lines.push(`TOTAL BUILD PRICE: ${formatTaka(totalPrice)} (${amountInWords(totalPrice)})`);
     lines.push('Prices are in BDT and include VAT where applicable.');
-    lines.push('Website: https://corenix.com.bd');
+    if (shopWebsite) lines.push(`Website: ${shopWebsite}`);
+    if (shopPhone) lines.push(`Phone: ${shopPhone}`);
+    if (shopAddress) lines.push(`Address: ${shopAddress}`);
     lines.push('========================================');
 
     navigator.clipboard.writeText(lines.join('\n'));
@@ -1706,26 +1722,30 @@ export default function PcBuilderPage() {
                 <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3 mb-3">
                   <div>
                     <div className="flex items-center gap-2.5 mb-1.5">
-                      <span className="text-xl font-black tracking-tight text-slate-950">CORENIX</span>
-                      <span className="text-sm font-bold text-slate-300">|</span>
                       <h2 className="text-xl font-black tracking-tight text-slate-950">
-                        COMPUTERS & TECH LTD.
+                        {siteName}
                       </h2>
                     </div>
                     <p className="text-xs font-bold text-green-700 uppercase mb-1">
                       Computer hardware shop
                     </p>
-                    <div className="text-[11px] text-slate-700 font-medium flex items-center gap-3.5 flex-wrap">
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-slate-600" />
-                        Shop 1: Sector 3, Uttara · Shop 2: Road 27, Dhanmondi, Dhaka
-                      </span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Globe className="w-3.5 h-3.5 text-slate-600" />
-                        https://corenix.com.bd
-                      </span>
-                    </div>
+                    {(shopAddress || shopWebsite || shopPhone) && (
+                      <div className="text-[11px] text-slate-700 font-medium flex items-center gap-3.5 flex-wrap">
+                        {shopAddress && (
+                          <span className="flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-slate-600" />
+                            {shopAddress}
+                          </span>
+                        )}
+                        {shopWebsite && (
+                          <span className="flex items-center gap-1">
+                            <Globe className="w-3.5 h-3.5 text-slate-600" />
+                            {shopWebsite}
+                          </span>
+                        )}
+                        {shopPhone && <span>{shopPhone}</span>}
+                      </div>
+                    )}
                   </div>
 
                   <div className="text-right">
@@ -1884,7 +1904,7 @@ export default function PcBuilderPage() {
                     <span>Thank you for choosing us.</span>
                   </div>
                   <div className="font-mono text-[9.5px] text-slate-500 font-semibold">
-                    Doc ID: {quotationRefNumber} • https://corenix.com.bd
+                    Doc ID: {quotationRefNumber}{shopWebsite ? ` • ${shopWebsite}` : ''}
                   </div>
                 </div>
               </div>

@@ -349,7 +349,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         price: Number(item.price),
         originalPrice: item.originalPrice ? Number(item.originalPrice) : undefined,
         quantity: Math.min(MAX_QTY_PER_ITEM, Math.max(1, qty)),
-        image: item.image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=400&q=80',
+        image: item.image || '/logo-icon.png',
         warranty: item.warranty || '1 Year Official Warranty',
         specs: item.specs,
       };

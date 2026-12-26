@@ -35,6 +35,8 @@ import {
   LayoutGrid
 } from 'lucide-react';
 import { buildCategoryGroups } from '@/lib/categories-data';
+import { useSiteName } from '@/components/SiteNameProvider';
+import { SITE_URL } from '@/lib/site';
 import MediaPicker, { MediaSelection } from '@/components/admin/MediaPicker';
 import { adminAlert } from '@/lib/admin-events';
 import ProductOptionsManager, { ProductOptionsPayloadGroup } from '@/components/admin/ProductOptionsManager';
@@ -147,6 +149,7 @@ interface ProductFormProps {
 }
 
 export default function ProductForm({ mode, productId, initial, onDeleteClick }: ProductFormProps) {
+  const siteName = useSiteName() || 'our store';
   const isEdit = mode === 'edit';
   const router = useRouter();
   const [activeTab, setActiveTab] = useState(1);
@@ -2132,10 +2135,10 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
               ...Object.entries(specs || {}).filter(([, v]) => String(v).trim()).map(([k, v]) => [k.replace(/_/g, ' '), String(v)] as [string, string]),
               ...(customSpecs || []).filter((cs) => cs.label.trim() && cs.value.trim()).map((cs) => [cs.label.trim(), cs.value.trim()] as [string, string]),
             ].slice(0, 8);
-            let out = `<p>The <strong>${name}</strong> is now available in Bangladesh at Bytex. This ${brandName ? brandName + ' ' : ''}${catName} is a genuine product with ${warranty} support and fast delivery across the country.</p>`;
+            let out = `<p>The <strong>${name}</strong> is now available in Bangladesh at ${siteName}. This ${brandName ? brandName + ' ' : ''}${catName} is a genuine product with ${warranty} support and fast delivery across the country.</p>`;
             if (featList.length) out += `\n<h3>Key Features</h3>\n<ul>\n${featList.map((f) => `<li>${f}</li>`).join('\n')}\n</ul>`;
             if (specPairs.length) out += `\n<h3>Highlights</h3>\n<ul>\n${specPairs.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('\n')}\n</ul>`;
-            if (price > 0) out += `\n<p>Buy the ${name} at the best price in Bangladesh — ৳${price.toLocaleString('en-IN')} at Bytex. Order online for home delivery anywhere in BD, or visit our Dhaka Multiplan or Chattogram branch to buy in person.</p>`;
+            if (price > 0) out += `\n<p>Buy the ${name} at the best price in Bangladesh — ৳${price.toLocaleString('en-IN')} at ${siteName}. Order online for home delivery anywhere in BD, or visit our store to buy in person.</p>`;
             handleChange('overview', out);
             setDescVersion((v) => v + 1);
           };
@@ -2207,7 +2210,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                 {formData.meta_title || formData.name || 'Product Title Price in BD | CORENIX'}
               </div>
               <div className="text-[11px] text-emerald-400 truncate">
-                https://corenix.com.bd/{formData.slug || 'product-url-slug'}
+                {SITE_URL}/{formData.slug || 'product-url-slug'}
               </div>
               <p className="text-slate-400 text-xs line-clamp-2">
                 {formData.meta_desc || 'Buy official hardware in Bangladesh with manufacturer warranty from CORENIX. Check specifications, reviews, and multi-branch live stock.'}

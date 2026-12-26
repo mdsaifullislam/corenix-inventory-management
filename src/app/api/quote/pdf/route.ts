@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureSchema, query, queryOne } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
-import { getSiteName } from '@/lib/site-settings';
 import { quoteConfig, quoteTotals, amountInWords, QuoteItem } from '@/lib/quote-config';
-import { invoicePdfResponse, fmtPdfDateTime } from '@/lib/pdf/server';
+import { invoicePdfResponse, fmtPdfDateTime, pdfConfig } from '@/lib/pdf/server';
 import { getCurrentUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +15,7 @@ interface RequestItem {
   qty?: number;
 }
 
-async function nextQuoteNumber(): Promise<string> {
+async function nextQuoteNumber(prefix: string): Promise<string> {
   const now = new Date();
   const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   let seq = 1;
@@ -38,7 +37,7 @@ async function nextQuoteNumber(): Promise<string> {
     // DB unreachable: fall back to a time-based sequence so quotes still issue.
     seq = Math.floor(now.getTime() / 1000) % 10000;
   }
-  return `${quoteConfig.quotePrefix}-${stamp}-${String(seq).padStart(4, '0')}`;
+  return `${prefix}-${stamp}-${String(seq).padStart(4, '0')}`;
 }
 
 const fmtDate = (d: Date) =>
@@ -98,10 +97,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const shopName = quoteConfig.shopName || (await getSiteName().catch(() => 'Bytex'));
+    // Shop name / terms / payment methods / validity from
+    // site_settings + branches (blank when unset — see pdfConfig).
+    const config = await pdfConfig();
+    const shopName = config.shopName;
     const now = new Date();
-    const validUntil = new Date(now.getTime() + quoteConfig.validityDays * 86400000);
-    const quoteNumber = await nextQuoteNumber();
+    const validUntil = new Date(now.getTime() + config.validityDays * 86400000);
+    const quotePrefix =
+      quoteConfig.quotePrefix ||
+      shopName.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() ||
+      'QT';
+    const quoteNumber = await nextQuoteNumber(quotePrefix);
 
     const customer = body?.customer
       ? {
@@ -176,8 +182,8 @@ export async function POST(req: NextRequest) {
       amountInWords: amountInWords(grandTotal),
       notes: [
         ...(body?.compatibilityNote ? [String(body.compatibilityNote).slice(0, 200)] : []),
-        ...quoteConfig.terms,
-        ...(quoteConfig.paymentMethods ? [`Payment: ${quoteConfig.paymentMethods}`] : []),
+        ...config.terms,
+        ...(config.paymentMethods ? [`Payment: ${config.paymentMethods}`] : []),
       ],
       signatures: ['Prepared By', 'Checked By', 'Authorized By'],
       filename: `${prefix}-PC-Quote-${quoteNumber}`,

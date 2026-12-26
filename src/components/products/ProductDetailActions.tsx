@@ -80,7 +80,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
         onClick={() => setIsZoomed(true)}
       >
         <OptimizedImage
-          src={displayImage || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80'}
+          src={displayImage || '/logo-icon.png'}
           alt={product.name}
           width={800}
           height={800}

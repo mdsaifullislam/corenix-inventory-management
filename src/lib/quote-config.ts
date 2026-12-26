@@ -1,10 +1,11 @@
 /**
- * PC Builder PDF quote — the ONE place to edit shop details.
+ * PC Builder PDF quote — structural defaults only.
  *
- * Change shopName / address / phones / terms / validityDays here and every
- * generated quote follows. The shop name defaults to the site name from
- * Admin → Site Settings at request time (see /api/quote/pdf); set
- * `shopName` to a non-empty string to override it.
+ * Shop details (name, address, phone, website, email, terms, payment
+ * methods) come from Admin → Site Settings / the branches table at
+ * request time (see src/lib/pdf/server.ts pdfConfig); they are blank
+ * here so nothing invented or placeholder ever prints. Set a value
+ * here only as an explicit override.
  */
 export interface QuoteConfig {
   /** Override shop name. Empty = use site name from settings. */
@@ -35,21 +36,17 @@ export const quoteConfig: QuoteConfig = {
   shopName: '',
   logoText: '',
   logoPath: '',
-  address: 'Shop 1: Sector 3, Uttara Model Town, Dhaka-1230 · Shop 2: Road 27, Dhanmondi, Dhaka-1209',
-  phones: ['+880 1700-000000'],
-  website: 'corenix.com.bd',
+  address: '',
+  phones: [],
+  website: '',
   email: '',
   brandGreen: '#16a34a',
-  quotePrefix: 'PIT',
+  quotePrefix: '', // blank = derived from the shop name at request time
   fileNamePrefix: '',
   validityDays: 3,
   showUnselected: false,
-  terms: [
-    'Prices may change without notice. This quote is valid until the date shown above.',
-    'Warranty: official brand/importer warranty applies per component, as stated on the invoice.',
-    'Prices are in BDT and include VAT where applicable.',
-  ],
-  paymentMethods: 'Cash, bank transfer, bKash/Nagad, and card payments are accepted.',
+  terms: [], // from site_settings quote_terms (one term per line)
+  paymentMethods: '', // from site_settings payment_methods
   footerNote: 'Thank you for choosing us.',
 };
 

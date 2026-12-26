@@ -13,6 +13,7 @@ import { fetchAdminProductList } from '@/lib/admin-products-list';
 import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { stripProductCosts } from '@/lib/public-product';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
+import { absoluteUrl } from '@/lib/site';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -583,7 +584,7 @@ export async function POST(req: NextRequest) {
         meta_title || `${name} Price in Bangladesh | CORENIX`,
         meta_desc || `Buy ${name} at lowest price from CORENIX Bangladesh. Genuine warranty and multi-branch stock.`,
         focus_keyword || name.toLowerCase(),
-        `https://corenix.com.bd/${finalSlug}`,
+        absoluteUrl(`/${finalSlug}`),
         meta_title || `${name} | CORENIX`,
         meta_desc || `Official ${name} available in Bangladesh.`
       ]

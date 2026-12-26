@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { useCart, getCartSessionKey } from '@/context/CartContext';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
-import { SHIPPING_FEES, type DeliveryType } from '@/lib/checkout';
+import { DEFAULT_SHIPPING_FEES, shippingFeesFromSettings, type DeliveryType } from '@/lib/checkout';
+import { fetchSiteSettings } from '@/lib/site';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
@@ -77,7 +78,32 @@ export default function CheckoutPage() {
   // Display only — the server reprices everything from the database
   // and its total (shown on the confirmation screen) is the real one.
   const subtotal = cartSubtotal;
-  const shippingFee = SHIPPING_FEES[deliveryType];
+  // Fees from Admin → Site Settings via /api/site-settings (same
+  // values the server charges); seed defaults until the fetch lands.
+  const [shippingFees, setShippingFees] = useState(DEFAULT_SHIPPING_FEES);
+  const [branchInfo, setBranchInfo] = useState({
+    shop1: { name: 'Shop 1', address: '' },
+    shop2: { name: 'Shop 2', address: '' },
+  });
+  useEffect(() => {
+    let cancelled = false;
+    fetchSiteSettings().then((settings) => {
+      if (cancelled) return;
+      setShippingFees(shippingFeesFromSettings(settings));
+      setBranchInfo({
+        shop1: {
+          name: settings.branch_2_name || 'Shop 1',
+          address: settings.branch_2_address || '',
+        },
+        shop2: {
+          name: settings.branch_3_name || 'Shop 2',
+          address: settings.branch_3_address || '',
+        },
+      });
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const shippingFee = shippingFees[deliveryType];
   const total = subtotal + shippingFee;
 
   // EMI payment option follows Admin → EMI Calculator (on/off, minimum
@@ -159,7 +185,7 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Pickup / Location:</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {deliveryType === 'shop1' ? 'Shop 1 (Uttara)' : deliveryType === 'shop2' ? 'Shop 2 (Dhanmondi Branch)' : 'Home Delivery'}
+                  {deliveryType === 'shop1' ? branchInfo.shop1.name : deliveryType === 'shop2' ? branchInfo.shop2.name : 'Home Delivery'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -282,7 +308,7 @@ export default function CheckoutPage() {
                     }`}>
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-bold flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-green-700 dark:text-green-400" /> Shop 1: Uttara
+                          <MapPin className="w-4 h-4 text-green-700 dark:text-green-400" /> {branchInfo.shop1.name}
                         </span>
                         <input
                           type="radio"
@@ -292,7 +318,7 @@ export default function CheckoutPage() {
                           className="text-green-700 dark:text-green-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Sector 3, Uttara. Pay at pickup.</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{branchInfo.shop1.address ? `${branchInfo.shop1.address}. ` : ''}Pay at pickup.</p>
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-2">FREE Pickup</span>
                     </label>
 
@@ -301,7 +327,7 @@ export default function CheckoutPage() {
                     }`}>
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-bold flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-green-700 dark:text-green-400" /> Shop 2: Dhanmondi
+                          <MapPin className="w-4 h-4 text-green-700 dark:text-green-400" /> {branchInfo.shop2.name}
                         </span>
                         <input
                           type="radio"
@@ -311,7 +337,7 @@ export default function CheckoutPage() {
                           className="text-green-700 dark:text-green-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Road 27, Dhanmondi. Pay at pickup.</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{branchInfo.shop2.address ? `${branchInfo.shop2.address}. ` : ''}Pay at pickup.</p>
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-2">FREE Pickup</span>
                     </label>
 
@@ -329,7 +355,7 @@ export default function CheckoutPage() {
                         />
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Home delivery inside Dhaka.</p>
-                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${SHIPPING_FEES.inside_dhaka} Fee`}</span>
+                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${shippingFees.inside_dhaka} Fee`}</span>
                     </label>
 
                     <label className={`p-4 rounded-md border cursor-pointer flex flex-col justify-between transition-colors ${
@@ -346,7 +372,7 @@ export default function CheckoutPage() {
                         />
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Courier delivery outside Dhaka.</p>
-                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${SHIPPING_FEES.outside_dhaka} Fee`}</span>
+                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${shippingFees.outside_dhaka} Fee`}</span>
                     </label>
                   </div>
 

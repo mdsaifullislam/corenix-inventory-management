@@ -1115,7 +1115,7 @@ export default function ProductsManager({
                           <img
                             src={
                               p.primary_image ||
-                              'https://images.unsplash.com/photo-158720237277-e229f172b9d7?auto=format&fit=crop&w=100&q=80'
+                              '/logo-icon.png'
                             }
                             alt={p.name}
                             width={40}

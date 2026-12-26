@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, CreditCard, Lock } from 'lucide-react';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
@@ -58,7 +58,24 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
     `Hello, I'm interested in ${productName || 'this product'}${sku ? ` (SKU: ${sku})` : ''}.`,
     showPriceInMessage ? `Price: ${fmt(currentPrice)}` : null,
   ].filter(Boolean).join(' ');
-  const whatsappHref = `https://wa.me/8809600267364?text=${encodeURIComponent(whatsappMessage)}`;
+  // Number comes from Admin → Site Settings (whatsapp_number); the seed
+  // default is only the pre-fetch fallback. Blank in admin hides the button.
+  const [whatsappNumber, setWhatsappNumber] = useState('8809600267364');
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/site-settings')
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.success && d.settings) {
+          setWhatsappNumber(String(d.settings.whatsapp_number || '').replace(/\D/g, ''));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const whatsappHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
 
   return (
     <div className="flex flex-col gap-4 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
@@ -106,6 +123,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
             <span>View EMI Options</span>
           </Link>
         )}
+        {whatsappNumber && (
         <a
           href={whatsappHref}
           target="_blank"
@@ -123,6 +141,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           </svg>
           <span className="relative drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">WhatsApp</span>
         </a>
+        )}
       </div>
       </div>
 

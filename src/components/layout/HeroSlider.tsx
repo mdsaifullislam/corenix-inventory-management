@@ -26,84 +26,17 @@ interface HeroSliderProps {
   initialCollageBanners?: Banner[];
 }
 
-const DEFAULT_SLIDES: Banner[] = [
-  {
-    id: 101,
-    title: 'Custom PC Builder Engine',
-    subtitle: 'Zero Compatibility Errors',
-    description: 'Verify component socket, TDP wattage, and form factor compatibility in real-time before you order.',
-    image_url: 'https://images.unsplash.com/photo-1587202372634-32705e3bf49c?auto=format&fit=crop&w=1600&q=80',
-    link_url: '/pc-builder',
-    button_text: 'Build Your PC',
-    cta2_text: 'Explore Parts',
-    cta2_link: '/components',
-    badge_text: 'Live Compatibility Check',
-    position: 'hero',
-    order_index: 1,
-    is_active: true,
-  },
-  {
-    id: 102,
-    title: 'GeForce RTX 50 Series',
-    subtitle: 'Next-Gen Blackwell Architecture',
-    description: 'Experience DLSS 4 AI frame generation, extreme ray tracing, and ultra-fast GDDR7 memory speeds.',
-    image_url: 'https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=1600&q=80',
-    link_url: '/graphics-card',
-    button_text: 'Shop GPUs',
-    cta2_text: 'View Specs',
-    cta2_link: '/graphics-card',
-    badge_text: 'In Stock & Ready to Ship',
-    position: 'hero',
-    order_index: 2,
-    is_active: true,
-  },
-  {
-    id: 103,
-    title: 'Enterprise Brand Desktops & Macs',
-    subtitle: 'Official Manufacturer Warranty',
-    description: 'Official HP ProDesk, Dell OptiPlex, Lenovo ThinkCentre, and Apple Mac Studio with multi-branch stock.',
-    image_url: 'https://images.unsplash.com/photo-1547082299-de196ea013d6?auto=format&fit=crop&w=1600&q=80',
-    link_url: '/desktop',
-    button_text: 'Explore Desktops',
-    cta2_text: 'All-in-One PCs',
-    cta2_link: '/all-in-one-pc',
-    badge_text: 'Official HP • Dell • Lenovo • Apple',
-    position: 'hero',
-    order_index: 3,
-    is_active: true,
-  },
-];
-
-const DEFAULT_COLLAGE_PROMOS: Banner[] = [
-  {
-    id: 201,
-    title: 'NVIDIA RTX 50 Series',
-    link_url: '/graphics-card',
-    image_url: 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80',
-    position: 'hero_collage',
-    order_index: 1,
-    is_active: true,
-  },
-  {
-    id: 202,
-    title: 'Pre-Built PC & Apple Mac',
-    link_url: '/desktop',
-    image_url: 'https://images.unsplash.com/photo-1593640408182-31c70c8268f5?auto=format&fit=crop&w=800&q=80',
-    position: 'hero_collage',
-    order_index: 2,
-    is_active: true,
-  },
-];
-
 export default function HeroSlider({
   initialBanners = [],
   initialCollageBanners = [],
 }: HeroSliderProps) {
+  // DB banners only: no hard-coded fallback slides. Empty = render nothing
+  // for that area (the fetch below may still fill it client-side).
   const [banners, setBanners] = useState<Banner[]>(
-    initialBanners.length > 0 ? initialBanners : DEFAULT_SLIDES
+    initialBanners.filter((b) => b.image_url)
   );
   const [collageBanners, setCollageBanners] = useState<Banner[]>(
-    initialCollageBanners.length > 0 ? initialCollageBanners : DEFAULT_COLLAGE_PROMOS
+    initialCollageBanners.filter((b) => b.image_url)
   );
   const [current, setCurrent] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -118,8 +51,8 @@ export default function HeroSlider({
       fetch('/api/banners?position=hero')
         .then((r) => r.json())
         .then((d) => {
-          if (d.success && d.banners && d.banners.length > 0) {
-            setBanners(d.banners);
+          if (d.success && Array.isArray(d.banners)) {
+            setBanners(d.banners.filter((b: Banner) => b.image_url));
           }
         })
         .catch(() => {});
@@ -129,8 +62,8 @@ export default function HeroSlider({
       fetch('/api/banners?position=hero_collage')
         .then((r) => r.json())
         .then((d) => {
-          if (d.success && d.banners && d.banners.length > 0) {
-            setCollageBanners(d.banners);
+          if (d.success && Array.isArray(d.banners)) {
+            setCollageBanners(d.banners.filter((b: Banner) => b.image_url));
           }
         })
         .catch(() => {});
@@ -186,23 +119,22 @@ export default function HeroSlider({
   };
 
   const banner = banners[current] || banners[0];
+  const displayCollageBanners: Banner[] = collageBanners.slice(0, 2);
+  const hasSlider = banners.length > 0 && Boolean(banner);
+  const hasCollage = displayCollageBanners.length > 0;
 
-  // Ensure 2 collage cards are always filled even if only 1 is uploaded
-  const displayCollageBanners: Banner[] =
-    collageBanners.length >= 2
-      ? collageBanners.slice(0, 2)
-      : collageBanners.length === 1
-      ? [collageBanners[0], DEFAULT_COLLAGE_PROMOS[1]]
-      : DEFAULT_COLLAGE_PROMOS.slice(0, 2);
+  // No DB banners at all: clean empty, no placeholder imagery.
+  if (!hasSlider && !hasCollage) return null;
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:py-5">
-      <div className="grid w-full min-w-0 grid-cols-1 items-stretch gap-3.5 sm:gap-4 lg:grid-cols-12 lg:h-[390px] xl:h-[450px]">
+      <div className={`grid w-full min-w-0 grid-cols-1 items-stretch gap-3.5 sm:gap-4 lg:h-[390px] xl:h-[450px] ${hasSlider && hasCollage ? 'lg:grid-cols-12' : 'lg:grid-cols-1'}`}>
         {/* ========================================================================= */}
         {/* LEFT HALF / AREA: INTERACTIVE SLIDER CAROUSEL                            */}
         {/* ========================================================================= */}
+        {hasSlider && banner && (
         <div
-          className="relative flex min-w-0 min-h-0 w-full flex-col justify-between overflow-hidden rounded-lg border border-slate-200 bg-navy-950 aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:h-full dark:border-slate-800 lg:col-span-7 xl:col-span-8"
+          className={`relative flex min-w-0 min-h-0 w-full flex-col justify-between overflow-hidden rounded-lg border border-slate-200 bg-navy-950 aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:h-full dark:border-slate-800 ${hasCollage ? 'lg:col-span-7 xl:col-span-8' : ''}`}
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
           onTouchStart={handleTouchStart}
@@ -329,18 +261,17 @@ export default function HeroSlider({
           </div>
 
         </div>
+        )}
 
         {/* ========================================================================= */}
         {/* RIGHT HALF / AREA: 2 COLLAGE PROMOTIONAL PICTURES (LINK ONLY, NO BLUR)   */}
         {/* ========================================================================= */}
-        <div className="grid min-w-0 min-h-0 w-full grid-cols-2 gap-2.5 sm:gap-4 lg:col-span-5 xl:col-span-4 lg:flex lg:flex-col lg:h-full">
-          {displayCollageBanners.map((promo, idx) => (
-            <Link
-              key={promo.id || idx}
-              href={promo.link_url || '/products'}
-              className="group relative block w-full min-w-0 max-w-full aspect-[4/3] sm:aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-navy-950 transition-colors hover:border-brand-400 dark:border-slate-800 dark:hover:border-brand-500/60"
-            >
-              {/* 100% Crisp, Clean Picture - NO TEXT, NO BLACK BLUR */}
+        {hasCollage && (
+        <div className={`grid min-w-0 min-h-0 w-full grid-cols-2 gap-2.5 sm:gap-4 lg:h-full ${hasSlider ? 'lg:col-span-5 xl:col-span-4 lg:flex lg:flex-col' : ''}`}>
+          {displayCollageBanners.map((promo, idx) => {
+            const cardClassName =
+              'group relative block w-full min-w-0 max-w-full aspect-[4/3] sm:aspect-[16/9] lg:aspect-auto min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-navy-950 transition-colors hover:border-brand-400 dark:border-slate-800 dark:hover:border-brand-500/60';
+            const image = (
               <OptimizedImage
                 src={promo.image_url}
                 alt={promo.title || 'Promotion'}
@@ -348,9 +279,20 @@ export default function HeroSlider({
                 sizes="(max-width: 1024px) calc(50vw - 1.5rem), (max-width: 1280px) 40vw, (max-width: 1440px) 32vw, 460px"
                 className="object-cover object-center"
               />
-            </Link>
-          ))}
+            );
+            // No link in the DB = plain image, no invented destination.
+            return promo.link_url ? (
+              <Link key={promo.id || idx} href={promo.link_url} className={cardClassName}>
+                {image}
+              </Link>
+            ) : (
+              <div key={promo.id || idx} className={cardClassName}>
+                {image}
+              </div>
+            );
+          })}
         </div>
+        )}
       </div>
 
       {/* Progress Animation Style */}

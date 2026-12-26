@@ -1,15 +1,71 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Building2, Save } from 'lucide-react';
 import { adminAlert } from '@/lib/admin-events';
+
+// Editable storefront settings (everything except the company name,
+// which keeps its own rename flow above). Blank = hidden on the site:
+// blank social / Play Store URLs remove those footer links, a blank
+// WhatsApp number removes the product-page WhatsApp button.
+const SETTING_FIELDS: Array<{
+  key: string;
+  label: string;
+  placeholder: string;
+  hint?: string;
+  type?: string;
+}> = [
+  { key: 'tagline', label: 'Tagline', placeholder: 'Shown under the logo in the footer' },
+  { key: 'phone', label: 'Phone', placeholder: 'Leave blank to hide', type: 'tel' },
+  {
+    key: 'whatsapp_number',
+    label: 'WhatsApp Number',
+    placeholder: 'e.g. 8801XXXXXXXXX — blank hides the WhatsApp button',
+    hint: 'Digits with country code. Used by the product-page WhatsApp button.',
+    type: 'tel',
+  },
+  { key: 'email', label: 'Email', placeholder: 'Leave blank to hide', type: 'email' },
+  { key: 'website', label: 'Website', placeholder: 'https://… — leave blank to hide', type: 'url' },
+  { key: 'facebook_url', label: 'Facebook URL', placeholder: 'https://facebook.com/… — blank hides the icon', type: 'url' },
+  { key: 'instagram_url', label: 'Instagram URL', placeholder: 'https://instagram.com/… — blank hides the icon', type: 'url' },
+  { key: 'linkedin_url', label: 'LinkedIn URL', placeholder: 'https://linkedin.com/… — blank hides the icon', type: 'url' },
+  { key: 'youtube_url', label: 'YouTube URL', placeholder: 'https://youtube.com/… — blank hides the icon', type: 'url' },
+  { key: 'play_store_url', label: 'Google Play URL', placeholder: 'https://play.google.com/… — blank hides “Download Our App”', type: 'url' },
+  {
+    key: 'popular_searches',
+    label: 'Popular Searches',
+    placeholder: 'RTX 5060, Gaming Laptop, SSD',
+    hint: 'Comma-separated. Shown as chips when a navbar search finds nothing.',
+  },
+  {
+    key: 'payment_methods',
+    label: 'Payment Methods',
+    placeholder: 'bKash, Nagad, Visa / Master, Cash on Delivery',
+    hint: 'Comma-separated. Shown as badges at the bottom of the footer.',
+  },
+  { key: 'newsletter_heading', label: 'Newsletter Heading', placeholder: 'Blank hides the newsletter card' },
+  { key: 'newsletter_subtext', label: 'Newsletter Subtext', placeholder: 'Shown under the newsletter heading' },
+  { key: 'shipping_inside_dhaka', label: 'Shipping Fee — Inside Dhaka (৳)', placeholder: '70', type: 'number' },
+  { key: 'shipping_outside_dhaka', label: 'Shipping Fee — Outside Dhaka (৳)', placeholder: '130', type: 'number' },
+  { key: 'bin_vat', label: 'BIN / VAT Registration', placeholder: 'Leave blank to hide on invoices' },
+  { key: 'address', label: 'Shop Address (invoices/quotes)', placeholder: 'Blank = branch addresses are used' },
+  { key: 'quote_terms', label: 'Quote Terms', placeholder: 'One term per line — blank hides terms' },
+  { key: 'quote_validity_days', label: 'Quote Validity (days)', placeholder: '3', type: 'number' },
+];
+
+const inputCls =
+  'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2.5 text-sm';
 
 export default function AdminSettingsPage() {
   const [current, setCurrent] = useState('');
   const [name, setName] = useState('');
+  const [settings, setSettings] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [error, setError] = useState('');
+  const [settingsError, setSettingsError] = useState('');
 
   useEffect(() => {
     fetch('/api/admin/site-settings')
@@ -18,6 +74,7 @@ export default function AdminSettingsPage() {
         if (d.success) {
           setCurrent(d.name);
           setName(d.name);
+          if (d.settings) setSettings(d.settings);
         }
       })
       .catch(() => undefined)
@@ -38,6 +95,7 @@ export default function AdminSettingsPage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Could not save the name.');
       setCurrent(data.name);
       setName(data.name);
+      if (data.settings) setSettings(data.settings);
       adminAlert({
         type: 'success',
         title: 'Company name updated',
@@ -50,6 +108,34 @@ export default function AdminSettingsPage() {
       setError(err.message || 'Could not save the name.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSettingsError('');
+    setSavingSettings(true);
+    try {
+      const payload: Record<string, string> = {};
+      for (const field of SETTING_FIELDS) payload[field.key] = settings[field.key] ?? '';
+      const res = await fetch('/api/admin/site-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: payload }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not save settings.');
+      if (data.settings) setSettings(data.settings);
+      adminAlert({
+        type: 'success',
+        title: 'Site settings saved',
+        message: 'Footer, navbar popular searches and the WhatsApp button now use these values (caches refresh within ~30 seconds).',
+        duration: 6000,
+      });
+    } catch (err: any) {
+      setSettingsError(err.message || 'Could not save settings.');
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -99,6 +185,48 @@ export default function AdminSettingsPage() {
           Only Super Admin and Admin accounts can change the name. Pages may take up to ~30 seconds to show
           the new name everywhere while caches refresh.
         </p>
+      </form>
+
+      <form onSubmit={saveSettings} className="mt-6 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Contact, Social &amp; Storefront Copy</h2>
+          <p className="text-xs text-slate-400 mt-1">
+            These values drive the footer, navbar popular searches and the product WhatsApp button.
+            Leave a field blank to hide it on the site — blank social/Play Store links are not shown at all.
+            Footer branch locations come from{' '}
+            <Link href="/admin/branches" className="font-semibold text-emerald-600 hover:underline">
+              Admin → Branches
+            </Link>
+            , not from here.
+          </p>
+        </div>
+        {loading ? (
+          <p className="text-sm text-slate-400">Loading settings…</p>
+        ) : (
+          SETTING_FIELDS.map((field) => (
+            <div key={field.key}>
+              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {field.label}
+              </label>
+              <input
+                type={field.type || 'text'}
+                value={settings[field.key] ?? ''}
+                onChange={(e) => setSettings((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                placeholder={field.placeholder}
+                className={inputCls}
+              />
+              {field.hint && <p className="text-xs text-slate-400 mt-1">{field.hint}</p>}
+            </div>
+          ))
+        )}
+        {settingsError && <p className="text-sm text-rose-600">{settingsError}</p>}
+        <button
+          type="submit"
+          disabled={savingSettings || loading}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#047857] text-white text-sm font-semibold disabled:opacity-50"
+        >
+          <Save className="w-4 h-4" /> {savingSettings ? 'Saving…' : 'Save Settings'}
+        </button>
       </form>
     </div>
   );

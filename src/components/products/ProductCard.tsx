@@ -157,7 +157,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
           className="flex h-full w-full items-center justify-center"
         >
           {(() => {
-            const src = product.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=800&q=80';
+            const src = product.primary_image || '/logo-icon.png';
             const cls = `max-h-full max-w-full object-contain ${
               isOutOfStock ? 'opacity-60 grayscale-[30%]' : ''
             }`;

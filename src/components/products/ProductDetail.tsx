@@ -549,7 +549,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     className="flex gap-3 group no-underline hover:no-underline"
                   >
                     <OptimizedImage
-                      src={rp.primary_image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80'}
+                      src={rp.primary_image || '/logo-icon.png'}
                       alt={rp.name}
                       width={56}
                       height={56}

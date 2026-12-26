@@ -139,7 +139,7 @@ export async function GET(req: NextRequest) {
         is_other_house: false,
         primary_image:
           p.primary_image ||
-          'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=200&q=80',
+          '/logo-icon.png',
       };
     });
 
@@ -216,7 +216,7 @@ export async function GET(req: NextRequest) {
       is_serialized: true,
       is_other_house: true,
       house_name: oh.house_name,
-      primary_image: 'https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=200&q=80',
+      primary_image: '/logo-icon.png',
     }));
 
     // Other-house units are available stock too, so merge them into the

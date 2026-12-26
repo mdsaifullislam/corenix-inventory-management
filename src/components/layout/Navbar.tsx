@@ -250,7 +250,32 @@ export default function Navbar() {
     }
   };
 
-  const POPULAR_SEARCHES = ['RTX 5060', 'Gaming Laptop', 'DDR5 RAM', 'SSD', 'Monitor', 'Keyboard'];
+  // Popular-search chips come from Admin → Site Settings
+  // (popular_searches, comma-separated); this list is only the
+  // pre-fetch fallback mirroring the seed default. Blank in admin
+  // hides the chips.
+  const [popularSearches, setPopularSearches] = useState<string[]>([
+    'RTX 5060', 'Gaming Laptop', 'DDR5 RAM', 'SSD', 'Monitor', 'Keyboard',
+  ]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/site-settings')
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.success && d.settings) {
+          setPopularSearches(
+            String(d.settings.popular_searches || '')
+              .split(',')
+              .map((term: string) => term.trim())
+              .filter(Boolean)
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
@@ -386,7 +411,7 @@ export default function Navbar() {
                     )}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {POPULAR_SEARCHES.map((term) => (
+                    {popularSearches.map((term) => (
                       <button key={term} type="button"
                         onClick={() => { setSearchQuery(term); router.push(`/search?q=${encodeURIComponent(term)}`); }}
                         className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 transition-colors">
@@ -409,7 +434,7 @@ export default function Navbar() {
                         {item.type === 'product' && (
                           <div className="w-11 h-11 rounded-lg bg-white dark:bg-navy-950 border border-slate-200/90 dark:border-slate-800 p-1 flex-shrink-0 flex items-center justify-center overflow-hidden">
                             <OptimizedImage
-                              src={item.image || 'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=150&q=80'}
+                              src={item.image || '/logo-icon.png'}
                               alt={item.text}
                               width={44}
                               height={44}

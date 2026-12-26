@@ -42,12 +42,67 @@ import {
 
 export const revalidate = 60;
 
+
+type HomeBanner = {
+  id?: number;
+  title?: string;
+  image_url?: string;
+  link_url?: string;
+};
+
+/**
+ * One DB banner card. Rendered only for banners that exist in the DB with
+ * an image; a banner without a link is a plain image (no invented
+ * destination or fallback image path).
+ */
+function BannerCard({ banner, wide = false }: { banner: HomeBanner; wide?: boolean }) {
+  const className =
+    'block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900';
+  const image = (
+    <OptimizedImage
+      src={banner.image_url as string}
+      alt={banner.title || 'Promotional banner'}
+      width={wide ? 1600 : 1200}
+      height={wide ? 500 : 400}
+      sizes={wide ? '(max-width: 1280px) 100vw, 1280px' : '(max-width: 768px) 50vw, 640px'}
+      className={
+        wide
+          ? 'w-full h-auto max-h-[300px] object-cover'
+          : 'w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover'
+      }
+    />
+  );
+  return banner.link_url ? (
+    <Link href={banner.link_url} className={className}>
+      {image}
+    </Link>
+  ) : (
+    <div className={className}>{image}</div>
+  );
+}
+
+/** Side-by-side DB banner row; renders nothing when no banners exist. */
+function BannerPair({ banners }: { banners: HomeBanner[] }) {
+  const shown = banners.filter((b) => b.image_url).slice(0, 2);
+  if (shown.length === 0) return null;
+  return (
+    <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+      <div className={`grid gap-2.5 sm:gap-4 md:gap-6 ${shown.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        {shown.map((banner, idx) => (
+          <BannerCard key={banner.id ?? idx} banner={banner} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default async function HomePage() {
   const [
     allBanners,
     categories,
     landingSections,
     brands,
+    branches,
   ] = await Promise.all([
     query<any[]>(
       `SELECT id, title, subtitle, description, image_url, link_url,
@@ -68,6 +123,14 @@ export default async function HomePage() {
        FROM brands
        WHERE is_active = 1
        ORDER BY is_featured DESC, name ASC LIMIT 13`
+    ),
+    // Showroom cards come from the branches table (Admin > Branches),
+    // never hard-coded names/addresses.
+    query<any[]>(
+      `SELECT id, name, code, type, address, phone, email
+       FROM branches
+       WHERE COALESCE(is_active, 1) = 1
+       ORDER BY CASE type WHEN 'shop' THEN 0 WHEN 'warehouse' THEN 1 WHEN 'rma_center' THEN 2 ELSE 3 END, id ASC`
     ),
   ]);
 
@@ -223,38 +286,8 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 2. TWO BANNERS SIDE BY SIDE (BEFORE GAMING LAPTOP) */}
-        <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:gap-6">
-            <Link
-              href={beforeLaptopBanners[0]?.link_url || '/graphics-card'}
-              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
-            >
-              <OptimizedImage
-                src={beforeLaptopBanners[0]?.image_url || '/uploads/banners/banner_1790852883193_714.png'}
-                alt={beforeLaptopBanners[0]?.title || 'Hardware Banner'}
-                width={1200}
-                height={400}
-                sizes="(max-width: 768px) 50vw, 640px"
-                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
-              />
-            </Link>
-
-            <Link
-              href={beforeLaptopBanners[1]?.link_url || '/processor'}
-              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
-            >
-              <OptimizedImage
-                src={beforeLaptopBanners[1]?.image_url || '/uploads/banners/banner_1790852945607_5718.png'}
-                alt={beforeLaptopBanners[1]?.title || 'Components Banner'}
-                width={1200}
-                height={400}
-                sizes="(max-width: 768px) 50vw, 640px"
-                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
-              />
-            </Link>
-          </div>
-        </section>
+        {/* 2. TWO BANNERS SIDE BY SIDE (BEFORE GAMING LAPTOP) — DB only */}
+        <BannerPair banners={beforeLaptopBanners} />
 
         {/* 3. GAMING LAPTOPS SECTION */}
         <section className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
@@ -278,38 +311,8 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 4. TWO BANNERS SIDE BY SIDE (AFTER GAMING LAPTOP) */}
-        <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:gap-6">
-            <Link
-              href={afterLaptopBanners[0]?.link_url || '/monitors'}
-              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
-            >
-              <OptimizedImage
-                src={afterLaptopBanners[0]?.image_url || '/uploads/banners/banner_1790852302848_6718.png'}
-                alt={afterLaptopBanners[0]?.title || 'Display Gear Banner'}
-                width={1200}
-                height={400}
-                sizes="(max-width: 768px) 50vw, 640px"
-                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
-              />
-            </Link>
-
-            <Link
-              href={afterLaptopBanners[1]?.link_url || '/products'}
-              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
-            >
-              <OptimizedImage
-                src={afterLaptopBanners[1]?.image_url || '/uploads/banners/banner_1790862505555_6522.png'}
-                alt={afterLaptopBanners[1]?.title || 'Thermal Gear & Chassis Banner'}
-                width={1200}
-                height={400}
-                sizes="(max-width: 768px) 50vw, 640px"
-                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
-              />
-            </Link>
-          </div>
-        </section>
+        {/* 4. TWO BANNERS SIDE BY SIDE (AFTER GAMING LAPTOP) — DB only */}
+        <BannerPair banners={afterLaptopBanners} />
 
         {/* 5. GAMING PERIPHERALS & ACCESSORIES SECTION */}
         <section className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
@@ -333,22 +336,10 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 6. ONE WIDE BANNER (AFTER ACCESSORIES) */}
-        {afterAccessoriesBanners[0] && (
+        {/* 6. ONE WIDE BANNER (AFTER ACCESSORIES) — DB only */}
+        {afterAccessoriesBanners[0]?.image_url && (
           <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-            <Link
-              href={afterAccessoriesBanners[0].link_url || '/rma'}
-              className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
-            >
-              <OptimizedImage
-                src={afterAccessoriesBanners[0].image_url}
-                alt={afterAccessoriesBanners[0].title || 'Promotional banner'}
-                width={1600}
-                height={500}
-                sizes="(max-width: 1280px) 100vw, 1280px"
-                className="w-full h-auto max-h-[300px] object-cover"
-              />
-            </Link>
+            <BannerCard banner={afterAccessoriesBanners[0]} wide />
           </section>
         )}
 
@@ -434,7 +425,8 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* PHYSICAL BRANCHES LOCATOR HIGHLIGHTS */}
+        {/* PHYSICAL BRANCHES LOCATOR HIGHLIGHTS — from the branches table */}
+        {(branches?.length ?? 0) > 0 && (
         <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="text-center max-w-xl mx-auto mb-10">
             <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">Showrooms & Service Centers</h2>
@@ -442,52 +434,45 @@ export default async function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
-                    Shop 1 • Flagship Store
-                  </span>
-                  <MapPin className="w-5 h-5 text-brand-600 dark:text-brand-400" />
+            {branches.map((branch: any) => (
+              <div key={branch.id} className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
+                      {branch.type === 'warehouse'
+                        ? 'Warehouse'
+                        : branch.type === 'rma_center'
+                          ? 'Service Center'
+                          : 'Showroom'}
+                    </span>
+                    {branch.type === 'rma_center' ? (
+                      <ShieldCheck className="w-5 h-5 text-brand-600 dark:text-brand-400" />
+                    ) : (
+                      <MapPin className="w-5 h-5 text-brand-600 dark:text-brand-400" />
+                    )}
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">{branch.name}</h3>
+                  {branch.address && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+                      {branch.address}
+                    </p>
+                  )}
+                  {branch.phone && (
+                    <p className="text-xs mt-2">
+                      <a
+                        href={`tel:${String(branch.phone).replace(/[^+0-9]/g, '')}`}
+                        className="font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                      >
+                        {branch.phone}
+                      </a>
+                    </p>
+                  )}
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Uttara Showroom</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-                  Sector 3, Uttara Model Town, Dhaka. Complete PC build testing counter, gaming peripherals exhibition, and instant cash/POS pickup.
-                </p>
               </div>
-            </div>
-
-            <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
-                    Shop 2 • South Branch
-                  </span>
-                  <MapPin className="w-5 h-5 text-brand-600 dark:text-brand-400" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Dhanmondi Branch</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-                  Road 27, Dhanmondi, Dhaka. Dedicated high-end laptop lounge, monitor display wall, and enthusiast component stock.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-6 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 flex flex-col">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 text-xs font-bold">
-                    Central Service Hub
-                  </span>
-                  <ShieldCheck className="w-5 h-5 text-brand-600 dark:text-brand-400" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Agargaon RMA Center</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-                  Level 4, IT Plaza, Agargaon, Dhaka. Certified SMD-level micro-soldering, RMA diagnostic testing, and direct vendor dispatch.
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         </section>
+        )}
       </main>
 
       <Footer />

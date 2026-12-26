@@ -4,6 +4,7 @@ import { showToast } from '@/components/Toast';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
+import { fetchSiteSettings, settingValue } from '@/lib/site';
 import { effectivePrice } from '@/lib/pricing';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { sortSerials } from '@/lib/serial-sort-shared';
@@ -102,13 +103,46 @@ interface BranchOption {
 
 export default function PosPage() {
   const siteName = useSiteName();
+  // Invoice BIN/VAT + hotline from Admin → Site Settings
+  // (bin_vat / phone); blank = hidden on the invoice, never invented.
+  const [binVat, setBinVat] = useState('');
+  const [settingsPhone, setSettingsPhone] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    fetchSiteSettings().then((s) => {
+      if (cancelled) return;
+      setBinVat(settingValue(s, 'bin_vat', 'bin', 'vat_reg'));
+      setSettingsPhone(settingValue(s, 'phone', 'hotline', 'contact_phone'));
+    });
+    return () => { cancelled = true; };
+  }, []);
   // Staff & Branch Context
   const [currentUser, setCurrentUser] = useState<any | null>(null);
+  // Generic fallback only until the live branches table loads.
   const [branches, setBranches] = useState<BranchOption[]>([
-    { id: 2, name: 'Shop 1 (Uttara Flagship)', code: 'SHOP-1', type: 'shop' },
-    { id: 3, name: 'Shop 2 (Dhanmondi Branch)', code: 'SHOP-2', type: 'shop' },
-    { id: 1, name: 'Central Main Warehouse', code: 'WH-MAIN', type: 'warehouse' },
+    { id: 2, name: 'Shop 1', code: 'SHOP-1', type: 'shop' },
+    { id: 3, name: 'Shop 2', code: 'SHOP-2', type: 'shop' },
+    { id: 1, name: 'Warehouse', code: 'WH-MAIN', type: 'warehouse' },
   ]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/admin/branches')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data.success && Array.isArray(data.branches) && data.branches.length) {
+          setBranches(
+            data.branches.map((b: any) => ({
+              id: Number(b.id),
+              name: String(b.name || ''),
+              code: String(b.code || ''),
+              type: String(b.type || ''),
+            }))
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
   const [selectedBranchId, setSelectedBranchId] = useState<number>(2);
 
   // Products & Search
@@ -120,7 +154,7 @@ export default function PosPage() {
   // Cart & Customer
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerName, setCustomerName] = useState('Walk-in Customer');
-  const [customerPhone, setCustomerPhone] = useState('01700000000');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cash_pos' | 'card' | 'bkash' | 'nagad' | 'bank_transfer'>('cash_pos');
@@ -343,7 +377,7 @@ export default function PosPage() {
 
   const handleResetCustomer = () => {
     setCustomerName('Walk-in Customer');
-    setCustomerPhone('01700000000');
+    setCustomerPhone('');
     setCustomerEmail('');
     setCustomerAddress('');
     setSelectedCustomerObj(null);
@@ -515,7 +549,7 @@ export default function PosPage() {
       const payload = {
         branchId: selectedBranchId,
         customerName: customerName.trim() || 'Walk-in Customer',
-        customerPhone: customerPhone.trim() || '01700000000',
+        customerPhone: customerPhone.trim(),
         customerEmail: customerEmail.trim(),
         customerAddress: customerAddress.trim(),
         paymentMethod,
@@ -1053,9 +1087,21 @@ export default function PosPage() {
                   <p className="invoice-header-subtitle text-slate-600 dark:text-slate-400 font-medium text-[11px] print:text-slate-700">
                     {completedOrder.branch.name} • {completedOrder.branch.address}
                   </p>
-                  <p className="invoice-header-hotline text-slate-500 dark:text-slate-400 font-mono text-[10.5px] print:text-slate-600">
-                    Hotline: {completedOrder.branch.phone} | BIN/VAT Reg: 002938491-0101
-                  </p>
+                  {(() => {
+                    const branchPhone = String(completedOrder.branch.phone || '').trim();
+                    // Never print a placeholder number from the branch row.
+                    const hotline = /0{5,}/.test(branchPhone.replace(/\D/g, ''))
+                      ? settingsPhone
+                      : branchPhone || settingsPhone;
+                    if (!hotline && !binVat) return null;
+                    return (
+                      <p className="invoice-header-hotline text-slate-500 dark:text-slate-400 font-mono text-[10.5px] print:text-slate-600">
+                        {[hotline ? `Hotline: ${hotline}` : '', binVat ? `BIN/VAT Reg: ${binVat}` : '']
+                          .filter(Boolean)
+                          .join(' | ')}
+                      </p>
+                    );
+                  })()}
                   <div className="pt-1">
                     <span className="invoice-header-badge inline-block px-3 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono font-bold text-slate-900 dark:text-brand-400 text-xs border border-slate-300 dark:border-slate-700 print:border-black print:bg-slate-100 print:text-black">
                       INVOICE #{completedOrder.orderNumber}

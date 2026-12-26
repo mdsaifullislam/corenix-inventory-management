@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import Link from 'next/link';
 import { Mail, Facebook, Instagram, Linkedin, Youtube, Play } from 'lucide-react';
@@ -9,11 +9,58 @@ const linkCls = 'text-slate-300 transition-colors hover:text-white';
 const headCls = 'border-b border-white/10 pb-2 text-sm font-bold text-white sm:pb-3 sm:text-base';
 const listCls = 'mt-3 space-y-2.5 text-[13px] sm:mt-5 sm:space-y-3.5 sm:text-sm';
 
+interface FooterBranch {
+  id: number;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+}
+
 export default function Footer() {
   const siteName = useSiteName();
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  // Admin → Site Settings values + live branches (null until loaded).
+  // Blank values hide their footer element — no href="#" placeholders,
+  // no invented addresses. Newsletter/payment fall back to the seeded
+  // defaults only until the fetch lands, to avoid a layout flash.
+  const [settings, setSettings] = useState<Record<string, string> | null>(null);
+  const [branches, setBranches] = useState<FooterBranch[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/site-settings')
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled || !d?.success) return;
+        if (d.settings) setSettings(d.settings);
+        if (Array.isArray(d.branches)) setBranches(d.branches);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const newsletterHeading = settings ? settings.newsletter_heading : 'Subscribe to our newsletter';
+  const newsletterSubtext = settings
+    ? settings.newsletter_subtext
+    : 'Get all the latest information on Events, Sales and Offers.';
+  const paymentMethods = (settings
+    ? settings.payment_methods
+    : 'bKash, Nagad, Visa / Master, Cash on Delivery'
+  )
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const socials = [
+    { icon: Facebook, label: 'Facebook', url: settings?.facebook_url },
+    { icon: Instagram, label: 'Instagram', url: settings?.instagram_url },
+    { icon: Linkedin, label: 'LinkedIn', url: settings?.linkedin_url },
+    { icon: Youtube, label: 'YouTube', url: settings?.youtube_url },
+  ].filter((s) => s.url);
 
   async function subscribe(e: React.FormEvent) {
     e.preventDefault();
@@ -37,14 +84,18 @@ export default function Footer() {
 
   return (
     <footer className="mt-12 px-3 pb-3 sm:mt-24 sm:px-5 sm:pb-5">
-      {/* Newsletter card overlapping the footer top */}
+      {/* Newsletter card overlapping the footer top (hidden when the
+          admin clears the heading in Site Settings) */}
+      {newsletterHeading && (
       <div className="relative z-10 mx-auto -mb-16 max-w-4xl rounded-lg border border-slate-200 bg-white px-4 py-5 text-center shadow-md dark:border-slate-700 dark:bg-slate-900 sm:-mb-24 sm:px-12 sm:py-10">
         <h3 className="text-lg font-black text-slate-900 dark:text-white sm:text-2xl">
-          Subscribe to our newsletter
+          {newsletterHeading}
         </h3>
-        <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400 sm:mt-2 sm:text-sm">
-          Get all the latest information on Events, Sales and Offers.
-        </p>
+        {newsletterSubtext && (
+          <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400 sm:mt-2 sm:text-sm">
+            {newsletterSubtext}
+          </p>
+        )}
         <form
           onSubmit={subscribe}
           className="mx-auto mt-4 flex max-w-xl items-center gap-1.5 rounded-md border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800 sm:mt-6 sm:gap-2 sm:p-1.5"
@@ -72,49 +123,80 @@ export default function Footer() {
           </p>
         )}
       </div>
+      )}
 
       {/* Dark footer body */}
       <div className="overflow-hidden rounded-lg bg-[#15181d] text-sm text-slate-300">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-5 gap-y-7 px-5 pb-8 pt-24 sm:gap-10 sm:px-10 sm:pb-14 sm:pt-36 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.3fr]">
+        <div className={`mx-auto grid max-w-7xl grid-cols-2 gap-x-5 gap-y-7 px-5 pb-8 sm:gap-10 sm:px-10 sm:pb-14 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.3fr] ${newsletterHeading ? 'pt-24 sm:pt-36' : 'pt-8 sm:pt-14'}`}>
           {/* Brand */}
           <div className="col-span-2 min-w-0 md:col-span-1">
             <Link href="/" className="text-3xl font-black lowercase tracking-tight text-white sm:text-4xl">
               {siteName.toLowerCase()}
               <sup className="ml-0.5 text-sm font-bold">™</sup>
             </Link>
-            <p className="mt-3 text-[13px] leading-relaxed text-slate-300 sm:mt-5 sm:max-w-xs sm:text-sm">
-              Shop 1: Sector 3, Uttara Model Town, Dhaka-1230. Shop 2: Road 27, Dhanmondi, Dhaka-1209.
-            </p>
-            <div className="mt-4 flex gap-2 sm:mt-6 sm:gap-3">
-              {[
-                { icon: Facebook, label: 'Facebook' },
-                { icon: Instagram, label: 'Instagram' },
-                { icon: Linkedin, label: 'LinkedIn' },
-                { icon: Youtube, label: 'YouTube' },
-              ].map(({ icon: Icon, label }) => (
+            {settings?.tagline && (
+              <p className="mt-3 text-[13px] leading-relaxed text-slate-300 sm:mt-5 sm:max-w-xs sm:text-sm">
+                {settings.tagline}
+              </p>
+            )}
+            {(settings?.phone || settings?.email || settings?.website) && (
+              <div className="mt-3 space-y-1 text-[13px] sm:mt-4 sm:text-sm">
+                {settings.phone && (
+                  <p>
+                    <a href={`tel:${settings.phone.replace(/[^\d+]/g, '')}`} className={linkCls}>
+                      {settings.phone}
+                    </a>
+                  </p>
+                )}
+                {settings.email && (
+                  <p>
+                    <a href={`mailto:${settings.email}`} className={linkCls}>
+                      {settings.email}
+                    </a>
+                  </p>
+                )}
+                {settings.website && (
+                  <p>
+                    <a href={settings.website} target="_blank" rel="noopener noreferrer" className={linkCls}>
+                      {settings.website.replace(/^https?:\/\//i, '').replace(/\/$/, '')}
+                    </a>
+                  </p>
+                )}
+              </div>
+            )}
+            {socials.length > 0 && (
+              <div className="mt-4 flex gap-2 sm:mt-6 sm:gap-3">
+                {socials.map(({ icon: Icon, label, url }) => (
+                  <a
+                    key={label}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    className="flex h-9 w-9 items-center justify-center rounded-md bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white sm:h-11 sm:w-11"
+                  >
+                    <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
+                  </a>
+                ))}
+              </div>
+            )}
+            {settings?.play_store_url && (
+              <div className="mt-4 flex items-center gap-3 sm:mt-7 sm:block">
+                <p className="text-[13px] text-slate-300 sm:text-sm">Download Our App:</p>
                 <a
-                  key={label}
-                  href="#"
-                  aria-label={label}
-                  className="flex h-9 w-9 items-center justify-center rounded-md bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white sm:h-11 sm:w-11"
+                  href={settings.play_store_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-black px-3 py-1.5 text-white transition-colors hover:bg-white/10 sm:mt-3 sm:gap-2.5 sm:px-3.5 sm:py-2"
                 >
-                  <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
+                  <Play className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
+                  <span className="leading-tight">
+                    <span className="block text-[9px] uppercase tracking-wider text-slate-300">Get it on</span>
+                    <span className="block text-sm font-bold sm:text-base">Google Play</span>
+                  </span>
                 </a>
-              ))}
-            </div>
-            <div className="mt-4 flex items-center gap-3 sm:mt-7 sm:block">
-              <p className="text-[13px] text-slate-300 sm:text-sm">Download Our App:</p>
-              <a
-                href="#"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-black px-3 py-1.5 text-white transition-colors hover:bg-white/10 sm:mt-3 sm:gap-2.5 sm:px-3.5 sm:py-2"
-              >
-                <Play className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
-                <span className="leading-tight">
-                  <span className="block text-[9px] uppercase tracking-wider text-slate-300">Get it on</span>
-                  <span className="block text-sm font-bold sm:text-base">Google Play</span>
-                </span>
-              </a>
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Company */}
@@ -158,19 +240,34 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Branch location */}
+          {/* Branch location — live branches table via /api/site-settings,
+              edited in Admin → Branches. No branches = no invented
+              addresses, just the stores link. */}
           <div className="min-w-0">
             <h4 className={headCls}>Branch location</h4>
             <div className="mt-3 space-y-2.5 text-[13px] leading-snug sm:mt-5 sm:space-y-4 sm:text-sm sm:leading-relaxed">
-              <p>
-                <strong className="text-white">Shop 1:</strong> Sector 3, Uttara Model Town, Dhaka-1230.
-              </p>
-              <p>
-                <strong className="text-white">Shop 2:</strong> Road 27, Dhanmondi, Dhaka-1209.
-              </p>
-              <p>
-                <strong className="text-white">RMA &amp; Service Hub:</strong> Level 4, IT Plaza, Agargaon, Dhaka.
-              </p>
+              {branches.map((branch) => (
+                <div key={branch.id}>
+                  <p>
+                    <strong className="text-white">{branch.name}:</strong>
+                    {branch.address ? ` ${branch.address}` : ''}
+                  </p>
+                  {branch.phone && (
+                    <p>
+                      <a href={`tel:${branch.phone.replace(/[^\d+]/g, '')}`} className={linkCls}>
+                        {branch.phone}
+                      </a>
+                    </p>
+                  )}
+                  {branch.email && (
+                    <p>
+                      <a href={`mailto:${branch.email}`} className={linkCls}>
+                        {branch.email}
+                      </a>
+                    </p>
+                  )}
+                </div>
+              ))}
               <Link href="/stores" className="inline-block font-semibold text-white underline underline-offset-4 hover:text-brand-300">
                 See more
               </Link>
@@ -184,12 +281,15 @@ export default function Footer() {
             <p className="text-xs text-slate-300 sm:text-sm">
               © {new Date().getFullYear()} Thanks From {siteName} Ltd. | All rights reserved
             </p>
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-semibold sm:mt-3 sm:gap-2">
-              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">bKash</span>
-              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">Nagad</span>
-              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">Visa / Master</span>
-              <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">Cash on Delivery</span>
-            </div>
+            {paymentMethods.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-semibold sm:mt-3 sm:gap-2">
+                {paymentMethods.map((method) => (
+                  <span key={method} className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-slate-200">
+                    {method}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

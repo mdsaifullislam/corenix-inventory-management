@@ -10,6 +10,7 @@ import { stripProductCost } from '@/lib/public-product';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-shared';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
+import { absoluteUrl } from '@/lib/site';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -521,7 +522,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
           meta_title || `${name} Price in Bangladesh | CORENIX`,
           meta_desc || `Buy ${name} at lowest price from CORENIX Bangladesh. Genuine warranty and multi-branch stock.`,
           focus_keyword || (name || '').toLowerCase(),
-          `https://corenix.com.bd/${slug}`,
+          absoluteUrl(`/${slug}`),
           productId,
         ]
       );
@@ -534,7 +535,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
           meta_title || `${name} Price in Bangladesh | CORENIX`,
           meta_desc || `Buy ${name} at lowest price from CORENIX Bangladesh. Genuine warranty and multi-branch stock.`,
           focus_keyword || (name || '').toLowerCase(),
-          `https://corenix.com.bd/${slug}`,
+          absoluteUrl(`/${slug}`),
           meta_title || `${name} | CORENIX`,
           meta_desc || `Official ${name} available in Bangladesh.`,
         ]

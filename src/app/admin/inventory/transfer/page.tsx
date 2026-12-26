@@ -4,6 +4,7 @@ import { showToast, confirmDialog } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import EditRecordModal from '@/components/admin/EditRecordModal';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+import { useSiteName } from '@/components/SiteNameProvider';
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -40,6 +41,7 @@ interface Branch {
   id: number;
   name: string;
   code: string;
+  type?: string;
   address?: string;
   phone?: string;
 }
@@ -96,6 +98,7 @@ interface TransferRecord {
 }
 
 export default function StockTransferPage() {
+  const siteName = useSiteName();
   const [activeTab, setActiveTab] = useState<'create' | 'history'>('create');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [fromBranchId, setFromBranchId] = useState<number>(1);
@@ -464,6 +467,23 @@ export default function StockTransferPage() {
     );
   };
 
+  // Challan warehouse line from the live branches table (never a
+  // hard-coded address/telephone); blank parts are simply omitted.
+  const warehouseBranch =
+    branches.find((b) => b.type === 'warehouse') ||
+    branches.find((b) => /warehouse/i.test(b.name || ''));
+  const warehousePhone = String(warehouseBranch?.phone || '').trim();
+  const warehouseLine = warehouseBranch
+    ? [
+        warehouseBranch.name,
+        warehouseBranch.address,
+        warehousePhone && !/0{5,}/.test(warehousePhone.replace(/\D/g, ''))
+          ? `Tel: ${warehousePhone}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' • ')
+    : '';
   const fromBranchObj = branches.find((b) => b.id === fromBranchId);
   const toBranchObj = branches.find((b) => b.id === toBranchId);
 
@@ -956,7 +976,7 @@ export default function StockTransferPage() {
                     <textarea
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="e.g. Courier: Pathao Parcel #98124, Driver: Rafiq (01700-000000)"
+                      placeholder="e.g. Courier name + parcel number, driver name + phone"
                       rows={2}
                       className="w-full bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:border-sky-500 focus:bg-white dark:focus:bg-slate-950 resize-none transition-colors"
                     />
@@ -1457,11 +1477,13 @@ export default function StockTransferPage() {
               {/* Top Branding & Transfer Code */}
               <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-950 tracking-tight print:text-lg">CORENIX IT LOGISTICS</h2>
+                  <h2 className="text-xl font-bold text-slate-950 tracking-tight print:text-lg">{siteName} LOGISTICS</h2>
                   <p className="text-[11px] text-slate-600 print:text-[10px]">Internal Multi-Branch Stock Movement Challan</p>
-                  <p className="text-[10px] text-slate-500 font-mono mt-0.5 print:text-[9px]">
-                    Central Warehouse: Tejgaon I/A, Dhaka • Tel: +880 1800-000000
-                  </p>
+                  {warehouseLine && (
+                    <p className="text-[10px] text-slate-500 font-mono mt-0.5 print:text-[9px]">
+                      {warehouseLine}
+                    </p>
+                  )}
                 </div>
 
                 <div className="text-right">

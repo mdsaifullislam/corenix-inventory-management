@@ -1,10 +1,72 @@
-import { ensureSchema, query, queryOne } from '@/lib/db';
+import { ensureSchema, query } from '@/lib/db';
 
 // Central site settings (site_settings key/value table). The company name
-// lives here exactly once — change it in Admin → Site Settings and the whole
-// storefront (titles, SEO metadata, schema, navbar, footer, POS receipts)
-// follows. Falls back to the built-in default when the table is unreachable.
+// and the storefront contact/social/list copy live here exactly once —
+// change them in Admin → Site Settings and the storefront (titles, SEO
+// metadata, schema, navbar, footer, product WhatsApp button, POS
+// receipts) follows. The defaults below are only the first-run seed and
+// the fallback when the table is unreachable; once a row exists its
+// stored value wins, even when it is deliberately blank (blank social /
+// Play Store URLs hide those footer links, a blank WhatsApp number hides
+// the product WhatsApp button). Contact details with no known real value
+// (phone, email, website, socials, Play Store) seed blank — never invent
+// them here; Saiful fills them in Admin → Site Settings.
 export const DEFAULT_SITE_NAME = 'CORENIX';
+
+export const SITE_SETTING_KEYS = [
+  'site_name',
+  'tagline',
+  'phone',
+  'whatsapp_number',
+  'email',
+  'website',
+  'facebook_url',
+  'instagram_url',
+  'linkedin_url',
+  'youtube_url',
+  'play_store_url',
+  'popular_searches',
+  'payment_methods',
+  'newsletter_heading',
+  'newsletter_subtext',
+  'shipping_inside_dhaka',
+  'shipping_outside_dhaka',
+  'bin_vat',
+  'address',
+  'quote_terms',
+  'quote_validity_days',
+] as const;
+
+export type SiteSettingKey = (typeof SITE_SETTING_KEYS)[number];
+export type SiteSettings = Record<SiteSettingKey, string>;
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  site_name: DEFAULT_SITE_NAME,
+  // Previously hardcoded in lib/site.ts (SITE_TAGLINE).
+  tagline: 'Largest Computer, Laptop & Gadget Shop in Bangladesh',
+  phone: '',
+  // The number the product-page WhatsApp button already linked to.
+  whatsapp_number: '8809600267364',
+  email: '',
+  website: '',
+  facebook_url: '',
+  instagram_url: '',
+  linkedin_url: '',
+  youtube_url: '',
+  play_store_url: '',
+  // Previously hardcoded in Navbar (POPULAR_SEARCHES), comma-separated.
+  popular_searches: 'RTX 5060, Gaming Laptop, DDR5 RAM, SSD, Monitor, Keyboard',
+  // Previously hardcoded as footer badges, comma-separated.
+  payment_methods: 'bKash, Nagad, Visa / Master, Cash on Delivery',
+  newsletter_heading: 'Subscribe to our newsletter',
+  newsletter_subtext: 'Get all the latest information on Events, Sales and Offers.',
+  shipping_inside_dhaka: '70',
+  shipping_outside_dhaka: '130',
+  bin_vat: '',
+  address: '',
+  quote_terms: '',
+  quote_validity_days: '3',
+};
 
 let ensurePromise: Promise<void> | null = null;
 export function ensureSettingsTable(): Promise<void> {
@@ -20,53 +82,92 @@ export function ensureSettingsTable(): Promise<void> {
          )`,
       ]);
       if (!ready) return;
-      await query(
-        `INSERT INTO site_settings (key, value) VALUES ('site_name', ?) ON CONFLICT (key) DO NOTHING`,
-        [DEFAULT_SITE_NAME]
-      ).catch(() => undefined);
+      // Seed every known key once; existing rows (including deliberate
+      // blanks) are never overwritten.
+      for (const key of SITE_SETTING_KEYS) {
+        await query(
+          `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+          [key, DEFAULT_SITE_SETTINGS[key]]
+        ).catch(() => undefined);
+      }
     })();
   }
   return ensurePromise;
 }
 
-// Small per-instance cache so a rename propagates within ~30s everywhere
-// without a database hit on every render.
-let cache: { name: string; at: number } | null = null;
-let inFlight: Promise<string> | null = null;
+// Small per-instance cache so an admin edit propagates within ~30s
+// everywhere without a database hit on every render.
+let cache: { settings: SiteSettings; at: number } | null = null;
+let inFlight: Promise<SiteSettings> | null = null;
 const TTL_MS = 30_000;
 
-export async function getSiteName(): Promise<string> {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.name;
+export async function getSiteSettings(): Promise<SiteSettings> {
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.settings;
   // TTL expiry must not stampede: concurrent renders share one refresh.
   if (inFlight) return inFlight;
   inFlight = (async () => {
-  try {
-    await ensureSettingsTable();
-    const row = await queryOne<{ value: string }>(
-      `SELECT value FROM site_settings WHERE key = 'site_name'`
-    );
-    const name = (row?.value || '').trim() || DEFAULT_SITE_NAME;
-    cache = { name, at: Date.now() };
-    return name;
-  } catch {
-    return cache?.name || DEFAULT_SITE_NAME;
-  } finally {
-    inFlight = null;
-  }
+    try {
+      await ensureSettingsTable();
+      const placeholders = SITE_SETTING_KEYS.map(() => '?').join(', ');
+      const rows = await query<Array<{ key: string; value: string | null }>>(
+        `SELECT key, value FROM site_settings WHERE key IN (${placeholders})`,
+        [...SITE_SETTING_KEYS]
+      );
+      const settings: SiteSettings = { ...DEFAULT_SITE_SETTINGS };
+      for (const row of rows || []) {
+        if ((SITE_SETTING_KEYS as readonly string[]).includes(row.key)) {
+          // A stored blank is a deliberate "hide this" — keep it blank
+          // instead of falling back to the seed default.
+          settings[row.key as SiteSettingKey] = row.value ?? '';
+        }
+      }
+      if (!settings.site_name.trim()) settings.site_name = DEFAULT_SITE_NAME;
+      cache = { settings, at: Date.now() };
+      return settings;
+    } catch {
+      return cache?.settings || { ...DEFAULT_SITE_SETTINGS };
+    } finally {
+      inFlight = null;
+    }
   })();
   return inFlight;
 }
 
-export function invalidateSiteNameCache() {
+export async function getSiteName(): Promise<string> {
+  const settings = await getSiteSettings();
+  return settings.site_name.trim() || DEFAULT_SITE_NAME;
+}
+
+export function invalidateSiteSettingsCache() {
   cache = null;
 }
 
-export async function setSiteName(name: string): Promise<void> {
+export function invalidateSiteNameCache() {
+  invalidateSiteSettingsCache();
+}
+
+/**
+ * Persist a partial settings update. Only known keys are written;
+ * unknown keys are ignored so a stray field can never create junk rows.
+ * Values are stored trimmed (blank stays blank = hidden on the site).
+ */
+export async function setSiteSettings(
+  partial: Partial<Record<string, string>>
+): Promise<SiteSettings> {
   await ensureSettingsTable();
-  await query(
-    `INSERT INTO site_settings (key, value, updated_at) VALUES ('site_name', ?, NOW())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-    [name]
-  );
-  invalidateSiteNameCache();
+  for (const key of SITE_SETTING_KEYS) {
+    if (!(key in partial)) continue;
+    const value = String(partial[key] ?? '').trim().slice(0, 2000);
+    await query(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [key, value]
+    );
+  }
+  invalidateSiteSettingsCache();
+  return getSiteSettings();
+}
+
+export async function setSiteName(name: string): Promise<void> {
+  await setSiteSettings({ site_name: name });
 }

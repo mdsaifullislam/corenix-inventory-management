@@ -9,6 +9,7 @@ import { SeoLandingPage, Product } from '@/lib/types';
 import { HelpCircle, ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getSiteName } from '@/lib/site-settings';
+import { absoluteUrl } from '@/lib/site';
 import { permanentRedirect } from 'next/navigation';
 import { getRedirectTarget } from '@/lib/redirects';
 import ProductDetailPage, { productMetadata } from '@/components/products/ProductDetail';
@@ -73,7 +74,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       openGraph: {
         title: seoPage.og_title || seoPage.meta_title,
         description: seoPage.og_desc || seoPage.meta_desc,
-        url: seoPage.canonical_url || `https://corenix.com.bd/${slug}`,
+        url: seoPage.canonical_url || absoluteUrl(`/${slug}`),
       },
     };
   }

@@ -2,7 +2,7 @@
 
 import { showToast } from '@/components/Toast';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import OptimizedImage from '@/components/OptimizedImage';
-import { SHIPPING_FEES } from '@/lib/checkout';
+import { DEFAULT_SHIPPING_FEES, shippingFeesFromSettings } from '@/lib/checkout';
+import { fetchSiteSettings } from '@/lib/site';
 import { formatTaka } from '@/lib/pricing';
 
 export default function CartPage() {
@@ -26,8 +27,27 @@ export default function CartPage() {
   const [shippingMethod, setShippingMethod] = useState<'pickup' | 'dhaka' | 'outside'>('pickup');
   const [deletedNotice, setDeletedNotice] = useState<string | null>(null);
 
-  // Same rates the server charges at checkout (src/lib/checkout.ts).
-  const shippingCost = shippingMethod === 'pickup' ? SHIPPING_FEES.shop1 : shippingMethod === 'dhaka' ? SHIPPING_FEES.inside_dhaka : SHIPPING_FEES.outside_dhaka;
+  // Fees from Admin → Site Settings (shipping_inside_dhaka /
+  // shipping_outside_dhaka) via /api/site-settings — the same values
+  // the server charges; seed defaults until the fetch lands.
+  const [shippingFees, setShippingFees] = useState(DEFAULT_SHIPPING_FEES);
+  const [branchNames, setBranchNames] = useState<{ shop1: string; shop2: string }>({
+    shop1: 'Shop 1',
+    shop2: 'Shop 2',
+  });
+  useEffect(() => {
+    let cancelled = false;
+    fetchSiteSettings().then((settings) => {
+      if (cancelled) return;
+      setShippingFees(shippingFeesFromSettings(settings));
+      setBranchNames({
+        shop1: settings.branch_2_name || 'Shop 1',
+        shop2: settings.branch_3_name || 'Shop 2',
+      });
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const shippingCost = shippingMethod === 'pickup' ? 0 : shippingMethod === 'dhaka' ? shippingFees.inside_dhaka : shippingFees.outside_dhaka;
   const total = Math.max(0, subtotal + shippingCost);
 
   const handleDeleteItem = (id: number | string, name: string) => {
@@ -202,7 +222,7 @@ export default function CartPage() {
               <div className="p-4 rounded-lg bg-green-50/80 dark:bg-slate-900 border border-green-200/70 dark:border-slate-800 flex items-center gap-3 text-xs text-slate-700 dark:text-slate-300">
                 <MapPin className="w-5 h-5 text-green-700 dark:text-green-400 flex-shrink-0" />
                 <span>
-                  Choose store pickup at <strong className="text-slate-900 dark:text-white">Shop 1 (Uttara)</strong> or <strong className="text-slate-900 dark:text-white">Shop 2 (Dhanmondi)</strong>, or home delivery. You confirm the exact option at checkout.
+                  Choose store pickup at <strong className="text-slate-900 dark:text-white">{branchNames.shop1}</strong> or <strong className="text-slate-900 dark:text-white">{branchNames.shop2}</strong>, or home delivery. You confirm the exact option at checkout.
                 </span>
               </div>
             </div>
@@ -256,7 +276,7 @@ export default function CartPage() {
                         />
                         <span>Inside Dhaka Delivery</span>
                       </div>
-                      <span className="font-mono font-bold">{formatTaka(SHIPPING_FEES.inside_dhaka)}</span>
+                      <span className="font-mono font-bold">{formatTaka(shippingFees.inside_dhaka)}</span>
                     </label>
 
                     <label className={`flex items-center justify-between p-2.5 rounded-md border cursor-pointer transition-colors ${
@@ -274,7 +294,7 @@ export default function CartPage() {
                         />
                         <span>Outside Dhaka (Courier Delivery)</span>
                       </div>
-                      <span className="font-mono font-bold">{formatTaka(SHIPPING_FEES.outside_dhaka)}</span>
+                      <span className="font-mono font-bold">{formatTaka(shippingFees.outside_dhaka)}</span>
                     </label>
                   </div>
                 </div>

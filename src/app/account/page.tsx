@@ -7,6 +7,8 @@ import Navbar from '@/components/layout/Navbar';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { showToast } from '@/components/Toast';
 import { rmaStatusLabel } from '@/lib/rma-status';
+import { useSiteName } from '@/components/SiteNameProvider';
+import { fetchSiteSettings, settingValue } from '@/lib/site';
 import Footer from '@/components/layout/Footer';
 import {
   User,
@@ -47,6 +49,15 @@ interface AuthSession {
 }
 
 function AccountPageContent() {
+  const siteName = useSiteName();
+  const [shopAddress, setShopAddress] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    fetchSiteSettings().then((s) => {
+      if (!cancelled) setShopAddress(settingValue(s, 'address', 'contact_address', 'shop_address'));
+    });
+    return () => { cancelled = true; };
+  }, []);
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
@@ -321,13 +332,6 @@ function AccountPageContent() {
     } catch (err) {
       console.error('Logout error:', err);
     }
-  };
-
-  // Preset demo account filler
-  const fillDemo = (id: string, pass: string) => {
-    setLoginIdentifier(id);
-    setLoginPassword(pass);
-    setLoginError('');
   };
 
   return (
@@ -1245,89 +1249,6 @@ function AccountPageContent() {
                       </button>
                     </form>
 
-                    {/* Quick Demo Logins Chips */}
-                    <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
-                          One-Click Demo Credentials
-                        </span>
-                        <span className="text-[10px] text-slate-400">Click to autofill</span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => fillDemo('admin@corenix.com', 'admin123')}
-                          className="p-2.5 rounded-md text-left bg-slate-50 hover:bg-green-50 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 transition-colors group"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-slate-900 dark:text-white group-hover:text-green-700 dark:group-hover:text-green-400">
-                              Super Admin
-                            </span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 font-bold">
-                              /admin
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                            admin@corenix.com
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => fillDemo('customer@gmail.com', 'customer123')}
-                          className="p-2.5 rounded-md text-left bg-slate-50 hover:bg-emerald-50 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 transition-colors group"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-slate-900 dark:text-white group-hover:text-green-700 dark:group-hover:text-green-400">
-                              Retail Customer
-                            </span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold">
-                              Store (/)
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                            customer@gmail.com
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => fillDemo('shop1@corenix.com', 'admin123')}
-                          className="p-2.5 rounded-md text-left bg-slate-50 hover:bg-green-50 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 transition-colors group"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-slate-900 dark:text-white group-hover:text-green-700 dark:group-hover:text-green-400">
-                              Shop 1 Manager
-                            </span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 font-bold">
-                              /admin
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                            shop1@corenix.com
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => fillDemo('operator@corenix.com', 'operator123')}
-                          className="p-2.5 rounded-md text-left bg-slate-50 hover:bg-green-50 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 transition-colors group"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-slate-900 dark:text-white group-hover:text-green-700 dark:group-hover:text-green-400">
-                              Data Operator
-                            </span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 font-bold">
-                              /admin
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
-                            operator@corenix.com
-                          </span>
-                        </button>
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -1550,11 +1471,13 @@ function AccountPageContent() {
               <div className="flex items-start justify-between border-b pb-4 border-slate-200 dark:border-slate-800">
                 <div>
                   <div className="text-xl font-black text-green-700 dark:text-green-400 flex items-center gap-1.5">
-                    <span>CORENIX NEXT-GEN TECH</span>
+                    <span>{siteName}</span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Multiplan Center Level 4, Elephant Road, Dhaka-1205
-                  </p>
+                  {shopAddress && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      {shopAddress}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Thank you for shopping with us.
                   </p>

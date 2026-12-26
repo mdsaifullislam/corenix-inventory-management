@@ -658,7 +658,7 @@ export async function getAutocompleteSuggestions(
       slug: `/${p.slug}`,
       image:
         p.primary_image ||
-        'https://images.unsplash.com/photo-1587202372775-e229f172b9d7?auto=format&fit=crop&w=150&q=80',
+        '/logo-icon.png',
       price: selling,
       discount_price: eff < selling ? eff : undefined,
       sku: p.sku,
