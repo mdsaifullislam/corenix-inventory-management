@@ -910,6 +910,7 @@ const productSlugs: string[] = [
   "oneplus-pad-go-2",
   "oneplus-pad-lite",
   "onikuma-g32-wired-keyboard",
+  "onikuma-gt812-2-4g-tri-mode-headset",
   "onten-otn-5311t-converter",
   "onten-otn-uca321-enclosure",
   "onten-otn-uca322-enclosure",
