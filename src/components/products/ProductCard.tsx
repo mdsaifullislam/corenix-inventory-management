@@ -278,14 +278,13 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
               product page, navbar and compare tray. Out of stock:
               one full-width Out of Stock button instead of both. */}
           {isOutOfStock ? (
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              className="mt-3 flex min-h-10 w-full cursor-not-allowed items-center justify-center rounded-lg bg-slate-200 px-2 py-2 text-[13px] font-bold leading-tight text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+            <Link
+              href={`/${product.slug}`}
+              aria-label={`Out of stock — view ${product.name}`}
+              className="mt-3 flex min-h-10 w-full cursor-pointer items-center justify-center rounded-lg bg-slate-200 px-2 py-2 text-[13px] font-bold leading-tight text-slate-500 no-underline transition-colors hover:bg-slate-300 hover:text-slate-700 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
             >
               Out of Stock
-            </button>
+            </Link>
           ) : (
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button
