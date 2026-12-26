@@ -33,7 +33,9 @@ import {
   Zap,
   MapPin,
   CheckCircle,
-  Truck,
+  Wrench,
+  MessageSquareWarning,
+  CreditCard,
   Keyboard,
   Mouse,
 } from 'lucide-react';
@@ -122,24 +124,30 @@ export default async function HomePage() {
 
         <AnnouncementMarquee messages={marqueeMessages} />
 
-        {/* TRUST BADGES STRIP */}
+        {/* SERVICE BUTTONS */}
         <div className="bg-white dark:bg-navy-900 border-b border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
-            <div className="flex items-center gap-2">
-              <CheckCircle className="w-4 h-4 text-brand-600 dark:text-brand-400 flex-shrink-0" />
-              <span className="font-semibold">100% Genuine Official Warranty</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-brand-600 dark:text-brand-400 flex-shrink-0" />
-              <span className="font-semibold">Live Stock at Shop 1 &amp; Shop 2</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-brand-600 dark:text-brand-400 flex-shrink-0" />
-              <span className="font-semibold">Dedicated In-House RMA Hub</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">DLSS 4 &amp; RTX 50 Series Available</span>
-            </div>
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 grid grid-cols-3 gap-2 sm:gap-3">
+            <Link
+              href="/rma"
+              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-2.5 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+            >
+              <Wrench className="w-4 h-4 flex-shrink-0" />
+              <span className="whitespace-nowrap">RMA Service</span>
+            </Link>
+            <Link
+              href="/complaint"
+              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-2.5 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+            >
+              <MessageSquareWarning className="w-4 h-4 flex-shrink-0" />
+              <span className="whitespace-nowrap">Complain</span>
+            </Link>
+            <Link
+              href="/emi-calculator"
+              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-2.5 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+            >
+              <CreditCard className="w-4 h-4 flex-shrink-0" />
+              <span className="whitespace-nowrap">EMI</span>
+            </Link>
           </div>
         </div>
 
