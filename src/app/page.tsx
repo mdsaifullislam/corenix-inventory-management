@@ -217,7 +217,7 @@ export default async function HomePage() {
 
         {/* 2. TWO BANNERS SIDE BY SIDE (BEFORE GAMING LAPTOP) */}
         <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:gap-6">
             <Link
               href={beforeLaptopBanners[0]?.link_url || '/graphics-card'}
               className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
@@ -227,8 +227,8 @@ export default async function HomePage() {
                 alt={beforeLaptopBanners[0]?.title || 'Hardware Banner'}
                 width={1200}
                 height={400}
-                sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover"
+                sizes="(max-width: 768px) 50vw, 640px"
+                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
               />
             </Link>
 
@@ -241,8 +241,8 @@ export default async function HomePage() {
                 alt={beforeLaptopBanners[1]?.title || 'Components Banner'}
                 width={1200}
                 height={400}
-                sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover"
+                sizes="(max-width: 768px) 50vw, 640px"
+                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
               />
             </Link>
           </div>
@@ -272,7 +272,7 @@ export default async function HomePage() {
 
         {/* 4. TWO BANNERS SIDE BY SIDE (AFTER GAMING LAPTOP) */}
         <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:gap-6">
             <Link
               href={afterLaptopBanners[0]?.link_url || '/monitors'}
               className="block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900"
@@ -282,8 +282,8 @@ export default async function HomePage() {
                 alt={afterLaptopBanners[0]?.title || 'Display Gear Banner'}
                 width={1200}
                 height={400}
-                sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover"
+                sizes="(max-width: 768px) 50vw, 640px"
+                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
               />
             </Link>
 
@@ -296,8 +296,8 @@ export default async function HomePage() {
                 alt={afterLaptopBanners[1]?.title || 'Thermal Gear & Chassis Banner'}
                 width={1200}
                 height={400}
-                sizes="(max-width: 768px) 100vw, 640px"
-                className="w-full h-full max-h-[260px] object-cover"
+                sizes="(max-width: 768px) 50vw, 640px"
+                className="w-full h-full aspect-[4/3] md:aspect-auto md:max-h-[260px] object-cover"
               />
             </Link>
           </div>
