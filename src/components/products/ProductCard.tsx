@@ -239,9 +239,9 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
                     </span>
                   </div>
                 ) : <span />}
-                {isOutOfStock ? (
-                  <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">Out of Stock</span>
-                ) : stockStatusStr.includes('in stock') ? (
+                {/* Out of stock shows once, on the button below —
+                    no repeated status text here. */}
+                {stockStatusStr.includes('in stock') && !isOutOfStock ? (
                   <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">In Stock</span>
                 ) : null}
               </div>
@@ -275,7 +275,18 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
           ) : null}
 
           {/* Buy / Add to Cart on every card. Compare stays on the
-              product page, navbar and compare tray. */}
+              product page, navbar and compare tray. Out of stock:
+              one full-width Out of Stock button instead of both. */}
+          {isOutOfStock ? (
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              className="mt-3 flex min-h-10 w-full cursor-not-allowed items-center justify-center rounded-lg bg-slate-200 px-2 py-2 text-[13px] font-bold leading-tight text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+            >
+              Out of Stock
+            </button>
+          ) : (
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -305,6 +316,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
               <span>{added ? 'Added' : 'Add to Cart'}</span>
             </button>
           </div>
+          )}
         </div>
       </div>
     </article>
