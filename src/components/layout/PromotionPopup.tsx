@@ -50,14 +50,16 @@ export default function PromotionPopup({ bannerId, imageUrl, href = '#', alt = '
   const image = (
     // No priority: the popup mounts after the hero, and a preload here would
     // compete with the hero LCP image. Eager is enough once it is open.
+    // fill + object-cover: the image covers the whole modal edge to edge.
+    // object-contain letterboxed it inside the white box, which showed as
+    // white bars on the sides whenever the image ratio was not the box ratio.
     <OptimizedImage
       src={imageUrl}
       alt={alt}
-      width={1600}
-      height={900}
+      fill
       loading="eager"
       sizes="(max-width: 896px) calc(100vw - 2rem), 896px"
-      className="block max-h-[78vh] w-full rounded-lg object-contain"
+      className="object-cover object-center"
     />
   );
 
@@ -71,23 +73,26 @@ export default function PromotionPopup({ bannerId, imageUrl, href = '#', alt = '
         if (event.target === event.currentTarget) closePopup();
       }}
     >
-      <div className="relative w-full max-w-4xl animate-fadeIn">
+      {/* Fixed 16:9 modal, width also capped by viewport height so the
+          whole popup always fits on screen. No white box behind the image:
+          the dark background only shows while the image is loading. */}
+      <div className="relative aspect-video w-[min(94vw,56rem,calc(82vh*16/9))] animate-fadeIn overflow-hidden rounded-lg bg-slate-950 shadow-2xl">
+        {href && href !== '#' ? (
+          <Link href={href} onClick={closePopup} className="absolute inset-0 block">
+            {image}
+          </Link>
+        ) : (
+          <div className="absolute inset-0">{image}</div>
+        )}
+
         <button
           type="button"
           onClick={closePopup}
-          className="absolute -right-2 -top-2 z-10 flex h-10 w-10 items-center justify-center rounded-lg bg-slate-700 text-white shadow-lg transition-colors hover:bg-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-lg bg-slate-800/90 text-white shadow-lg transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           aria-label="Close promotion"
         >
           <X className="h-6 w-6" />
         </button>
-
-        {href && href !== '#' ? (
-          <Link href={href} onClick={closePopup} className="block overflow-hidden rounded-lg bg-white shadow-2xl">
-            {image}
-          </Link>
-        ) : (
-          <div className="overflow-hidden rounded-lg bg-white shadow-2xl">{image}</div>
-        )}
       </div>
     </div>
   );
