@@ -387,13 +387,13 @@ export default async function HomePage() {
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Direct procurement with verifiable serial numbers and manufacturer warranties.</p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
-              {brands.map((b) => (
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 sm:gap-3.5">
+              {brands.map((b, i) => (
                 <Link
                   key={b.id}
                   href={`/brand/${b.slug}`}
                   title={b.name}
-                  className="h-24 p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500/60 transition-colors text-center group flex items-center justify-center"
+                  className={`h-16 p-2 sm:h-24 sm:p-4 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 hover:border-brand-400 dark:hover:border-brand-500/60 transition-colors text-center group items-center justify-center ${i >= 8 ? 'hidden sm:flex' : 'flex'}`}
                 >
                   <div className="w-full h-full flex items-center justify-center">
                     {b.logo ? (
@@ -402,17 +402,22 @@ export default async function HomePage() {
                         alt={`${b.name} logo`}
                         width={140}
                         height={48}
-                        sizes="140px"
-                        className="max-h-10 max-w-[130px] object-contain"
+                        sizes="(max-width: 640px) 80px, 140px"
+                        className="max-h-7 sm:max-h-10 max-w-full sm:max-w-[130px] object-contain"
                       />
                     ) : (
-                      <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
+                      <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
                         {b.name}
                       </span>
                     )}
                   </div>
                 </Link>
               ))}
+            </div>
+            <div className="mt-5 text-center">
+              <Link href="/brands" className="text-sm font-bold text-brand-700 dark:text-brand-400 hover:underline">
+                View all brands
+              </Link>
             </div>
           </div>
         </section>
