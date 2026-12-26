@@ -3,10 +3,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import OptimizedImage from '@/components/OptimizedImage';
-import {
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
 
 export interface Banner {
   id: number;
@@ -332,26 +328,6 @@ export default function HeroSlider({
             )}
           </div>
 
-          {/* Left & Right Nav Arrows */}
-          {banners.length > 1 && (
-            <>
-              <button
-                onClick={prev}
-                className="absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition-colors hover:bg-black/80 focus:outline-none sm:left-3 sm:h-9 sm:w-9"
-                aria-label="Previous slide"
-              >
-                <ChevronLeft className="w-4 sm:w-5 h-4 sm:h-5" />
-              </button>
-
-              <button
-                onClick={next}
-                className="absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white transition-colors hover:bg-black/80 focus:outline-none sm:right-3 sm:h-9 sm:w-9"
-                aria-label="Next slide"
-              >
-                <ChevronRight className="w-4 sm:w-5 h-4 sm:h-5" />
-              </button>
-            </>
-          )}
         </div>
 
         {/* ========================================================================= */}
