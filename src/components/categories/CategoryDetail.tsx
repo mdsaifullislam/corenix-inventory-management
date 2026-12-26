@@ -14,7 +14,7 @@ import { SITE_URL, absoluteUrl, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName } from '@/lib/site-settings';
 import PriceFilterForm from '@/components/categories/PriceFilterForm';
 import FilterDrawer from '@/components/categories/FilterDrawer';
-import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, SortBar, type FilterChip } from '@/components/categories/FilterUI';
+import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, FilterClearAllButton, SortBar, type FilterChip } from '@/components/categories/FilterUI';
 import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
@@ -123,10 +123,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     getCategoryAvailability(treeRootId),
     getCategorySidebar(treeRootId, category.id),
   ]);
-  const availabilityCounts = { inStock: 0, preOrder: 0, upcoming: 0 };
+  const availabilityCounts = { inStock: 0, outOfStock: 0, preOrder: 0, upcoming: 0 };
   availabilityRows.forEach((r) => {
     const st = String(r.stock_status || '').toLowerCase();
     if (st === 'in stock') availabilityCounts.inStock += Number(r.n);
+    if (st.includes('out')) availabilityCounts.outOfStock += Number(r.n);
     if (st.includes('pre') || st.includes('book')) availabilityCounts.preOrder += Number(r.n);
     if (st.includes('upcoming') || st.includes('coming')) availabilityCounts.upcoming += Number(r.n);
   });
@@ -328,7 +329,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const stockOnly = sParams.stock === '1';
   const availabilitySel = (sParams.availability || (stockOnly ? 'in-stock' : ''))
     .split(',').map((x: string) => x.trim())
-    .filter((x: string) => ['in-stock', 'pre-order', 'upcoming'].includes(x));
+    .filter((x: string) => ['in-stock', 'out-of-stock', 'pre-order', 'upcoming'].includes(x));
   const facetSelections = new Map<string, string[]>();
   facetGroups.forEach((g) => {
     const raw = sParams[g.key];
@@ -405,6 +406,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (availabilitySel.length > 0) {
     const parts: string[] = [];
     if (availabilitySel.includes('in-stock')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} = 'In Stock')`);
+    if (availabilitySel.includes('out-of-stock')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%out%')`);
     if (availabilitySel.includes('pre-order')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%pre%' OR ${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%book%')`);
     if (availabilitySel.includes('upcoming')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%upcoming%' OR ${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%coming%')`);
     if (parts.length) conditions.push(`(${parts.join(' OR ')})`);
@@ -495,7 +497,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     activeChips.push({ label, href: buildHref({ min: null, max: null }) });
   }
   availabilitySel.forEach((key) => {
-    const label = key === 'in-stock' ? 'In Stock' : key === 'pre-order' ? 'Pre Order' : 'Up Coming';
+    const label = key === 'in-stock' ? 'In Stock' : key === 'out-of-stock' ? 'Out of Stock' : key === 'pre-order' ? 'Pre-Order' : 'Up Coming';
     activeChips.push({ label, href: toggleAvailabilityHref(key) });
   });
   facetSelections.forEach((selected, key) => {
@@ -620,7 +622,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           {/* Filters Sidebar — column on desktop, drawer on mobile */}
           <FilterDrawer activeCount={activeChips.length} clearHref={hasActiveFilters ? `/${category.slug}` : null}>
             <FilterCard>
-              <FilterHeader clearHref={hasActiveFilters ? `/${category.slug}` : null} />
+              <FilterHeader clearHref={`/${category.slug}`} />
 
               {/* Brand page notice — this page IS one brand inside the parent category */}
               {forcedBrandSlug && parentCategory && (
@@ -638,49 +640,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                 </div>
               )}
 
-              {/* Brands Filter — multi-select */}
-              {availableBrands.length > 0 && !forcedBrandSlug && (
-                <FilterGroup title="Brand" selectedCount={selectedBrands.length} scroll>
-                  {availableBrands.map((b) => (
-                    <FilterOption
-                      key={b.id}
-                      href={toggleBrandHref(b.slug)}
-                      label={b.name}
-                      count={b.product_count}
-                      active={selectedBrands.includes(b.slug)}
-                    />
-                  ))}
-                </FilterGroup>
-              )}
-
-              {/* Price Range Filter */}
-              {priceMax > 0 && (
-                <FilterGroup title="Price Range" selectedCount={minParam !== null || maxParam !== null ? 1 : 0}>
-                  <PriceFilterForm
-                    slug={category.slug}
-                    hiddenFields={[
-                      ...(brandFilter && !forcedBrandSlug ? [{ name: 'brand', value: brandFilter }] : []),
-                      ...(sortBy !== 'featured' ? [{ name: 'sort', value: sortBy }] : []),
-                      ...(availabilitySel.length ? [{ name: 'availability', value: availabilitySel.join(',') }] : []),
-                      ...facetGroups.flatMap((g) => {
-                        const sel = facetSelections.get(g.key);
-                        return sel ? [{ name: g.key, value: sel.join(',') }] : [];
-                      }),
-                    ]}
-                    minPlaceholder={String(Math.floor(priceMin))}
-                    maxPlaceholder={String(Math.ceil(priceMax))}
-                    minValue={minParam !== null ? String(minParam) : ''}
-                    maxValue={maxParam !== null ? String(maxParam) : ''}
-                    rangeLabel={`Range in this category: ৳${Math.floor(priceMin).toLocaleString()} – ৳${Math.ceil(priceMax).toLocaleString()}`}
-                  />
-                </FilterGroup>
-              )}
-
               {/* Availability Filter */}
-              <FilterGroup title="Availability" selectedCount={availabilitySel.length}>
+              <FilterGroup title="Availability" selectedCount={availabilitySel.length} alwaysOpen>
                 {[
                   { key: 'in-stock', label: 'In Stock', count: availabilityCounts.inStock },
-                  { key: 'pre-order', label: 'Pre Order', count: availabilityCounts.preOrder },
+                  { key: 'out-of-stock', label: 'Out of Stock', count: availabilityCounts.outOfStock },
+                  { key: 'pre-order', label: 'Pre-Order', count: availabilityCounts.preOrder },
                   { key: 'upcoming', label: 'Up Coming', count: availabilityCounts.upcoming },
                 ].filter((o) => o.count > 0 || availabilitySel.includes(o.key)).map((o) => (
                   <FilterOption
@@ -692,6 +657,43 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                   />
                 ))}
               </FilterGroup>
+
+              {/* Price Range Filter */}
+              {priceMax > 0 && (
+                <FilterGroup title="Price Range" selectedCount={minParam !== null || maxParam !== null ? 1 : 0} alwaysOpen>
+                  <PriceFilterForm
+                    slug={category.slug}
+                    hiddenFields={[
+                      ...(brandFilter && !forcedBrandSlug ? [{ name: 'brand', value: brandFilter }] : []),
+                      ...(sortBy !== 'featured' ? [{ name: 'sort', value: sortBy }] : []),
+                      ...(availabilitySel.length ? [{ name: 'availability', value: availabilitySel.join(',') }] : []),
+                      ...facetGroups.flatMap((g) => {
+                        const sel = facetSelections.get(g.key);
+                        return sel ? [{ name: g.key, value: sel.join(',') }] : [];
+                      }),
+                    ]}
+                    boundsMin={priceMin}
+                    boundsMax={priceMax}
+                    minValue={minParam !== null ? String(minParam) : ''}
+                    maxValue={maxParam !== null ? String(maxParam) : ''}
+                  />
+                </FilterGroup>
+              )}
+
+              {/* Brands Filter — multi-select */}
+              {availableBrands.length > 0 && !forcedBrandSlug && (
+                <FilterGroup title="Brands" selectedCount={selectedBrands.length} scroll>
+                  {availableBrands.map((b) => (
+                    <FilterOption
+                      key={b.id}
+                      href={toggleBrandHref(b.slug)}
+                      label={b.name}
+                      count={b.product_count}
+                      active={selectedBrands.includes(b.slug)}
+                    />
+                  ))}
+                </FilterGroup>
+              )}
 
               {/* Specification Filters — built from this category's real product specs */}
               {facetGroups.map((g) => (
@@ -712,6 +714,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                   ))}
                 </FilterGroup>
               ))}
+              <FilterClearAllButton href={`/${category.slug}`} />
             </FilterCard>
           </FilterDrawer>
 

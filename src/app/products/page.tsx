@@ -14,7 +14,9 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, EFFEC
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { getCatalogueSidebar } from '@/lib/storefront-data';
 import FilterDrawer from '@/components/categories/FilterDrawer';
-import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, SortBar, type FilterChip } from '@/components/categories/FilterUI';
+import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, FilterClearAllButton, SortBar, type FilterChip } from '@/components/categories/FilterUI';
+import PriceFilterForm from '@/components/categories/PriceFilterForm';
+import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -46,6 +48,10 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
   const brandFilter = sParams.brand;
   const sortBy = sParams.sort || 'featured';
   const searchQuery = (sParams.q || '').trim();
+  const minParam = Number(sParams.min) > 0 ? Number(sParams.min) : null;
+  const maxParam = Number(sParams.max) > 0 ? Number(sParams.max) : null;
+  const availabilitySel = (sParams.availability || '').split(',').map((x) => x.trim())
+    .filter((x) => ['in-stock', 'out-of-stock', 'pre-order', 'upcoming'].includes(x));
   const PAGE_SIZE = 18;
   const pageParam = Math.max(1, Number(sParams.page) || 1);
 
@@ -74,6 +80,17 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
   if (brandFilter) {
     conditions.push('b.slug = ?');
     params.push(brandFilter);
+  }
+
+  if (minParam !== null) { conditions.push(`${EFFECTIVE_PRICE_SQL} >= ?`); params.push(minParam); }
+  if (maxParam !== null) { conditions.push(`${EFFECTIVE_PRICE_SQL} <= ?`); params.push(maxParam); }
+  if (availabilitySel.length > 0) {
+    const parts: string[] = [];
+    if (availabilitySel.includes('in-stock')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} = 'In Stock')`);
+    if (availabilitySel.includes('out-of-stock')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%out%')`);
+    if (availabilitySel.includes('pre-order')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%pre%' OR ${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%book%')`);
+    if (availabilitySel.includes('upcoming')) parts.push(`(${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%upcoming%' OR ${EFFECTIVE_STOCK_STATUS_SQL} ILIKE '%coming%')`);
+    if (parts.length) conditions.push(`(${parts.join(' OR ')})`);
   }
 
   let orderBy = 'p.is_featured DESC, p.created_at DESC';
@@ -105,13 +122,14 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
   // Count only joins brands/categories when a filter references them
   // (FKs guarantee the joins never drop product rows otherwise).
   const countJoins = [
-    searchQuery || brandFilter ? 'JOIN brands b ON p.brand_id = b.id' : '',
+    'JOIN brands b ON p.brand_id = b.id',
     searchQuery ? 'JOIN categories c ON p.category_id = c.id' : '',
+    LIVE_SPECIAL_JOIN,
   ].filter(Boolean).join('\n       ');
   // One parallel round: count + requested product page + sidebar
   // (sidebar is data-cached 120s in storefront-data, not 2 fresh
   // queries per click).
-  const [countRows, sidebar, requestedProducts] = await Promise.all([
+  const [countRows, sidebar, requestedProducts, boundsRows] = await Promise.all([
     query<any[]>(
       `SELECT COUNT(*) as total
        FROM products p
@@ -121,7 +139,15 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
     ),
     getCatalogueSidebar(),
     fetchProducts(pageParam),
+    query<any[]>(
+      `SELECT MIN(${EFFECTIVE_PRICE_SQL}) as lo, MAX(${EFFECTIVE_PRICE_SQL}) as hi
+       FROM products p JOIN brands b ON p.brand_id = b.id
+       ${LIVE_SPECIAL_JOIN}
+       WHERE p.status = 'published' AND ${EFFECTIVE_PRICE_SQL} > 0`
+    ),
   ]);
+  const priceMin = boundsRows[0]?.lo ? Number(boundsRows[0].lo) : 0;
+  const priceMax = boundsRows[0]?.hi ? Number(boundsRows[0].hi) : 0;
   const categories = sidebar.categories as Category[];
   const brands = sidebar.brands as Brand[];
   const totalProducts = Number(countRows[0]?.total || 0);
@@ -138,6 +164,9 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
       brand: brandFilter || undefined,
       sort: sortBy !== 'featured' ? sortBy : undefined,
       q: searchQuery || undefined,
+      min: minParam !== null ? String(minParam) : undefined,
+      max: maxParam !== null ? String(maxParam) : undefined,
+      availability: availabilitySel.length ? availabilitySel.join(',') : undefined,
       ...overrides,
     };
     const qs = new URLSearchParams();
@@ -156,6 +185,16 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
     activeChips.push({ label: b ? b.name : brandFilter, href: buildHref({ brand: null, page: null }) });
   }
   if (searchQuery) activeChips.push({ label: `"${searchQuery}"`, href: buildHref({ q: null, page: null }) });
+  if (minParam !== null || maxParam !== null) {
+    const label = minParam !== null && maxParam !== null ? `৳${minParam.toLocaleString()} – ৳${maxParam.toLocaleString()}`
+      : minParam !== null ? `From ৳${minParam.toLocaleString()}` : `Up to ৳${(maxParam as number).toLocaleString()}`;
+    activeChips.push({ label, href: buildHref({ min: null, max: null, page: null }) });
+  }
+  availabilitySel.forEach((key) => {
+    const label = key === 'in-stock' ? 'In Stock' : key === 'out-of-stock' ? 'Out of Stock' : key === 'pre-order' ? 'Pre-Order' : 'Up Coming';
+    const next = availabilitySel.filter((x) => x !== key);
+    activeChips.push({ label, href: buildHref({ availability: next.length ? next.join(',') : null, page: null }) });
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
@@ -178,7 +217,45 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
           <FilterDrawer activeCount={activeChips.length} clearHref={activeChips.length ? '/products' : null}>
             <FilterCard>
-              <FilterHeader clearHref={activeChips.length ? '/products' : null} />
+              <FilterHeader clearHref="/products" />
+              <FilterGroup title="Availability" selectedCount={availabilitySel.length} alwaysOpen>
+                {[
+                  { key: 'in-stock', label: 'In Stock' },
+                  { key: 'out-of-stock', label: 'Out of Stock' },
+                  { key: 'pre-order', label: 'Pre-Order' },
+                  { key: 'upcoming', label: 'Up Coming' },
+                ].map((o) => {
+                  const next = availabilitySel.includes(o.key)
+                    ? availabilitySel.filter((x) => x !== o.key)
+                    : [...availabilitySel, o.key];
+                  return (
+                    <FilterOption
+                      key={o.key}
+                      href={buildHref({ availability: next.length ? next.join(',') : null, page: null })}
+                      label={o.label}
+                      active={availabilitySel.includes(o.key)}
+                    />
+                  );
+                })}
+              </FilterGroup>
+              {priceMax > 0 && (
+                <FilterGroup title="Price Range" selectedCount={minParam !== null || maxParam !== null ? 1 : 0} alwaysOpen>
+                  <PriceFilterForm
+                    actionPath="/products"
+                    hiddenFields={[
+                      ...(categoryFilter ? [{ name: 'category', value: categoryFilter }] : []),
+                      ...(brandFilter ? [{ name: 'brand', value: brandFilter }] : []),
+                      ...(sortBy !== 'featured' ? [{ name: 'sort', value: sortBy }] : []),
+                      ...(searchQuery ? [{ name: 'q', value: searchQuery }] : []),
+                      ...(availabilitySel.length ? [{ name: 'availability', value: availabilitySel.join(',') }] : []),
+                    ]}
+                    boundsMin={priceMin}
+                    boundsMax={priceMax}
+                    minValue={minParam !== null ? String(minParam) : ''}
+                    maxValue={maxParam !== null ? String(maxParam) : ''}
+                  />
+                </FilterGroup>
+              )}
               <FilterGroup title="Categories" selectedCount={categoryFilter ? 1 : 0} scroll>
                 {categories.map((c) => (
                   <FilterOption
@@ -199,6 +276,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                   />
                 ))}
               </FilterGroup>
+              <FilterClearAllButton href="/products" />
             </FilterCard>
           </FilterDrawer>
 
@@ -214,6 +292,9 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
                 {categoryFilter && <input type="hidden" name="category" value={categoryFilter} />}
                 {brandFilter && <input type="hidden" name="brand" value={brandFilter} />}
                 {sortBy !== 'featured' && <input type="hidden" name="sort" value={sortBy} />}
+                {minParam !== null && <input type="hidden" name="min" value={minParam} />}
+                {maxParam !== null && <input type="hidden" name="max" value={maxParam} />}
+                {availabilitySel.length > 0 && <input type="hidden" name="availability" value={availabilitySel.join(',')} />}
                 <input
                   type="text"
                   name="q"

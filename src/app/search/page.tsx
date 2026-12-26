@@ -5,7 +5,11 @@ import Footer from '@/components/layout/Footer';
 import ProductCard from '@/components/products/ProductCard';
 import { searchProducts } from '@/lib/search';
 import FilterDrawer from '@/components/categories/FilterDrawer';
-import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, SortBar, type FilterChip } from '@/components/categories/FilterUI';
+import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, FilterClearAllButton, SortBar, type FilterChip } from '@/components/categories/FilterUI';
+import PriceFilterForm from '@/components/categories/PriceFilterForm';
+import { query } from '@/lib/db';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
+import { ensureOfferTables } from '@/lib/offer-sections';
 import type { Metadata } from 'next';
 
 interface Props {
@@ -47,6 +51,15 @@ export default async function SearchPage({ searchParams }: Props) {
     debug,
   });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  await Promise.all([ensureSpecialPriceTable(), ensureOfferTables()]).catch(() => {});
+  const boundsRows = await query<any[]>(
+    `SELECT MIN(${EFFECTIVE_PRICE_SQL}) as lo, MAX(${EFFECTIVE_PRICE_SQL}) as hi
+     FROM products p JOIN brands b ON p.brand_id = b.id
+     ${LIVE_SPECIAL_JOIN}
+     WHERE p.status = 'published' AND ${EFFECTIVE_PRICE_SQL} > 0`
+  ).catch(() => []);
+  const priceMin = boundsRows[0]?.lo ? Number(boundsRows[0].lo) : 0;
+  const priceMax = boundsRows[0]?.hi ? Number(boundsRows[0].hi) : 0;
 
   const buildHref = (overrides: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
@@ -132,7 +145,34 @@ export default async function SearchPage({ searchParams }: Props) {
           {/* Facets Sidebar — column on desktop, drawer on mobile */}
           <FilterDrawer activeCount={activeChips.length} clearHref={activeChips.length ? clearHref : null}>
             <FilterCard>
-              <FilterHeader clearHref={activeChips.length ? clearHref : null} />
+              <FilterHeader clearHref={clearHref} />
+
+              <FilterGroup title="Availability" selectedCount={inStock ? 1 : 0} alwaysOpen>
+                <FilterOption
+                  href={buildHref({ stock: inStock ? undefined : '1', page: undefined })}
+                  label="In Stock"
+                  active={inStock}
+                />
+              </FilterGroup>
+
+              {priceMax > 0 && (
+                <FilterGroup title="Price Range" selectedCount={minPrice || maxPrice ? 1 : 0} alwaysOpen>
+                  <PriceFilterForm
+                    actionPath="/search"
+                    hiddenFields={[
+                      ...(q ? [{ name: 'q', value: q }] : []),
+                      ...(category ? [{ name: 'category', value: category }] : []),
+                      ...(brand ? [{ name: 'brand', value: brand }] : []),
+                      ...(sortBy !== 'relevance' ? [{ name: 'sort', value: sortBy }] : []),
+                      ...(inStock ? [{ name: 'stock', value: '1' }] : []),
+                    ]}
+                    boundsMin={priceMin}
+                    boundsMax={priceMax}
+                    minValue={sParams.min || ''}
+                    maxValue={sParams.max || ''}
+                  />
+                </FilterGroup>
+              )}
 
               {facets.categories.length > 0 && (
                 <FilterGroup title="Categories" selectedCount={category ? 1 : 0} scroll={facets.categories.length > 8}>
@@ -162,35 +202,7 @@ export default async function SearchPage({ searchParams }: Props) {
                 </FilterGroup>
               )}
 
-              <FilterGroup title="Price (৳)" selectedCount={minPrice || maxPrice || inStock ? 1 : 0}>
-                <form method="get" action="/search" className="space-y-2.5">
-                  <input type="hidden" name="q" value={q} />
-                  {category && <input type="hidden" name="category" value={category} />}
-                  {brand && <input type="hidden" name="brand" value={brand} />}
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 min-w-0">
-                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Min (৳)</span>
-                      <input name="min" type="number" min="0" placeholder="Min" defaultValue={sParams.min || ''}
-                        className="w-full min-w-0 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-2 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/20" />
-                    </label>
-                    <span className="text-slate-400 text-xs mt-5">–</span>
-                    <label className="flex-1 min-w-0">
-                      <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Max (৳)</span>
-                      <input name="max" type="number" min="0" placeholder="Max" defaultValue={sParams.max || ''}
-                        className="w-full min-w-0 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-2 text-[13px] tabular-nums text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/20" />
-                    </label>
-                  </div>
-                  <label className="flex items-center gap-2.5 px-1.5 py-[7px] -mx-1.5 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer text-[13px] text-slate-600 dark:text-slate-300">
-                    <input type="checkbox" name="stock" value="1" defaultChecked={inStock}
-                      className="w-4 h-4 rounded-[4px] accent-[#047857]" />
-                    In stock only
-                  </label>
-                  <button type="submit"
-                    className="w-full py-2 rounded-md bg-[#047857] hover:bg-[#065F46] dark:bg-[#34D399] dark:hover:bg-[#6EE7B7] text-white dark:text-navy-950 text-[13px] font-bold transition-colors">
-                    Apply
-                  </button>
-                </form>
-              </FilterGroup>
+              <FilterClearAllButton href={clearHref} />
             </FilterCard>
           </FilterDrawer>
 

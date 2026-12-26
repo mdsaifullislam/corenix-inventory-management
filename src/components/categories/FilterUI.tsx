@@ -1,16 +1,17 @@
 import React from 'react';
 import Link from 'next/link';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Check, ChevronRight, X } from 'lucide-react';
 
 /**
- * Shared storefront filter styling — one clean look for category, shop and
- * search sidebars: plain white card, hairline dividers, real checkboxes,
- * green only on the tick / active label / clear link. No filled rows.
+ * Shared storefront filter styling — Techland-style layout in the store's
+ * own green: Filters + Clear All header, Availability and Price Range open
+ * at the top, Brands/spec groups collapsed with a > chevron, and a full
+ * Clear All button at the bottom. One look for category, shop and search.
  */
 
 export function FilterCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+    <div className="rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
       {children}
     </div>
   );
@@ -18,15 +19,15 @@ export function FilterCard({ children }: { children: React.ReactNode }) {
 
 export function FilterHeader({ clearHref }: { clearHref?: string | null }) {
   return (
-    <div className="flex items-center justify-between px-4 py-3">
-      <span className="text-sm font-bold text-slate-900 dark:text-white">Filters</span>
+    <div className="flex items-center justify-between px-5 py-4">
+      <span className="text-base font-bold text-slate-900 dark:text-white">Filters</span>
       {clearHref && (
         <Link
           href={clearHref}
           scroll={false}
-          className="text-xs font-semibold text-[#047857] dark:text-[#34D399] hover:underline"
+          className="text-[13px] font-medium text-[#047857] dark:text-[#34D399] hover:underline"
         >
-          Clear all
+          Clear All
         </Link>
       )}
     </div>
@@ -37,31 +38,63 @@ export function FilterHeader({ clearHref }: { clearHref?: string | null }) {
 export function FilterGroup({
   title,
   selectedCount = 0,
-  defaultOpen = true,
+  defaultOpen = false,
   scroll = false,
+  /** Availability / Price Range sit open with no chevron, like the reference. */
+  alwaysOpen = false,
   children,
 }: {
   title: string;
   selectedCount?: number;
   defaultOpen?: boolean;
   scroll?: boolean;
+  alwaysOpen?: boolean;
   children: React.ReactNode;
 }) {
-  return (
-    <details open={defaultOpen} className="group px-4 py-3">
-      <summary className="flex items-center justify-between cursor-pointer list-none [&::-webkit-details-marker]:hidden select-none">
-        <span className="text-[13px] font-bold text-slate-900 dark:text-white">
-          {title}
-          {selectedCount > 0 && (
-            <span className="ml-1.5 text-[11px] font-semibold text-[#047857] dark:text-[#34D399]">
-              {selectedCount} selected
-            </span>
-          )}
+  const heading = (
+    <span className="text-[15px] font-bold text-slate-900 dark:text-white">
+      {title}
+      {selectedCount > 0 && (
+        <span className="ml-1.5 text-[11px] font-semibold text-[#047857] dark:text-[#34D399]">
+          {selectedCount} selected
         </span>
-        <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" />
+      )}
+    </span>
+  );
+  const body = (
+    <div className={`mt-3 ${scroll ? 'max-h-64 overflow-y-auto pr-1 -mr-1' : ''}`}>{children}</div>
+  );
+  if (alwaysOpen) {
+    return (
+      <div className="px-5 py-4">
+        {heading}
+        {body}
+      </div>
+    );
+  }
+  return (
+    <details open={defaultOpen || selectedCount > 0} className="group px-5 py-4">
+      <summary className="flex items-center justify-between cursor-pointer list-none [&::-webkit-details-marker]:hidden select-none">
+        {heading}
+        <ChevronRight className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-90" />
       </summary>
-      <div className={`mt-2 ${scroll ? 'max-h-64 overflow-y-auto pr-1 -mr-1' : ''}`}>{children}</div>
+      {body}
     </details>
+  );
+}
+
+/** Full-width Clear All button at the bottom of the filter card. */
+export function FilterClearAllButton({ href }: { href: string }) {
+  return (
+    <div className="px-5 py-4">
+      <Link
+        href={href}
+        scroll={false}
+        className="block w-full py-3 rounded-md bg-[#047857] hover:bg-[#065F46] dark:bg-[#34D399] dark:hover:bg-[#6EE7B7] text-white dark:text-navy-950 text-sm font-bold text-center transition-colors"
+      >
+        Clear All
+      </Link>
+    </div>
   );
 }
 
@@ -82,10 +115,10 @@ export function FilterOption({
       href={href}
       scroll={false}
       aria-pressed={active}
-      className="flex items-center gap-2.5 px-1.5 py-[7px] -mx-1.5 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+      className="flex items-center gap-2.5 py-[6px] rounded-md transition-colors"
     >
       <span
-        className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
+        className={`w-[18px] h-[18px] rounded-[3px] border flex items-center justify-center shrink-0 transition-colors ${
           active
             ? 'bg-[#047857] border-[#047857] dark:bg-[#34D399] dark:border-[#34D399]'
             : 'bg-white dark:bg-transparent border-slate-300 dark:border-slate-600'
@@ -94,7 +127,7 @@ export function FilterOption({
         {active && <Check className="w-3 h-3 text-white dark:text-navy-950" strokeWidth={3.5} />}
       </span>
       <span
-        className={`flex-1 min-w-0 truncate text-[13px] leading-snug ${
+        className={`flex-1 min-w-0 truncate text-sm leading-snug ${
           active
             ? 'font-semibold text-slate-900 dark:text-white'
             : 'text-slate-600 dark:text-slate-300'
@@ -102,9 +135,8 @@ export function FilterOption({
       >
         {label}
       </span>
-      {count !== undefined && (
-        <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">{count}</span>
-      )}
+      {/* Reference style shows no counts; keep the prop for callers. */}
+      {count !== undefined && <span className="sr-only">{count} products</span>}
     </Link>
   );
 }
