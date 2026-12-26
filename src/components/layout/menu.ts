@@ -136,6 +136,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
       { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart, keywords: 'order invoice customer sale online pos receipt print edit' },
       { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket, keywords: 'abandoned cart guest checkout not bought' },
       { label: 'Product Views', href: '/admin/product-views', icon: Eye, keywords: 'views visited traffic popular seen' },
+      { label: 'Visitors', href: '/admin/visitors', icon: Users, keywords: 'visitors traffic analytics page views people visited unique session' },
       { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt, keywords: 'pos counter sale invoice receipt customer serial checkout edit' },
       { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning, keywords: 'complaint customer issue' },
       { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench, keywords: 'rma warranty service repair received return' },

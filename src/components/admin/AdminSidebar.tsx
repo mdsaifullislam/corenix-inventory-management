@@ -68,6 +68,7 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Branches & Locations', href: '/admin/branches', icon: Building2 },
   { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart },
   { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket, indent: true },
+  { label: 'Visitors', href: '/admin/visitors', icon: Users, indent: true },
   { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning },
   { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt },
   { label: 'Purchases & Procurement', href: '/admin/purchases', icon: Truck, purchaseAccess: true },

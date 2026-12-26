@@ -13,6 +13,7 @@ import {
 import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
 import { getAbandonedCartSummary } from '@/lib/cart-tracking';
 import { getTopViewedProducts } from '@/lib/product-views';
+import { getVisitorSummary } from '@/lib/visitor-analytics';
 import { ABANDONED_AFTER_MINUTES } from '@/lib/cart-tracking-shared';
 import { formatTaka } from '@/lib/pricing';
 import {
@@ -47,6 +48,7 @@ export default async function AdminDashboardPage() {
   // extra sequential round trips after everything else.
   const cartSummaryPromise = getAbandonedCartSummary().catch(() => null);
   const topViewedPromise = getTopViewedProducts(7, 5).catch(() => []);
+  const visitorSummaryPromise = getVisitorSummary().catch(() => null);
   const currentUser = await getCurrentUser();
   const isSuper = isSuperAdmin(currentUser);
   const managerBranchId = !isSuper && currentUser?.branch_id ? currentUser.branch_id : null;
@@ -134,7 +136,7 @@ export default async function AdminDashboardPage() {
        ORDER BY o.created_at DESC
        LIMIT 25`;
 
-  const [salesStats, todayStats, inventoryStats, lowStockRows, rmaStats, branchBreakdown, recentOrders, promoStats, recentAuditLogs, cartSummary, topViewed] =
+  const [salesStats, todayStats, inventoryStats, lowStockRows, rmaStats, branchBreakdown, recentOrders, promoStats, recentAuditLogs, cartSummary, topViewed, visitorSummary] =
     await Promise.all([
       query<any[]>(salesSql, salesParams),
       query<any[]>(todaySalesSql, todayParams),
@@ -175,6 +177,7 @@ export default async function AdminDashboardPage() {
         : Promise.resolve([] as any[]),
       cartSummaryPromise,
       topViewedPromise,
+      visitorSummaryPromise,
     ]);
   if (inventoryStats[0]) {
     inventoryStats[0].low_stock_count = lowStockRows[0]?.low_stock_count || 0;
@@ -335,6 +338,53 @@ export default async function AdminDashboardPage() {
             No carts tracked yet. When a visitor adds a product to the cart, it appears here.
           </p>
         )}
+      </div>
+
+      {/* Visitors: storefront traffic, staff/bots excluded */}
+      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
+              Visitors
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              People who visited the storefront. Staff views and bots are not counted.
+            </p>
+          </div>
+          <Link
+            href="/admin/visitors"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <span>View visitor analytics</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+        <div className="flex items-center gap-6 flex-wrap">
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+              {(visitorSummary?.visitorsToday ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Visitors today</div>
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+              {(visitorSummary?.visitors7d ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Visitors last 7 days</div>
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+              {(visitorSummary?.pageviewsToday ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Page views today</div>
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+              {(visitorSummary?.sessionsToday ?? 0).toLocaleString()}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Sessions today</div>
+          </div>
+        </div>
       </div>
 
       {/* Top viewed products: customer product-page visits, staff excluded */}
