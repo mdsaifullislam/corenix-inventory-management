@@ -942,6 +942,360 @@ export const LAPTOP_SPEC_TEMPLATE: SpecTemplate = {
   },
 };
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 11+. ACCESSORY / GADGET / NETWORKING TEMPLATES
+// Field keys match existing DB attribute codes (hyphens normalized to
+// underscores) so saved specs fold into these inputs instead of Custom rows.
+// ─────────────────────────────────────────────────────────────────────────────
+const f = (section: string, key: string, label: string, placeholder: string, required = false): SpecField =>
+  ({ key, label, section, placeholder, ...(required ? { required } : {}) });
+
+export const HEADPHONE_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Headphone / Headset',
+  sections: [
+    { title: 'Audio', fields: [
+      f('Audio','driver_diameter','Driver Diameter','e.g. 50 mm',true),
+      f('Audio','impedance','Impedance','e.g. 32Ω ± 15%',true),
+      f('Audio','sensitivity','Sensitivity','e.g. 115.4 dB ± 3 dB'),
+      f('Audio','frequency_range','Frequency Range','e.g. 20 Hz - 20 kHz',true),
+      f('Audio','driver_magnet','Driver Magnet','e.g. Neodymium'),
+      f('Audio','noise_cancellation','Noise Cancellation','e.g. ANC / ENC / Passive'),
+    ]},
+    { title: 'Microphone', fields: [
+      f('Microphone','microphone','Microphone','e.g. Detachable gooseneck mic',true),
+      f('Microphone','microphone_size','Microphone Size','e.g. 6.0 x 5.0 mm'),
+      f('Microphone','microphone_sensitivity','Microphone Sensitivity','e.g. -42 ± 3 dB'),
+      f('Microphone','pick_up_pattern','Pick-up Pattern','e.g. Omnidirectional / Cardioid'),
+    ]},
+    { title: 'Connectivity', fields: [
+      f('Connectivity','connectivity','Connectivity','e.g. 2.4G Wireless / Bluetooth 5.4 / Wired (Tri-mode)',true),
+      f('Connectivity','bluetooth_version','Bluetooth Version','e.g. Bluetooth 5.4'),
+      f('Connectivity','wireless_range','Wireless Range','e.g. Up to 15 m'),
+      f('Connectivity','connector','Connector','e.g. USB-C / USB-A dongle / 3.5 mm'),
+      f('Connectivity','cable_length','Cable Length','e.g. 1.8 m'),
+    ]},
+    { title: 'Battery', fields: [
+      f('Battery','battery_capacity','Battery Capacity','e.g. 1000 mAh'),
+      f('Battery','battery_life','Battery Life / Playtime','e.g. 60 hours (RGB off) / 20 hours (RGB on)'),
+      f('Battery','charging_time','Charging Time','e.g. 1.5 hours'),
+    ]},
+    { title: 'Design', fields: [
+      f('Design','color','Color','e.g. Black / White / Pink'),
+      f('Design','lighting','RGB Lighting','e.g. Ring RGB'),
+      f('Design','weight','Weight','e.g. 320 g'),
+      f('Design','dimensions','Dimensions','e.g. 185 x 95 x 205 mm (package)'),
+    ]},
+  ],
+};
+
+export const KEYBOARD_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Keyboard',
+  sections: [
+    { title: 'Keyboard', fields: [
+      f('Keyboard','type','Keyboard Type','e.g. Mechanical / Membrane',true),
+      f('Keyboard','keys','Number of Keys','e.g. 104 keys / 87 keys',true),
+      f('Keyboard','switch_type','Switch Type','e.g. Hot-swappable Red switch'),
+      f('Keyboard','switch_lifecycle','Switch Lifecycle','e.g. 50 million keystrokes'),
+      f('Keyboard','keycaps','Keycaps','e.g. PBT double-shot'),
+      f('Keyboard','layout','Layout','e.g. Full size / TKL 80% / 65%'),
+    ]},
+    { title: 'Connectivity & Design', fields: [
+      f('Connectivity & Design','connectivity','Connectivity','e.g. Wired / 2.4G / Bluetooth (Tri-mode)',true),
+      f('Connectivity & Design','interface','Interface','e.g. USB-C detachable cable'),
+      f('Connectivity & Design','cable_length','Cable Length','e.g. 1.8 m'),
+      f('Connectivity & Design','lighting','RGB Lighting & Control','e.g. Per-key RGB'),
+      f('Connectivity & Design','battery_capacity','Battery Capacity','e.g. 4000 mAh'),
+      f('Connectivity & Design','material','Material','e.g. Aluminum frame'),
+      f('Connectivity & Design','color','Color','e.g. Black'),
+      f('Connectivity & Design','weight','Weight','e.g. 980 g'),
+      f('Connectivity & Design','dimensions','Dimensions','e.g. 440 x 135 x 40 mm'),
+    ]},
+  ],
+};
+
+export const MOUSE_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Mouse',
+  sections: [
+    { title: 'Sensor & Performance', fields: [
+      f('Sensor & Performance','optical_sensor','Optical Sensor','e.g. PixArt PAW3395',true),
+      f('Sensor & Performance','resolution','DPI / Resolution','e.g. Up to 26,000 DPI',true),
+      f('Sensor & Performance','polling_rate','Polling Rate','e.g. 1000 Hz / 8000 Hz'),
+      f('Sensor & Performance','tracking_method','Tracking Method','e.g. Optical'),
+      f('Sensor & Performance','acceleration','Acceleration','e.g. 50 G'),
+      f('Sensor & Performance','switch_lifecycle','Switch Lifecycle','e.g. 80 million clicks'),
+    ]},
+    { title: 'Connectivity & Design', fields: [
+      f('Connectivity & Design','connectivity','Connectivity','e.g. Wired / 2.4G / Bluetooth',true),
+      f('Connectivity & Design','number_of_keys','Number of Buttons','e.g. 6 programmable buttons'),
+      f('Connectivity & Design','cable_length','Cable Length','e.g. 1.8 m paracord'),
+      f('Connectivity & Design','battery_capacity','Battery Capacity','e.g. 500 mAh'),
+      f('Connectivity & Design','lighting','RGB Lighting','e.g. RGB logo'),
+      f('Connectivity & Design','color','Color','e.g. Black / White'),
+      f('Connectivity & Design','weight','Weight','e.g. 58 g'),
+      f('Connectivity & Design','dimensions','Dimensions','e.g. 125 x 63 x 40 mm'),
+    ]},
+  ],
+};
+
+export const SPEAKER_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Speaker',
+  sections: [
+    { title: 'Audio', fields: [
+      f('Audio','type','Speaker Type','e.g. Bluetooth portable / 2.1 home theater',true),
+      f('Audio','output_power','Output Power','e.g. 30W RMS',true),
+      f('Audio','driver_unit','Driver Unit','e.g. 2 x 2.5-inch full range + passive radiator'),
+      f('Audio','frequency_response','Frequency Response','e.g. 60 Hz - 20 kHz'),
+      f('Audio','signal_noise_ratio','Signal / Noise Ratio','e.g. ≥ 80 dB'),
+      f('Audio','subwoofer','Subwoofer','e.g. 5.25-inch wired subwoofer'),
+    ]},
+    { title: 'Connectivity & Battery', fields: [
+      f('Connectivity & Battery','connectivity','Connectivity','e.g. Bluetooth 5.3 / AUX / USB / TF card',true),
+      f('Connectivity & Battery','bluetooth_version','Bluetooth Version','e.g. Bluetooth 5.3'),
+      f('Connectivity & Battery','battery_capacity','Battery Capacity','e.g. 4000 mAh'),
+      f('Connectivity & Battery','battery_life','Battery Life','e.g. Up to 12 hours'),
+      f('Connectivity & Battery','charging_time','Charging Time','e.g. 3 hours (USB-C)'),
+      f('Connectivity & Battery','waterproof_rating','Waterproof Rating','e.g. IPX7'),
+      f('Connectivity & Battery','color','Color','e.g. Black'),
+      f('Connectivity & Battery','weight','Weight','e.g. 850 g'),
+      f('Connectivity & Battery','dimensions','Dimensions','e.g. 210 x 80 x 80 mm'),
+    ]},
+  ],
+};
+
+export const ROUTER_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Router / Networking',
+  sections: [
+    { title: 'Wireless', fields: [
+      f('Wireless','network_standard','Network Standard','e.g. Wi-Fi 6 (802.11ax) / Wi-Fi 7',true),
+      f('Wireless','data_rate','Data Rate','e.g. AX3000: 2402 Mbps (5 GHz) + 574 Mbps (2.4 GHz)',true),
+      f('Wireless','frequency','Frequency Bands','e.g. Dual band 2.4 GHz + 5 GHz'),
+      f('Wireless','antenna','Antenna','e.g. 4 x 5 dBi high-gain antennas'),
+      f('Wireless','encryption','Encryption / Security','e.g. WPA3, WPA2'),
+    ]},
+    { title: 'Ports & Hardware', fields: [
+      f('Ports & Hardware','ports','Ports','e.g. 1 x Gigabit WAN + 4 x Gigabit LAN',true),
+      f('Ports & Hardware','interface','Interface','e.g. 10/100/1000 Mbps RJ45'),
+      f('Ports & Hardware','button','Buttons','e.g. WPS, Reset, Power'),
+      f('Ports & Hardware','power_mode','Power Supply','e.g. 12V / 1A adapter'),
+      f('Ports & Hardware','color','Color','e.g. Black'),
+      f('Ports & Hardware','dimensions','Dimensions','e.g. 230 x 144 x 37 mm'),
+    ]},
+  ],
+};
+
+export const UPS_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'UPS / IPS',
+  sections: [
+    { title: 'Power', fields: [
+      f('Power','type','UPS Type','e.g. Line-interactive / Online double conversion',true),
+      f('Power','capacity','Capacity','e.g. 1200VA / 720W',true),
+      f('Power','input_voltage','Input Voltage','e.g. 220V AC (162-290V range)'),
+      f('Power','output_voltage','Output Voltage','e.g. 220V ± 10%'),
+      f('Power','backup_time','Backup Time','e.g. 15-30 minutes (typical load)'),
+    ]},
+    { title: 'Battery & Design', fields: [
+      f('Battery & Design','battery_capacity','Battery','e.g. 2 x 12V / 7Ah sealed lead-acid'),
+      f('Battery & Design','charging_time','Charging Time','e.g. 6-8 hours to 90%'),
+      f('Battery & Design','display_type','Display Type','e.g. LCD status display'),
+      f('Battery & Design','weight','Weight','e.g. 10.5 kg'),
+      f('Battery & Design','dimensions','Dimensions','e.g. 350 x 146 x 160 mm'),
+    ]},
+  ],
+};
+
+export const HDD_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Hard Disk Drive (HDD)',
+  sections: [
+    { title: 'Storage', fields: [
+      f('Storage','capacity','Capacity','e.g. 2TB / 4TB',true),
+      f('Storage','interface','Interface','e.g. SATA 6Gb/s / USB 3.2 (portable)',true),
+      f('Storage','size','Size / Form Factor','e.g. 3.5-inch / 2.5-inch portable',true),
+      f('Storage','type','Drive Type','e.g. Internal HDD / Portable HDD / Surveillance'),
+      f('Storage','rpm_class','RPM Class','e.g. 7200 RPM / 5400 RPM'),
+      f('Storage','read_write_speed','Read / Write Speed','e.g. Up to 180 MB/s'),
+      f('Storage','cache','Cache','e.g. 256 MB'),
+      f('Storage','weight','Weight','e.g. 670 g'),
+      f('Storage','dimensions','Dimensions','e.g. 147 x 101.6 x 26.1 mm'),
+    ]},
+  ],
+};
+
+export const SMARTPHONE_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Smartphone',
+  sections: [
+    { title: 'Display & Performance', fields: [
+      f('Display & Performance','size','Display Size','e.g. 6.7-inch',true),
+      f('Display & Performance','display_type','Display Type','e.g. AMOLED, 120Hz'),
+      f('Display & Performance','resolution','Resolution','e.g. 1080 x 2400 (FHD+)'),
+      f('Display & Performance','chipset','Chipset','e.g. Snapdragon 7 Gen 3',true),
+      f('Display & Performance','ram','RAM','e.g. 8GB / 12GB',true),
+      f('Display & Performance','internal_storage','Internal Storage','e.g. 256GB',true),
+    ]},
+    { title: 'Camera & Battery', fields: [
+      f('Camera & Battery','rear_camera','Rear Camera','e.g. 50MP + 8MP + 2MP'),
+      f('Camera & Battery','front_camera','Front Camera','e.g. 32MP'),
+      f('Camera & Battery','battery_capacity','Battery Capacity','e.g. 5000 mAh',true),
+      f('Camera & Battery','fast_charging','Fast Charging','e.g. 67W wired'),
+    ]},
+    { title: 'Connectivity & Body', fields: [
+      f('Connectivity & Body','network','Network','e.g. 5G / 4G LTE'),
+      f('Connectivity & Body','sim','SIM','e.g. Dual Nano-SIM'),
+      f('Connectivity & Body','operating_system','Operating System','e.g. Android 14'),
+      f('Connectivity & Body','color','Color','e.g. Midnight Black'),
+      f('Connectivity & Body','weight','Weight','e.g. 195 g'),
+      f('Connectivity & Body','dimensions','Dimensions','e.g. 161.1 x 74.9 x 7.9 mm'),
+    ]},
+  ],
+};
+
+export const TABLET_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Tablet',
+  sections: [
+    { title: 'Display & Performance', fields: [
+      f('Display & Performance','size','Display Size','e.g. 11-inch',true),
+      f('Display & Performance','display_type','Display Type','e.g. IPS LCD, 90Hz'),
+      f('Display & Performance','resolution','Resolution','e.g. 2560 x 1600'),
+      f('Display & Performance','processor','Processor','e.g. Helio G99',true),
+      f('Display & Performance','ram','RAM','e.g. 8GB',true),
+      f('Display & Performance','storage','Storage','e.g. 128GB',true),
+    ]},
+    { title: 'Camera, Battery & Body', fields: [
+      f('Camera, Battery & Body','rear_camera','Rear Camera','e.g. 13MP'),
+      f('Camera, Battery & Body','front_camera','Front Camera','e.g. 8MP'),
+      f('Camera, Battery & Body','battery_capacity','Battery Capacity','e.g. 8000 mAh'),
+      f('Camera, Battery & Body','connectivity','Connectivity','e.g. Wi-Fi / 4G LTE, Bluetooth 5.2'),
+      f('Camera, Battery & Body','operating_system','Operating System','e.g. Android 14'),
+      f('Camera, Battery & Body','color','Color','e.g. Gray'),
+      f('Camera, Battery & Body','weight','Weight','e.g. 510 g'),
+      f('Camera, Battery & Body','dimensions','Dimensions','e.g. 257.1 x 168.7 x 7.1 mm'),
+    ]},
+  ],
+};
+
+export const CHAIR_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Gaming Chair',
+  sections: [
+    { title: 'Chair', fields: [
+      f('Chair','chair_type','Chair Type','e.g. Racing gaming chair',true),
+      f('Chair','materials','Materials','e.g. PU leather, cold-cure foam, steel frame'),
+      f('Chair','adjustable_armrests','Adjustable Armrests','e.g. 4D adjustable'),
+      f('Chair','adjustable_backrest_angle_recline','Backrest Recline','e.g. 90° - 165°'),
+      f('Chair','tilt_lock','Tilt Lock','e.g. Yes, multi-angle lock'),
+      f('Chair','head_rest','Head Rest / Pillows','e.g. Memory foam head + lumbar pillow'),
+      f('Chair','max_load','Max Load','e.g. 150 kg',true),
+      f('Chair','color','Color','e.g. Black / Red'),
+      f('Chair','weight','Chair Weight','e.g. 22 kg'),
+      f('Chair','dimensions','Dimensions','e.g. 70 x 70 x 130 cm'),
+    ]},
+  ],
+};
+
+export const WEBCAM_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Webcam',
+  sections: [
+    { title: 'Camera', fields: [
+      f('Camera','video_resolution','Video Resolution','e.g. 1080p Full HD @ 30fps / 4K @ 30fps',true),
+      f('Camera','autofocus','Autofocus','e.g. Yes'),
+      f('Camera','zoom','Zoom','e.g. 4x digital zoom'),
+      f('Camera','field_of_view','Field of View','e.g. 78° diagonal'),
+      f('Camera','microphone','Built-in Microphone','e.g. Dual noise-reducing mics'),
+      f('Camera','connectivity','Connectivity','e.g. USB-A plug and play'),
+      f('Camera','color','Color','e.g. Black'),
+      f('Camera','weight','Weight','e.g. 162 g'),
+      f('Camera','dimensions','Dimensions','e.g. 102 x 27 x 27 mm'),
+    ]},
+  ],
+};
+
+export const MICROPHONE_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Microphone',
+  sections: [
+    { title: 'Microphone', fields: [
+      f('Microphone','microphone_type','Microphone Type','e.g. Condenser / Dynamic',true),
+      f('Microphone','polar_pattern','Polar Pattern','e.g. Cardioid'),
+      f('Microphone','frequency_range','Frequency Range','e.g. 20 Hz - 20 kHz'),
+      f('Microphone','sensitivity','Sensitivity','e.g. -38 dB ± 3 dB'),
+      f('Microphone','output_impedance','Output Impedance','e.g. 200Ω'),
+      f('Microphone','connector','Connector','e.g. USB-C / XLR / 3.5 mm',true),
+      f('Microphone','cable_length','Cable Length','e.g. 2 m'),
+      f('Microphone','color','Color','e.g. Black'),
+      f('Microphone','weight','Weight','e.g. 450 g'),
+      f('Microphone','dimensions','Dimensions','e.g. 180 x 60 x 60 mm'),
+    ]},
+  ],
+};
+
+export const PRINTER_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Printer / Scanner',
+  sections: [
+    { title: 'Print / Scan', fields: [
+      f('Print / Scan','type','Type','e.g. Ink tank color printer / Laser / Scanner',true),
+      f('Print / Scan','print_speed','Print Speed','e.g. 17 ipm mono / 9.5 ipm color'),
+      f('Print / Scan','print_resolution','Print Resolution','e.g. 4800 x 1200 dpi'),
+      f('Print / Scan','scan_resolution','Scan Resolution','e.g. 1200 x 2400 dpi'),
+      f('Print / Scan','paper_size','Paper Size','e.g. A4, Letter, Legal'),
+      f('Print / Scan','duplex','Duplex Printing','e.g. Auto duplex'),
+      f('Print / Scan','connectivity','Connectivity','e.g. Wi-Fi, USB, Ethernet',true),
+      f('Print / Scan','color','Color','e.g. Black'),
+      f('Print / Scan','weight','Weight','e.g. 6.4 kg'),
+      f('Print / Scan','dimensions','Dimensions','e.g. 375 x 347 x 179 mm'),
+    ]},
+  ],
+};
+
+export const POWERBANK_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Power Bank',
+  sections: [
+    { title: 'Power Bank', fields: [
+      f('Power Bank','battery_capacity','Battery Capacity','e.g. 20000 mAh',true),
+      f('Power Bank','output_power','Output Power','e.g. 22.5W fast charging',true),
+      f('Power Bank','ports','Ports','e.g. 2 x USB-A + 1 x USB-C'),
+      f('Power Bank','charging_time','Charging Time','e.g. 4 hours (18W input)'),
+      f('Power Bank','display_type','Display','e.g. LED percentage display'),
+      f('Power Bank','color','Color','e.g. Black'),
+      f('Power Bank','weight','Weight','e.g. 340 g'),
+      f('Power Bank','dimensions','Dimensions','e.g. 140 x 68 x 28 mm'),
+    ]},
+  ],
+};
+
+export const WATCH_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Smart Watch / Band',
+  sections: [
+    { title: 'Watch', fields: [
+      f('Watch','size','Display Size','e.g. 1.43-inch AMOLED',true),
+      f('Watch','resolution','Resolution','e.g. 466 x 466'),
+      f('Watch','battery_capacity','Battery Capacity','e.g. 300 mAh'),
+      f('Watch','battery_life','Battery Life','e.g. Up to 10 days'),
+      f('Watch','connectivity','Connectivity','e.g. Bluetooth 5.3, Bluetooth calling'),
+      f('Watch','waterproof_rating','Waterproof Rating','e.g. IP68 / 5ATM'),
+      f('Watch','sensors','Sensors','e.g. Heart rate, SpO2, sleep tracking'),
+      f('Watch','color','Color','e.g. Black'),
+      f('Watch','weight','Weight','e.g. 45 g'),
+      f('Watch','dimensions','Dimensions','e.g. 46 x 46 x 11 mm'),
+    ]},
+  ],
+};
+
+export const CAMERA_SPEC_TEMPLATE: SpecTemplate = {
+  categoryName: 'Camera',
+  sections: [
+    { title: 'Camera', fields: [
+      f('Camera','type','Camera Type','e.g. Mirrorless / Action / IP camera',true),
+      f('Camera','sensor','Sensor','e.g. 24.2MP APS-C CMOS'),
+      f('Camera','video_resolution','Video Resolution','e.g. 4K @ 60fps'),
+      f('Camera','lens','Lens','e.g. 15-45mm kit lens'),
+      f('Camera','connectivity','Connectivity','e.g. Wi-Fi, Bluetooth, USB-C'),
+      f('Camera','battery_capacity','Battery','e.g. 1250 mAh rechargeable'),
+      f('Camera','waterproof_rating','Waterproof Rating','e.g. 10 m without case (action camera)'),
+      f('Camera','color','Color','e.g. Black'),
+      f('Camera','weight','Weight','e.g. 380 g'),
+      f('Camera','dimensions','Dimensions','e.g. 120 x 70 x 50 mm'),
+    ]},
+  ],
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // REGISTRY MAPPING & RESOLVER
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1015,6 +1369,40 @@ export const ALL_SPEC_TEMPLATES: Record<string, SpecTemplate> = {
   'gaming-pc': DESKTOP_PC_SPEC_TEMPLATE,
   'gaming-desktop': DESKTOP_PC_SPEC_TEMPLATE,
   desktop: DESKTOP_PC_SPEC_TEMPLATE,
+  headphone: HEADPHONE_SPEC_TEMPLATE,
+  headphones: HEADPHONE_SPEC_TEMPLATE,
+  headset: HEADPHONE_SPEC_TEMPLATE,
+  'gaming-headphone': HEADPHONE_SPEC_TEMPLATE,
+  'bluetooth-headphone': HEADPHONE_SPEC_TEMPLATE,
+  earbuds: HEADPHONE_SPEC_TEMPLATE,
+  earphone: HEADPHONE_SPEC_TEMPLATE,
+  neckband: HEADPHONE_SPEC_TEMPLATE,
+  keyboard: KEYBOARD_SPEC_TEMPLATE,
+  keyboards: KEYBOARD_SPEC_TEMPLATE,
+  'gaming-keyboard': KEYBOARD_SPEC_TEMPLATE,
+  mouse: MOUSE_SPEC_TEMPLATE,
+  'gaming-mouse': MOUSE_SPEC_TEMPLATE,
+  speaker: SPEAKER_SPEC_TEMPLATE,
+  'bluetooth-speaker': SPEAKER_SPEC_TEMPLATE,
+  router: ROUTER_SPEC_TEMPLATE,
+  ups: UPS_SPEC_TEMPLATE,
+  'mini-ups': UPS_SPEC_TEMPLATE,
+  hdd: HDD_SPEC_TEMPLATE,
+  'hard-disk': HDD_SPEC_TEMPLATE,
+  smartphone: SMARTPHONE_SPEC_TEMPLATE,
+  phone: SMARTPHONE_SPEC_TEMPLATE,
+  tablet: TABLET_SPEC_TEMPLATE,
+  'gaming-chair': CHAIR_SPEC_TEMPLATE,
+  chair: CHAIR_SPEC_TEMPLATE,
+  webcam: WEBCAM_SPEC_TEMPLATE,
+  microphone: MICROPHONE_SPEC_TEMPLATE,
+  printer: PRINTER_SPEC_TEMPLATE,
+  scanner: PRINTER_SPEC_TEMPLATE,
+  'power-bank': POWERBANK_SPEC_TEMPLATE,
+  watch: WATCH_SPEC_TEMPLATE,
+  'smart-watch': WATCH_SPEC_TEMPLATE,
+  'smart-band': WATCH_SPEC_TEMPLATE,
+  camera: CAMERA_SPEC_TEMPLATE,
 };
 
 // Numeric ID fallback mapping (from existing seed database IDs)
@@ -1045,6 +1433,26 @@ export function getCategorySpecTemplate(
     const cleanSlug = categorySlug.toLowerCase().trim();
     if (ALL_SPEC_TEMPLATES[cleanSlug]) return ALL_SPEC_TEMPLATES[cleanSlug];
 
+    // Accessory/gadget checks first: 'gaming-headphone' must not fall into
+    // gaming/desktop, 'memory-card' is storage not RAM, 'graphics-tablet'
+    // is not a tablet, and headphone contains 'phone'.
+    if (cleanSlug.includes('headphone') || cleanSlug.includes('headset') || cleanSlug.includes('earbud') || cleanSlug.includes('earphone') || cleanSlug.includes('neckband')) return HEADPHONE_SPEC_TEMPLATE;
+    if (cleanSlug.includes('keyboard')) return KEYBOARD_SPEC_TEMPLATE;
+    if (cleanSlug.includes('mouse') || cleanSlug.includes('mice')) return MOUSE_SPEC_TEMPLATE;
+    if (cleanSlug.includes('speaker') || cleanSlug.includes('home-theater')) return SPEAKER_SPEC_TEMPLATE;
+    if (cleanSlug.includes('router') || cleanSlug.includes('access-point') || cleanSlug.includes('network-switch')) return ROUTER_SPEC_TEMPLATE;
+    if (cleanSlug.includes('ups') || cleanSlug === 'ips' || cleanSlug.includes('-ips')) return UPS_SPEC_TEMPLATE;
+    if (cleanSlug.includes('hard-disk') || cleanSlug.includes('hdd')) return HDD_SPEC_TEMPLATE;
+    if (cleanSlug.includes('memory-card') || cleanSlug.includes('pendrive') || cleanSlug.includes('flash-drive')) return SSD_SPEC_TEMPLATE;
+    if (cleanSlug.includes('smartphone') || cleanSlug === 'phone' || cleanSlug.includes('mobile-phone')) return SMARTPHONE_SPEC_TEMPLATE;
+    if (cleanSlug.includes('tablet') && !cleanSlug.includes('graphics')) return TABLET_SPEC_TEMPLATE;
+    if (cleanSlug.includes('chair')) return CHAIR_SPEC_TEMPLATE;
+    if (cleanSlug.includes('webcam')) return WEBCAM_SPEC_TEMPLATE;
+    if (cleanSlug.includes('microphone')) return MICROPHONE_SPEC_TEMPLATE;
+    if (cleanSlug.includes('printer') || cleanSlug.includes('scanner')) return PRINTER_SPEC_TEMPLATE;
+    if (cleanSlug.includes('power-bank') || cleanSlug.includes('powerbank')) return POWERBANK_SPEC_TEMPLATE;
+    if (cleanSlug.includes('watch') || cleanSlug.includes('smart-band')) return WATCH_SPEC_TEMPLATE;
+    if (cleanSlug.includes('camera')) return CAMERA_SPEC_TEMPLATE;
     if (cleanSlug.includes('motherboard') || cleanSlug.includes('mobo')) return MOTHERBOARD_SPEC_TEMPLATE;
     if (cleanSlug.includes('processor') || cleanSlug.includes('cpu') || cleanSlug.includes('ryzen') || cleanSlug.includes('intel-core')) return PROCESSOR_SPEC_TEMPLATE;
     if (cleanSlug.includes('graphics') || cleanSlug.includes('gpu') || cleanSlug.includes('rtx') || cleanSlug.includes('radeon') || cleanSlug.includes('video-card')) return GPU_SPEC_TEMPLATE;
@@ -1055,11 +1463,28 @@ export function getCategorySpecTemplate(
     if (cleanSlug.includes('cooler') || cleanSlug.includes('cooling') || cleanSlug.includes('aio') || cleanSlug.includes('heatsink')) return COOLER_SPEC_TEMPLATE;
     if (cleanSlug.includes('monitor') || cleanSlug.includes('display')) return MONITOR_SPEC_TEMPLATE;
     if (cleanSlug.includes('laptop') || cleanSlug.includes('notebook')) return LAPTOP_SPEC_TEMPLATE;
-    if (cleanSlug.includes('brand-pc') || cleanSlug.includes('desktop-pc') || cleanSlug.includes('gaming-pc') || cleanSlug.includes('desktop')) return DESKTOP_PC_SPEC_TEMPLATE;
+    if (cleanSlug.includes('brand-pc') || cleanSlug.includes('desktop-pc') || cleanSlug.includes('gaming-pc') || cleanSlug.includes('desktop') || cleanSlug.includes('workstation')) return DESKTOP_PC_SPEC_TEMPLATE;
   }
 
   if (categoryName) {
     const cleanName = categoryName.toLowerCase().trim();
+    if (cleanName.includes('headphone') || cleanName.includes('headset') || cleanName.includes('earbud') || cleanName.includes('earphone') || cleanName.includes('neckband')) return HEADPHONE_SPEC_TEMPLATE;
+    if (cleanName.includes('keyboard')) return KEYBOARD_SPEC_TEMPLATE;
+    if (cleanName.includes('mouse')) return MOUSE_SPEC_TEMPLATE;
+    if (cleanName.includes('speaker') || cleanName.includes('home theater')) return SPEAKER_SPEC_TEMPLATE;
+    if (cleanName.includes('router') || cleanName.includes('access point')) return ROUTER_SPEC_TEMPLATE;
+    if (cleanName.includes('ups') || cleanName === 'ips') return UPS_SPEC_TEMPLATE;
+    if (cleanName.includes('hard disk') || cleanName.includes('hdd')) return HDD_SPEC_TEMPLATE;
+    if (cleanName.includes('memory card') || cleanName.includes('pendrive')) return SSD_SPEC_TEMPLATE;
+    if (cleanName.includes('smartphone') || cleanName === 'phone' || cleanName.includes('mobile phone')) return SMARTPHONE_SPEC_TEMPLATE;
+    if (cleanName.includes('tablet') && !cleanName.includes('graphics')) return TABLET_SPEC_TEMPLATE;
+    if (cleanName.includes('chair')) return CHAIR_SPEC_TEMPLATE;
+    if (cleanName.includes('webcam')) return WEBCAM_SPEC_TEMPLATE;
+    if (cleanName.includes('microphone')) return MICROPHONE_SPEC_TEMPLATE;
+    if (cleanName.includes('printer') || cleanName.includes('scanner')) return PRINTER_SPEC_TEMPLATE;
+    if (cleanName.includes('power bank')) return POWERBANK_SPEC_TEMPLATE;
+    if (cleanName.includes('watch') || cleanName.includes('smart band')) return WATCH_SPEC_TEMPLATE;
+    if (cleanName.includes('camera')) return CAMERA_SPEC_TEMPLATE;
     if (cleanName.includes('motherboard')) return MOTHERBOARD_SPEC_TEMPLATE;
     if (cleanName.includes('processor') || cleanName.includes('cpu')) return PROCESSOR_SPEC_TEMPLATE;
     if (cleanName.includes('graphics') || cleanName.includes('gpu') || cleanName.includes('rtx') || cleanName.includes('card')) return GPU_SPEC_TEMPLATE;

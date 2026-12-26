@@ -83,6 +83,24 @@ const SPEC_KEY_ALIASES: Record<string, string> = {
   supported_memory_types: 'memory_types',
   max_boost_turbo_frequency: 'boost_clock',
   base_clock_frequency: 'base_clock',
+  // Headphone / accessory legacy attribute codes
+  drivers: 'driver_diameter',
+  driver: 'driver_diameter',
+  frequency: 'frequency_range',
+  sound_level_sensitivity: 'sensitivity',
+  connection_type: 'connectivity',
+  wired_wireless: 'connectivity',
+  input_jack: 'connector',
+  duration: 'battery_life',
+  playtime: 'battery_life',
+  colors: 'color',
+  dimension: 'dimensions',
+  dimension_lxwxh: 'dimensions',
+  key_number: 'keys',
+  number_of_buttons: 'number_of_keys',
+  chair_weight: 'weight',
+  rear: 'rear_camera',
+  front: 'front_camera',
 };
 
 export function canonicalSpecKey(value: unknown): string {

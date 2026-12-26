@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
 const { buildSpecPayload, splitSavedSpecs, normalizeSpecPayload } = require(
   join(outDir, 'product-specs-shared.js')
 );
-const { PROCESSOR_SPEC_TEMPLATE, MOTHERBOARD_SPEC_TEMPLATE } = require(
+const { PROCESSOR_SPEC_TEMPLATE, MOTHERBOARD_SPEC_TEMPLATE, HEADPHONE_SPEC_TEMPLATE, getCategorySpecTemplate } = require(
   join(outDir, 'official-spec-templates.js')
 );
 const processorFields = PROCESSOR_SPEC_TEMPLATE.sections.flatMap((s) => s.fields);
@@ -122,6 +122,46 @@ check('normalizeSpecPayload: key wins over label, deduped by canonical key', () 
   assert.deepEqual(items.map((i) => i.key), ['architecture', 'cores', 'attribute_7']);
   assert.equal(items[0].label, 'Architecture & Core Family');
   assert.equal(items[2].attribute_id, 7);
+});
+
+check('headphone categories resolve to headphone template automatically', () => {
+  for (const slug of ['headphone','gaming-headphone','bluetooth-headphone','earbuds','neckband','headset']) {
+    assert.equal(getCategorySpecTemplate(null, slug, null), HEADPHONE_SPEC_TEMPLATE, slug);
+  }
+  assert.equal(getCategorySpecTemplate(null, null, 'Headphone'), HEADPHONE_SPEC_TEMPLATE);
+  const keys = HEADPHONE_SPEC_TEMPLATE.sections.flatMap((s) => s.fields.map((fld) => fld.key));
+  for (const k of ['driver_diameter','impedance','sensitivity','frequency_range','microphone','connectivity','battery_capacity','battery_life','charging_time','weight','color']) {
+    assert.ok(keys.includes(k), k);
+  }
+});
+
+check('saved headphone specs fold into template, not Custom', () => {
+  const { specs, customSpecs } = splitSavedSpecs(
+    [
+      { id: 1, attr_code: 'driver-diameter', custom_label: 'Driver Diameter', attribute_value: '50 mm' },
+      { id: 2, attr_code: 'connection-type', custom_label: 'Connection Type', attribute_value: 'Tri-mode' },
+      { id: 3, attr_code: 'frequency', custom_label: 'Frequency', attribute_value: '20Hz-20kHz' },
+      { id: 4, attr_code: 'battery-capacity', custom_label: 'Battery Capacity', attribute_value: '1000 mAh' },
+      { id: 5, attr_code: 'colors', custom_label: 'Colors', attribute_value: 'Black' },
+    ],
+    [HEADPHONE_SPEC_TEMPLATE]
+  );
+  assert.equal(specs.driver_diameter, '50 mm');
+  assert.equal(specs.connectivity, 'Tri-mode');
+  assert.equal(specs.frequency_range, '20Hz-20kHz');
+  assert.equal(specs.battery_capacity, '1000 mAh');
+  assert.equal(specs.color, 'Black');
+  assert.deepEqual(customSpecs, []);
+});
+
+check('other major categories resolve to templates', () => {
+  const cases = { keyboard:'Keyboard', 'gaming-keyboard':'Keyboard', mouse:'Mouse', 'bluetooth-speaker':'Speaker', router:'Router / Networking', 'mini-ups':'UPS / IPS', 'portable-hard-disk-drive':'Hard Disk Drive (HDD)', smartphone:'Smartphone', tablet:'Tablet', 'gaming-chair':'Gaming Chair', webcam:'Webcam', microphone:'Microphone', printer:'Printer / Scanner', 'power-bank':'Power Bank', watch:'Smart Watch / Band', 'action-camera':'Camera' };
+  for (const [slug, name] of Object.entries(cases)) {
+    assert.equal(getCategorySpecTemplate(null, slug, null)?.categoryName, name, slug);
+  }
+  // Traps: memory card is storage, graphics tablet is not a tablet.
+  assert.equal(getCategorySpecTemplate(null, 'memory-card', null)?.categoryName, 'Storage (SSD/M.2)');
+  assert.notEqual(getCategorySpecTemplate(null, 'graphics-tablet', null)?.categoryName, 'Tablet');
 });
 
 console.log(`\n${passed} product-specs tests passed`);
