@@ -1443,8 +1443,8 @@ export function getCategorySpecTemplate(
     if (cleanSlug.includes('router') || cleanSlug.includes('access-point') || cleanSlug.includes('network-switch')) return ROUTER_SPEC_TEMPLATE;
     if (cleanSlug.includes('ups') || cleanSlug === 'ips' || cleanSlug.includes('-ips')) return UPS_SPEC_TEMPLATE;
     if (cleanSlug.includes('hard-disk') || cleanSlug.includes('hdd')) return HDD_SPEC_TEMPLATE;
-    if (cleanSlug.includes('memory-card') || cleanSlug.includes('pendrive') || cleanSlug.includes('flash-drive')) return SSD_SPEC_TEMPLATE;
-    if (cleanSlug.includes('smartphone') || cleanSlug === 'phone' || cleanSlug.includes('mobile-phone')) return SMARTPHONE_SPEC_TEMPLATE;
+    if (cleanSlug.includes('memory-card') || cleanSlug.includes('pendrive') || cleanSlug.includes('pen-drive') || cleanSlug.includes('flash-drive')) return SSD_SPEC_TEMPLATE;
+    if (cleanSlug.includes('smartphone') || cleanSlug === 'phone' || cleanSlug.includes('mobile-phone') || cleanSlug.includes('iphone')) return SMARTPHONE_SPEC_TEMPLATE;
     if (cleanSlug.includes('tablet') && !cleanSlug.includes('graphics')) return TABLET_SPEC_TEMPLATE;
     if (cleanSlug.includes('chair')) return CHAIR_SPEC_TEMPLATE;
     if (cleanSlug.includes('webcam')) return WEBCAM_SPEC_TEMPLATE;
@@ -1463,7 +1463,7 @@ export function getCategorySpecTemplate(
     if (cleanSlug.includes('cooler') || cleanSlug.includes('cooling') || cleanSlug.includes('aio') || cleanSlug.includes('heatsink')) return COOLER_SPEC_TEMPLATE;
     if (cleanSlug.includes('monitor') || cleanSlug.includes('display')) return MONITOR_SPEC_TEMPLATE;
     if (cleanSlug.includes('laptop') || cleanSlug.includes('notebook')) return LAPTOP_SPEC_TEMPLATE;
-    if (cleanSlug.includes('brand-pc') || cleanSlug.includes('desktop-pc') || cleanSlug.includes('gaming-pc') || cleanSlug.includes('desktop') || cleanSlug.includes('workstation')) return DESKTOP_PC_SPEC_TEMPLATE;
+    if (cleanSlug.includes('brand-pc') || cleanSlug.includes('desktop-pc') || cleanSlug.includes('gaming-pc') || cleanSlug.includes('desktop') || cleanSlug.includes('workstation') || cleanSlug.includes('star-pc')) return DESKTOP_PC_SPEC_TEMPLATE;
   }
 
   if (categoryName) {

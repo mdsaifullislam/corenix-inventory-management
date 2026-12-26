@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
 const { buildSpecPayload, splitSavedSpecs, normalizeSpecPayload } = require(
   join(outDir, 'product-specs-shared.js')
 );
-const { PROCESSOR_SPEC_TEMPLATE, MOTHERBOARD_SPEC_TEMPLATE, HEADPHONE_SPEC_TEMPLATE, getCategorySpecTemplate } = require(
+const { PROCESSOR_SPEC_TEMPLATE, MOTHERBOARD_SPEC_TEMPLATE, HEADPHONE_SPEC_TEMPLATE, PSU_SPEC_TEMPLATE, GPU_SPEC_TEMPLATE, MONITOR_SPEC_TEMPLATE, getCategorySpecTemplate } = require(
   join(outDir, 'official-spec-templates.js')
 );
 const processorFields = PROCESSOR_SPEC_TEMPLATE.sections.flatMap((s) => s.fields);
@@ -162,6 +162,41 @@ check('other major categories resolve to templates', () => {
   // Traps: memory card is storage, graphics tablet is not a tablet.
   assert.equal(getCategorySpecTemplate(null, 'memory-card', null)?.categoryName, 'Storage (SSD/M.2)');
   assert.notEqual(getCategorySpecTemplate(null, 'graphics-tablet', null)?.categoryName, 'Tablet');
+});
+
+check('legacy catalogue codes fold into template fields, not Custom', () => {
+  const psu = splitSavedSpecs([
+    { id: 1, attr_code: 'total-power', custom_label: 'Total Power', attribute_value: '650W' },
+    { id: 2, attr_code: 'modular-type', custom_label: 'Modular Type', attribute_value: 'Full Modular' },
+    { id: 3, attr_code: 'efficiency-approx', custom_label: 'Efficiency (Approx.)', attribute_value: '80 Plus Gold' },
+  ], [PSU_SPEC_TEMPLATE]);
+  assert.equal(psu.specs.wattage, '650W');
+  assert.equal(psu.specs.modularity, 'Full Modular');
+  assert.equal(psu.specs.efficiency_rating, '80 Plus Gold');
+  assert.deepEqual(psu.customSpecs, []);
+  const gpu = splitSavedSpecs([
+    { id: 1, attr_code: 'consumption', custom_label: 'Consumption', attribute_value: '220 W' },
+    { id: 2, attr_code: 'stream-processors', custom_label: 'Stream Processors', attribute_value: '3840' },
+    { id: 3, attr_code: 'recommended-psu', custom_label: 'Recommended PSU', attribute_value: '650 W' },
+  ], [GPU_SPEC_TEMPLATE]);
+  assert.equal(gpu.specs.power_consumption, '220 W');
+  assert.equal(gpu.specs.cuda_cores, '3840');
+  assert.equal(gpu.specs.recommended_psu, '650 W');
+  const mon = splitSavedSpecs([
+    { id: 1, attr_code: 'display-size', custom_label: 'Display Size', attribute_value: '27 inch' },
+    { id: 2, attr_code: 'panel-type', custom_label: 'Panel Type', attribute_value: 'IPS' },
+    { id: 3, attr_code: 'refresh-rate', custom_label: 'Refresh Rate', attribute_value: '165Hz' },
+  ], [MONITOR_SPEC_TEMPLATE]);
+  assert.equal(mon.specs.panel_size, '27 inch');
+  assert.equal(mon.specs.panel_type, 'IPS');
+  assert.equal(mon.specs.refresh_rate, '165Hz');
+  assert.deepEqual(mon.customSpecs, []);
+});
+
+check('iphone / pen-drive / star-pc resolve to templates', () => {
+  assert.equal(getCategorySpecTemplate(null, 'apple-iphone', null)?.categoryName, 'Smartphone');
+  assert.equal(getCategorySpecTemplate(null, 'pen-drive', null)?.categoryName, 'Storage (SSD/M.2)');
+  assert.equal(getCategorySpecTemplate(null, 'star-pc', null)?.categoryName, 'Desktop / Brand PC');
 });
 
 console.log(`\n${passed} product-specs tests passed`);
