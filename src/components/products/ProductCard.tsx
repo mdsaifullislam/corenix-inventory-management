@@ -1,16 +1,18 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import OptimizedImage from '@/components/OptimizedImage';
-import { Heart, Lock } from 'lucide-react';
+import { Check, Heart, Lock, ShoppingCart } from 'lucide-react';
 import { Product } from '@/lib/types';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
-import CompareButton from '@/components/compare/CompareButton';
+import { effectivePrice } from '@/lib/pricing';
+import { useCart } from '@/context/CartContext';
 
 interface ProductCardProps {
   product: Product;
@@ -27,9 +29,17 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   // price cannot be read from another listing. Live/no campaign: no blur.
   const autoBlur = revealAt ? new Date(revealAt).getTime() > Date.now() : false;
   const priceBlurred = usePriceBlur(blurPrice || autoBlur, revealAt);
+  const router = useRouter();
+  const { addToCart } = useCart();
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [added, setAdded] = useState(false);
+  const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load wishlist and compare status from localStorage
+  useEffect(() => () => {
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+  }, []);
+
+  // Load wishlist status from localStorage
   useEffect(() => {
     try {
       const savedWishlist = JSON.parse(localStorage.getItem('corenix_wishlist') || '[]');
@@ -39,18 +49,15 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
     } catch (e) {}
   }, [product.id]);
 
-  // Pricing calculations
+  // Pricing calculations: the shared resolver is also what the cart and
+  // checkout charge, so the card price and charged price cannot drift.
   const regularPrice = Number(product.selling_price || 0);
-  const specialPrice = (product.special_price !== null && product.special_price !== undefined)
-    ? Number(product.special_price)
-    : 0;
-  const rawDiscount = specialPrice > 0
-    ? specialPrice
-    : (product.discount_price !== null && product.discount_price !== undefined)
-      ? Number(product.discount_price)
-      : 0;
-  const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
-  const currentPrice = hasDiscount ? rawDiscount : regularPrice;
+  const currentPrice = effectivePrice(
+    regularPrice,
+    product.discount_price,
+    product.special_price
+  );
+  const hasDiscount = currentPrice > 0 && currentPrice < regularPrice;
   const savingsAmount = hasDiscount ? regularPrice - currentPrice : 0;
 
   // EMI badge follows Admin → EMI Calculator: on/off, minimum price,
@@ -63,8 +70,48 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   // Synced products derive status from inventory; not synced (default)
   // the manual status governs even at 0 inventory.
   const stockStatusStr = effectiveStockStatus(product).toLowerCase();
-  const isCallForPrice = stockStatusStr.includes('call');
-  const isOutOfStock = stockStatusStr.includes('out');
+  const isPreOrder = stockStatusStr.includes('pre') || stockStatusStr.includes('book');
+  const isUpcoming = stockStatusStr.includes('upcoming') || stockStatusStr.includes('coming');
+  // No usable price is Call for Price whatever the status says: never
+  // offer Buy/Add at ৳0.
+  const isCallForPrice = stockStatusStr.includes('call') || currentPrice <= 0;
+  const isOutOfStock = !isPreOrder && !isUpcoming && stockStatusStr.includes('out');
+  const purchasable = !priceBlurred && !isCallForPrice && !isOutOfStock && !isUpcoming;
+  const unavailableReason = priceBlurred
+    ? 'Price reveals at launch'
+    : isCallForPrice
+      ? 'Call for price'
+      : isOutOfStock
+        ? 'Out of stock'
+        : isUpcoming
+          ? 'Upcoming'
+          : undefined;
+
+  const buildCartItem = () => ({
+    id: product.id,
+    productId: Number(product.id) || undefined,
+    name: product.name,
+    slug: product.slug,
+    sku: product.sku,
+    price: currentPrice,
+    originalPrice: hasDiscount ? regularPrice : undefined,
+    image: product.primary_image || '',
+    warranty: product.warranty_period,
+  });
+
+  const handleAddToCart = () => {
+    if (!purchasable) return;
+    addToCart(buildCartItem());
+    setAdded(true);
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = setTimeout(() => setAdded(false), 2500);
+  };
+
+  const handleBuyNow = () => {
+    if (!purchasable) return;
+    addToCart(buildCartItem());
+    router.push('/checkout');
+  };
 
   // Wishlist toggle
   const handleWishlistToggle = (e: React.MouseEvent) => {
@@ -227,9 +274,37 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
             />
           ) : null}
 
-          {/* Compare: always visible labeled button (shared component,
-              same on every card variant). */}
-          <CompareButton productId={product.id} className="mt-3" />
+          {/* Buy / Add to Cart on every card. Compare stays on the
+              product page, navbar and compare tray. */}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              disabled={!purchasable}
+              aria-disabled={!purchasable || undefined}
+              title={unavailableReason}
+              className="flex min-h-10 items-center justify-center rounded-lg bg-[#B8400A] px-1.5 py-2 text-[11px] font-bold leading-tight text-white transition-colors hover:bg-[#93340D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8400A] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 sm:px-2 sm:text-[13px]"
+            >
+              Buy Now
+            </button>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={!purchasable}
+              aria-disabled={!purchasable || undefined}
+              title={unavailableReason}
+              className={`flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-[11px] font-bold leading-tight text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 sm:gap-1.5 sm:px-2 sm:text-[13px] ${
+                added ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#047857] hover:bg-[#065f46]'
+              }`}
+            >
+              {added ? (
+                <Check className="hidden h-3.5 w-3.5 shrink-0 min-[400px]:block" aria-hidden="true" />
+              ) : (
+                <ShoppingCart className="hidden h-3.5 w-3.5 shrink-0 min-[400px]:block" aria-hidden="true" />
+              )}
+              <span>{added ? 'Added' : 'Add to Cart'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </article>

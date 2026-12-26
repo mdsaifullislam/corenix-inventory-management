@@ -145,7 +145,7 @@ export default function ComparePage() {
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-16 text-center dark:border-slate-700 dark:bg-slate-900">
             <p className="text-base font-bold text-slate-800 dark:text-white">No products in compare yet</p>
             <p className="mt-1 text-sm text-slate-500">
-              Press <strong>Add to Compare</strong> on any product card or product page, then come back here.
+              Press <strong>Add to Compare</strong> on a product page, then come back here.
             </p>
             <Link
               href="/products"

@@ -7,7 +7,10 @@ export function ProductCardSkeleton() {
       <div className={`mt-3 h-4 ${bar}`} />
       <div className={`mt-2 h-4 w-2/3 ${bar}`} />
       <div className={`mt-3 h-5 w-1/2 ${bar}`} />
-      <div className={`mt-3 h-9 ${bar}`} />
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className={`h-10 ${bar}`} />
+        <div className={`h-10 ${bar}`} />
+      </div>
     </div>
   );
 }
