@@ -88,23 +88,29 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   // Brand pages: a level-3 category named after a brand (e.g. "ASUS" under
   // Workstation Motherboard -> /asus-workstation-motherboard) is that brand's
   // clean page inside the parent category. Products come from the parent's
-  // tree, forced to the brand — no ?brand= in the address.
+  // tree, forced to the brand — no ?brand= in the address. Platform-split
+  // names ("MSI (Intel)" / "MSI (AMD)" under Motherboard) match on the brand
+  // part only; the leaf categories hold no products directly, so without
+  // this they showed "Showing 0-0".
   let treeRootId = category.id;
   let forcedBrandSlug: string | null = null;
   let parentCategory: Category | null = null;
   if (category.parent_id) {
+    const brandName = category.name.replace(/\s*\([^)]*\)\s*$/, '').trim();
     // Parent + possible brand match in one query (was two sequential).
     const parent = await queryOne<any>(
-      `SELECT p.*, b.slug AS matched_brand_slug
+      `SELECT p.*, b.slug AS matched_brand_slug, b.name AS matched_brand_name
        FROM categories p
        LEFT JOIN brands b ON LOWER(b.name) = LOWER(?)
        WHERE p.id = ?`,
-      [category.name, category.parent_id]
+      [brandName, category.parent_id]
     );
     if (parent && parent.parent_id && parent.matched_brand_slug) {
       parentCategory = parent;
       treeRootId = parent.id;
       forcedBrandSlug = parent.matched_brand_slug;
+      // Just the brand + parent ("MSI Motherboard"), never "MSI (Intel)".
+      category.name = `${parent.matched_brand_name} ${parent.name}`;
     }
   }
 
@@ -452,6 +458,28 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   const { availableBrands, priceBounds, subcategories } = sidebar;
 
+  // Subcategory pills follow the menu rule: platform-split brand children
+  // ("MSI (Intel)" / "MSI (AMD)") collapse to just the brand, once, linking
+  // to this category filtered by that brand — and only when the brand has
+  // products here. Empty non-brand children are dropped, no dead pills.
+  const pillItems = (() => {
+    const brandByName = new Map(availableBrands.map((b: any) => [String(b.name).toLowerCase(), b]));
+    const seenBrands = new Set<string>();
+    const items: Array<{ id: number | string; name: string; slug: string; href?: string }> = [];
+    for (const sub of subcategories) {
+      const base = String(sub.name).replace(/\s*\([^)]*\)\s*$/, '').trim();
+      const brand = brandByName.get(base.toLowerCase());
+      if (brand) {
+        if (seenBrands.has(brand.slug)) continue;
+        seenBrands.add(brand.slug);
+        items.push({ id: `brand-${brand.slug}`, name: brand.name, slug: sub.slug, href: `/${slug}?brand=${brand.slug}` });
+      } else if (Number(sub.product_count) > 0) {
+        items.push({ id: sub.id, name: sub.name, slug: sub.slug });
+      }
+    }
+    return items;
+  })();
+
   // Active filter chips (removable) — built from the same toggle hrefs.
   const activeChips: FilterChip[] = [];
   if (!forcedBrandSlug) {
@@ -577,12 +605,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           </div>
 
           {/* Subcategories Quick Pills */}
-          {subcategories.length > 0 && (
+          {pillItems.length > 0 && (
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
               <span className="text-[13px] font-bold text-slate-900 dark:text-white mb-2 block">
                 Explore {category.name} Categories:
               </span>
-              <SubcategoryPills items={subcategories.map((sub) => ({ id: sub.id, name: sub.name, slug: sub.slug }))} />
+              <SubcategoryPills items={pillItems} />
             </div>
           )}
         </div>

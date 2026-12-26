@@ -191,14 +191,27 @@ export const getCategorySidebar = unstable_cache(
          )`,
         [treeRootId]
       ),
+      // Subcategory pills carry their subtree product count so empty
+      // children (most level-3 brand leaves) never render as dead pills.
       query<any[]>(
-        `SELECT id, name, slug FROM categories WHERE parent_id = ? AND is_active = 1 ORDER BY order_index ASC, name ASC`,
+        `SELECT c.id, c.name, c.slug,
+                (WITH RECURSIVE t AS (
+                   SELECT c.id AS id
+                   UNION ALL
+                   SELECT x.id FROM categories x JOIN t ON x.parent_id = t.id
+                 )
+                 SELECT COUNT(*) FROM products p
+                 WHERE p.status = 'published' AND p.category_id IN (SELECT id FROM t)
+                ) AS product_count
+         FROM categories c
+         WHERE c.parent_id = ? AND c.is_active = 1
+         ORDER BY c.order_index ASC, c.name ASC`,
         [categoryId]
       ),
     ]);
     return { availableBrands, priceBounds, subcategories };
   },
-  ['category-sidebar-v2'],
+  ['category-sidebar-v3'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );
 

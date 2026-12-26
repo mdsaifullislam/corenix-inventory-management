@@ -3,7 +3,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
-type Pill = { id: number | string; name: string; slug: string };
+type Pill = { id: number | string; name: string; slug: string; href?: string };
 
 const PILL_CLASS =
   'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 hover:border-slate-300 dark:bg-navy-900 dark:hover:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors flex items-center whitespace-nowrap';
@@ -83,7 +83,7 @@ export default function SubcategoryPills({ items }: { items: Pill[] }) {
 
       <div className={`flex gap-2 ${expanded ? 'flex-wrap' : 'flex-nowrap overflow-hidden'}`}>
         {visible.map((sub) => (
-          <Link key={sub.id} href={`/${sub.slug}`} className={PILL_CLASS}>
+          <Link key={sub.id} href={sub.href || `/${sub.slug}`} className={PILL_CLASS}>
 <span>{sub.name}</span>
           </Link>
         ))}
