@@ -20,14 +20,14 @@ const MOBILE_COLUMNS: Record<number, string> = {
 
 const GAP_CLASSES = {
   compact: 'gap-3',
-  comfortable: 'gap-5',
+  comfortable: 'gap-[18px]',
   spacious: 'gap-7',
 } as const;
 
 const HEIGHT_CLASSES = {
-  compact: 'min-h-[190px] sm:min-h-[210px]',
-  standard: 'min-h-[240px] sm:min-h-[270px]',
-  tall: 'min-h-[300px] sm:min-h-[340px]',
+  compact: 'min-h-[170px] sm:min-h-[190px]',
+  standard: 'min-h-[205px] sm:min-h-[220px] lg:min-h-[238px]',
+  tall: 'min-h-[260px] sm:min-h-[300px]',
 } as const;
 
 const IMAGE_POSITION_CLASSES = {
@@ -93,17 +93,24 @@ function CardContent({
             className={`object-cover transition-transform duration-300 group-hover:scale-[1.03] ${IMAGE_POSITION_CLASSES[card.imagePosition]}`}
           />
         ))}
+      {card.imageUrl && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            // Reference look: near-black behind the title on the left,
+            // fading out so the photo shows on the right. The admin
+            // overlay slider scales the whole gradient.
+            background: `linear-gradient(90deg, rgba(0,0,0,${Math.min(0.96, (card.overlayOpacity / 100) * 2.1)}) 0%, rgba(0,0,0,${(card.overlayOpacity / 100) * 1.25}) 42%, rgba(0,0,0,${(card.overlayOpacity / 100) * 0.35}) 78%, rgba(0,0,0,${(card.overlayOpacity / 100) * 0.18}) 100%)`,
+          }}
+        />
+      )}
       <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-black"
-        style={{ opacity: card.imageUrl ? card.overlayOpacity / 100 : 0 }}
-      />
-      <div
-        className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-7"
+        className="relative z-10 flex h-full flex-col justify-between p-6 lg:p-7"
         style={{ color: card.textColor }}
       >
         <div>
-          <h3 className="max-w-[85%] text-2xl font-extrabold leading-tight sm:text-[28px]">
+          <h3 className="max-w-[85%] text-[22px] font-bold leading-snug tracking-[-0.01em] sm:text-2xl">
             {card.title}
           </h3>
           {card.subtitle && (
@@ -111,9 +118,9 @@ function CardContent({
           )}
         </div>
         {section.showButton && card.buttonText && (
-          <span className="mt-10 inline-flex items-center gap-2 text-sm font-bold">
+          <span className="mt-10 inline-flex items-center gap-2.5 text-[13px] font-bold leading-none">
             {card.buttonText}
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            <ArrowRight className="h-3.5 w-[18px] transition-transform group-hover:translate-x-1" strokeWidth={2.4} />
           </span>
         )}
       </div>
@@ -137,11 +144,11 @@ export default function QuickExplore({
       : `grid grid-flow-dense ${MOBILE_COLUMNS[section.mobileColumns] || MOBILE_COLUMNS[1]} sm:grid-cols-2 ${DESKTOP_COLUMNS[section.columns] || DESKTOP_COLUMNS[3]} ${GAP_CLASSES[section.gap]}`;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-12 sm:py-14 lg:px-5 xl:px-6">
+    <section className="mx-auto max-w-7xl px-4 py-10 sm:py-12 lg:px-5 xl:px-6">
       {(section.heading || section.subheading) && (
-        <div className="mb-7">
+        <div className="mb-6 sm:mb-7">
           {section.heading && (
-            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+            <h2 className="text-[28px] font-bold leading-tight tracking-[-0.01em] text-slate-900 dark:text-white sm:text-[32px]">
               {section.heading}
             </h2>
           )}
@@ -156,7 +163,7 @@ export default function QuickExplore({
       <div className={containerClass}>
         {visibleCards.map((card, index) => {
           const className = `group relative block shrink-0 snap-start overflow-hidden ${
-            section.rounded ? 'rounded-2xl' : 'rounded-none'
+            section.rounded ? 'rounded-[14px]' : 'rounded-none'
           } ${HEIGHT_CLASSES[section.cardHeight]} ${sizeClasses(card, section)}`;
           const style = { backgroundColor: card.backgroundColor };
           const key = card.id ?? `${card.title}-${index}`;
