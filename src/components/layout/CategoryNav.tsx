@@ -4,9 +4,59 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronDown, ChevronRight, Folder, Menu as MenuIcon } from 'lucide-react';
 import { useMenu } from '@/components/MenuProvider';
-import type { TopCategory } from '@/lib/categories-data';
+import type { SubCategory, TopCategory } from '@/lib/categories-data';
 
 const subsOf = (cat: TopCategory) => (cat.columns ? cat.columns.flat() : cat.items || []);
+
+const MAX_BRANDS = 6;
+
+/** Dedupe + alphabetise brand links so every group reads in a tidy order. */
+const brandsOf = (sub: SubCategory) => {
+  const seen = new Set<string>();
+  return (sub.children || [])
+    .filter((child) => {
+      const key = `${child.href || child.slug}|${child.name.toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
+/**
+ * Split subcategories into contiguous, height-balanced columns. Weight
+ * estimates each group's rendered height (title + capped brand-chip rows),
+ * so a column full of brand-heavy groups doesn't run far past the others.
+ * Contiguous keeps the DB order reading top-to-bottom, column by column.
+ */
+function balancedColumns(subs: SubCategory[], columnCount: number): SubCategory[][] {
+  if (columnCount <= 1 || subs.length <= columnCount) return [subs];
+  const weight = (sub: SubCategory) =>
+    2 + Math.ceil(Math.min(brandsOf(sub).length, MAX_BRANDS) / 2);
+  const total = subs.reduce((sum, sub) => sum + weight(sub), 0);
+  const target = total / columnCount;
+  const columns: SubCategory[][] = [];
+  let current: SubCategory[] = [];
+  let currentWeight = 0;
+  subs.forEach((sub, index) => {
+    const remaining = subs.length - index;
+    const columnsLeft = columnCount - columns.length;
+    if (
+      current.length > 0 &&
+      columnsLeft > 1 &&
+      remaining >= columnsLeft - 1 &&
+      currentWeight + weight(sub) / 2 > target
+    ) {
+      columns.push(current);
+      current = [];
+      currentWeight = 0;
+    }
+    current.push(sub);
+    currentWeight += weight(sub);
+  });
+  if (current.length > 0) columns.push(current);
+  return columns;
+}
 
 /**
  * Storefront category mega menu.
@@ -86,12 +136,8 @@ export default function CategoryNav() {
 
   if (categories.length === 0) return null;
 
-  const subColumns =
-    activeSubs.length > 14
-      ? 'sm:grid-cols-2 xl:grid-cols-3'
-      : activeSubs.length > 5
-        ? 'sm:grid-cols-2'
-        : 'sm:grid-cols-1';
+  const columnCount = activeSubs.length > 8 ? 3 : activeSubs.length > 4 ? 2 : 1;
+  const columns = balancedColumns(activeSubs, columnCount);
 
   return (
     <nav
@@ -125,14 +171,14 @@ export default function CategoryNav() {
           </div>
 
           {open && active && (
-            <div className="absolute left-0 top-full z-50 w-[min(1120px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950">
-              <div className="flex h-[min(560px,calc(100dvh-190px))] min-h-[420px]">
+            <div className="absolute left-0 top-full z-50 w-[min(1180px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950">
+              <div className="flex h-[min(620px,calc(100dvh-168px))] min-h-[min(440px,calc(100dvh-168px))]">
                 {/* Left: root categories */}
-                <div className="flex w-[272px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-navy-900/60">
+                <div className="flex w-[248px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-navy-900/60">
                   <div className="px-4 pb-2 pt-3.5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     All Categories
                   </div>
-                  <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                  <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-gutter:stable]">
                     {categories.map((cat) => {
                       const isActive = cat.slug === active.slug;
                       return (
@@ -183,16 +229,23 @@ export default function CategoryNav() {
                     >
                       {active.name}
                     </Link>
-                    <Link
-                      href={`/${active.slug}`}
-                      onClick={closeMenu}
-                      className="shrink-0 text-[12.5px] font-semibold text-brand-700 hover:underline dark:text-brand-400"
-                    >
-                      View all
-                    </Link>
+                    <span className="flex shrink-0 items-center gap-3">
+                      {activeSubs.length > 0 && (
+                        <span className="text-[12px] font-medium text-slate-400 dark:text-slate-500">
+                          {activeSubs.length} subcategories
+                        </span>
+                      )}
+                      <Link
+                        href={`/${active.slug}`}
+                        onClick={closeMenu}
+                        className="text-[12.5px] font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                      >
+                        View all
+                      </Link>
+                    </span>
                   </div>
 
-                  <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 [scrollbar-gutter:stable]">
                     {activeSubs.length === 0 ? (
                       <p className="text-sm text-slate-500 dark:text-slate-400">
                         No subcategories here yet.{' '}
@@ -205,36 +258,62 @@ export default function CategoryNav() {
                         </Link>
                       </p>
                     ) : (
-                      <div className={`grid grid-cols-1 content-start gap-x-10 gap-y-4 ${subColumns}`}>
-                        {activeSubs.map((sub, subIdx) => (
-                          <div key={`${sub.slug}-${subIdx}`} className="min-w-0">
-                            <Link
-                              href={`/${sub.slug}`}
-                              prefetch={false}
-                              onClick={closeMenu}
-                              className="group flex items-start gap-1.5 text-[14px] font-semibold leading-snug text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"
-                            >
-                              <ChevronRight
-                                className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-brand-400"
-                                aria-hidden="true"
-                              />
-                              <span>{sub.name}</span>
-                            </Link>
-                            {sub.children && sub.children.length > 0 && (
-                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 pl-[22px]">
-                                {sub.children.map((child, childIdx) => (
+                      <div className="flex items-start">
+                        {columns.map((column, columnIdx) => (
+                          <div
+                            key={columnIdx}
+                            className={`min-w-0 flex-1 space-y-5 ${
+                              columnIdx > 0
+                                ? 'border-l border-slate-100 pl-6 dark:border-slate-800/70'
+                                : ''
+                            } ${columnIdx < columns.length - 1 ? 'pr-6' : ''}`}
+                          >
+                            {column.map((sub, subIdx) => {
+                              const brands = brandsOf(sub);
+                              const shown = brands.slice(0, MAX_BRANDS);
+                              const extra = brands.length - shown.length;
+                              return (
+                                <div key={`${sub.slug}-${subIdx}`} className="min-w-0">
                                   <Link
-                                    key={`${child.href || child.slug}-${childIdx}`}
-                                    href={child.href || `/${child.slug}`}
+                                    href={`/${sub.slug}`}
                                     prefetch={false}
                                     onClick={closeMenu}
-                                    className="text-[12.5px] leading-snug text-slate-500 transition-colors hover:text-brand-700 dark:text-slate-400 dark:hover:text-brand-400"
+                                    className="group flex items-center gap-1.5 text-[14px] font-bold leading-snug text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"
                                   >
-                                    {child.name}
+                                    <ChevronRight
+                                      className="h-4 w-4 shrink-0 text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="min-w-0">{sub.name}</span>
                                   </Link>
-                                ))}
-                              </div>
-                            )}
+                                  {shown.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-1.5 pl-[22px]">
+                                      {shown.map((child, childIdx) => (
+                                        <Link
+                                          key={`${child.href || child.slug}-${childIdx}`}
+                                          href={child.href || `/${child.slug}`}
+                                          prefetch={false}
+                                          onClick={closeMenu}
+                                          className="max-w-full truncate rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] font-medium leading-tight text-slate-600 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-800 dark:bg-navy-900/60 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:bg-navy-900 dark:hover:text-brand-400"
+                                        >
+                                          {child.name}
+                                        </Link>
+                                      ))}
+                                      {extra > 0 && (
+                                        <Link
+                                          href={`/${sub.slug}`}
+                                          prefetch={false}
+                                          onClick={closeMenu}
+                                          className="rounded px-1.5 py-1 text-[12px] font-semibold leading-tight text-brand-700 transition-colors hover:bg-brand-50 hover:underline dark:text-brand-400 dark:hover:bg-navy-900"
+                                        >
+                                          +{extra} more
+                                        </Link>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         ))}
                       </div>

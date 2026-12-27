@@ -768,7 +768,7 @@ export default function Navbar() {
                   {isExpanded && subItems.length > 0 && (
                     <div className="pb-3 pl-1 pr-1">
                       {subItems.map((sub, subIdx) => (
-                        <div key={`${sub.slug}-${subIdx}`} className="py-1">
+                        <div key={`${sub.slug}-${subIdx}`} className="py-1.5">
                           <Link
                             href={`/${sub.slug}`}
                             prefetch={false}
@@ -779,18 +779,31 @@ export default function Navbar() {
                             <span>{sub.name}</span>
                           </Link>
                           {sub.children && sub.children.length > 0 && (
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 pb-1 pl-6 pt-0.5">
-                              {sub.children.map((child, childIdx) => (
+                            <div className="flex flex-wrap gap-1.5 pb-1.5 pl-6 pt-1">
+                              {[...sub.children]
+                                .sort((a, b) => a.name.localeCompare(b.name))
+                                .slice(0, 6)
+                                .map((child, childIdx) => (
+                                  <Link
+                                    key={`${child.href || child.slug}-${childIdx}`}
+                                    href={child.href || `/${child.slug}`}
+                                    prefetch={false}
+                                    onClick={() => setIsMobileMenuOpen(false)}
+                                    className="max-w-full truncate rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] font-medium leading-tight text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-700 dark:border-slate-800 dark:bg-navy-900/60 dark:text-slate-300 dark:hover:text-brand-400"
+                                  >
+                                    {child.name}
+                                  </Link>
+                                ))}
+                              {sub.children.length > 6 && (
                                 <Link
-                                  key={`${child.href || child.slug}-${childIdx}`}
-                                  href={child.href || `/${child.slug}`}
+                                  href={`/${sub.slug}`}
                                   prefetch={false}
                                   onClick={() => setIsMobileMenuOpen(false)}
-                                  className="py-0.5 text-[13px] leading-snug text-slate-500 transition-colors hover:text-brand-700 dark:text-slate-400 dark:hover:text-brand-400"
+                                  className="rounded px-1.5 py-1 text-[12px] font-semibold leading-tight text-brand-700 hover:underline dark:text-brand-400"
                                 >
-                                  {child.name}
+                                  +{sub.children.length - 6} more
                                 </Link>
-                              ))}
+                              )}
                             </div>
                           )}
                         </div>
