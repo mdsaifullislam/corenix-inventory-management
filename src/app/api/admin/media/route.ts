@@ -44,16 +44,21 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const started = Date.now();
     const { user, error } = await authorize('view');
     if (error) return error;
-    await ensureSchema();
+    // Schema ensure runs in the background: DDL/index checks must not
+    // block (or kill) the list. probeSchema adapts to current columns.
+    void ensureSchema();
     const schema = await probeSchema();
     const sp = req.nextUrl.searchParams;
     const params = parseListParams(sp);
+    // Section counts need the full 24-table reference scan and the UI
+    // does not read them — opt-in only (?counts=1), never on list load.
     const [listing, nav, counts] = await Promise.all([
       listFiles(schema, params),
       folderNav(schema, params.folderId, params.search),
-      sectionCounts(schema),
+      sp.get('counts') === '1' ? sectionCounts(schema) : Promise.resolve(null),
     ]);
     return NextResponse.json({
       success: true,
@@ -69,6 +74,7 @@ export async function GET(req: NextRequest) {
       pages: listing.pages,
       per_page: listing.per_page,
       section_counts: counts,
+      timing_ms: Date.now() - started,
       ...permissionsPayload(user),
     });
   } catch (err: any) {

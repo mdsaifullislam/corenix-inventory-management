@@ -312,7 +312,7 @@ export function livePredicate(schema: MediaSchema, alias = 'mf'): string {
  * usage subqueries in list/count SQL.
  */
 let refCountsCache: { at: number; promise: Promise<Map<number, number>> } | null = null;
-const REF_CACHE_TTL_MS = 60_000;
+const REF_CACHE_TTL_MS = 300_000;
 
 export function referencedMediaCounts(schema: MediaSchema): Promise<Map<number, number>> {
   if (refCountsCache && Date.now() - refCountsCache.at < REF_CACHE_TTL_MS) {
@@ -320,8 +320,10 @@ export function referencedMediaCounts(schema: MediaSchema): Promise<Map<number, 
   }
   const promise = (async () => {
     const counts = new Map<number, number>();
-    await Promise.all(
-      schema.refCols.map(async (c) => {
+    // Batches of 4: 24 parallel regexp scans saturated the pool (max 15)
+    // and the laptop CPU, starving the list request itself.
+    for (let i = 0; i < schema.refCols.length; i += 4) {
+      await Promise.all(schema.refCols.slice(i, i + 4).map(async (c) => {
         // query() swallows errors: one unreadable reference table must
         // not break the whole library (its refs just don't count).
         const rows = await query<any[]>(
@@ -335,8 +337,8 @@ export function referencedMediaCounts(schema: MediaSchema): Promise<Map<number, 
           const id = Number(r.media_id);
           if (Number.isFinite(id)) counts.set(id, (counts.get(id) || 0) + Number(r.c || 0));
         }
-      })
-    );
+      }));
+    }
     return counts;
   })();
   refCountsCache = { at: Date.now(), promise };
@@ -543,7 +545,7 @@ const OPTIONAL_FILE_COLS = [
   'processing_status', 'status', 'deleted_at', 'trashed_at', 'is_trashed', 'is_deleted',
   'original_size_bytes', 'original_size', 'source_size_bytes', 'optimized_size_bytes',
   'optimized_size', 'product_id', 'category_id', 'brand_id', 'section', 'updated_at',
-  'title', 'caption', 'description', 'uploaded_by', 'created_by', 'variants',
+  'title', 'uploaded_by', 'created_by',
   'seo_filename', 'original_filename', 'optimization_status', 'processing_error', 'storage_key',
 ];
 
@@ -557,7 +559,7 @@ export function fileSelect(schema: MediaSchema, alias = 'mf'): string {
   const cols = [...base, ...OPTIONAL_FILE_COLS.filter((c) => schema.fileCols.has(c))];
   const parts = cols.map((c) => `${alias}.${c}`);
   parts.push(
-    '0 AS usage_count',
+    'NULL AS usage_count',
     'NULL AS assoc_product_id', 'NULL AS assoc_product_name', 'NULL AS assoc_product_sku',
     'NULL AS assoc_brand_id', 'NULL AS assoc_brand_name',
     'NULL AS assoc_category_id', 'NULL AS assoc_category_name'
@@ -607,12 +609,45 @@ export function productAssocMap(schema: MediaSchema): Promise<Map<number, AssocI
 }
 
 /** Fill usage_count + assoc_* on already-fetched metadata rows (one page). */
-export async function enrichFileRows(schema: MediaSchema, rows: any[]): Promise<any[]> {
+export async function enrichFileRows(
+  schema: MediaSchema,
+  rows: any[],
+  opts: { usage?: boolean } = {}
+): Promise<any[]> {
   if (!rows?.length) return rows || [];
-  const [counts, assoc] = await Promise.all([referencedMediaCounts(schema), productAssocMap(schema)]);
+  // List pages: association for THIS page only (targeted product_images
+  // lookup), usage left null unless the request already needed the full
+  // reference scan (unused/usage filter/sort). The old shape ran the
+  // 24-table reference scan + full association scan on every list load.
+  const ids = rows.map((r) => Number(r.id)).filter((n) => Number.isFinite(n) && n > 0);
+  const assoc = new Map<number, AssocInfo>();
+  if (ids.length && schema.tables.has('product_images') && schema.tables.has('products')) {
+    const likeAny = ids.map(() => `pi.image_url LIKE ?`).join(' OR ');
+    const assocRows = await query<any[]>(
+      `SELECT pi.image_url, p.id AS product_id, p.name AS product_name, p.sku,
+              p.brand_id, b.name AS brand_name, p.category_id, c.name AS category_name
+         FROM product_images pi
+         JOIN products p ON p.id = pi.product_id
+         LEFT JOIN brands b ON b.id = p.brand_id
+         LEFT JOIN categories c ON c.id = p.category_id
+        WHERE pi.image_url LIKE '%/api/media/%' AND (${likeAny})
+        ORDER BY p.id ASC`,
+      ids.map((id) => `%/api/media/${id}%`)
+    );
+    for (const r of assocRows || []) {
+      const m = String(r.image_url || '').match(/\/api\/media\/(\d+)(?:[^0-9]|$)/);
+      if (!m || assoc.has(Number(m[1]))) continue;
+      assoc.set(Number(m[1]), {
+        productId: Number(r.product_id), productName: r.product_name ?? null, sku: r.sku ?? null,
+        brandId: r.brand_id ? Number(r.brand_id) : null, brandName: r.brand_name ?? null,
+        categoryId: r.category_id ? Number(r.category_id) : null, categoryName: r.category_name ?? null,
+      });
+    }
+  }
+  const counts = opts.usage ? await referencedMediaCounts(schema) : null;
   for (const row of rows) {
     const id = Number(row.id);
-    row.usage_count = counts.get(id) || 0;
+    if (counts) row.usage_count = counts.get(id) || 0;
     const a = assoc.get(id);
     if (a) {
       row.assoc_product_id = a.productId;
@@ -736,8 +771,8 @@ export function serializeFile(
       originalSize && optimizedSize && originalSize > optimizedSize
         ? Math.round((1 - optimizedSize / originalSize) * 100)
         : null,
-    usage_count: Number(row.usage_count || 0),
-    usage: { count: Number(row.usage_count || 0), used: Number(row.usage_count || 0) > 0 },
+    usage_count: row.usage_count === null || row.usage_count === undefined ? null : Number(row.usage_count),
+    usage: row.usage_count === null || row.usage_count === undefined ? null : { count: Number(row.usage_count), used: Number(row.usage_count) > 0 },
     variants: opts.variants ?? storedVariants ?? [
       { variant: 'thumb', url: urls.thumb },
       { variant: 'listing', url: urls.listing },
@@ -786,7 +821,7 @@ export async function fetchFileRow(schema: MediaSchema, id: number): Promise<any
     [id]
   );
   if (!rows?.[0]) return null;
-  await enrichFileRows(schema, rows);
+  await enrichFileRows(schema, rows, { usage: true });
   return rows[0];
 }
 
@@ -1026,7 +1061,7 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
      ORDER BY ${orderBy} LIMIT ${p.perPage} OFFSET ${(page - 1) * p.perPage}`,
     params
   );
-  await enrichFileRows(schema, rows || []);
+  await enrichFileRows(schema, rows || [], { usage: Boolean(refCounts) });
   const variants = await fetchVariants(schema, (rows || []).map((r) => Number(r.id)));
   const folderById = new Map(folders.map((f) => [Number(f.id), f]));
   const files = (rows || []).map((row) =>
@@ -1947,7 +1982,15 @@ export async function fillMissingAltText(
 
 // --- Stats ---------------------------------------------------------------------
 
-export async function mediaStats(schema: MediaSchema) {
+let statsCache: { at: number; promise: Promise<any> } | null = null;
+export function mediaStats(schema: MediaSchema): Promise<any> {
+  if (statsCache && Date.now() - statsCache.at < 60_000) return statsCache.promise;
+  const promise = computeMediaStats(schema);
+  statsCache = { at: Date.now(), promise };
+  promise.catch(() => { if (statsCache?.promise === promise) statsCache = null; });
+  return promise;
+}
+async function computeMediaStats(schema: MediaSchema) {
   // Lib stats when present, merged under our computed figures so the
   // dashboard shape below is always complete.
   let libStats: any = null;

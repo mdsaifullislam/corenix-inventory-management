@@ -263,7 +263,7 @@ async function apiJson(url: string, init?: RequestInit): Promise<{ ok: boolean; 
     const res = await fetch(url, { ...init, signal: controller.signal });
     let data: Raw = {};
     try { data = await res.json(); } catch { /* non-JSON (legacy 404 page) */ }
-    if (!res.ok && !data.error) data = { ...data, error: `Media API error (HTTP ${res.status})` };
+    if (!res.ok && !data.error) data = { ...data, error: `Media API error (HTTP ${res.status} on ${url}) — server returned a non-JSON error page; check the terminal running npm run start.` };
     return { ok: res.ok && data.success !== false, status: res.status, data };
   } catch (err: any) {
     const timedOut = err?.name === 'AbortError';
@@ -272,8 +272,8 @@ async function apiJson(url: string, init?: RequestInit): Promise<{ ok: boolean; 
       status: 0,
       data: {
         error: timedOut
-          ? 'Media API timed out after 30s — the server/database is overloaded or stopped. Check the terminal running npm run start, then press Refresh.'
-          : `Could not reach the media API (${err?.message || 'network error'}). Check the server is running, then press Refresh.`,
+          ? `Media API timed out after 30s (${url}). The server/database is overloaded or a query is stuck — check the terminal running npm run start for the slow query, then press Refresh.`
+          : `Media API connection failed (${url}: ${err?.message || 'network error'}). The server process is not responding — it crashed, is restarting, or is still building. Check the terminal running npm run start, wait for Ready, then press Refresh.`,
       },
     };
   } finally {
@@ -409,7 +409,13 @@ export default function MediaManager() {
     if (format) params.set('format', format);
     if (status) params.set('status', status);
     if (usage) params.set('usage', usage);
-    const { ok, status: httpStatus, data } = await apiJson(`/api/admin/media?${params.toString()}`);
+    let { ok, status: httpStatus, data } = await apiJson(`/api/admin/media?${params.toString()}`);
+    if (!ok && httpStatus === 0) {
+      // One automatic retry: a restarting/compiling server drops the
+      // first fetch; the second usually lands.
+      await new Promise((r) => window.setTimeout(r, 1500));
+      ({ ok, status: httpStatus, data } = await apiJson(`/api/admin/media?${params.toString()}`));
+    }
     if (!ok) {
       // Never render a DB failure as "folder is empty".
       const message = [data.error || `Failed to load media (HTTP ${httpStatus})`, data.hint]
@@ -432,15 +438,17 @@ export default function MediaManager() {
       setPages(num(data.pages, data.total_pages) ?? Math.max(1, Math.ceil(totalCount / perPage)));
       const embedded = normalizeStats(data.stats ? { stats: data.stats } : null);
       if (embedded) setStats(embedded);
+      void loadStats();
       setSelected(new Set());
       setSelectedFolders(new Set());
       setActiveId((prev) => (prev && fileList.some((f) => f.id === prev) ? prev : null));
     }
     setLoading(false);
-  }, [section, folderId, search, page, sort, format, status, usage, rememberFolders]);
+  }, [section, folderId, search, page, sort, format, status, usage, rememberFolders, loadStats]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void loadStats(); }, [loadStats]);
+  // Stats are lazy: load() triggers them after the list succeeds, so
+  // the heavy stats scan never competes with the list request.
 
   const refresh = useCallback(async () => {
     await load();
