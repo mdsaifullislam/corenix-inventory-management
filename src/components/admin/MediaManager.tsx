@@ -304,6 +304,8 @@ interface ConfirmState {
   confirmLabel: string;
   danger?: boolean;
   onConfirm: () => void | Promise<void>;
+  secondaryLabel?: string;
+  onSecondary?: () => void | Promise<void>;
 }
 interface TextDialogState {
   title: string;
@@ -349,6 +351,7 @@ export default function MediaManager() {
   const [busy, setBusy] = useState(false);
   const [fillingAlt, setFillingAlt] = useState(false);
   const [organizing, setOrganizing] = useState(false);
+  const [cleaningUnused, setCleaningUnused] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<MediaFileItem | null>(null);
@@ -790,6 +793,68 @@ export default function MediaManager() {
     });
   };
 
+  /** Preview unused images (zero references anywhere), confirm, then trash/delete. */
+  const askRemoveUnused = async () => {
+    setCleaningUnused(true);
+    const preview = await apiJson('/api/admin/media/cleanup-unused');
+    setCleaningUnused(false);
+    if (!preview.ok) {
+      adminAlert({
+        type: 'error', title: 'Could not check unused images',
+        message: [preview.data.error, preview.data.hint].filter(Boolean).join(' '),
+      });
+      return;
+    }
+    const unused = num(preview.data.unused) ?? 0;
+    if (!unused) {
+      adminAlert({ type: 'success', title: 'No unused images', message: 'Every image is referenced somewhere on the site.' });
+      return;
+    }
+    const totalBytes = num(preview.data.totalBytes) ?? 0;
+    const samples = Array.isArray(preview.data.samples) ? preview.data.samples : [];
+    const sampleText = samples
+      .slice(0, 5)
+      .map((f: Raw) => `${f.filename} (${formatSize(num(f.sizeBytes) ?? 0)})`)
+      .join(', ');
+    const canPermanent = Boolean(preview.data.permissions?.permanentDelete);
+    const run = async (mode: 'trash' | 'delete') => {
+      setCleaningUnused(true);
+      const res = await apiJson('/api/admin/media/cleanup-unused', jsonInit('POST', { mode }));
+      setCleaningUnused(false);
+      if (res.ok) {
+        const removed = num(res.data.removed) ?? 0;
+        adminAlert({
+          type: 'success',
+          title: mode === 'delete' ? 'Unused images deleted' : 'Unused images moved to trash',
+          message: `${removed.toLocaleString()} image(s), ${formatSize(num(res.data.removedBytes) ?? 0)}` +
+            (mode === 'trash' ? ' — restore any of them from the Trash section.' : ' permanently removed.'),
+        });
+        setSelected(new Set());
+        void refresh();
+      } else {
+        adminAlert({
+          type: 'error', title: 'Could not remove unused images',
+          message: [res.data.error, res.data.hint].filter(Boolean).join(' '),
+        });
+      }
+    };
+    setConfirm({
+      title: 'Remove unused images?',
+      message:
+        `${unused.toLocaleString()} image(s) (${formatSize(totalBytes)}) are not referenced anywhere — ` +
+        `every table was checked (${(num(preview.data.tablesScanned) ?? 0).toLocaleString()} tables, ` +
+        `${(num(preview.data.columnsScanned) ?? 0).toLocaleString()} columns), so no product, category, ` +
+        `brand, banner, page or setting uses them.${sampleText ? ` Largest: ${sampleText}.` : ''} ` +
+        `Move to trash keeps them recoverable in the Trash section` +
+        (canPermanent ? '; delete permanently cannot be undone.' : '.'),
+      confirmLabel: `Move ${unused.toLocaleString()} to trash`,
+      onConfirm: () => run('trash'),
+      ...(canPermanent
+        ? { secondaryLabel: 'Delete permanently', onSecondary: () => run('delete') }
+        : {}),
+    });
+  };
+
   const copyUrl = async (file: MediaFileItem) => {
     const absolute = file.url.startsWith('http') ? file.url : `${window.location.origin}${file.url}`;
     try {
@@ -1187,6 +1252,11 @@ export default function MediaManager() {
               title="Move every image to its allocated folder (Products/category/brand, Categories, Brands, Banners…)">
               {organizing ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderInput className="w-4 h-4" />}
               Organize folders
+            </button>
+            <button onClick={() => void askRemoveUnused()} className={btn} disabled={cleaningUnused || inTrash}
+              title="Find images not referenced anywhere (products, categories, brands, banners, pages, settings) and move them to trash">
+              {cleaningUnused ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+              Remove unused{stats?.unused ? ` (${stats.unused.toLocaleString()})` : ''}
             </button>
             <span className="hidden xl:inline text-[11px] text-slate-400">or drag &amp; drop images anywhere here</span>
 
@@ -1683,8 +1753,14 @@ export default function MediaManager() {
               <h3 className="text-base font-bold text-slate-900 dark:text-white">{confirm.title}</h3>
             </div>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">{confirm.message}</p>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button className={btn} onClick={() => setConfirm(null)}>Cancel</button>
+              {confirm.secondaryLabel && confirm.onSecondary && (
+                <button className={btnDanger}
+                  onClick={() => { const c = confirm; setConfirm(null); void c.onSecondary?.(); }}>
+                  {confirm.secondaryLabel}
+                </button>
+              )}
               <button className={confirm.danger ? btnDanger : btnPrimary}
                 onClick={() => { const c = confirm; setConfirm(null); void c.onConfirm(); }}>
                 {confirm.confirmLabel}

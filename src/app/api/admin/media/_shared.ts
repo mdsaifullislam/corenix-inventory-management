@@ -213,9 +213,14 @@ const REF_CANDIDATES: RefColumn[] = [
   { table: 'brands', column: 'og_image', label: 'Brand OG image' },
   { table: 'banners', column: 'image_url', label: 'Banner' },
   { table: 'blog_posts', column: 'featured_image', label: 'Blog featured image' },
+  { table: 'blog_posts', column: 'content', label: 'Blog content' },
   { table: 'offer_sections', column: 'image_url', label: 'Offer section image' },
   { table: 'offer_sections', column: 'cover_image_url', label: 'Offer section cover' },
   { table: 'seo_landing_pages', column: 'og_image', label: 'SEO landing OG image' },
+  { table: 'seo_landing_pages', column: 'dynamic_content', label: 'SEO landing content' },
+  { table: 'change_requests', column: 'old_value_json', label: 'Pending change request' },
+  { table: 'change_requests', column: 'new_value_json', label: 'Pending change request' },
+  { table: 'approval_requests', column: 'payload', label: 'Pending approval request' },
   { table: 'site_settings', column: 'value', label: 'Site setting' },
   { table: 'campaigns', column: 'banner', label: 'Campaign banner' },
   { table: 'option_library_values', column: 'image_url', label: 'Option image' },
@@ -2707,4 +2712,177 @@ export async function handleFileAction(
     return NextResponse.json(result);
   }
   return badRequest(`Unknown action "${action}"`);
+}
+
+// --- Remove unused images -----------------------------------------------------
+//
+// "Unused" for cleanup is stricter than the Unused section: instead of the
+// fixed REF_CANDIDATES list above, EVERY text/json column of EVERY table
+// (except the media tables themselves and pure log/history tables) is
+// scanned for /api/media/<id>, plus numeric media_id / media_file_id /
+// image_id columns. A hardcoded list silently misses columns added later
+// (blog content, SEO landing content, pending change/approval payloads…),
+// and a missed reference here would trash an image that is still live.
+// The scan throws on any unreadable table — cleanup aborts and removes
+// nothing rather than guessing that table held no references.
+
+const REF_SCAN_EXCLUDED_TABLES = new Set(['media_files', 'media_variants']);
+const REF_SCAN_LOG_TABLE = /(_logs?|_history|_daily|search_analytics)$/;
+
+function quoteIdent(name: string): string {
+  return `"${String(name).replace(/"/g, '""')}"`;
+}
+
+export async function exhaustiveReferencedMediaIds(): Promise<{
+  ids: Set<number>;
+  tablesScanned: number;
+  columnsScanned: number;
+}> {
+  const cols = await queryOrThrow<any[]>(
+    `SELECT table_name, column_name, data_type
+       FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND (
+          data_type IN ('text', 'character varying', 'character', 'json', 'jsonb')
+          OR (column_name IN ('media_id', 'media_file_id', 'image_id')
+              AND data_type IN ('integer', 'bigint', 'smallint'))
+        )
+        AND column_name <> 'data_base64'
+      ORDER BY table_name, column_name`
+  );
+  const byTable = new Map<string, Array<{ column: string; numeric: boolean }>>();
+  for (const r of cols || []) {
+    const table = String(r.table_name);
+    if (REF_SCAN_EXCLUDED_TABLES.has(table) || REF_SCAN_LOG_TABLE.test(table)) continue;
+    const numeric = ['integer', 'bigint', 'smallint'].includes(String(r.data_type));
+    if (!byTable.has(table)) byTable.set(table, []);
+    byTable.get(table)!.push({ column: String(r.column_name), numeric });
+  }
+  const ids = new Set<number>();
+  let columnsScanned = 0;
+  const tables = [...byTable.entries()];
+  // Batches of 4 tables, same pool protection as referencedMediaCounts.
+  for (let i = 0; i < tables.length; i += 4) {
+    await Promise.all(tables.slice(i, i + 4).map(async ([table, columns]) => {
+      const parts = columns.map(({ column, numeric }) =>
+        numeric
+          ? `SELECT ${quoteIdent(column)}::bigint AS media_id FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} IS NOT NULL`
+          : `SELECT (regexp_matches(CAST(${quoteIdent(column)} AS TEXT), '/api/media/([0-9]+)', 'g'))[1]::bigint AS media_id
+               FROM ${quoteIdent(table)}
+              WHERE CAST(${quoteIdent(column)} AS TEXT) LIKE '%/api/media/%'`
+      );
+      let rows: any[];
+      try {
+        rows = await queryOrThrow<any[]>(parts.join('\nUNION ALL\n'));
+      } catch (err: any) {
+        throw new Error(
+          `Unused-image check stopped: table "${table}" could not be read (${err?.message || err}), ` +
+          'so its image references cannot be verified. Nothing was removed. ' +
+          'Run scripts/fix-all-table-permissions.sql, restart, then try again.'
+        );
+      }
+      columnsScanned += columns.length;
+      for (const r of rows || []) {
+        const id = Number(r.media_id);
+        if (Number.isFinite(id) && id > 0) ids.add(id);
+      }
+    }));
+  }
+  return { ids, tablesScanned: tables.length, columnsScanned };
+}
+
+export interface UnusedCleanupResult {
+  unused: number;
+  totalBytes: number;
+  samples: Array<{ id: number; filename: string; sizeBytes: number; folderPath: string | null }>;
+  tablesScanned: number;
+  columnsScanned: number;
+  referencedImages: number;
+  trashAvailable: boolean;
+  removed: number;
+  removedBytes: number;
+  mode: 'trash' | 'delete' | null;
+}
+
+/**
+ * Preview (dryRun) or remove every live image with zero references.
+ * The run re-scans fresh immediately before removing, so an image that
+ * became referenced after the preview is kept. mode 'trash' is
+ * recoverable from the Trash section; mode 'delete' purges the rows
+ * (and variants) permanently — the route restricts it to Super Admin.
+ */
+export async function removeUnusedMedia(
+  schema: MediaSchema,
+  opts: { dryRun?: boolean; mode?: 'trash' | 'delete' } = {}
+): Promise<UnusedCleanupResult> {
+  const scan = await exhaustiveReferencedMediaIds();
+  // Belt and braces: union the known-reference counts too.
+  for (const id of (await referencedMediaCounts(schema)).keys()) scan.ids.add(id);
+  const folderPathCol = schema.folderPathCol;
+  const rows = await queryOrThrow<any[]>(
+    `SELECT mf.id, mf.filename, mf.size_bytes${folderPathCol ? `, mf.${folderPathCol} AS folder_path` : ', NULL AS folder_path'}
+       FROM media_files mf
+      WHERE ${livePredicate(schema)} AND mf.id NOT IN (${idListSql(scan.ids)})
+      ORDER BY mf.size_bytes DESC, mf.id DESC`
+  );
+  const unusedRows = rows || [];
+  const totalBytes = unusedRows.reduce((sum, r) => sum + Number(r.size_bytes || 0), 0);
+  const result: UnusedCleanupResult = {
+    unused: unusedRows.length,
+    totalBytes,
+    samples: unusedRows.slice(0, 8).map((r) => ({
+      id: Number(r.id),
+      filename: String(r.filename || ''),
+      sizeBytes: Number(r.size_bytes || 0),
+      folderPath: r.folder_path ?? null,
+    })),
+    tablesScanned: scan.tablesScanned,
+    columnsScanned: scan.columnsScanned,
+    referencedImages: scan.ids.size,
+    trashAvailable: hasTrash(schema),
+    removed: 0,
+    removedBytes: 0,
+    mode: null,
+  };
+  if (opts.dryRun || !unusedRows.length) return result;
+  const mode = opts.mode === 'delete' ? 'delete' : 'trash';
+  const ids = unusedRows.map((r) => Number(r.id));
+  if (mode === 'trash') {
+    if (!hasTrash(schema)) {
+      throw new Error(
+        'Trash is not available: media_files has no deleted_at/is_trashed column yet. ' +
+        'Run scripts/add-media-system.sql first, or delete permanently instead.'
+      );
+    }
+    const sets: string[] = [];
+    if (schema.deletedAtCol) sets.push(`${schema.deletedAtCol} = NOW()`);
+    if (schema.trashedFlagCol) sets.push(`${schema.trashedFlagCol} = 1`);
+    if (schema.statusCol === 'status') sets.push(`status = 'trashed'`);
+    if (schema.updatedAtCol) sets.push(`${schema.updatedAtCol} = NOW()`);
+    for (let i = 0; i < ids.length; i += 500) {
+      await queryOrThrow(
+        `UPDATE media_files mf SET ${sets.join(', ')}
+          WHERE mf.id IN (${idListSql(ids.slice(i, i + 500))}) AND ${livePredicate(schema)}`
+      );
+    }
+  } else {
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = idListSql(ids.slice(i, i + 500));
+      if (schema.tables.has('media_variants') && schema.variantMediaCol) {
+        await queryOrThrow(
+          `DELETE FROM media_variants WHERE ${schema.variantMediaCol} IN (${chunk})`
+        ).catch(() => undefined); // FK cascade may handle it
+      }
+      await queryOrThrow(`DELETE FROM media_files WHERE id IN (${chunk})`);
+    }
+  }
+  // Cached counts/stats/associations now describe the pre-cleanup library.
+  refCountsCache = null;
+  assocCache = null;
+  statsCache = null;
+  result.removed = ids.length;
+  result.removedBytes = totalBytes;
+  result.mode = mode;
+  result.unused = 0;
+  return result;
 }
