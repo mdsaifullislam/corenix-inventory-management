@@ -73,7 +73,10 @@ export default function CategoryNav() {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
+  // expandedSubs = "+N more" (show every brand); collapsedSubs = chevron
+  // collapse (hide the brand chips entirely). Brands show by default.
   const [expandedSubs, setExpandedSubs] = useState<Set<string>>(new Set());
+  const [collapsedSubs, setCollapsedSubs] = useState<Set<string>>(new Set());
   const toggleSubBrands = (key: string) =>
     setExpandedSubs((prev) => {
       const next = new Set(prev);
@@ -81,6 +84,21 @@ export default function CategoryNav() {
       else next.add(key);
       return next;
     });
+  const toggleSubCollapsed = (key: string) => {
+    setCollapsedSubs((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    // Reopening starts from the first MAX_BRANDS again, not "+N more" state.
+    setExpandedSubs((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  };
   const wrapRef = useRef<HTMLDivElement>(null);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -196,6 +214,7 @@ export default function CategoryNav() {
                             onMouseEnter={() => setActiveSlug(cat.slug)}
                             onFocus={() => setActiveSlug(cat.slug)}
                             onClick={() => setActiveSlug(cat.slug)}
+                            aria-expanded={isActive}
                             aria-current={isActive ? 'true' : undefined}
                             className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2.5 text-left text-[13.5px] leading-snug transition-colors ${
                               isActive
@@ -280,23 +299,40 @@ export default function CategoryNav() {
                               const brands = brandsOf(sub);
                               const subKey = `${active.slug}:${sub.slug}-${subIdx}`;
                               const isExpanded = expandedSubs.has(subKey);
+                              const isCollapsed = collapsedSubs.has(subKey);
                               const shown = isExpanded ? brands : brands.slice(0, MAX_BRANDS);
                               const extra = brands.length - MAX_BRANDS;
                               return (
                                 <div key={`${sub.slug}-${subIdx}`} className="min-w-0">
-                                  <Link
-                                    href={`/${sub.slug}`}
-                                    prefetch={false}
-                                    onClick={closeMenu}
-                                    className="group flex items-center gap-1.5 text-[14px] font-bold leading-snug text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"
-                                  >
-                                    <ChevronRight
-                                      className="h-4 w-4 shrink-0 text-brand-600 transition-transform group-hover:translate-x-0.5 dark:text-brand-400"
-                                      aria-hidden="true"
-                                    />
-                                    <span className="min-w-0">{sub.name}</span>
-                                  </Link>
-                                  {shown.length > 0 && (
+                                  <div className="flex items-center gap-0.5">
+                                    {brands.length > 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleSubCollapsed(subKey)}
+                                        aria-expanded={!isCollapsed}
+                                        aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${sub.name} brands`}
+                                        className="-ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:text-brand-400 dark:hover:bg-navy-900"
+                                      >
+                                        <ChevronRight
+                                          className={`h-4 w-4 transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}`}
+                                          aria-hidden="true"
+                                        />
+                                      </button>
+                                    ) : (
+                                      <span className="-ml-1 flex h-6 w-6 shrink-0 items-center justify-center" aria-hidden="true">
+                                        <ChevronRight className="h-4 w-4 text-slate-300 dark:text-slate-600" />
+                                      </span>
+                                    )}
+                                    <Link
+                                      href={`/${sub.slug}`}
+                                      prefetch={false}
+                                      onClick={closeMenu}
+                                      className="min-w-0 text-[14px] font-bold leading-snug text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"
+                                    >
+                                      {sub.name}
+                                    </Link>
+                                  </div>
+                                  {!isCollapsed && shown.length > 0 && (
                                     <div className="mt-2 flex flex-wrap gap-1.5 pl-[22px]">
                                       {shown.map((child, childIdx) => (
                                         <Link

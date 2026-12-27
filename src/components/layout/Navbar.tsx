@@ -78,7 +78,10 @@ export default function Navbar() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [expandedMobileCat, setExpandedMobileCat] = useState<string | null>(null);
+  // expandedMobileSubs = "+N more" (every brand); collapsedMobileSubs =
+  // chevron collapse (hide brand chips). Brands show by default.
   const [expandedMobileSubs, setExpandedMobileSubs] = useState<Set<string>>(new Set());
+  const [collapsedMobileSubs, setCollapsedMobileSubs] = useState<Set<string>>(new Set());
   const toggleMobileSubBrands = (key: string) =>
     setExpandedMobileSubs((prev) => {
       const next = new Set(prev);
@@ -86,6 +89,20 @@ export default function Navbar() {
       else next.add(key);
       return next;
     });
+  const toggleMobileSubCollapsed = (key: string) => {
+    setCollapsedMobileSubs((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    setExpandedMobileSubs((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  };
   const [session, setSession] = useState<{ authenticated: boolean; userType: 'staff' | 'customer' | null; user: any | null }>({
     authenticated: false,
     userType: null,
@@ -787,21 +804,38 @@ export default function Navbar() {
                           .sort((a, b) => a.name.localeCompare(b.name));
                         const subKey = `${cat.slug}:${sub.slug}-${subIdx}`;
                         const brandsExpanded = expandedMobileSubs.has(subKey);
+                        const subCollapsed = collapsedMobileSubs.has(subKey);
                         const shownBrands = brandsExpanded ? brands : brands.slice(0, 6);
                         const extraBrands = brands.length - 6;
                         return (
                         <div key={`${sub.slug}-${subIdx}`} className="py-1.5">
-                          <Link
-                            href={`/${sub.slug}`}
-                            prefetch={false}
-                            onClick={() => setIsMobileMenuOpen(false)}
-                            className="flex items-start gap-1 py-1 text-[14px] font-semibold leading-snug text-slate-700 transition-colors hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-400"
-                          >
-                            <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 -rotate-90 text-slate-400 dark:text-slate-500" />
-                            <span>{sub.name}</span>
-                          </Link>
-                          {brands.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 pb-1.5 pl-6 pt-1">
+                          <div className="flex items-center">
+                            {brands.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleMobileSubCollapsed(subKey)}
+                                aria-expanded={!subCollapsed}
+                                aria-label={`${subCollapsed ? 'Expand' : 'Collapse'} ${sub.name} brands`}
+                                className="-ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                              >
+                                <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${subCollapsed ? '-rotate-90' : ''}`} aria-hidden="true" />
+                              </button>
+                            ) : (
+                              <span className="-ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden="true">
+                                <ChevronDown className="h-4 w-4 -rotate-90 text-slate-300 dark:text-slate-600" />
+                              </span>
+                            )}
+                            <Link
+                              href={`/${sub.slug}`}
+                              prefetch={false}
+                              onClick={() => setIsMobileMenuOpen(false)}
+                              className="min-w-0 flex-1 py-1.5 text-[14px] font-semibold leading-snug text-slate-700 transition-colors hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-400"
+                            >
+                              {sub.name}
+                            </Link>
+                          </div>
+                          {!subCollapsed && brands.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pb-1.5 pl-[30px] pt-1">
                               {shownBrands.map((child, childIdx) => (
                                   <Link
                                     key={`${child.href || child.slug}-${childIdx}`}
