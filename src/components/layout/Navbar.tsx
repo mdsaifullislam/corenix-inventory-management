@@ -78,6 +78,14 @@ export default function Navbar() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [expandedMobileCat, setExpandedMobileCat] = useState<string | null>(null);
+  const [expandedMobileSubs, setExpandedMobileSubs] = useState<Set<string>>(new Set());
+  const toggleMobileSubBrands = (key: string) =>
+    setExpandedMobileSubs((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const [session, setSession] = useState<{ authenticated: boolean; userType: 'staff' | 'customer' | null; user: any | null }>({
     authenticated: false,
     userType: null,
@@ -767,7 +775,21 @@ export default function Navbar() {
                   </div>
                   {isExpanded && subItems.length > 0 && (
                     <div className="pb-3 pl-1 pr-1">
-                      {subItems.map((sub, subIdx) => (
+                      {subItems.map((sub, subIdx) => {
+                        const seen = new Set<string>();
+                        const brands = (sub.children || [])
+                          .filter((child) => {
+                            const key = `${child.href || child.slug}|${child.name.toLowerCase()}`;
+                            if (seen.has(key)) return false;
+                            seen.add(key);
+                            return true;
+                          })
+                          .sort((a, b) => a.name.localeCompare(b.name));
+                        const subKey = `${cat.slug}:${sub.slug}-${subIdx}`;
+                        const brandsExpanded = expandedMobileSubs.has(subKey);
+                        const shownBrands = brandsExpanded ? brands : brands.slice(0, 6);
+                        const extraBrands = brands.length - 6;
+                        return (
                         <div key={`${sub.slug}-${subIdx}`} className="py-1.5">
                           <Link
                             href={`/${sub.slug}`}
@@ -778,12 +800,9 @@ export default function Navbar() {
                             <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 -rotate-90 text-slate-400 dark:text-slate-500" />
                             <span>{sub.name}</span>
                           </Link>
-                          {sub.children && sub.children.length > 0 && (
+                          {brands.length > 0 && (
                             <div className="flex flex-wrap gap-1.5 pb-1.5 pl-6 pt-1">
-                              {[...sub.children]
-                                .sort((a, b) => a.name.localeCompare(b.name))
-                                .slice(0, 6)
-                                .map((child, childIdx) => (
+                              {shownBrands.map((child, childIdx) => (
                                   <Link
                                     key={`${child.href || child.slug}-${childIdx}`}
                                     href={child.href || `/${child.slug}`}
@@ -794,20 +813,22 @@ export default function Navbar() {
                                     {child.name}
                                   </Link>
                                 ))}
-                              {sub.children.length > 6 && (
-                                <Link
-                                  href={`/${sub.slug}`}
-                                  prefetch={false}
-                                  onClick={() => setIsMobileMenuOpen(false)}
+                              {extraBrands > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleMobileSubBrands(subKey)}
+                                  aria-expanded={brandsExpanded}
+                                  aria-label={`${brandsExpanded ? 'Show fewer' : `Show ${extraBrands} more`} ${sub.name} brands`}
                                   className="rounded px-1.5 py-1 text-[12px] font-semibold leading-tight text-brand-700 hover:underline dark:text-brand-400"
                                 >
-                                  +{sub.children.length - 6} more
-                                </Link>
+                                  {brandsExpanded ? 'Show less' : `+${extraBrands} more`}
+                                </button>
                               )}
                             </div>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

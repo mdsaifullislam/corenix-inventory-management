@@ -73,6 +73,14 @@ export default function CategoryNav() {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
+  const [expandedSubs, setExpandedSubs] = useState<Set<string>>(new Set());
+  const toggleSubBrands = (key: string) =>
+    setExpandedSubs((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const wrapRef = useRef<HTMLDivElement>(null);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -270,8 +278,10 @@ export default function CategoryNav() {
                           >
                             {column.map((sub, subIdx) => {
                               const brands = brandsOf(sub);
-                              const shown = brands.slice(0, MAX_BRANDS);
-                              const extra = brands.length - shown.length;
+                              const subKey = `${active.slug}:${sub.slug}-${subIdx}`;
+                              const isExpanded = expandedSubs.has(subKey);
+                              const shown = isExpanded ? brands : brands.slice(0, MAX_BRANDS);
+                              const extra = brands.length - MAX_BRANDS;
                               return (
                                 <div key={`${sub.slug}-${subIdx}`} className="min-w-0">
                                   <Link
@@ -300,14 +310,15 @@ export default function CategoryNav() {
                                         </Link>
                                       ))}
                                       {extra > 0 && (
-                                        <Link
-                                          href={`/${sub.slug}`}
-                                          prefetch={false}
-                                          onClick={closeMenu}
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleSubBrands(subKey)}
+                                          aria-expanded={isExpanded}
+                                          aria-label={`${isExpanded ? 'Show fewer' : `Show ${extra} more`} ${sub.name} brands`}
                                           className="rounded px-1.5 py-1 text-[12px] font-semibold leading-tight text-brand-700 transition-colors hover:bg-brand-50 hover:underline dark:text-brand-400 dark:hover:bg-navy-900"
                                         >
-                                          +{extra} more
-                                        </Link>
+                                          {isExpanded ? 'Show less' : `+${extra} more`}
+                                        </button>
                                       )}
                                     </div>
                                   )}
