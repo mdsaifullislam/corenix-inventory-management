@@ -8,7 +8,8 @@ import './globals.css';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { CartProvider } from '@/context/CartContext';
 import { SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/site';
-import { getSiteName } from '@/lib/site-settings';
+import { getSiteName,getSiteSettings } from '@/lib/site-settings';
+import {formatConfigFromSettings,setActiveFormat} from '@/lib/format';
 import SiteNameProvider from '@/components/SiteNameProvider';
 import MenuProvider from '@/components/MenuProvider';
 import ToastProvider from '@/components/Toast';
@@ -19,9 +20,9 @@ import CompareTray from '@/components/compare/CompareTray';
 import PageViewBeacon from '@/components/analytics/PageViewBeacon';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const siteName = await getSiteName();
-  const homeTitle = `${siteName} - Largest Computer, Laptop & Gadget Shop in Bangladesh`;
-  const homeDesc = `Buy laptops, gaming PCs, processors, graphics cards, RAM, motherboards and gadgets at the best price in Bangladesh from ${siteName}. Official warranty, multi-branch stock and fast delivery.`;
+  const settings=await getSiteSettings();const siteName=settings.site_name;setActiveFormat(formatConfigFromSettings(settings));
+  const homeTitle = `${siteName} - ${settings.tagline}`;
+  const homeDesc = `Buy laptops, gaming PCs, processors, graphics cards, RAM, motherboards and gadgets at the best price in ${settings.country||'Bangladesh'} from ${siteName}. Official warranty, multi-branch stock and fast delivery.`;
   return {
     metadataBase: new URL(SITE_URL),
     title: homeTitle,
@@ -34,13 +35,13 @@ export async function generateMetadata(): Promise<Metadata> {
       url: SITE_URL,
       siteName,
       type: 'website',
-      images: [{ url: DEFAULT_OG_IMAGE, alt: `${siteName} - Computer, Laptop & Gadget Shop in Bangladesh` }],
+      images: [{ url: settings.og_image_url||DEFAULT_OG_IMAGE, alt: `${siteName} - Computer, Laptop & Gadget Shop in Bangladesh` }],
     },
     twitter: {
       card: 'summary_large_image',
       title: homeTitle,
       description: homeDesc,
-      images: [DEFAULT_OG_IMAGE],
+      images: [settings.og_image_url||DEFAULT_OG_IMAGE],
     },
   };
 }
@@ -50,10 +51,10 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [siteName, menuTree, emiConfig] = await Promise.all([getSiteName(), getMenuTree(), getPublicEmiConfig()]);
+  const [settings, menuTree, emiConfig] = await Promise.all([getSiteSettings(), getMenuTree(), getPublicEmiConfig()]);const siteName=settings.site_name;setActiveFormat(formatConfigFromSettings(settings));
   return (
-    <html lang="en" className={`light font-sans ${lato.variable}`} data-theme="light" suppressHydrationWarning>
-      <head>
+    <html lang={settings.language||"en"} style={{"--brand-color":settings.brand_color||"#047857"} as React.CSSProperties} className={`light font-sans ${lato.variable}`} data-theme="light" suppressHydrationWarning>
+      <head>{settings.favicon_url?<link rel="icon" href={settings.favicon_url}/>:null}
         <script
           dangerouslySetInnerHTML={{
             __html: `

@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
     const immutable = [
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ];
-    return [
+    return [{source:"/:path*",headers:[{key:"X-Content-Type-Options",value:"nosniff"},{key:"X-Frame-Options",value:"SAMEORIGIN"},{key:"Referrer-Policy",value:"strict-origin-when-cross-origin"},{key:"Permissions-Policy",value:"camera=(), microphone=(), geolocation=()"}]},
       { source: "/uploads/:path*", headers: immutable },
       { source: "/images/:path*", headers: immutable },
     ];

@@ -29,7 +29,7 @@ const URL_KEYS: SiteSettingKey[] = [
   'instagram_url',
   'linkedin_url',
   'youtube_url',
-  'play_store_url',
+  'play_store_url','logo_url','logo_dark_url','favicon_url','og_image_url',
 ];
 const LIST_KEYS: SiteSettingKey[] = ['popular_searches', 'payment_methods'];
 
@@ -80,6 +80,13 @@ function cleanSettings(
         .filter((item) => item && !seen.has(item.toLowerCase()) && seen.add(item.toLowerCase()))
         .join(', ');
     }
+    if(key==='currency_code'&&value&&!/^[A-Za-z]{3}$/.test(value))return{error:'Currency code must be 3 letters, e.g. BDT.'};
+    if(key==='currency_code')value=value.toUpperCase();
+    if(key==='time_zone'&&value){try{new Intl.DateTimeFormat('en',{timeZone:value})}catch{return{error:'Invalid time zone, e.g. Asia/Dhaka.'}}}
+    if((key==='number_locale'||key==='date_locale'||key==='language')&&value){try{new Intl.NumberFormat(value)}catch{return{error:'Invalid locale for '+key}}}
+    if(key==='brand_color'&&value&&!/^#[0-9a-fA-F]{6}$/.test(value))return{error:'Brand colour must be #RRGGBB.'};
+    if(['shipping_inside_dhaka','shipping_outside_dhaka','quote_validity_days','tax_rate_percent'].includes(key)&&value&&!(Number(value)>=0))return{error:key.replace(/_/g,' ')+' must be a number >= 0.'};
+    if(key==='feature_toggles'&&value){try{const o=JSON.parse(value);if(!o||typeof o!=='object'||Array.isArray(o))throw 0;value=JSON.stringify(o)}catch{return{error:'Feature toggles must be JSON object.'}}}
     values[key] = value;
   }
   return { values };

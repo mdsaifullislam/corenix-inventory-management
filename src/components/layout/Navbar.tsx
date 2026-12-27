@@ -21,6 +21,7 @@ import {
   ArrowLeftRight,
   Heart
 } from 'lucide-react';
+import {parseFeatureToggles} from '@/lib/format';
 import { getCompareIds, onCompareChanged } from '@/lib/compare-store';
 import { getWishlistIds, onWishlistChanged } from '@/lib/wishlist-store';
 import CategoryNav from '@/components/layout/CategoryNav';
@@ -254,7 +255,7 @@ export default function Navbar() {
   // (popular_searches, comma-separated); this list is only the
   // pre-fetch fallback mirroring the seed default. Blank in admin
   // hides the chips.
-  const [popularSearches, setPopularSearches] = useState<string[]>([
+  const [features,setFeatures]=useState(()=>parseFeatureToggles('{}'));const [popularSearches, setPopularSearches] = useState<string[]>([
     'RTX 5060', 'Gaming Laptop', 'DDR5 RAM', 'SSD', 'Monitor', 'Keyboard',
   ]);
   useEffect(() => {
@@ -263,7 +264,7 @@ export default function Navbar() {
       .then((r) => r.json())
       .then((d) => {
         if (!cancelled && d?.success && d.settings) {
-          setPopularSearches(
+          setFeatures(parseFeatureToggles(d.settings.feature_toggles));setPopularSearches(
             String(d.settings.popular_searches || '')
               .split(',')
               .map((term: string) => term.trim())
@@ -514,7 +515,7 @@ export default function Navbar() {
         <div className="flex items-center gap-3 lg:gap-1.5 xl:gap-2.5">
           {/* PC Builder Callout Button */}
           <Link
-            href="/pc-builder"
+            href="/pc-builder" style={{display:features.pc_builder?undefined:"none"}}
             className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-md bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/30 dark:hover:border-brand-500 font-semibold text-xs tracking-wide transition-all"
           >
             <span>PC Builder</span>

@@ -1,3 +1,4 @@
+import { formatMoney } from './format';
 /**
  * The one price rule for the whole store: a discount or scheduled special
  * price only counts when it is actually below the regular selling price.
@@ -24,12 +25,4 @@ export function effectivePrice(
  * { symbol: false } for table columns whose header already says (৳).
  * quote-config re-exports this so PDF/quote code shares the same helper.
  */
-export function formatTaka(
-  n: number | string | null | undefined,
-  opts?: { symbol?: boolean }
-): string {
-  const value = Math.round(Number(n) || 0);
-  const grouped = Math.abs(value).toLocaleString('en-IN');
-  const sign = value < 0 ? '-' : '';
-  return opts?.symbol === false ? `${sign}${grouped}` : `${sign}৳ ${grouped}`;
-}
+export function formatTaka(n:number|string|null|undefined,opts?:{symbol?:boolean}):string{return formatMoney(n,opts)}

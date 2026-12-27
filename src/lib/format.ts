@@ -1,0 +1,12 @@
+export interface FormatConfig{currencyCode:string;currencySymbol:string;currencyName:string;numberLocale:string;dateLocale:string;timeZone:string;language:string;country:string;taxLabel:string}
+export const DEFAULT_FORMAT:FormatConfig={currencyCode:'BDT',currencySymbol:'\u09f3',currencyName:'Taka',numberLocale:'en-IN',dateLocale:'en-GB',timeZone:'Asia/Dhaka',language:'en',country:'Bangladesh',taxLabel:'VAT'};
+let active:FormatConfig={...DEFAULT_FORMAT};
+export function setActiveFormat(c:Partial<FormatConfig>){active={...active,...Object.fromEntries(Object.entries(c).filter(([,v])=>v))} as FormatConfig}
+export function getActiveFormat(){return active}
+export function formatConfigFromSettings(s:Record<string,string>):FormatConfig{return{currencyCode:s.currency_code||'BDT',currencySymbol:s.currency_symbol||'\u09f3',currencyName:s.currency_name||'Taka',numberLocale:s.number_locale||'en-IN',dateLocale:s.date_locale||'en-GB',timeZone:s.time_zone||'Asia/Dhaka',language:s.language||'en',country:s.country||'Bangladesh',taxLabel:s.tax_label||'VAT'}}
+export function formatMoney(n:number|string|null|undefined,opts?:{symbol?:boolean;decimals?:number;config?:FormatConfig}){const c=opts?.config||active;const v=Number(n)||0;const d=opts?.decimals??0;let g:string;try{g=Math.abs(v).toLocaleString(c.numberLocale,{minimumFractionDigits:d,maximumFractionDigits:d})}catch{g=Math.abs(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d})}const sign=v<0?'-':'';return opts?.symbol===false?`${sign}${g}`:`${sign}${c.currencySymbol} ${g}`}
+export function formatDate(v:Date|string|number,opts?:Intl.DateTimeFormatOptions&{config?:FormatConfig}){const c=opts?.config||active;try{return new Intl.DateTimeFormat(c.dateLocale,{timeZone:c.timeZone,...opts}).format(new Date(v))}catch{return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka'}).format(new Date(v))}}
+export const FEATURE_KEYS=['pc_builder','compare','wishlist','reviews','rma','complaint','emi','newsletter','popup','visitor_analytics','partner_purchasing','approvals','offers','pos'] as const;
+export type FeatureKey=typeof FEATURE_KEYS[number];
+export function parseFeatureToggles(raw?:string|null):Record<FeatureKey,boolean>{let o:any={};try{o=JSON.parse(raw||'{}')}catch{};return Object.fromEntries(FEATURE_KEYS.map(k=>[k,o[k]!==false])) as Record<FeatureKey,boolean>}
+export function featureEnabled(raw:string|null|undefined,k:FeatureKey){return parseFeatureToggles(raw)[k]}
