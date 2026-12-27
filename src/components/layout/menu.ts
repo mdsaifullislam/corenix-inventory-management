@@ -174,6 +174,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
       },
       { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate, keywords: 'banner slider hero image' },
       { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate, keywords: 'landing home featured section' },
+      { label: 'Quick Explore', href: '/admin/quick-explore', icon: LayoutTemplate, keywords: 'quick explore homepage home category cards mosaic banner section' },
       { label: 'Offer Sections', href: '/admin/offers', feature: 'offers', icon: BadgePercent, keywords: 'offer campaign discount deal sale countdown special price' },
       { label: 'PC Builder', href: '/admin/pc-builder', feature: 'pc_builder', icon: Cpu, keywords: 'pc builder build quotation quote component' },
       { label: 'EMI Calculator', href: '/admin/emi-calculator', feature: 'emi', icon: CreditCard, keywords: 'emi installment bank card monthly charge' },

@@ -256,6 +256,7 @@ export {
   canManageSuppliers,
   canManageUsers,
   canChangeSiteSettings,
+  canManageQuickExplore,
   isStoreManagerOnly,
 } from './permissions';
 

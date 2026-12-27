@@ -97,6 +97,7 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Site Pages', href: '/admin/site-pages', icon: FileText, indent: true },
   { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate },
   { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate },
+  { label: 'Quick Explore', href: '/admin/quick-explore', icon: LayoutTemplate },
   { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent },
   { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu },
   { label: 'Users & Staff RBAC', href: '/admin/users', icon: Users, hrOrAdminOnly: true },

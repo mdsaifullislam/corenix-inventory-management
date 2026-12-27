@@ -212,6 +212,7 @@ const REF_CANDIDATES: RefColumn[] = [
   { table: 'brands', column: 'banner', label: 'Brand banner' },
   { table: 'brands', column: 'og_image', label: 'Brand OG image' },
   { table: 'banners', column: 'image_url', label: 'Banner' },
+  { table: 'quick_explore_cards', column: 'image_url', label: 'Quick Explore card' },
   { table: 'blog_posts', column: 'featured_image', label: 'Blog featured image' },
   { table: 'blog_posts', column: 'content', label: 'Blog content' },
   { table: 'offer_sections', column: 'image_url', label: 'Offer section image' },

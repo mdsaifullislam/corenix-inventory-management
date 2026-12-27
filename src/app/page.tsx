@@ -21,6 +21,8 @@ const ProductCard = dynamic(() => import('@/components/products/ProductCard'), {
 });
 const Footer = dynamic(() => import('@/components/layout/Footer'));
 import AnnouncementMarquee from '@/components/layout/AnnouncementMarquee';
+import QuickExplore from '@/components/home/QuickExplore';
+import { getQuickExplore } from '@/lib/quick-explore';
 import { query } from '@/lib/db';
 import { getFeatures } from '@/lib/feature-guard';
 import { Category, Brand } from '@/lib/types';
@@ -33,7 +35,6 @@ import {
   HardDrive,
   Zap,
   MapPin,
-  CheckCircle,
   Wrench,
   MessageSquareWarning,
   CreditCard,
@@ -105,6 +106,7 @@ export default async function HomePage() {
     landingSections,
     brands,
     branches,
+    quickExplore,
   ] = await Promise.all([
     query<any[]>(
       `SELECT id, title, subtitle, description, image_url, link_url,
@@ -134,6 +136,9 @@ export default async function HomePage() {
        WHERE COALESCE(is_active, 1) = 1
        ORDER BY CASE type WHEN 'shop' THEN 0 WHEN 'warehouse' THEN 1 WHEN 'rma_center' THEN 2 ELSE 3 END, id ASC`
     ),
+    // Admin > Quick Explore. Falls back to category defaults if its
+    // tables cannot be created by the app DB user yet.
+    getQuickExplore(),
   ]);
 
   const heroBanners = allBanners?.filter(b => b.position === 'hero') || [];
@@ -353,42 +358,8 @@ export default async function HomePage() {
           </section>
         )}
 
-        {/* INTERACTIVE PC BUILDER CALLOUT BANNER */}
-        {features.pc_builder && (
-          <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-            <div className="rounded-lg p-8 sm:p-12 bg-slate-900 border border-slate-800 text-white">
-
-              <div className="max-w-2xl relative z-10 space-y-4">
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                  Design Your Dream Custom Rig with Zero Compatibility Errors
-                </h2>
-                <p className="text-slate-300 text-sm leading-relaxed">
-                  Our dynamic PC Builder instantly verifies motherboard socket types, DDR4 vs DDR5 RAM compatibility, estimated PSU power wattage, and GPU clearances before you purchase.
-                </p>
-
-                <div className="pt-4 flex flex-wrap items-center gap-4">
-                  <Link
-                    href="/pc-builder"
-                    className="px-6 py-3 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm transition-colors"
-                  >
-                    <span>Start Custom Build</span>
-                  </Link>
-
-                  <div className="flex items-center gap-4 text-xs text-slate-300">
-                    <span className="flex items-center gap-1.5">
-                      <CheckCircle className="w-4 h-4 text-brand-300" />
-                      Real-time Wattage Calc
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <CheckCircle className="w-4 h-4 text-brand-300" />
-                      Socket Validation
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
+        {/* QUICK EXPLORE — fully controlled from Admin > Quick Explore */}
+        <QuickExplore section={quickExplore.section} cards={quickExplore.cards} />
 
         {/* OFFICIAL BRANDS DIRECTORY */}
         <section className="py-12 bg-slate-50 dark:bg-navy-900/30 border-t border-slate-200/80 dark:border-slate-800/80">

@@ -39,6 +39,7 @@ export const MENU_ACCESS_GROUPS = {
   users: ['/admin/users'],
   media: ['/admin/media'],
   settings: ['/admin/settings'],
+  quickExplore: ['/admin/quick-explore', '/admin/settings'],
   finance: ['/admin/expenses', '/admin/reports', '/admin/reports/staff', '/admin/reports/branch', '/admin/reports/product', '/admin/reports/other-house'],
   inventory: ['/admin/inventory', '/admin/inventory/transfer', '/admin/branches'],
   approvals: ['/admin/approvals/purchase', '/admin/approvals/transfer', '/admin/approvals/sales', '/admin/approvals/users', '/admin/approvals'],
@@ -163,6 +164,13 @@ export function canChangeSiteSettings(user: User | null | undefined): boolean {
   if (!user) return false;
   const slug = (user.role_slug || '').toLowerCase().replace(/_/g, '-');
   return canAccessMenuGroup(user, 'settings', slug === 'super-admin' || slug === 'admin');
+}
+
+/** Quick Explore: its own menu tick (or Site Settings), legacy Admin/Super Admin. */
+export function canManageQuickExplore(user: User | null | undefined): boolean {
+  if (!user) return false;
+  const slug = (user.role_slug || '').toLowerCase().replace(/_/g, '-');
+  return canAccessMenuGroup(user, 'quickExplore', slug === 'super-admin' || slug === 'admin');
 }
 
 /**
