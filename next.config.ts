@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { parseImageHosts, serializeImageHosts } from "./src/lib/image-hosts";
 
 /**
  * Remote image allowlist for the Next.js image optimizer.
@@ -13,59 +14,24 @@ import type { NextConfig } from "next";
  * - Bare hostnames and `*.domain` wildcards are allowed over https.
  * - Prefix an entry with `http://` to allow plain http for that one
  *   host only (legacy image sources); https is the default.
- * - Setting IMAGE_HOSTS replaces the defaults below entirely; set it
- *   to an empty value for local images only (/uploads, /images need
- *   no remote pattern). `IMAGE_HOSTS=**,http://**` restores the old
+ * - Setting IMAGE_HOSTS replaces the defaults entirely; set it to an
+ *   empty value for local images only (/uploads, /images need no
+ *   remote pattern). `IMAGE_HOSTS=**,http://**` restores the old
  *   allow-everything behaviour as an explicit operator choice.
  * - When IMAGE_HOSTS is unset, the defaults are the external hosts
  *   this catalogue was imported from (see data/*-import.json source
- *   hosts), so existing product images hotlinked from them keep
- *   working. Any other external image URL stored in the database
- *   (admin-pasted product/banner/logo URLs) must be added via
- *   IMAGE_HOSTS or next/image will refuse to render it.
+ *   hosts) plus Wikimedia for pasted brand logos, so existing images
+ *   hotlinked from them keep working optimized.
+ * - Any other external image URL stored in the database (admin-pasted
+ *   product/banner/logo URLs) no longer crashes the page:
+ *   OptimizedImage checks this same allowlist (republished below as
+ *   NEXT_PUBLIC_IMAGE_HOSTS) and renders unlisted hosts as a plain
+ *   <img>. Add the host to IMAGE_HOSTS to get optimized variants.
  *
  * Changing IMAGE_HOSTS requires a server restart (config is read at
  * startup, like every Next.js config value).
  */
-const DEFAULT_IMAGE_HOSTS = [
-  "www.startech.com.bd",
-  "startech.com.bd",
-  "www.digitalshopbd.com",
-  "digitalshopbd.com",
-  "www.camcornerbd.com",
-  "camcornerbd.com",
-];
-
-type RemotePattern = { protocol: "http" | "https"; hostname: string };
-
-function imageRemotePatterns(): RemotePattern[] {
-  const raw = process.env.IMAGE_HOSTS;
-  const entries =
-    raw === undefined
-      ? DEFAULT_IMAGE_HOSTS
-      : raw.split(",").map((entry) => entry.trim()).filter(Boolean);
-
-  const patterns: RemotePattern[] = [];
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    let protocol: "http" | "https" = "https";
-    let hostname = entry.toLowerCase();
-    if (hostname.startsWith("http://")) {
-      protocol = "http";
-      hostname = hostname.slice("http://".length);
-    } else if (hostname.startsWith("https://")) {
-      hostname = hostname.slice("https://".length);
-    }
-    // Tolerate a pasted URL: drop any path/port, keep the host.
-    hostname = hostname.split("/")[0].split(":")[0];
-    if (!hostname) continue;
-    const key = `${protocol}://${hostname}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    patterns.push({ protocol, hostname });
-  }
-  return patterns;
-}
+const imageHostEntries = parseImageHosts(process.env.IMAGE_HOSTS);
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
@@ -74,6 +40,11 @@ const nextConfig: NextConfig = {
   // require it from node_modules at runtime instead.
   serverExternalPackages: ["@react-pdf/renderer"],
   compress: true,
+  env: {
+    // Effective image allowlist for OptimizedImage's plain-<img>
+    // fallback check (see src/lib/image-hosts.ts).
+    NEXT_PUBLIC_IMAGE_HOSTS: serializeImageHosts(imageHostEntries),
+  },
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   compiler: {
@@ -91,8 +62,8 @@ const nextConfig: NextConfig = {
     // (were rounding up to 256/640). Variants are only encoded on demand.
     deviceSizes: [640, 828, 1080, 1200, 1600, 1920],
     imageSizes: [64, 96, 128, 160, 256, 384, 480],
-    // Env-configurable allowlist; see imageRemotePatterns above.
-    remotePatterns: imageRemotePatterns(),
+    // Env-configurable allowlist; see imageHostEntries above.
+    remotePatterns: imageHostEntries,
   },
   eslint: {
     ignoreDuringBuilds: true,

@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { canOptimizeImageSrc } from '@/lib/image-hosts';
 
 interface Props {
   src: string;
@@ -23,9 +24,13 @@ const BLUR_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN49OIDAAVqAru/zcVKAAAAAElFTkSuQmCC';
 
 /**
- * next/image with the store's fallbacks: data: URIs and SVGs cannot go
- * through the optimizer, so they keep a plain <img>. Everything else gets
- * resized WebP variants instead of the multi-MB original upload.
+ * next/image with the store's fallbacks: data: URIs, SVGs and any
+ * external URL whose host is not on the IMAGE_HOSTS allowlist cannot go
+ * through the optimizer (next/image throws "hostname is not configured"
+ * and crashes the page), so they keep a plain <img> — unoptimized but
+ * visible. Everything else gets resized WebP variants instead of the
+ * multi-MB original upload. The allowlist check mirrors next.config.ts
+ * via NEXT_PUBLIC_IMAGE_HOSTS; see src/lib/image-hosts.ts.
  *
  * Defaults tuned for the laptop host: quality 75 (one quality everywhere =
  * one optimizer cache variant per width), lazy unless `priority`, and a
@@ -44,8 +49,22 @@ export default function OptimizedImage({
   loading = 'lazy',
   quality = 75,
 }: Props) {
-  const isSvg = /\.svg(\?|$)/i.test(src);
-  if (src.startsWith('data:') || isSvg) {
+  if (!src || !src.trim()) {
+    // Empty DB image value: keep the reserved box, render nothing.
+    return (
+      <span
+        role="img"
+        aria-label={alt}
+        className={className}
+        style={
+          fill
+            ? { position: 'absolute', inset: 0, width: '100%', height: '100%' }
+            : { display: 'inline-block', width, height }
+        }
+      />
+    );
+  }
+  if (!canOptimizeImageSrc(src, process.env.NEXT_PUBLIC_IMAGE_HOSTS)) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
