@@ -187,7 +187,7 @@ export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: Topba
 
   return (
     <header
-      className="sticky top-0 z-30 flex h-16 min-w-0 items-center justify-between gap-2 px-3 transition-colors duration-200 print:hidden sm:px-5 lg:gap-2 lg:px-4 2xl:gap-3 2xl:px-5"
+      className="sticky top-0 z-30 flex h-16 shrink-0 min-w-0 items-center justify-between gap-2 px-3 transition-colors duration-200 print:hidden sm:px-5 lg:gap-2 lg:px-4 2xl:gap-3 2xl:px-5"
       style={{
         background: 'var(--pa-topbar-bg)',
         color: 'var(--pa-topbar-text)',

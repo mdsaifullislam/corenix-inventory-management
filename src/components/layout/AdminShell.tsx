@@ -77,22 +77,22 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   return (
     <div
-      className="paces-admin flex h-screen overflow-hidden text-sm"
+      className="paces-admin fixed inset-0 flex h-dvh max-h-dvh overflow-hidden text-sm"
       style={{ background: 'var(--pa-bg)', color: 'var(--pa-text)' }}
       suppressHydrationWarning
     >
       <div
         className={`mx-auto flex w-full ${boxed ? 'max-w-[1440px]' : ''} ${
-          'h-full overflow-hidden'
+          'h-full min-h-0 overflow-hidden'
         }`}
         style={boxed ? { background: 'var(--pa-bg)' } : undefined}
       >
         <Sidebar user={user} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <Topbar user={user} onToggleSidebar={toggleSidebar} sidebarExpanded={mobileOpen || sidebarSize === 'default'} />
           <AdminEventAlerts />
           <main
-            className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-5 2xl:p-6"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-5 2xl:p-6"
             id="admin-main"
           >
             {user &&

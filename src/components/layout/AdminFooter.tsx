@@ -9,7 +9,7 @@ export default function AdminFooter() {
   const year = new Date().getFullYear();
   return (
     <footer
-      className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-[13px] print:hidden"
+      className="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-4 text-[13px] print:hidden"
       style={{
         borderTop: 'var(--pa-border-width) solid var(--pa-border)',
         color: 'var(--pa-text-muted)',
