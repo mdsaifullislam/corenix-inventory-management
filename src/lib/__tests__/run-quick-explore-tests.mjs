@@ -22,6 +22,7 @@ const {
   DEFAULT_QUICK_EXPLORE_SECTION,
   normalizeQuickExploreCard,
   normalizeQuickExploreSection,
+  quickExploreMosaicSlot,
   validateQuickExplore,
 } = require(join(outDir, 'quick-explore-shared.js'));
 
@@ -88,6 +89,21 @@ check('enabled section needs an active card', () => {
   const hidden = normalizeQuickExploreCard({ title: 'Hidden', isActive: false });
   assert.match(validateQuickExplore(section, [hidden]), /Enable at least one/);
   assert.equal(validateQuickExplore({ ...section, enabled: false }, [hidden]), null);
+});
+
+check('mosaic slots are exact 2 + 1 tall + 2 and repeat every five', () => {
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5, 6].map((index) => quickExploreMosaicSlot(index)),
+    [
+      'left-top',
+      'middle-tall',
+      'right-top',
+      'left-bottom',
+      'right-bottom',
+      'left-top',
+      'middle-tall',
+    ]
+  );
 });
 
 console.log(`\n${passed}/${passed} quick-explore tests passed`);

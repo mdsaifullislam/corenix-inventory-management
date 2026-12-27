@@ -10,6 +10,29 @@ export type QuickExploreGap = (typeof QUICK_EXPLORE_GAPS)[number];
 export type QuickExploreHeight = (typeof QUICK_EXPLORE_HEIGHTS)[number];
 export type QuickExploreImagePosition = (typeof QUICK_EXPLORE_IMAGE_POSITIONS)[number];
 
+/**
+ * Exact mosaic order, repeating every five visible cards:
+ * left-top, middle-tall, right-top, left-bottom, right-bottom.
+ * On mobile the same five cards become top pair, full-width middle,
+ * bottom pair, so the middle card stays in the middle.
+ */
+export const QUICK_EXPLORE_MOSAIC_SLOTS = [
+  'left-top',
+  'middle-tall',
+  'right-top',
+  'left-bottom',
+  'right-bottom',
+] as const;
+
+export type QuickExploreMosaicSlot = (typeof QUICK_EXPLORE_MOSAIC_SLOTS)[number];
+
+export function quickExploreMosaicSlot(index: number): QuickExploreMosaicSlot {
+  const normalized = ((Math.trunc(index) % QUICK_EXPLORE_MOSAIC_SLOTS.length) +
+    QUICK_EXPLORE_MOSAIC_SLOTS.length) %
+    QUICK_EXPLORE_MOSAIC_SLOTS.length;
+  return QUICK_EXPLORE_MOSAIC_SLOTS[normalized];
+}
+
 export interface QuickExploreSectionConfig {
   enabled: boolean;
   heading: string;

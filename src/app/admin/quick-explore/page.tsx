@@ -20,9 +20,19 @@ import { adminAlert } from '@/lib/admin-events';
 import {
   DEFAULT_QUICK_EXPLORE_SECTION,
   normalizeQuickExploreCard,
+  quickExploreMosaicSlot,
   type QuickExploreCard,
+  type QuickExploreMosaicSlot,
   type QuickExploreSectionConfig,
 } from '@/lib/quick-explore-shared';
+
+const MOSAIC_SLOT_LABELS: Record<QuickExploreMosaicSlot, string> = {
+  'left-top': 'Left top',
+  'middle-tall': 'Middle tall',
+  'right-top': 'Right top',
+  'left-bottom': 'Left bottom',
+  'right-bottom': 'Right bottom',
+};
 
 const inputCls =
   'w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-600 dark:border-slate-700 dark:text-white';
@@ -233,10 +243,18 @@ export default function AdminQuickExplorePage() {
                   value={section.layout}
                   onChange={(event) => updateSection('layout', event.target.value as QuickExploreSectionConfig['layout'])}
                 >
-                  <option value="mosaic">Mosaic (screenshot style)</option>
+                  <option value="mosaic">Mosaic (2 + 1 tall + 2)</option>
                   <option value="grid">Regular grid</option>
                   <option value="carousel">Horizontal carousel</option>
                 </select>
+                {section.layout === 'mosaic' && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    Card order sets the exact position: 1 left top, 2 middle tall, 3 right
+                    top, 4 left bottom, 5 right bottom. The pattern repeats every five
+                    cards. On mobile it becomes a top pair, full-width middle, then a
+                    bottom pair.
+                  </p>
+                )}
               </div>
               <div>
                 <label className={labelCls}>Card height</label>
@@ -255,8 +273,14 @@ export default function AdminQuickExplorePage() {
               <div>
                 <label className={labelCls}>Desktop columns</label>
                 <select
-                  className={inputCls}
+                  className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-50`}
                   value={section.columns}
+                  disabled={section.layout === 'mosaic'}
+                  title={
+                    section.layout === 'mosaic'
+                      ? 'Mosaic always uses the exact 2 + 1 tall + 2 layout'
+                      : undefined
+                  }
                   onChange={(event) => updateSection('columns', Number(event.target.value))}
                 >
                   {[2, 3, 4, 5].map((value) => (
@@ -269,8 +293,14 @@ export default function AdminQuickExplorePage() {
               <div>
                 <label className={labelCls}>Mobile columns</label>
                 <select
-                  className={inputCls}
+                  className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-50`}
                   value={section.mobileColumns}
+                  disabled={section.layout === 'mosaic'}
+                  title={
+                    section.layout === 'mosaic'
+                      ? 'Mosaic mobile always uses a top pair, full-width middle and bottom pair'
+                      : undefined
+                  }
                   onChange={(event) => updateSection('mobileColumns', Number(event.target.value))}
                 >
                   <option value={1}>1 column</option>
@@ -351,6 +381,15 @@ export default function AdminQuickExplorePage() {
                   >
                     <strong className="text-sm text-slate-900 dark:text-white">
                       {index + 1}. {card.title || 'Untitled card'}
+                      {section.layout === 'mosaic' && card.isActive && (
+                        <span className="ml-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                          {MOSAIC_SLOT_LABELS[
+                            quickExploreMosaicSlot(
+                              cards.slice(0, index).filter((item) => item.isActive).length
+                            )
+                          ]}
+                        </span>
+                      )}
                     </strong>
                     <div className="flex items-center gap-1">
                       <button type="button" title="Move up" onClick={() => moveCard(index, index - 1)} className="rounded-md border border-slate-200 p-2 dark:border-slate-700">
@@ -444,12 +483,27 @@ export default function AdminQuickExplorePage() {
                     </div>
                     <div>
                       <label className={labelCls}>Card size</label>
-                      <select className={inputCls} value={card.size} onChange={(e) => updateCard(index, 'size', e.target.value as QuickExploreCard['size'])}>
+                      <select
+                        className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-50`}
+                        value={card.size}
+                        disabled={section.layout === 'mosaic'}
+                        title={
+                          section.layout === 'mosaic'
+                            ? 'Card order sets the exact mosaic position and size'
+                            : undefined
+                        }
+                        onChange={(e) => updateCard(index, 'size', e.target.value as QuickExploreCard['size'])}
+                      >
                         <option value="standard">Standard</option>
                         <option value="wide">Wide (2 columns)</option>
-                        <option value="tall">Tall (2 rows in mosaic)</option>
-                        <option value="large">Large (2 × 2 in mosaic)</option>
+                        <option value="tall">Tall (2 rows)</option>
+                        <option value="large">Large (2 × 2)</option>
                       </select>
+                      {section.layout === 'mosaic' && (
+                        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                          Position sets the size in mosaic layout.
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className={labelCls}>Image position</label>
