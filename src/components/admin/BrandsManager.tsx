@@ -77,6 +77,8 @@ export default function BrandsManager({ initialBrands }: Props) {
       const fd = new FormData();
       fd.append('file', file);
       fd.append('folder', 'brands');
+      if (editingBrand?.id) fd.append('brand_id', String(editingBrand.id));
+      else if (formName.trim()) fd.append('brand_name', formName.trim());
 
       const res = await fetch('/api/admin/upload', {
         method: 'POST',

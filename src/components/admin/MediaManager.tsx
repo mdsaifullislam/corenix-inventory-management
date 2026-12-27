@@ -348,6 +348,7 @@ export default function MediaManager() {
   const [moveFolderId, setMoveFolderId] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [fillingAlt, setFillingAlt] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<MediaFileItem | null>(null);
@@ -734,6 +735,54 @@ export default function MediaManager() {
         } else {
           adminAlert({
             type: 'error', title: 'Could not write alt text',
+            message: [res.data.error, res.data.hint].filter(Boolean).join(' '),
+          });
+        }
+      },
+    });
+  };
+
+  /** Preview folder allocation, confirm, then re-file every image. */
+  const askOrganizeFolders = async () => {
+    setOrganizing(true);
+    const preview = await apiJson('/api/admin/media/organize');
+    setOrganizing(false);
+    if (!preview.ok) {
+      adminAlert({
+        type: 'error', title: 'Could not check image folders',
+        message: [preview.data.error, preview.data.hint].filter(Boolean).join(' '),
+      });
+      return;
+    }
+    const toMove = num(preview.data.toMove) ?? 0;
+    if (!toMove) {
+      adminAlert({ type: 'success', title: 'Folders already organized', message: 'Every image is already in its allocated folder.' });
+      return;
+    }
+    const byTarget = preview.data.byTarget && typeof preview.data.byTarget === 'object'
+      ? Object.entries(preview.data.byTarget).map(([k, v]) => `${k}: ${Number(v).toLocaleString()}`).join(', ')
+      : '';
+    setConfirm({
+      title: 'Organize image folders?',
+      message:
+        `${toMove.toLocaleString()} image(s) will move to their allocated folder — product images to ` +
+        `Products/category/brand/product, category images to Categories, brand logos to Brands, ` +
+        `banners/blog/logos/general likewise.${byTarget ? ` (${byTarget})` : ''} ` +
+        `Image URLs do not change, and manually filed images with no owner stay where they are.`,
+      confirmLabel: `Organize ${toMove.toLocaleString()} images`,
+      onConfirm: async () => {
+        setOrganizing(true);
+        const res = await apiJson('/api/admin/media/organize', jsonInit('POST', {}));
+        setOrganizing(false);
+        if (res.ok) {
+          adminAlert({
+            type: 'success', title: 'Image folders organized',
+            message: `${(num(res.data.moved) ?? 0).toLocaleString()} image(s) moved to their allocated folder.`,
+          });
+          void refresh();
+        } else {
+          adminAlert({
+            type: 'error', title: 'Could not organize folders',
             message: [res.data.error, res.data.hint].filter(Boolean).join(' '),
           });
         }
@@ -1133,6 +1182,11 @@ export default function MediaManager() {
               title="Write alt text for every image that has none (from product, filename or folder)">
               {fillingAlt ? <Loader2 className="w-4 h-4 animate-spin" /> : <Pencil className="w-4 h-4" />}
               Write missing alt text{stats?.noAlt ? ` (${stats.noAlt.toLocaleString()})` : ''}
+            </button>
+            <button onClick={() => void askOrganizeFolders()} className={btn} disabled={organizing || inTrash}
+              title="Move every image to its allocated folder (Products/category/brand, Categories, Brands, Banners…)">
+              {organizing ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderInput className="w-4 h-4" />}
+              Organize folders
             </button>
             <span className="hidden xl:inline text-[11px] text-slate-400">or drag &amp; drop images anywhere here</span>
 

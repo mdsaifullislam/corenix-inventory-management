@@ -182,6 +182,7 @@ export interface MediaSchema {
   folderCols: Set<string>;
   variantCols: Set<string>;
   tables: Set<string>;
+  tableCols: Map<string, Set<string>>;
   refCols: RefColumn[];
   // Resolved optional column names (null when the schema lacks them).
   altCol: string | null;
@@ -261,6 +262,7 @@ export async function probeSchema(force = false): Promise<MediaSchema> {
     folderCols: byTable.get('media_folders') || new Set<string>(),
     variantCols,
     tables: new Set(byTable.keys()),
+    tableCols: byTable,
     refCols: REF_CANDIDATES.filter((c) => byTable.get(c.table)?.has(c.column)).map((c) => ({ ...c, hasId: byTable.get(c.table)?.has('id') })),
     altCol: pick(fileCols, ['alt_text', 'alt']),
     folderPathCol: pick(fileCols, ['folder_path', 'path']),
@@ -1733,12 +1735,20 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
   });
   if (input.productId && !ctx.product) throw new Error(`Product ${input.productId} not found`);
 
+  // Auto-allocation: a product/category/brand context files the image
+  // under its own folder (Products/<category>/<brand>/<id>, Categories/…,
+  // Brands/…) even when the picker was browsing another folder. An
+  // explicit folderPath still wins; a bare section does not override a
+  // folder the user deliberately opened.
+  const hasContext = Boolean(ctx.productId || ctx.categoryId || ctx.brandId);
   const folderPath = input.folderPath
     ? String(input.folderPath).replace(/^\/+|\/+$/g, '')
-    : input.folderId
+    : input.folderId && !hasContext
       ? null
       : await resolveFolderPath(ctx);
-  const folderId = input.folderId ?? (folderPath ? await ensureFolderChain(folderPath) : null);
+  const folderId = folderPath
+    ? await ensureFolderChain(folderPath)
+    : input.folderId ?? null;
 
   const optimize = await loadOptionalLib('media-optimize');
   const hasProcessor = typeof (optimize?.processMediaFile || media.processMediaFile) === 'function';
@@ -1978,6 +1988,290 @@ export async function fillMissingAltText(
     remaining: Number(remainingRows?.[0]?.c || 0),
     samples,
   };
+}
+
+
+// --- Folder allocation / organize ---------------------------------------------
+//
+// Every image is allocated to the folder it belongs to:
+//   product image   Products/<category chain>/<brand>/<product id>
+//   category image  Categories/<category chain>
+//   brand image     Brands/<brand>
+//   banner / offer  Banners, Sliders (section), Offers
+//   blog            Blog
+//   logo / setting  Logos
+//   anything else   its section folder, else General
+// Uploads already resolve this via resolveFolderPath(); organizeMediaFolders
+// re-files the existing library the same way, deriving ownership from the
+// rows that reference each /api/media/<id> (product_images, categories,
+// brands, banners, …) plus the file's own product/category/brand/section
+// columns. A manually filed image with no known owner keeps its folder;
+// only root / General / Uncategorized strays move to General.
+
+export interface OrganizeResult {
+  total: number;
+  toMove: number;
+  moved: number;
+  alreadyFiled: number;
+  keptManual: number;
+  byTarget: Record<string, number>;
+  samples: Array<{ id: number; filename: string; from: string; to: string }>;
+}
+
+/** Category names root-first for a category id (empty when unknown). */
+export async function categoryChainNames(categoryId: number | null): Promise<string[]> {
+  if (!categoryId) return [];
+  const rows = await query<any[]>(
+    `WITH RECURSIVE chain AS (
+       SELECT id, name, parent_id, 0 AS depth FROM categories WHERE id = ?
+       UNION ALL
+       SELECT c.id, c.name, c.parent_id, chain.depth + 1
+         FROM categories c JOIN chain ON c.id = chain.parent_id
+     ) SELECT name FROM chain ORDER BY depth DESC`,
+    [categoryId]
+  );
+  return (rows || []).map((r) => String(r.name)).filter(Boolean);
+}
+
+interface Allocation {
+  /** Display-name segments, e.g. ['Products','Component','Motherboard','MSI','123'] */
+  segments: string[];
+  productId?: number | null;
+  categoryId?: number | null;
+  brandId?: number | null;
+  section?: string | null;
+  priority: number;
+}
+
+const SECTION_FOLDER: Record<string, string[]> = {
+  product: ['Products'], products: ['Products'],
+  category: ['Categories'], categories: ['Categories'],
+  brand: ['Brands'], brands: ['Brands'],
+  banners: ['Banners'], banner: ['Banners'],
+  sliders: ['Sliders'], slider: ['Sliders'],
+  logos: ['Logos'], logo: ['Logos'],
+  blog: ['Blog'],
+  offers: ['Offers'], offer: ['Offers'],
+  general: ['General'],
+};
+
+/** Pure: allocation segments for a declared section (null = unknown). */
+export function sectionAllocation(section: string | null | undefined): string[] | null {
+  const key = String(section || '').toLowerCase().trim();
+  return SECTION_FOLDER[key] ? [...SECTION_FOLDER[key]] : null;
+}
+
+async function productAllocation(productId: number): Promise<Allocation | null> {
+  const rows = await query<any[]>(
+    `SELECT p.id, p.category_id, p.brand_id, b.name AS brand_name
+       FROM products p LEFT JOIN brands b ON b.id = p.brand_id WHERE p.id = ?`,
+    [productId]
+  );
+  const p = rows?.[0];
+  if (!p) return null;
+  const chain = await categoryChainNames(p.category_id ? Number(p.category_id) : null);
+  return {
+    segments: ['Products', ...chain, ...(p.brand_name ? [String(p.brand_name)] : []), String(p.id)],
+    productId: Number(p.id),
+    categoryId: p.category_id ? Number(p.category_id) : null,
+    brandId: p.brand_id ? Number(p.brand_id) : null,
+    section: 'product',
+    priority: 100,
+  };
+}
+
+/** media id -> best allocation, from every referencing table. */
+async function referenceAllocations(schema: MediaSchema): Promise<Map<number, Allocation>> {
+  const best = new Map<number, Allocation>();
+  const offer = (mediaId: number, alloc: Allocation | null) => {
+    if (!alloc || !Number.isFinite(mediaId)) return;
+    const cur = best.get(mediaId);
+    if (!cur || alloc.priority > cur.priority) best.set(mediaId, alloc);
+  };
+  const productCache = new Map<number, Promise<Allocation | null>>();
+  const forProduct = (pid: number) => {
+    if (!productCache.has(pid)) productCache.set(pid, productAllocation(pid));
+    return productCache.get(pid)!;
+  };
+  const chainCache = new Map<number, Promise<string[]>>();
+  const forCategory = async (cid: number): Promise<Allocation> => {
+    if (!chainCache.has(cid)) chainCache.set(cid, categoryChainNames(cid));
+    const chain = await chainCache.get(cid)!;
+    return { segments: ['Categories', ...(chain.length ? chain : [String(cid)])], categoryId: cid, section: 'category', priority: 80 };
+  };
+
+  for (let i = 0; i < schema.refCols.length; i += 4) {
+    await Promise.all(schema.refCols.slice(i, i + 4).map(async (c) => {
+      const cols = schema.tableCols.get(c.table) || new Set<string>();
+      const ownerCol = cols.has('product_id') ? 'product_id' : cols.has('id') ? 'id' : null;
+      const keyCol = cols.has('key') ? 'key' : cols.has('setting_key') ? 'setting_key' : null;
+      const rows = await query<any[]>(
+        `SELECT (regexp_matches(CAST(${c.column} AS TEXT), '/api/media/([0-9]+)', 'g'))[1]::int AS media_id
+                ${ownerCol ? `, ${ownerCol} AS owner_id` : ', NULL AS owner_id'}
+                ${keyCol ? `, CAST(${keyCol} AS TEXT) AS owner_key` : ', NULL AS owner_key'}
+           FROM ${c.table}
+          WHERE CAST(${c.column} AS TEXT) LIKE '%/api/media/%'`
+      );
+      for (const r of rows || []) {
+        const mediaId = Number(r.media_id);
+        const ownerId = r.owner_id ? Number(r.owner_id) : null;
+        switch (c.table) {
+          case 'product_images':
+          case 'product_seo':
+          case 'product_descriptions':
+            if (ownerId) offer(mediaId, await forProduct(ownerId));
+            break;
+          case 'categories':
+            if (ownerId) offer(mediaId, await forCategory(ownerId));
+            break;
+          case 'brands': {
+            const rows2 = ownerId
+              ? await query<any[]>(`SELECT name FROM brands WHERE id = ?`, [ownerId])
+              : [];
+            offer(mediaId, {
+              segments: ['Brands', String(rows2?.[0]?.name || ownerId || 'Brand')],
+              brandId: ownerId, section: 'brand', priority: 80,
+            });
+            break;
+          }
+          case 'banners':
+            offer(mediaId, { segments: ['Banners'], section: 'banners', priority: 60 });
+            break;
+          case 'offer_sections':
+            offer(mediaId, { segments: ['Offers'], section: 'banners', priority: 60 });
+            break;
+          case 'blog_posts':
+            offer(mediaId, { segments: ['Blog'], section: 'blog', priority: 60 });
+            break;
+          case 'site_settings':
+          case 'business_settings': {
+            const key = String(r.owner_key || '').toLowerCase();
+            offer(mediaId, key.includes('logo')
+              ? { segments: ['Logos'], section: 'logos', priority: 60 }
+              : { segments: ['General'], section: 'general', priority: 20 });
+            break;
+          }
+          case 'users':
+            offer(mediaId, { segments: ['General', 'Avatars'], section: 'general', priority: 40 });
+            break;
+          case 'expenses':
+            offer(mediaId, { segments: ['General', 'Receipts'], section: 'general', priority: 40 });
+            break;
+          case 'option_library_values':
+          case 'product_option_values':
+          case 'pc_builder_category_selections':
+            offer(mediaId, { segments: ['Products', 'Options'], section: 'product', priority: 40 });
+            break;
+          default:
+            offer(mediaId, { segments: ['General'], section: 'general', priority: 20 });
+        }
+      }
+    }));
+  }
+  return best;
+}
+
+export async function organizeMediaFolders(
+  schema: MediaSchema,
+  opts: { dryRun?: boolean } = {}
+): Promise<OrganizeResult> {
+  const live = livePredicate(schema);
+  const extra = [
+    schema.productCol ? `mf.${schema.productCol} AS product_id` : 'NULL AS product_id',
+    schema.categoryCol ? `mf.${schema.categoryCol} AS category_id` : 'NULL AS category_id',
+    schema.brandCol ? `mf.${schema.brandCol} AS brand_id` : 'NULL AS brand_id',
+    schema.sectionCol ? `mf.${schema.sectionCol} AS section` : 'NULL AS section',
+    schema.folderPathCol ? `mf.${schema.folderPathCol} AS folder_path` : 'NULL AS folder_path',
+  ];
+  const [files, folders, refAlloc] = await Promise.all([
+    queryOrThrow<any[]>(
+      `SELECT mf.id, mf.filename, mf.folder_id, ${extra.join(', ')}
+         FROM media_files mf WHERE ${live} ORDER BY mf.id ASC`
+    ),
+    allFolders(schema),
+    referenceAllocations(schema),
+  ]);
+  const pathMap = folderPathMap(folders);
+  const productCache = new Map<number, Promise<Allocation | null>>();
+  const chainCache = new Map<number, Promise<string[]>>();
+
+  const result: OrganizeResult = {
+    total: (files || []).length, toMove: 0, moved: 0,
+    alreadyFiled: 0, keptManual: 0, byTarget: {}, samples: [],
+  };
+  const folderIdByPath = new Map<string, number>();
+  const planned: Array<{ id: number; alloc: Allocation; path: string }> = [];
+
+  for (const f of files || []) {
+    const id = Number(f.id);
+    let alloc = refAlloc.get(id) || null;
+    if (!alloc && f.product_id) {
+      const pid = Number(f.product_id);
+      if (!productCache.has(pid)) productCache.set(pid, productAllocation(pid));
+      alloc = await productCache.get(pid)!;
+    }
+    if (!alloc && f.category_id) {
+      const cid = Number(f.category_id);
+      if (!chainCache.has(cid)) chainCache.set(cid, categoryChainNames(cid));
+      const chain = await chainCache.get(cid)!;
+      alloc = { segments: ['Categories', ...(chain.length ? chain : [String(cid)])], categoryId: cid, section: 'category', priority: 80 };
+    }
+    if (!alloc && f.brand_id) {
+      const rows = await query<any[]>(`SELECT name FROM brands WHERE id = ?`, [Number(f.brand_id)]);
+      alloc = { segments: ['Brands', String(rows?.[0]?.name || f.brand_id)], brandId: Number(f.brand_id), section: 'brand', priority: 80 };
+    }
+    if (!alloc) {
+      const seg = sectionAllocation(f.section);
+      if (seg) alloc = { segments: seg, section: String(f.section).toLowerCase(), priority: 30 };
+    }
+    const currentPath = f.folder_id ? pathMap.get(Number(f.folder_id)) || '' : '';
+    if (!alloc) {
+      // No known owner: keep a deliberate manual folder, file strays.
+      if (currentPath && !/^(general|uncategorized|uploads?|misc)(\/|$)/.test(currentPath)) {
+        result.keptManual++;
+        continue;
+      }
+      alloc = { segments: ['General'], section: 'general', priority: 10 };
+    }
+    const targetPath = alloc.segments.map((s) => slugify(s)).join('/');
+    // Folder slugs are globally unique, so a repeated segment (brand MSI
+    // under two categories) is stored suffixed (msi-2): compare per
+    // segment allowing that suffix, else organize would re-move forever.
+    const samePath = (a: string, b: string) => {
+      const as = a.split('/'); const bs = b.split('/');
+      return as.length === bs.length && as.every((seg, i) => seg === bs[i] || new RegExp(`^${bs[i]}-\\d+$`).test(seg));
+    };
+    if (f.folder_id && samePath(currentPath, targetPath)) {
+      result.alreadyFiled++;
+      continue;
+    }
+    result.toMove++;
+    result.byTarget[alloc.segments[0]] = (result.byTarget[alloc.segments[0]] || 0) + 1;
+    if (result.samples.length < 8) {
+      result.samples.push({ id, filename: f.filename, from: currentPath || '(root)', to: targetPath });
+    }
+    planned.push({ id, alloc, path: targetPath });
+  }
+
+  if (!opts.dryRun) {
+    for (const item of planned) {
+      let folderId = folderIdByPath.get(item.path);
+      if (!folderId) {
+        const ensured = await media.ensureFolderPath(item.alloc.segments);
+        folderId = Number(ensured.folderId);
+        folderIdByPath.set(item.path, folderId);
+      }
+      const fields: Record<string, any> = { folder_id: folderId };
+      if (schema.folderPathCol) fields[schema.folderPathCol] = `/${item.path}`;
+      if (schema.productCol && item.alloc.productId) fields[schema.productCol] = item.alloc.productId;
+      if (schema.categoryCol && item.alloc.categoryId) fields[schema.categoryCol] = item.alloc.categoryId;
+      if (schema.brandCol && item.alloc.brandId) fields[schema.brandCol] = item.alloc.brandId;
+      if (schema.sectionCol && item.alloc.section) fields[schema.sectionCol] = item.alloc.section;
+      await updateFileFields(schema, item.id, fields);
+      result.moved++;
+    }
+  }
+  return result;
 }
 
 // --- Stats ---------------------------------------------------------------------

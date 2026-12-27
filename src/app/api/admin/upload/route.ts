@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
 import sharp from 'sharp';
-import { getFolderBySlug, storeMediaFile } from '@/lib/media';
+import { ensureFolderPath, getFolderBySlug, storeMediaFile, autoFolderForProduct } from '@/lib/media';
 import { query } from '@/lib/db';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -74,10 +74,63 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'File too large. Maximum allowed size is 8 MB.' }, { status: 400 });
     }
 
-    // Resolve the target folder in the Image Manager
+    // Resolve the target folder in the Image Manager: every image is
+    // allocated to its own folder — product/category/brand context wins,
+    // then the legacy bucket, then a category slug's full chain.
     const folderRaw = ((formData.get('folder') as string) || 'products').trim();
     const mapped = LEGACY_FOLDERS[folderRaw] || folderRaw;
-    const folder = (await resolveFolder(mapped)) || (await getFolderBySlug('products'));
+    const numField = (k: string) => {
+      const n = Number(formData.get(k));
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    const productId = numField('product_id') ?? numField('productId');
+    const categoryId = numField('category_id') ?? numField('categoryId');
+    const brandId = numField('brand_id') ?? numField('brandId');
+    let folder: { id: number; slug: string } | null = null;
+    if (productId) {
+      const auto = await autoFolderForProduct(productId).catch(() => null);
+      if (auto) folder = { id: auto.folderId, slug: auto.path.replace(/^\/+/, '') };
+    }
+    if (!folder && (categoryId || (!LEGACY_FOLDERS[folderRaw] && folderRaw))) {
+      const chain = await query<any[]>(
+        `WITH RECURSIVE chain AS (
+           SELECT id, name, parent_id, 0 AS depth FROM categories
+            WHERE ${categoryId ? 'id = ?' : 'slug = ?'}
+           UNION ALL
+           SELECT c.id, c.name, c.parent_id, chain.depth + 1
+             FROM categories c JOIN chain ON c.id = chain.parent_id
+         ) SELECT name FROM chain ORDER BY depth DESC`,
+        [categoryId ?? folderRaw]
+      ).catch(() => []);
+      if (chain?.length) {
+        const ensured = await ensureFolderPath([folderRaw === 'categories' ? 'Categories' : 'Products', ...chain.map((c: any) => c.name)]);
+        folder = { id: ensured.folderId, slug: ensured.path.replace(/^\/+/, '') };
+      }
+    }
+    const brandName = ((formData.get('brand_name') as string) || '').trim();
+    if (!folder && (brandId || brandName)) {
+      const rows = brandId
+        ? await query<any[]>(`SELECT name FROM brands WHERE id = ?`, [brandId]).catch(() => [])
+        : [];
+      const name = rows?.[0]?.name || brandName;
+      if (name) {
+        const ensured = await ensureFolderPath(['Brands', String(name)]);
+        folder = { id: ensured.folderId, slug: ensured.path.replace(/^\/+/, '') };
+      }
+    }
+    if (!folder) {
+      const bucket: Record<string, string[]> = {
+        brands: ['Brands'], products: ['Products'], banners: ['Banners'],
+        categories: ['Categories'], uncategorized: ['General'], general: ['General'],
+        sliders: ['Sliders'], logos: ['Logos'], blog: ['Blog'],
+      };
+      const segments = bucket[mapped] || bucket[folderRaw];
+      if (segments) {
+        const ensured = await ensureFolderPath(segments);
+        folder = { id: ensured.folderId, slug: ensured.path.replace(/^\/+/, '') };
+      }
+    }
+    if (!folder) folder = (await resolveFolder(mapped)) || (await getFolderBySlug('products'));
     const width = mapped === 'banners' ? 1600 : mapped === 'brands' ? 400 : 1000;
 
     const bytes = Buffer.from(await file.arrayBuffer());
@@ -98,6 +151,7 @@ export async function POST(req: NextRequest) {
 
     const stored = await storeMediaFile({
       folderId: folder ? folder.id : null,
+      folderPath: folder ? `/${folder.slug}` : null,
       filename: file.name || `upload-${Date.now()}`,
       mimeType: outputType,
       buffer: output,
