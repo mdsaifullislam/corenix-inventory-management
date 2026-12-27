@@ -1,464 +1,251 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { createPortal } from 'react-dom';
-import { Menu as MenuIcon, X, ChevronDown } from 'lucide-react';
-import { SubCategory } from '@/lib/categories-data';
+import { ArrowRight, ChevronDown, ChevronRight, Folder, Menu as MenuIcon } from 'lucide-react';
 import { useMenu } from '@/components/MenuProvider';
+import type { TopCategory } from '@/lib/categories-data';
 
-function BrandFlyout({
-  sub,
-  isRightSide,
-  onClose,
-}: {
-  sub: SubCategory;
-  isRightSide: boolean;
-  onClose: () => void;
-}) {
-  if (!sub.children || sub.children.length === 0) return null;
+const subsOf = (cat: TopCategory) => (cat.columns ? cat.columns.flat() : cat.items || []);
 
-  return (
-    <div
-      className={`absolute top-0 z-50 ${
-        isRightSide ? 'right-full rounded-bl-lg' : 'left-full rounded-br-lg'
-      } ${
-        sub.children.length > 6
-          ? 'w-[320px] sm:w-[350px] p-3'
-          : 'w-[200px] sm:w-[220px] p-2.5'
-      } bg-white dark:bg-navy-950 flex flex-col shadow-lg border border-slate-200 dark:border-slate-800`}
-      onMouseEnter={(event) => event.stopPropagation()}
-    >
-      <div className="px-2 py-1 text-xs font-bold text-slate-500 border-b border-slate-100 dark:border-slate-800 mb-1.5 flex items-center justify-between">
-        <span className="truncate max-w-[180px] text-slate-600 dark:text-slate-300 font-bold">{sub.name}</span>
-        <Link
-          href={`/${sub.slug}`}
-          prefetch={false}
-          onClick={onClose}
-          className="text-[11px] text-brand-700 dark:text-brand-400 hover:underline lowercase font-medium"
-        >
-          all
-        </Link>
-      </div>
-      <div className={sub.children.length > 6 ? 'grid grid-cols-2 gap-x-2 gap-y-0.5' : 'flex flex-col gap-0.5'}>
-        {sub.children.map((child, childIdx) => (
-          <Link
-            key={`${child.slug}-${childIdx}`}
-            href={child.href || `/${child.slug}`}
-            prefetch={false}
-            onClick={onClose}
-            className="block px-2.5 py-1.5 rounded-md text-[13px] text-slate-700 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors truncate"
-            title={child.name}
-          >
-            {child.name}
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * Storefront category mega menu.
+ *
+ * The tree itself is built server-side from the DB categories
+ * (src/lib/menu.ts): featured roots, their subcategories, and brand
+ * children only where published products actually exist. This component
+ * only presents that tree — a "Shop by Category" button opening a panel
+ * with the root list on the left (hover/click to switch) and the active
+ * root's subcategories in chevron columns on the right.
+ */
 export default function CategoryNav() {
-  const MEGA_CATEGORIES = useMenu();
-  const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(null);
-  const [activeSubSlug, setActiveSubSlug] = useState<string | null>(null);
-  const leaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const categories = useMenu();
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [activeSlug, setActiveSlug] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
-    };
-  }, []);
+  const active = categories.find((c) => c.slug === activeSlug) || categories[0] || null;
+  const activeSubs = active ? subsOf(active) : [];
 
-  const handleCategoryHover = (slug: string) => {
+  const clearLeaveTimer = () => {
     if (leaveTimerRef.current) {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
-    setActiveCategorySlug(slug);
-    // Initially null: only show flyout when cursor is placed on a specific item with children
-    setActiveSubSlug(null);
   };
 
-  const handleMouseLeaveNav = () => {
-    leaveTimerRef.current = setTimeout(() => {
-      setActiveCategorySlug(null);
-      setActiveSubSlug(null);
-    }, 180);
+  const openMenu = () => {
+    clearLeaveTimer();
+    setOpen(true);
+    setActiveSlug((prev) =>
+      prev && categories.some((c) => c.slug === prev) ? prev : categories[0]?.slug ?? null
+    );
   };
 
-  const handleSubHover = (sub: SubCategory) => {
-    if (leaveTimerRef.current) {
-      clearTimeout(leaveTimerRef.current);
-      leaveTimerRef.current = null;
-    }
-    if (sub.children && sub.children.length > 0) {
-      setActiveSubSlug(sub.slug);
+  const closeMenu = () => {
+    clearLeaveTimer();
+    setOpen(false);
+    setPinned(false);
+  };
+
+  const handleMouseLeave = () => {
+    if (pinned) return;
+    leaveTimerRef.current = setTimeout(() => setOpen(false), 180);
+  };
+
+  const handleButtonClick = () => {
+    if (open && pinned) {
+      closeMenu();
     } else {
-      setActiveSubSlug(null);
+      openMenu();
+      setPinned(true);
     }
   };
 
-  const closeAll = () => {
-    if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
-    setActiveCategorySlug(null);
-    setActiveSubSlug(null);
-  };
-
-  // ---- Menu display mode ----
-  // If every category fits on ONE line, show the horizontal bar.
-  // If not, the bar is replaced completely by a left sidebar menu.
-  const barWrapRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const widthsRef = useRef<number[]>([]);
-  const gapRef = useRef<number>(4);
-  const [mode, setMode] = useState<'bar' | 'sidebar'>('bar');
-  const [measured, setMeasured] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [expandedSide, setExpandedSide] = useState<string | null>(null);
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const wrap = barWrapRef.current;
-      const ul = listRef.current;
-      if (!wrap || !ul) return;
-      const items = Array.from(ul.children) as HTMLElement[];
-      if (items.length === 0) return;
-      if (widthsRef.current.length !== items.length) {
-        widthsRef.current = items.map((el) => el.getBoundingClientRect().width);
-        if (items.length > 1) {
-          gapRef.current = Math.max(
-            0,
-            items[1].getBoundingClientRect().left - items[0].getBoundingClientRect().right
-          );
-        }
-      }
-      const total =
-        widthsRef.current.reduce((a, b) => a + b, 0) +
-        gapRef.current * Math.max(0, items.length - 1);
-      const available = wrap.getBoundingClientRect().width;
-      setMode(total <= available ? 'bar' : 'sidebar');
-      setMeasured(true);
-    };
-    measure();
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      document.fonts.ready.then(() => measure()).catch(() => {});
-    }
-    const ro = new ResizeObserver(measure);
-    if (barWrapRef.current) ro.observe(barWrapRef.current);
-    window.addEventListener('resize', measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [MEGA_CATEGORIES]);
-
-  // Sidebar: lock body scroll + close on Escape while open
+  // Click outside / Escape closes a pinned panel.
   useEffect(() => {
-    if (!sidebarOpen) return;
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) closeMenu();
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSidebarOpen(false);
+      if (e.key === 'Escape') closeMenu();
     };
+    document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     return () => {
+      document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
     };
-  }, [sidebarOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
-  const activeCategory = MEGA_CATEGORIES.find((c) => c.slug === activeCategorySlug);
-  const allCurrentSubs = activeCategory
-    ? activeCategory.columns
-      ? activeCategory.columns.flat()
-      : activeCategory.items || []
-    : [];
-  const activeSub = allCurrentSubs.find((s) => s.slug === activeSubSlug);
+  useEffect(() => clearLeaveTimer, []);
+
+  if (categories.length === 0) return null;
+
+  const subColumns =
+    activeSubs.length > 14
+      ? 'sm:grid-cols-2 xl:grid-cols-3'
+      : activeSubs.length > 5
+        ? 'sm:grid-cols-2'
+        : 'sm:grid-cols-1';
 
   return (
     <nav
-      className="relative z-40 bg-white dark:bg-navy-950 border-t border-b border-slate-200/90 dark:border-slate-800/90 hidden lg:block select-none"
-      onMouseLeave={handleMouseLeaveNav}
+      className="relative z-40 hidden border-b border-t border-slate-200/90 bg-white select-none dark:border-slate-800/90 dark:bg-navy-950 lg:block"
+      aria-label="Product categories"
     >
-      <div
-        ref={barWrapRef}
-        className="max-w-[1440px] mx-auto px-4"
-        style={measured ? undefined : { overflowX: 'clip' }}
-      >
-        <div className="flex items-center min-h-[45px] lg:min-h-[40px] relative">
-          {/* Sidebar-mode trigger — sits on the LEFT when the bar can't fit everything */}
-          {mode === 'sidebar' && (
+      <div className="relative mx-auto max-w-[1440px] px-4">
+        <div
+          ref={wrapRef}
+          className="relative"
+          onMouseEnter={openMenu}
+          onMouseLeave={handleMouseLeave}
+        >
+          <div className="flex min-h-[44px] items-center">
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="flex items-center gap-2 py-1.5 px-3.5 rounded-md text-xs font-bold text-white bg-brand-600 hover:bg-brand-500 whitespace-nowrap transition-colors flex-shrink-0 cursor-pointer"
+              onClick={handleButtonClick}
+              aria-expanded={open}
+              aria-haspopup="true"
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-[13.5px] font-bold text-white transition-colors ${
+                open ? 'bg-brand-700' : 'bg-brand-600 hover:bg-brand-700'
+              }`}
             >
-              <MenuIcon className="w-4 h-4" />
-              <span>All Categories</span>
+              <MenuIcon className="h-4 w-4" aria-hidden="true" />
+              <span>Shop by Category</span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
             </button>
-          )}
-          {/* Top-Level Categories — shown only when they ALL fit on one line.
-              In sidebar mode the list stays mounted (invisible) purely for measuring. */}
-          <ul
-            ref={listRef}
-            className={`flex items-center gap-1 xl:gap-2.5 py-1 flex-nowrap ${
-              mode === 'sidebar' ? 'absolute invisible pointer-events-none' : ''
-            }`}
-          >
-            {MEGA_CATEGORIES.map((cat, idx) => {
-              const isActive = activeCategorySlug === cat.slug;
-              const isRightSide = idx >= MEGA_CATEGORIES.length - 3;
+          </div>
 
-              return (
-                <li
-                  key={cat.slug}
-                  className="relative group flex-shrink-0"
-                  onMouseEnter={() => handleCategoryHover(cat.slug)}
-                >
+          {open && active && (
+            <div className="absolute left-0 top-full z-50 w-[min(1120px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950">
+              <div className="flex h-[min(560px,calc(100dvh-190px))] min-h-[420px]">
+                {/* Left: root categories */}
+                <div className="flex w-[272px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-navy-900/60">
+                  <div className="px-4 pb-2 pt-3.5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    All Categories
+                  </div>
+                  <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                    {categories.map((cat) => {
+                      const isActive = cat.slug === active.slug;
+                      return (
+                        <li key={cat.slug}>
+                          <button
+                            type="button"
+                            onMouseEnter={() => setActiveSlug(cat.slug)}
+                            onFocus={() => setActiveSlug(cat.slug)}
+                            onClick={() => setActiveSlug(cat.slug)}
+                            aria-current={isActive ? 'true' : undefined}
+                            className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2.5 text-left text-[13.5px] leading-snug transition-colors ${
+                              isActive
+                                ? 'bg-white font-bold text-brand-700 shadow-sm dark:bg-navy-950 dark:text-brand-400'
+                                : 'font-medium text-slate-700 hover:bg-white hover:text-brand-700 dark:text-slate-200 dark:hover:bg-navy-950 dark:hover:text-brand-400'
+                            }`}
+                          >
+                            <Folder
+                              className={`h-[18px] w-[18px] shrink-0 ${isActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400 dark:text-slate-500'}`}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1">{cat.name}</span>
+                            <ChevronRight
+                              className={`h-4 w-4 shrink-0 ${isActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-300 dark:text-slate-600'}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
                   <Link
-                    href={`/${cat.slug}`}
-                    onClick={closeAll}
-                    className={`inline-flex items-center px-2 xl:px-2.5 py-2 lg:py-1.5 text-[13px] lg:text-[12.5px] xl:text-[13px] font-semibold tracking-tight transition-colors duration-150 ${
-                      isActive
-                        ? 'text-brand-700 dark:text-brand-400 font-bold'
-                        : 'text-slate-800 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400'
-                    }`}
+                    href="/products"
+                    onClick={closeMenu}
+                    className="flex shrink-0 items-center gap-1.5 border-t border-slate-200 px-4 py-3 text-[13px] font-bold text-slate-800 transition-colors hover:text-brand-700 dark:border-slate-800 dark:text-slate-100 dark:hover:text-brand-400"
                   >
-                    <span>{cat.name}</span>
+                    View All Products
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
+                </div>
 
-                  {/* Active Indicator Underline */}
-                  {isActive && (
-                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-brand-600 dark:bg-brand-400 rounded-full" />
-                  )}
-
-                  {/* Dropdown Menu attached directly beneath this category */}
-                  {isActive && (
-                    <div
-                      className={`absolute top-full z-50 pt-1 pointer-events-auto ${
-                        isRightSide ? 'right-0' : 'left-0'
-                      }`}
-                      onMouseEnter={() => {
-                        if (leaveTimerRef.current) {
-                          clearTimeout(leaveTimerRef.current);
-                          leaveTimerRef.current = null;
-                        }
-                      }}
+                {/* Right: active root's subcategories */}
+                <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-navy-950">
+                  <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+                    <Link
+                      href={`/${active.slug}`}
+                      onClick={closeMenu}
+                      className="truncate text-[17px] font-black text-slate-900 transition-colors hover:text-brand-700 dark:text-white dark:hover:text-brand-400"
                     >
-                      <div
-                        className={`bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-b-lg shadow-lg flex relative overflow-visible ${
-                          isRightSide ? 'flex-row-reverse divide-x-reverse' : 'flex-row'
-                        } divide-x divide-slate-100 dark:divide-slate-800`}
-                      >
-                        {/* ========================================================= */}
-                        {/* Case 1: Multi-Column Menu (e.g. Accessories - 2 Columns)  */}
-                        {/* ========================================================= */}
-                        {cat.isMultiColumn && cat.columns ? (
-                          <>
-                            {cat.columns.map((col, colIdx) => (
-                              <div key={colIdx} className="w-[230px] p-2 flex flex-col gap-0.5">
-                                {col.map((item) => {
-                                  const isCurrentSub = activeSubSlug === item.slug;
-                                  const hasChildren = item.children && item.children.length > 0;
-                                  return (
-                                    <div
-                                      className="relative"
-                                      key={item.slug}
-                                      onMouseEnter={() => handleSubHover(item)}
-                                    >
-                                      <Link
-                                        href={`/${item.slug}`}
-                                        onClick={closeAll}
-                                        className={`flex items-center justify-between px-3 py-1.5 rounded-md text-[13px] transition-colors leading-tight ${
-                                          isCurrentSub
-                                            ? 'bg-slate-100/90 dark:bg-slate-800/90 text-brand-700 dark:text-brand-400 font-semibold'
-                                            : 'text-slate-700 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                                        }`}
-                                      >
-                                        <span className="truncate pr-2">{item.name}</span>
-                                        <span className="flex items-center gap-1.5 flex-shrink-0">
-                                          {hasChildren && (
-                                            <svg
-                                              className={`w-2.5 h-2.5 flex-shrink-0 ${
-                                                isCurrentSub
-                                                  ? 'text-brand-600 fill-brand-600'
-                                                  : 'text-slate-400 fill-slate-400'
-                                              }`}
-                                              viewBox="0 0 6 10"
-                                            >
-                                              <polygon points="0,0 6,5 0,10" />
-                                            </svg>
-                                          )}
-                                        </span>
-                                      </Link>
-                                      {isCurrentSub && (
-                                        <BrandFlyout sub={item} isRightSide={isRightSide} onClose={closeAll} />
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                                {colIdx === (cat.columns?.length ?? 1) - 1 && (
-                                  <Link
-                                    href={`/${cat.slug}`}
-                                    onClick={closeAll}
-                                    className="flex items-center px-3 py-1.5 rounded-md text-[13px] font-semibold text-slate-800 dark:text-slate-100 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                                  >
-                                    Show All {cat.name}
-                                  </Link>
-                                )}
-                              </div>
-                            ))}
-                          </>
-                        ) : (
-                          /* ========================================================= */
-                          /* Case 2: Single Column Menu (e.g. Components, Desktop, etc) */
-                          /* ========================================================= */
-                          <>
-                            {/* Main Subcategories List (Whole list displayed, NO box scroll) */}
-                            <div className="w-[230px] p-2 flex flex-col gap-0.5">
-                              {cat.items?.map((item) => {
-                                const isCurrentSub = activeSubSlug === item.slug;
-                                const hasChildren = item.children && item.children.length > 0;
-                                return (
-                                  <div
-                                    className="relative"
-                                    key={item.slug}
-                                    onMouseEnter={() => handleSubHover(item)}
-                                  >
-                                    <Link
-                                      href={`/${item.slug}`}
-                                      onClick={closeAll}
-                                      className={`flex items-center justify-between px-3 py-1.5 rounded-md text-[13px] transition-colors leading-tight ${
-                                        isCurrentSub
-                                          ? 'bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-400 font-semibold'
-                                          : 'text-slate-700 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                                      }`}
-                                    >
-                                      <span className="truncate pr-2">{item.name}</span>
-                                      <span className="flex items-center gap-1.5 flex-shrink-0">
-                                        {hasChildren && (
-                                          <svg
-                                            className={`w-2.5 h-2.5 flex-shrink-0 ${
-                                              isCurrentSub
-                                                ? 'text-brand-600 fill-brand-600'
-                                                : 'text-slate-400 fill-slate-400'
-                                            }`}
-                                            viewBox="0 0 6 10"
-                                          >
-                                            <polygon points="0,0 6,5 0,10" />
-                                          </svg>
-                                        )}
-                                      </span>
-                                    </Link>
-                                    {isCurrentSub && (
-                                      <BrandFlyout sub={item} isRightSide={isRightSide} onClose={closeAll} />
-                                    )}
-                                  </div>
-                                );
-                              })}
-                              <Link
-                                href={`/${cat.slug}`}
-                                onClick={closeAll}
-                                className="flex items-center px-3 py-1.5 rounded-md text-[13px] font-semibold text-slate-800 dark:text-slate-100 hover:text-brand-700 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                              >
-                                Show All {cat.name}
-                              </Link>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                      {active.name}
+                    </Link>
+                    <Link
+                      href={`/${active.slug}`}
+                      onClick={closeMenu}
+                      className="shrink-0 text-[12.5px] font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                    >
+                      View all
+                    </Link>
+                  </div>
 
+                  <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                    {activeSubs.length === 0 ? (
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                        No subcategories here yet.{' '}
+                        <Link
+                          href={`/${active.slug}`}
+                          onClick={closeMenu}
+                          className="font-semibold text-brand-700 hover:underline dark:text-brand-400"
+                        >
+                          Browse {active.name}
+                        </Link>
+                      </p>
+                    ) : (
+                      <div className={`grid grid-cols-1 content-start gap-x-10 gap-y-4 ${subColumns}`}>
+                        {activeSubs.map((sub, subIdx) => (
+                          <div key={`${sub.slug}-${subIdx}`} className="min-w-0">
+                            <Link
+                              href={`/${sub.slug}`}
+                              prefetch={false}
+                              onClick={closeMenu}
+                              className="group flex items-start gap-1.5 text-[14px] font-semibold leading-snug text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"
+                            >
+                              <ChevronRight
+                                className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-600 dark:text-slate-500 dark:group-hover:text-brand-400"
+                                aria-hidden="true"
+                              />
+                              <span>{sub.name}</span>
+                            </Link>
+                            {sub.children && sub.children.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 pl-[22px]">
+                                {sub.children.map((child, childIdx) => (
+                                  <Link
+                                    key={`${child.href || child.slug}-${childIdx}`}
+                                    href={child.href || `/${child.slug}`}
+                                    prefetch={false}
+                                    onClick={closeMenu}
+                                    className="text-[12.5px] leading-snug text-slate-500 transition-colors hover:text-brand-700 dark:text-slate-400 dark:hover:text-brand-400"
+                                  >
+                                    {child.name}
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Left sidebar menu — the complete category tree.
-          Rendered through a portal to <body> so no page ancestor can
-          constrain its fixed positioning, at any screen size. */}
-      {sidebarOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[100]">
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setSidebarOpen(false)}
-            aria-hidden="true"
-          />
-            <aside className="absolute left-0 top-0 h-full w-[330px] max-w-[88vw] bg-white dark:bg-navy-950 shadow-lg flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
-              <span className="text-sm font-black text-slate-900 dark:text-white">All Categories</span>
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(false)}
-                className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer"
-                aria-label="Close menu"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto py-2">
-              {MEGA_CATEGORIES.map((cat) => {
-                const subs = cat.columns ? cat.columns.flat() : cat.items || [];
-                const expanded = expandedSide === cat.slug;
-                return (
-                  <div key={cat.slug} className="border-b border-slate-100 dark:border-slate-800/60 last:border-0">
-                    <div className="flex items-center">
-                      <Link
-                        href={`/${cat.slug}`}
-                        onClick={() => setSidebarOpen(false)}
-                        className="flex-1 px-4 py-2.5 text-[13.5px] font-bold text-slate-800 dark:text-slate-100 hover:text-brand-700 dark:hover:text-brand-400"
-                      >
-                        {cat.name}
-                      </Link>
-                      {subs.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedSide(expanded ? null : cat.slug)}
-                          className="p-2 mr-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
-                          aria-label={`Show ${cat.name} subcategories`}
-                        >
-                          <ChevronDown className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                        </button>
-                      )}
-                    </div>
-                    {expanded &&
-                      subs.map((sub) => (
-                        <div key={sub.slug} className="pb-1">
-                          <Link
-                            href={`/${sub.slug}`}
-                            prefetch={false}
-                            onClick={() => setSidebarOpen(false)}
-                            className="block pl-7 pr-4 py-1.5 text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400"
-                          >
-                            {sub.name}
-                          </Link>
-                          {sub.children &&
-                            sub.children.map((child, ci) => (
-                              <Link
-                                key={`${child.slug}-${ci}`}
-                                href={child.href || `/${child.slug}`}
-                                prefetch={false}
-                                onClick={() => setSidebarOpen(false)}
-                                className="block pl-11 pr-4 py-1 text-xs text-slate-500 dark:text-slate-400 hover:text-brand-700 dark:hover:text-brand-400"
-                              >
-                                {child.name}
-                              </Link>
-                            ))}
-                        </div>
-                      ))}
-                  </div>
-                );
-              })}
-              </div>
-            </aside>
-          </div>,
-          document.body
-        )}
     </nav>
   );
 }

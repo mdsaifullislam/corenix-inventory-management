@@ -664,7 +664,7 @@ export default function Navbar() {
           {/* Mobile hamburger menu toggle */}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="md:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+            className="lg:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
           >
             {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -730,52 +730,63 @@ export default function Navbar() {
           )}
 
 
-          {/* Categories Accordion */}
-          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="text-xs font-bold text-slate-500 px-2 py-1">
-              Browse Categories
+          {/* Categories Accordion — same tree as the desktop mega menu:
+              root rows expand to subcategories, brands indented under them. */}
+          <div className="border-t border-slate-200 pt-1 dark:border-slate-800">
+            <div className="px-1 pb-1 pt-2 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              All Categories
             </div>
             {MEGA_CATEGORIES.map((cat) => {
               const isExpanded = expandedMobileCat === cat.slug;
               const subItems = cat.columns ? cat.columns.flat() : cat.items || [];
               return (
-                <div key={cat.slug} className="border border-slate-100 dark:border-slate-800/80 rounded-md overflow-hidden">
-                  <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 dark:bg-navy-900">
+                <div key={cat.slug} className="border-b border-slate-100 last:border-0 dark:border-slate-800/80">
+                  <div className="flex items-center">
                     <Link
                       href={`/${cat.slug}`}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-brand-700 dark:hover:text-brand-400"
+                      className={`min-w-0 flex-1 px-1 py-3 text-[15px] leading-snug transition-colors hover:text-brand-700 dark:hover:text-brand-400 ${
+                        isExpanded
+                          ? 'font-bold text-brand-700 dark:text-brand-400'
+                          : 'font-semibold text-slate-800 dark:text-slate-100'
+                      }`}
                     >
                       {cat.name}
                     </Link>
                     {subItems.length > 0 && (
                       <button
+                        type="button"
                         onClick={() => setExpandedMobileCat(isExpanded ? null : cat.slug)}
-                        className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        aria-expanded={isExpanded}
+                        aria-label={`${isExpanded ? 'Hide' : 'Show'} ${cat.name} subcategories`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                       >
-                        <ChevronDown className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        <ChevronDown className={`h-5 w-5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                       </button>
                     )}
                   </div>
                   {isExpanded && subItems.length > 0 && (
-                    <div className="px-3.5 py-2 bg-white dark:bg-navy-950 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                      {subItems.map((sub) => (
-                        <div key={sub.slug} className="py-1">
+                    <div className="pb-3 pl-1 pr-1">
+                      {subItems.map((sub, subIdx) => (
+                        <div key={`${sub.slug}-${subIdx}`} className="py-1">
                           <Link
                             href={`/${sub.slug}`}
+                            prefetch={false}
                             onClick={() => setIsMobileMenuOpen(false)}
-                            className="block text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400"
+                            className="flex items-start gap-1 py-1 text-[14px] font-semibold leading-snug text-slate-700 transition-colors hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-400"
                           >
-                            {sub.name}
+                            <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 -rotate-90 text-slate-400 dark:text-slate-500" />
+                            <span>{sub.name}</span>
                           </Link>
                           {sub.children && sub.children.length > 0 && (
-                            <div className="pl-3 mt-1 space-y-1 border-l-2 border-slate-100 dark:border-slate-800">
-                              {sub.children.map((child) => (
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 pb-1 pl-6 pt-0.5">
+                              {sub.children.map((child, childIdx) => (
                                 <Link
-                                  key={child.slug}
+                                  key={`${child.href || child.slug}-${childIdx}`}
                                   href={child.href || `/${child.slug}`}
+                                  prefetch={false}
                                   onClick={() => setIsMobileMenuOpen(false)}
-                                  className="block text-[11px] text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
+                                  className="py-0.5 text-[13px] leading-snug text-slate-500 transition-colors hover:text-brand-700 dark:text-slate-400 dark:hover:text-brand-400"
                                 >
                                   {child.name}
                                 </Link>
@@ -789,6 +800,14 @@ export default function Navbar() {
                 </div>
               );
             })}
+            <Link
+              href="/products"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center gap-1.5 px-1 py-3.5 text-[14px] font-bold text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"
+            >
+              View All Products
+              <span aria-hidden="true">→</span>
+            </Link>
           </div>
 
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
