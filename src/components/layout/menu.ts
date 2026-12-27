@@ -46,6 +46,7 @@ import {
   Activity,
   type LucideIcon,
 } from 'lucide-react';
+import type { FeatureKey } from '@/lib/format';
 
 /**
  * Admin sidebar menu — the REAL Bytex admin sections, grouped Paces-style.
@@ -68,6 +69,8 @@ export interface AdminMenuItem {
   approverOnly?: boolean;
   /** Edit section: Admin/Super Admin only — cannot be ticked for a role. */
   adminOnly?: boolean;
+  /** Feature toggle governing this item: hidden when the module is off. */
+  feature?: FeatureKey;
   children?: AdminMenuItem[];
 }
 
@@ -96,7 +99,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
           { label: 'Image Manager', href: '/admin/media', icon: Images, keywords: 'image photo media picture upload gallery' },
         ],
       },
-      { label: 'Product Reviews', href: '/admin/reviews', icon: Star, keywords: 'review rating feedback' },
+      { label: 'Product Reviews', href: '/admin/reviews', feature: 'reviews', icon: Star, keywords: 'review rating feedback' },
       { label: 'Stock Notifications', href: '/admin/stock-notifications', icon: Bell, keywords: 'notify alert out of stock request' },
     ],
   },
@@ -122,7 +125,7 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
         purchaseAccess: true,
         children: [
           { label: 'Purchases', href: '/admin/purchases', keywords: 'purchase buy invoice ledger house due payment edit', purchaseAccess: true },
-          { label: 'Other House & Lend', href: '/admin/purchases/other-house', icon: Store, keywords: 'house ledger lend due payable receivable sell to house purchase invoice payment collection', purchaseAccess: true },
+          { label: 'Other House & Lend', href: '/admin/purchases/other-house', feature: 'partner_purchasing', icon: Store, keywords: 'house ledger lend due payable receivable sell to house purchase invoice payment collection', purchaseAccess: true },
           { label: 'Suppliers Management', href: '/admin/suppliers', icon: Building2, keywords: 'supplier distributor vendor', purchaseManageOnly: true },
         ],
       },
@@ -132,9 +135,9 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
     label: 'Sales',
     items: [
       { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart, keywords: 'order invoice customer sale online pos receipt print edit' },
-      { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt, keywords: 'pos counter sale invoice receipt customer serial checkout edit' },
-      { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning, keywords: 'complaint customer issue' },
-      { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench, keywords: 'rma warranty service repair received return' },
+      { label: 'Point of Sale (POS)', href: '/admin/pos', feature: 'pos', icon: Receipt, keywords: 'pos counter sale invoice receipt customer serial checkout edit' },
+      { label: 'Customer Complaints', href: '/admin/complaints', feature: 'complaint', icon: MessageSquareWarning, keywords: 'complaint customer issue' },
+      { label: 'RMA & Service Center', href: '/admin/rma', feature: 'rma', icon: Wrench, keywords: 'rma warranty service repair received return' },
       { label: 'Expenses & Finance', href: '/admin/expenses', icon: DollarSign, keywords: 'expense finance cost money', financeAccess: true },
     ],
   },
@@ -145,12 +148,12 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
       { label: 'Staff Sales Report', href: '/admin/reports/staff', icon: Users, keywords: 'report staff salesman sales performance who sold', financeAccess: true },
       { label: 'Branch Performance Report', href: '/admin/reports/branch', icon: Building2, keywords: 'report branch showroom performance sales', financeAccess: true },
       { label: 'Product Profit Report', href: '/admin/reports/product', icon: Package, keywords: 'report product profitability top products profit', financeAccess: true },
-      { label: 'Other House Sales Report', href: '/admin/reports/other-house', icon: Store, keywords: 'report other house lend sales party', financeAccess: true },
+      { label: 'Other House Sales Report', href: '/admin/reports/other-house', feature: 'partner_purchasing', icon: Store, keywords: 'report other house lend sales party', financeAccess: true },
       { label: 'Stock Report', href: '/admin/stock-report', icon: ClipboardList, keywords: 'report stock print quantity category brand serial warehouse' },
-      { label: 'Party Ledger Report', href: '/admin/reports/party-ledger', icon: Receipt, keywords: 'report party ledger house statement due payable receivable balance', purchaseAccess: true },
+      { label: 'Party Ledger Report', href: '/admin/reports/party-ledger', feature: 'partner_purchasing', icon: Receipt, keywords: 'report party ledger house statement due payable receivable balance', purchaseAccess: true },
       { label: 'Product History Report', href: '/admin/product-history', icon: History, keywords: 'report history serial purchased sold customer invoice transfer rma trace' },
-      { label: 'Visitors Report', href: '/admin/visitors', icon: Users, keywords: 'report visitors traffic analytics page views people visited unique session' },
-      { label: 'Product Views Report', href: '/admin/product-views', icon: Eye, keywords: 'report views visited traffic popular seen' },
+      { label: 'Visitors Report', href: '/admin/visitors', feature: 'visitor_analytics', icon: Users, keywords: 'report visitors traffic analytics page views people visited unique session' },
+      { label: 'Product Views Report', href: '/admin/product-views', feature: 'visitor_analytics', icon: Eye, keywords: 'report views visited traffic popular seen' },
       { label: 'Abandoned Carts Report', href: '/admin/abandoned-carts', icon: ShoppingBasket, keywords: 'report abandoned cart guest checkout not bought' },
     ],
   },
@@ -165,15 +168,15 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
         children: [
           { label: 'SEO', href: '/admin/seo', keywords: 'seo meta landing' },
           { label: 'Search Insights', href: '/admin/search-insights', keywords: 'search keyword zero result correction' },
-          { label: 'Newsletter', href: '/admin/newsletter', icon: Mail, keywords: 'newsletter subscriber email' },
+          { label: 'Newsletter', href: '/admin/newsletter', feature: 'newsletter', icon: Mail, keywords: 'newsletter subscriber email' },
           { label: 'Site Pages', href: '/admin/site-pages', icon: FileText, keywords: 'page policy about terms refund privacy warranty footer' },
         ],
       },
       { label: 'Banners & Slider', href: '/admin/banners', icon: LayoutTemplate, keywords: 'banner slider hero image' },
       { label: 'Landing Page Products', href: '/admin/landing-products', icon: LayoutTemplate, keywords: 'landing home featured section' },
-      { label: 'Offer Sections', href: '/admin/offers', icon: BadgePercent, keywords: 'offer campaign discount deal sale countdown special price' },
-      { label: 'PC Builder', href: '/admin/pc-builder', icon: Cpu, keywords: 'pc builder build quotation quote component' },
-      { label: 'EMI Calculator', href: '/admin/emi-calculator', icon: CreditCard, keywords: 'emi installment bank card monthly charge' },
+      { label: 'Offer Sections', href: '/admin/offers', feature: 'offers', icon: BadgePercent, keywords: 'offer campaign discount deal sale countdown special price' },
+      { label: 'PC Builder', href: '/admin/pc-builder', feature: 'pc_builder', icon: Cpu, keywords: 'pc builder build quotation quote component' },
+      { label: 'EMI Calculator', href: '/admin/emi-calculator', feature: 'emi', icon: CreditCard, keywords: 'emi installment bank card monthly charge' },
       { label: 'Site Settings', href: '/admin/settings', icon: Settings, keywords: 'settings site name logo phone footer' },
     ],
   },
@@ -217,14 +220,15 @@ export const ADMIN_MENU: AdminMenuGroup[] = [
       },
       {
         label: 'Approvals',
+        feature: 'approvals',
         icon: CheckSquare,
         keywords: 'approval approve pending purchase transfer sales users',
         approverOnly: true,
         children: [
-          { label: 'Purchase Approvals', href: '/admin/approvals/purchase', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order edit', approverOnly: true },
-          { label: 'Transfer Approvals', href: '/admin/approvals/transfer', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move edit', approverOnly: true },
-          { label: 'Sales Approvals', href: '/admin/approvals/sales', icon: CheckSquare, keywords: 'approval approve sales pos sell house pending edit', approverOnly: true },
-          { label: 'Users Approvals', href: '/admin/approvals/users', icon: Users, keywords: 'approval approve new user staff pending edit', approverOnly: true },
+          { label: 'Purchase Approvals', href: '/admin/approvals/purchase', feature: 'approvals', icon: CheckSquare, keywords: 'approval approve purchase pending operator po purchase order edit', approverOnly: true },
+          { label: 'Transfer Approvals', href: '/admin/approvals/transfer', feature: 'approvals', icon: ArrowRightLeft, keywords: 'approval approve transfer pending challan stock move edit', approverOnly: true },
+          { label: 'Sales Approvals', href: '/admin/approvals/sales', feature: 'approvals', icon: CheckSquare, keywords: 'approval approve sales pos sell house pending edit', approverOnly: true },
+          { label: 'Users Approvals', href: '/admin/approvals/users', feature: 'approvals', icon: Users, keywords: 'approval approve new user staff pending edit', approverOnly: true },
         ],
       },
       { label: 'ERP Integration Sync', href: '/admin/erp', icon: RefreshCw, keywords: 'erp sync integration' },
@@ -322,7 +326,8 @@ export function menuSubtreeHrefs(item: AdminMenuItem): string[] {
 export function filterMenuByRole(
   groups: AdminMenuGroup[],
   flags: StaffRoleFlags,
-  menuAccess?: string[] | null
+  menuAccess?: string[] | null,
+  features?: Partial<Record<FeatureKey, boolean>>
 ): AdminMenuGroup[] {
   // Explicit RBAC menu selection (roles.menu_access) is the authority
   // for what the sidebar shows — ticking Purchases for a custom role
@@ -338,6 +343,9 @@ export function filterMenuByRole(
     accessSet.add('/admin/approvals/transfer');
   }
   const allowed = (item: AdminMenuItem): boolean => {
+    // Feature toggle off hides the module for every role (incl. Super
+    // Admin); Site Settings stays visible so it can be re-enabled.
+    if (item.feature && features && features[item.feature] === false) return false;
     if (item.superAdminOnly && !flags.isSuperAdmin) return false;
     if (item.adminOnly && !flags.isAdmin) return false;
     if (restricted) return true; // href check happens in walk()

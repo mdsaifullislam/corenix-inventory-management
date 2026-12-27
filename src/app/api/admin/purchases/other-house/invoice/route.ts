@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { getCurrentUser, canPurchaseProducts } from '@/lib/auth';
 import { getInvoiceByNo } from '@/lib/partner-invoices';
@@ -11,6 +12,8 @@ export const dynamic = 'force-dynamic';
 // canPurchaseProducts (incl. store/shop managers) matches the purchase/sale
 // list + create routes they already use; settling stays canManagePurchases.
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

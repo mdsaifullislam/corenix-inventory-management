@@ -19,8 +19,10 @@ import {
   X
 } from 'lucide-react';
 import { isSellableBranch } from '@/lib/branch-stock';
+import { useFeatures } from '@/components/FeatureProvider';
 
 export default function AdminBranchesPage() {
+  const features = useFeatures();
   const [branches, setBranches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -242,7 +244,7 @@ export default function AdminBranchesPage() {
                 <span>View Location Stock</span>
               </Link>
 
-              {b.type === 'shop' && (
+              {features.pos && b.type === 'shop' && (
                 <Link
                   href="/admin/pos"
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition-colors"

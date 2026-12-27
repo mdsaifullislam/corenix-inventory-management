@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { getPcBuilderSelections, getPcBuilderSlots } from '@/lib/pc-builder-config';
 
 // Public PC Builder configuration for the frontend.
@@ -6,6 +7,8 @@ import { getPcBuilderSelections, getPcBuilderSlots } from '@/lib/pc-builder-conf
 // has been configured yet, `configured` is false and the frontend falls
 // back to its built-in default slots (existing behaviour).
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('pc_builder');
+  if (featureBlocked) return featureBlocked;
   try {
     const [selections, slots] = await Promise.all([
       getPcBuilderSelections(),

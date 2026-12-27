@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { getCurrentUser , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { isPosPlaceholderEmail } from '@/lib/pos-sale-shared';
@@ -6,6 +7,8 @@ import { isPosPlaceholderEmail } from '@/lib/pos-sale-shared';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  const featureBlocked = await guardFeatureApi('pos');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) {

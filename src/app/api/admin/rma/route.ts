@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import pool from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { ensureRmaReceiptColumns } from '@/lib/rma-db';
@@ -8,6 +9,8 @@ export const dynamic = 'force-dynamic';
 // Admin RMA list (staff only). Raw pool queries so DB failures surface
 // as 500 instead of the query() helper's swallowed empty list.
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('rma');
+  if (featureBlocked) return featureBlocked;
   const user = await requireStaff();
   if (!user) {
     return NextResponse.json({ success: false, error: 'Unauthorized: staff sign-in required.' }, { status: 401 });

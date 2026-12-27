@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import productSlugs from './product-slugs';
 import { verifyJwtHs256 } from './lib/jwt-edge';
+import { parseFeatureToggles, type FeatureKey } from './lib/format';
+import { featureForPath, FEATURE_LABELS } from './lib/feature-routes';
 
 interface JwtPayload extends Record<string, unknown> {
   userId: number;
@@ -35,6 +37,64 @@ async function verifyStaffToken(token: string): Promise<JwtPayload | null> {
 }
 
 
+// ---------------------------------------------------------------------------
+// Feature toggles (Admin → Site Settings → feature_toggles JSON).
+// Middleware cannot query the DB (edge), so it reads the public
+// site-settings endpoint with a 30s module cache and fails OPEN on
+// any error/timeout: the authoritative blocks are the server-side
+// layout guards (pages: 404 / plain message) and API guards
+// (feature-guard.ts), which run regardless. Middleware only adds an
+// early 403 for mapped API routes. /admin/settings and the
+// site-settings APIs are never gated (featureForPath returns null),
+// so an admin can always re-enable a module. All-on default = no
+// behaviour change.
+// ---------------------------------------------------------------------------
+let featureCache: { toggles: Record<FeatureKey, boolean>; at: number } | null = null;
+let featureInFlight: Promise<Record<FeatureKey, boolean> | null> | null = null;
+const FEATURE_CACHE_MS = 30_000;
+
+async function fetchFeatureToggles(origin: string): Promise<Record<FeatureKey, boolean> | null> {
+  if (featureCache && Date.now() - featureCache.at < FEATURE_CACHE_MS) {
+    return featureCache.toggles;
+  }
+  if (featureInFlight) return featureInFlight;
+  featureInFlight = (async () => {
+    try {
+      const res = await fetch(`${origin}/api/site-settings`, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!res.ok) return featureCache?.toggles || null;
+      const data = await res.json().catch(() => null);
+      const toggles = parseFeatureToggles(data?.settings?.feature_toggles);
+      featureCache = { toggles, at: Date.now() };
+      return toggles;
+    } catch {
+      return featureCache?.toggles || null; // fail open; server guards still block
+    } finally {
+      featureInFlight = null;
+    }
+  })();
+  return featureInFlight;
+}
+
+async function featureApiBlock(request: NextRequest): Promise<NextResponse | null> {
+  const { pathname } = request.nextUrl;
+  if (!pathname.startsWith('/api/')) return null;
+  const feature = featureForPath(pathname);
+  if (!feature) return null;
+  const toggles = await fetchFeatureToggles(request.nextUrl.origin);
+  if (!toggles || toggles[feature]) return null;
+  return NextResponse.json(
+    {
+      success: false,
+      error: `${FEATURE_LABELS[feature]} is disabled. An admin can re-enable it in Admin → Site Settings.`,
+      feature,
+    },
+    { status: 403 }
+  );
+}
+
 const productSlugSet = new Set(productSlugs);
 
 // Single-segment app routes that must never be treated as product slugs.
@@ -42,7 +102,7 @@ const RESERVED_SLUGS = new Set([
   'products', 'cart', 'checkout', 'search', 'login', 'register', 'account',
   'pc-builder', 'ups-calculator', 'emi-calculator', 'rma', 'stores',
   'complaint', 'categories', 'category', 'product', 'brand', 'brands', 'admin', 'offer',
-  'api', 'uploads', 'p', 'compare', 'wishlist',
+  'api', 'uploads', 'p', 'compare', 'wishlist', 'forgot-password', 'reset-password',
 ]);
 
 export async function middleware(request: NextRequest) {
@@ -77,6 +137,11 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!isAdminPage && !isAdminApi) {
+    // Public feature APIs (pc-builder, compare, rma, …): early 403
+    // when the module is toggled off. Pages fall through to their
+    // layout guards for a proper 404 / disabled message.
+    const blocked = await featureApiBlock(request);
+    if (blocked) return blocked;
     return NextResponse.next();
   }
 
@@ -113,6 +178,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // Authenticated staff: disabled-module admin APIs 403 here too
+  // (after auth, so toggle state is not leaked to anonymous calls).
+  if (isAdminApi) {
+    const blocked = await featureApiBlock(request);
+    if (blocked) return blocked;
+  }
+
   return NextResponse.next();
 }
 
@@ -120,6 +192,18 @@ export const config = {
   matcher: [
     '/admin/:path*',
     '/api/admin/:path*',
+    // Public feature-module APIs (early toggle block above).
+    '/api/pc-builder',
+    '/api/quote/pdf',
+    '/api/products/compare',
+    '/api/products/wishlist',
+    '/api/products/:id/reviews',
+    '/api/products/:id/view',
+    '/api/rma',
+    '/api/complaints',
+    '/api/emi-config',
+    '/api/newsletter',
+    '/api/analytics/pageview',
     // Storefront pages (for the product rewrite above); skips API routes,
     // Next internals and any path containing a dot (files, sitemap, robots).
     '/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)',

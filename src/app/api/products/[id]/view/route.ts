@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { getCartIdentity } from '@/lib/auth';
 import { recordProductView } from '@/lib/product-views';
 import { isBotUserAgent, parseProductId } from '@/lib/product-views-shared';
@@ -16,6 +17,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const featureBlocked = await guardFeatureApi('visitor_analytics');
+  if (featureBlocked) return featureBlocked;
   const { id } = await params;
   const productId = parseProductId(id);
   if (!productId) {

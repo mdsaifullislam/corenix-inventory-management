@@ -5,6 +5,8 @@ import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import EditRecordModal from '@/components/admin/EditRecordModal';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+import { formatMoney, formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { fetchSiteSettings } from '@/lib/site';
 import {
   ShoppingCart,
   Search,
@@ -43,6 +45,8 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function AdminOrdersPage() {
+  const [, setFormatTick] = useState(0);
+  useEffect(() => { fetchSiteSettings().then((s) => { setActiveFormat(formatConfigFromSettings(s)); setFormatTick((x) => x + 1); }).catch(() => undefined); }, []);
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -112,7 +116,7 @@ export default function AdminOrdersPage() {
   const handleStatusChange = async (orderId: number, newStatus: string) => {
     const ord = orders.find((o) => o.id === orderId);
     if (ord && (newStatus === 'cancelled' || newStatus === 'returned') && Number(ord.paid_amount) > 0 &&
-        !window.confirm(`This will restock the items and refund ৳${Number(ord.paid_amount).toLocaleString()} held for ${ord.order_number}. Continue?`)) {
+        !window.confirm(`This will restock the items and refund ${formatMoney(Number(ord.paid_amount))} held for ${ord.order_number}. Continue?`)) {
       return;
     }
     setUpdatingId(orderId);
@@ -140,7 +144,7 @@ export default function AdminOrdersPage() {
     let paidAmount: number | undefined;
     if (newPayment === 'partially_paid') {
       const entered = window.prompt(
-        `Amount received so far for ${order.order_number} (order total ৳${Number(order.total_amount).toLocaleString()}):`,
+        `Amount received so far for ${order.order_number} (order total ${formatMoney(Number(order.total_amount))}):`,
         String(Number(order.paid_amount) || '')
       );
       if (entered === null) return;
@@ -151,7 +155,7 @@ export default function AdminOrdersPage() {
       }
     }
     if (newPayment === 'refunded' && Number(order.paid_amount) > 0 &&
-        !window.confirm(`Refund ৳${Number(order.paid_amount).toLocaleString()} held for ${order.order_number}?`)) {
+        !window.confirm(`Refund ${formatMoney(Number(order.paid_amount))} held for ${order.order_number}?`)) {
       return;
     }
     setUpdatingId(order.id);
@@ -233,7 +237,7 @@ export default function AdminOrdersPage() {
         <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Sales Revenue</span>
           <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
-            ৳{totalRevenue.toLocaleString()}
+            {formatMoney(totalRevenue)}
           </span>
           <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Gross sales volume</span>
         </div>
@@ -241,7 +245,7 @@ export default function AdminOrdersPage() {
         <div className="p-4 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold block">Gross Profit (Margin)</span>
           <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 block">
-            ৳{totalProfit.toLocaleString()}
+            {formatMoney(totalProfit)}
           </span>
           <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">Calculated waterfall</span>
         </div>
@@ -356,13 +360,13 @@ export default function AdminOrdersPage() {
 
                     <td className="py-3.5 px-4">
                       <span className="text-sm font-bold text-slate-900 dark:text-white block">
-                        ৳{Number(ord.total_amount).toLocaleString()}
+                        {formatMoney(Number(ord.total_amount))}
                       </span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
-                        Margin: ৳{Number(ord.gross_profit || 0).toLocaleString()}
+                        Margin: {formatMoney(Number(ord.gross_profit || 0))}
                       </span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                        Paid ৳{Number(ord.paid_amount || 0).toLocaleString()} · Due ৳{Number(ord.due_amount || 0).toLocaleString()}
+                        Paid {formatMoney(Number(ord.paid_amount || 0))} · Due {formatMoney(Number(ord.due_amount || 0))}
                       </span>
                     </td>
 
@@ -389,7 +393,7 @@ export default function AdminOrdersPage() {
                     </td>
 
                     <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {new Date(ord.created_at).toLocaleDateString()}
+                      {formatDate(ord.created_at)}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -470,8 +474,8 @@ export default function AdminOrdersPage() {
                           <p className="text-[10px] text-slate-400 font-mono">SKU: {item.sku} • Qty: {item.quantity}{item.serial_number ? ` • S/N: ${item.serial_number}` : ''}</p>
                         </div>
                         <div className="text-right">
-                          <p className="font-bold text-slate-900 dark:text-white">৳{Number(item.total_price).toLocaleString()}</p>
-                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400">Cost: ৳{Number(item.total_cost || 0).toLocaleString()}</p>
+                          <p className="font-bold text-slate-900 dark:text-white">{formatMoney(Number(item.total_price))}</p>
+                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400">Cost: {formatMoney(Number(item.total_cost || 0))}</p>
                         </div>
                       </div>
                     ))
@@ -487,19 +491,19 @@ export default function AdminOrdersPage() {
               <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-1.5">
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Subtotal:</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">৳{Number(selectedOrder.subtotal).toLocaleString()}</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{formatMoney(Number(selectedOrder.subtotal))}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Shipping Fee:</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">৳{Number(selectedOrder.shipping_fee || 0).toLocaleString()}</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{formatMoney(Number(selectedOrder.shipping_fee || 0))}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Discount:</span>
-                  <span className="font-semibold text-rose-600">-৳{Number(selectedOrder.discount_amount || 0).toLocaleString()}</span>
+                  <span className="font-semibold text-rose-600">-{formatMoney(Number(selectedOrder.discount_amount || 0))}</span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
                   <span>Total Invoiced Amount:</span>
-                  <span className="text-sky-600 dark:text-cyan-400">৳{Number(selectedOrder.total_amount).toLocaleString()}</span>
+                  <span className="text-sky-600 dark:text-cyan-400">{formatMoney(Number(selectedOrder.total_amount))}</span>
                 </div>
               </div>
 

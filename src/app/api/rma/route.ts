@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import pool from '@/lib/db';
 import { ensureRmaStatusConstraint } from '@/lib/rma-db';
 
@@ -24,6 +25,8 @@ const unavailable = () =>
   );
 
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('rma');
+  if (featureBlocked) return featureBlocked;
   const q = (req.nextUrl.searchParams.get('q') || '').trim();
   if (q.length < 4 || q.length > 100) {
     return NextResponse.json(
@@ -80,6 +83,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('rma');
+  if (featureBlocked) return featureBlocked;
   const body = await req.json().catch(() => ({}));
   const customerName = String(body.customerName || '').trim().slice(0, 100);
   const phone = String(body.phone || '').trim().slice(0, 50);

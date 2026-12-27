@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { ensureComplaintsTable } from '@/lib/complaints';
@@ -8,6 +9,8 @@ async function requireStaff() {
 }
 
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('complaint');
+  if (featureBlocked) return featureBlocked;
   try {
     const staff = await requireStaff();
     if (!staff) return NextResponse.json({ success: false, error: 'Staff access required.' }, { status: 403 });
@@ -21,6 +24,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: NextRequest) {
+  const featureBlocked = await guardFeatureApi('complaint');
+  if (featureBlocked) return featureBlocked;
   try {
     const staff = await requireStaff();
     if (!staff) return NextResponse.json({ success: false, error: 'Staff access required.' }, { status: 403 });

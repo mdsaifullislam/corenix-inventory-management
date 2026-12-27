@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { ensureReviewsTable } from '@/lib/reviews';
@@ -7,6 +8,8 @@ export const dynamic = 'force-dynamic';
 
 // Staff only (middleware protects /api/admin/*). List reviews for moderation.
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('reviews');
+  if (featureBlocked) return featureBlocked;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   await ensureReviewsTable();
@@ -24,6 +27,8 @@ export async function GET(req: NextRequest) {
 
 // Approve / reject / delete a review.
 export async function PATCH(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('reviews');
+  if (featureBlocked) return featureBlocked;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   const body = await req.json().catch(() => null);

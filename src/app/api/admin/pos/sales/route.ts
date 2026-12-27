@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { ensureApprovalSchema, hasApprovalColumns } from '@/lib/approvals';
@@ -6,6 +7,8 @@ import { ensureApprovalSchema, hasApprovalColumns } from '@/lib/approvals';
 const likePattern = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`;
 
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('pos');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) {

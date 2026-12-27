@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, getCurrentCustomer, isSuperAdmin } from '@/lib/auth';
 import { amountInWords } from '@/lib/quote-config';
+import { formatMoney, getActiveFormat, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { getSiteSettings } from '@/lib/site-settings';
 import { invoicePdfResponse, fmtPdfDateTime } from '@/lib/pdf/server';
 import type { PdfTotalLine } from '@/lib/pdf/report-types';
 
@@ -18,6 +20,7 @@ export const runtime = 'nodejs';
  */
 export async function POST(req: NextRequest) {
   try {
+    setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
     const body = await req.json().catch(() => null);
     const orderId = Number(body?.orderId);
     if (!orderId) {
@@ -100,25 +103,25 @@ export async function POST(req: NextRequest) {
     }
     const total = Number(order.total_amount || 0);
     const totals: PdfTotalLine[] = [
-      { label: 'Subtotal', value: Number(order.subtotal || total).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) },
+      { label: 'Subtotal', value: formatMoney(order.subtotal || total, { symbol: false, decimals: 2 }) },
     ];
     if (Number(order.shipping_fee) > 0) {
-      totals.push({ label: 'Delivery Fee', value: Number(order.shipping_fee).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) });
+      totals.push({ label: 'Delivery Fee', value: formatMoney(order.shipping_fee, { symbol: false, decimals: 2 }) });
     }
     if (Number(order.discount_amount) > 0) {
-      totals.push({ label: 'Discount', value: `− ${Number(order.discount_amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}` });
+      totals.push({ label: 'Discount', value: `− ${formatMoney(order.discount_amount, { symbol: false, decimals: 2 })}` });
     }
     if (Number(order.tax_amount) > 0) {
-      totals.push({ label: 'Tax / VAT', value: Number(order.tax_amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) });
+      totals.push({ label: `Tax / ${getActiveFormat().taxLabel}`, value: formatMoney(order.tax_amount, { symbol: false, decimals: 2 }) });
     }
     totals.push({
       label: isPos ? 'Total Amount Paid' : 'Grand Total',
-      value: total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),
+      value: formatMoney(total, { symbol: false, decimals: 2 }),
       bold: true,
       green: true,
     });
     if (Number(order.due_amount) > 0) {
-      totals.push({ label: 'Due', value: Number(order.due_amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) });
+      totals.push({ label: 'Due', value: formatMoney(order.due_amount, { symbol: false, decimals: 2 }) });
     }
 
     const customerLines = [

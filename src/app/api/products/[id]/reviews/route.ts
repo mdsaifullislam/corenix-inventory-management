@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query, queryOne } from '@/lib/db';
 import { cleanReviewInput, ensureReviewsTable, getApprovedReviews, getReviewSummary } from '@/lib/reviews';
 
@@ -6,6 +7,8 @@ export const dynamic = 'force-dynamic';
 
 // Public: approved reviews + summary for a product.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const featureBlocked = await guardFeatureApi('reviews');
+  if (featureBlocked) return featureBlocked;
   const { id } = await params;
   const productId = Number(id);
   if (!productId) return NextResponse.json({ success: false, error: 'Invalid product' }, { status: 400 });
@@ -17,6 +20,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 // it under Admin → Reviews; only approved reviews are displayed and counted
 // in AggregateRating schema.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const featureBlocked = await guardFeatureApi('reviews');
+  if (featureBlocked) return featureBlocked;
   const { id } = await params;
   const productId = Number(id);
   if (!productId) return NextResponse.json({ success: false, error: 'Invalid product' }, { status: 400 });

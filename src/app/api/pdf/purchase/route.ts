@@ -4,6 +4,8 @@ import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/a
 import { getInvoiceByNo, expandSerialField } from '@/lib/partner-invoices';
 import { getPartnerLedger } from '@/lib/partner-ledger';
 import { amountInWords } from '@/lib/quote-config';
+import { formatMoney, currencySymbol, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { getSiteSettings } from '@/lib/site-settings';
 import {
   invoicePdfResponse,
   reportPdfResponse,
@@ -15,8 +17,7 @@ import {
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const tk2 = (n: any) =>
-  '৳ ' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tk2 = (n: any) => formatMoney(n, { decimals: 2 });
 
 /**
  * Purchases PDFs, loaded from the database server-side:
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     const authError = await purchasePdfAuthError(body?.kind);
     if (authError) return authError;
+    setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
 
     if (body?.kind === 'ledger') {
       const houseName = String(body.houseName || '');
@@ -64,12 +66,8 @@ export async function POST(req: NextRequest) {
       const allHouses = !houseName || houseName === 'all';
       const house = data.house || { name: houseName || 'All Houses' };
       const displayName = allHouses ? 'All Houses' : String(house.name || houseName);
-      // Photo format: plain 2-decimal amounts, no ৳ inside table cells.
-      const plain = (n: any) =>
-        Number(n || 0).toLocaleString('en-IN', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        });
+      // Photo format: plain 2-decimal amounts, no currency symbol inside table cells.
+      const plain = (n: any) => formatMoney(n, { symbol: false, decimals: 2 });
       const bal = (v: any) => {
         const n = Number(v || 0);
         return `${plain(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`;
@@ -226,12 +224,12 @@ export async function POST(req: NextRequest) {
           ],
           rows: [
             [
-              'Net Payable/Advance (৳)',
+              `Net Payable/Advance (${currencySymbol()})`,
               withSide(credit.net_payable_advance, credit.net_side),
             ],
-            ['Unsettled Order Balance (৳)', plain(credit.unsettled_order_balance)],
+            [`Unsettled Order Balance (${currencySymbol()})`, plain(credit.unsettled_order_balance)],
             [
-              'Net Payable/Advance (Considering Unsettled Order Value) (৳)',
+              `Net Payable/Advance (Considering Unsettled Order Value) (${currencySymbol()})`,
               withSide(credit.net_considering_unsettled, credit.net_considering_side),
             ],
           ],
@@ -292,6 +290,7 @@ export async function GET(req: NextRequest) {
   try {
     const authError = await purchasePdfAuthError();
     if (authError) return authError;
+    setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
     // Inline: a plain link click must open the browser PDF viewer, not
     // download (attachment gets intercepted by download managers).
     return await partnerInvoicePdf(
@@ -345,7 +344,7 @@ async function partnerInvoicePdf(
     );
 
     const isPurchase = invoice.type === 'purchase';
-    const plain = (n: any) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const plain = (n: any) => formatMoney(n, { symbol: false, decimals: 2 });
     return await invoicePdfResponse({
       title: 'Invoice',
       docNumber: String(invoice.invoice_no),

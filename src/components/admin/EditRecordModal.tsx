@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckSquare, Copy, Plus, Search, Trash2, X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
 import { useProductSearch, type PickerProduct } from '@/components/admin/useProductSearch';
+import { validateNewPassword } from '@/lib/password';
 
 export type EditKind = 'edit_purchase' | 'edit_sale' | 'edit_transfer' | 'edit_user';
 
@@ -743,8 +744,11 @@ export default function EditRecordModal({
   const validate = (): string => {
     if (isUser) {
       if ('name' in header && !String(header.name || '').trim()) return 'Name is required.';
-      if (header.newPassword && String(header.newPassword).length < 6) {
-        return 'New password must be at least 6 characters, or leave it blank to keep the current one.';
+      if (header.newPassword) {
+        const passwordError = validateNewPassword(String(header.newPassword));
+        if (passwordError) {
+          return `${passwordError} Or leave it blank to keep the current one.`;
+        }
       }
       return '';
     }
@@ -893,7 +897,7 @@ export default function EditRecordModal({
           value={value ?? ''}
           onChange={(e) => setHeaderField(key, e.target.value)}
           className={inputCls}
-          placeholder="Leave blank to keep current"
+          placeholder="Leave blank to keep current (min 10 characters)"
         />
       );
     } else if (wide) {

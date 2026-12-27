@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { requireStaff } from '@/lib/auth';
 import { getProductViewsSummary, listProductViews } from '@/lib/product-views';
 
@@ -6,6 +7,8 @@ export const dynamic = 'force-dynamic';
 
 /** Staff-only: Product Views section summary + ranked product list. */
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('visitor_analytics');
+  if (featureBlocked) return featureBlocked;
   const user = await requireStaff();
   if (!user) {
     return NextResponse.json(

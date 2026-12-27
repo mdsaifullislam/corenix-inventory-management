@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isFeatureEnabled } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { createStockTransfer, TransferError } from '@/lib/stock-transfer';
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { from_branch_id, to_branch_id, items, notes, status = 'received' } = body;
     await ensureApprovalSchema();
-    const pendingApproval = needsApproval(user);
+    const pendingApproval = needsApproval(user) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
 
     // Atomic: aggregated lines, locked source/destination rows,
     // availability re-checked under lock, deduct + credit + serials

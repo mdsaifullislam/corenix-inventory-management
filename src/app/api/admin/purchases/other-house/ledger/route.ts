@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { getCurrentUser, canManagePurchases } from '@/lib/auth';
 import { getPartnerLedger } from '@/lib/partner-ledger';
 import { PartnerPaymentError } from '@/lib/partner-money';
@@ -12,6 +13,8 @@ export const dynamic = 'force-dynamic';
 // Purchase Manager), matching settle/collect/delete — store/shop managers
 // who only procure (canPurchaseProducts) do not get company ledgers.
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

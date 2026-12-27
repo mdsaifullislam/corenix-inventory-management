@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { getCartIdentity } from '@/lib/auth';
 import { recordPageView } from '@/lib/visitor-analytics';
 import { isBotUserAgent } from '@/lib/product-views-shared';
@@ -14,6 +15,8 @@ export const dynamic = 'force-dynamic';
  * its query string.
  */
 export async function POST(request: NextRequest) {
+  const featureBlocked = await guardFeatureApi('visitor_analytics');
+  if (featureBlocked) return featureBlocked;
   if (isBotUserAgent(request.headers.get('user-agent'))) {
     return NextResponse.json({ counted: false, reason: 'bot' });
   }

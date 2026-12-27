@@ -11,6 +11,8 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { ALL_MENU_HREFS, roleFlagsFromUser } from './menu';
 import { firstAllowedHref, isAdminPathAllowed } from '@/lib/menu-access-shared';
+import { useFeatures } from '@/components/FeatureProvider';
+import { featureForPath, FEATURE_LABELS } from '@/lib/feature-routes';
 
 // Lazy-load the customizer so it never bloats the initial admin bundle.
 const ThemeCustomizer = dynamic(() => import('./ThemeCustomizer'), { ssr: false });
@@ -24,6 +26,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const scheme = useAdminTheme((s) => s.scheme);
   const setTheme = useAdminTheme((s) => s.set);
   const pathname = usePathname() || '/admin';
+  const features = useFeatures();
+  const pathFeature = featureForPath(pathname);
+  const featureDisabled = pathFeature && !features[pathFeature] ? pathFeature : null;
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -95,7 +100,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-5 2xl:p-6"
             id="admin-main"
           >
-            {user &&
+            {featureDisabled ? (
+              <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-navy-900">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">{FEATURE_LABELS[featureDisabled]} is disabled</h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  This module is turned off in the feature toggles. Its data is untouched — re-enable it in Site Settings to use it again.
+                </p>
+                <Link href="/admin/settings" className="mt-4 inline-block rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500">
+                  Open Site Settings
+                </Link>
+              </div>
+            ) : user &&
             ((pathname.startsWith('/admin/edit') && !roleFlagsFromUser(user).isAdmin) ||
               !isAdminPathAllowed(
               user.menu_access,

@@ -16,6 +16,7 @@ import { getTopViewedProducts } from '@/lib/product-views';
 import { getVisitorSummary } from '@/lib/visitor-analytics';
 import { ABANDONED_AFTER_MINUTES } from '@/lib/cart-tracking-shared';
 import { formatTaka } from '@/lib/pricing';
+import { getFeatures } from '@/lib/feature-guard';
 import {
   realSaleSql,
   ITEM_REVENUE_SQL,
@@ -43,6 +44,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function AdminDashboardPage() {
+  const features = await getFeatures();
   // User-independent widgets start immediately, in parallel with the
   // session lookup and the aggregates below — they used to run as two
   // extra sequential round trips after everything else.
@@ -240,13 +242,15 @@ export default async function AdminDashboardPage() {
             <Package className="w-4 h-4" />
             <span>Add Product</span>
           </Link>
-          <Link
-            href="/admin/pos"
-            className="px-3.5 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-          >
-            <Receipt className="w-4 h-4" />
-            <span>POS</span>
-          </Link>
+          {features.pos && (
+            <Link
+              href="/admin/pos"
+              className="px-3.5 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Receipt className="w-4 h-4" />
+              <span>POS</span>
+            </Link>
+          )}
           <Link
             href="/admin/landing-products"
             className="px-3.5 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
@@ -340,94 +344,100 @@ export default async function AdminDashboardPage() {
         )}
       </div>
 
-      {/* Visitors: storefront traffic, staff/bots excluded */}
-      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-3">
+      {/* Visitors + top viewed (visitor_analytics toggle) */}
+      {features.visitor_analytics && (
+        <>
+        {/* Visitors: storefront traffic, staff/bots excluded */}
+        <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
+                Visitors
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                People who visited the storefront. Staff views and bots are not counted.
+              </p>
+            </div>
+            {features.visitor_analytics && (
+              <Link
+                href="/admin/visitors"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              >
+                <span>View visitor analytics</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+          </div>
+          <div className="flex items-center gap-6 flex-wrap">
+            <div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                {(visitorSummary?.visitorsToday ?? 0).toLocaleString()}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Visitors today</div>
+            </div>
+            <div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                {(visitorSummary?.visitors7d ?? 0).toLocaleString()}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Visitors last 7 days</div>
+            </div>
+            <div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                {(visitorSummary?.pageviewsToday ?? 0).toLocaleString()}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Page views today</div>
+            </div>
+            <div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                {(visitorSummary?.sessionsToday ?? 0).toLocaleString()}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Sessions today</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-3">
           <div>
-            <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
-              Visitors
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
+                Top viewed products
+              </h2>
+              <Link
+                href="/admin/product-views"
+                className="text-[13px] font-semibold text-brand-600 hover:underline shrink-0"
+              >
+                View all product views
+              </Link>
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              People who visited the storefront. Staff views and bots are not counted.
+              Customer visits to the product page, last 7 days. Staff views are not counted.
             </p>
           </div>
-          <Link
-            href="/admin/visitors"
-            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 font-semibold text-[13px] flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-          >
-            <span>View visitor analytics</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          {topViewed.length > 0 ? (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {topViewed.map((p) => (
+                <li key={p.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
+                  <Link
+                    href={`/admin/products/${p.id}/edit`}
+                    className="font-semibold text-slate-800 dark:text-slate-100 hover:underline min-w-0 truncate"
+                  >
+                    {p.name}
+                  </Link>
+                  <span className="flex items-center gap-4 flex-shrink-0 tabular-nums">
+                    <span><strong className="text-slate-900 dark:text-white">{p.views7d.toLocaleString()}</strong> <span className="text-slate-500 dark:text-slate-400">views (7d)</span></span>
+                    <span className="text-slate-500 dark:text-slate-400">{p.viewsTotal.toLocaleString()} total</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13px] text-slate-500 dark:text-slate-400">
+              No product views counted yet. When a customer opens a product page, it appears here.
+            </p>
+          )}
         </div>
-        <div className="flex items-center gap-6 flex-wrap">
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
-              {(visitorSummary?.visitorsToday ?? 0).toLocaleString()}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Visitors today</div>
-          </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
-              {(visitorSummary?.visitors7d ?? 0).toLocaleString()}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Visitors last 7 days</div>
-          </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
-              {(visitorSummary?.pageviewsToday ?? 0).toLocaleString()}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Page views today</div>
-          </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
-              {(visitorSummary?.sessionsToday ?? 0).toLocaleString()}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Sessions today</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Top viewed products: customer product-page visits, staff excluded */}
-      <div className="p-5 sm:p-6 bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 rounded-xl space-y-3">
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold text-slate-800 dark:text-white">
-              Top viewed products
-            </h2>
-            <Link
-              href="/admin/product-views"
-              className="text-[13px] font-semibold text-brand-600 hover:underline shrink-0"
-            >
-              View all product views
-            </Link>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Customer visits to the product page, last 7 days. Staff views are not counted.
-          </p>
-        </div>
-        {topViewed.length > 0 ? (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {topViewed.map((p) => (
-              <li key={p.id} className="py-2.5 flex items-center justify-between gap-3 text-[13px]">
-                <Link
-                  href={`/admin/products/${p.id}/edit`}
-                  className="font-semibold text-slate-800 dark:text-slate-100 hover:underline min-w-0 truncate"
-                >
-                  {p.name}
-                </Link>
-                <span className="flex items-center gap-4 flex-shrink-0 tabular-nums">
-                  <span><strong className="text-slate-900 dark:text-white">{p.views7d.toLocaleString()}</strong> <span className="text-slate-500 dark:text-slate-400">views (7d)</span></span>
-                  <span className="text-slate-500 dark:text-slate-400">{p.viewsTotal.toLocaleString()} total</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-slate-500 dark:text-slate-400">
-            No product views counted yet. When a customer opens a product page, it appears here.
-          </p>
-        )}
-      </div>
+        </>
+      )}
 
       {/* Revenue + sales-by-location donut */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

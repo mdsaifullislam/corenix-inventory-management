@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
 import { normName } from '@/lib/partner-invoices';
@@ -16,6 +17,8 @@ export const dynamic = 'force-dynamic';
 // can never split a house's totals.
 
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -116,6 +119,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -195,6 +200,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

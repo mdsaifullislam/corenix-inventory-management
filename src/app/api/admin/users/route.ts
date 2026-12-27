@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isFeatureEnabled } from '@/lib/feature-guard';
 import bcrypt from 'bcryptjs';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, isSuperAdmin, canManageUsers } from '@/lib/auth';
+import { validateNewPassword } from '@/lib/password';
 import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 
@@ -58,6 +60,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Name, Email, Password, and Role are required.' }, { status: 400 });
     }
 
+    const passwordError = validateNewPassword(String(password));
+    if (passwordError) {
+      return NextResponse.json({ success: false, error: passwordError }, { status: 400 });
+    }
+
     const cleanEmail = email.toLowerCase().trim();
 
     if (!isSuperAdmin(currentUser)) {
@@ -84,7 +91,7 @@ export async function POST(req: NextRequest) {
     // pending_approval (login requires status='active', so it cannot
     // sign in) until an approver approves. Admin creates active as before.
     await ensureApprovalSchema();
-    const pendingApproval = needsApproval(currentUser);
+    const pendingApproval = needsApproval(currentUser) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
     // Same degrade as POS: if ensure could not ALTER users, an admin
     // creates the user without approval columns; a non-admin pending
     // user cannot be recorded safely, so stop with the exact fix.

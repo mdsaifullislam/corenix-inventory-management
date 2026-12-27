@@ -13,7 +13,8 @@ import ProductPriceWithOptions from '@/components/products/ProductPriceWithOptio
 import ProductReviews from '@/components/products/ProductReviews';
 import ProductViewBeacon from '@/components/products/ProductViewBeacon';
 import { SITE_URL, absoluteUrl } from '@/lib/site';
-import { getSiteName } from '@/lib/site-settings';
+import { getSiteName, getSiteSettings } from '@/lib/site-settings';
+import { formatConfigFromSettings } from '@/lib/format';
 import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
@@ -70,7 +71,7 @@ export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
   // All product data comes from a 120-second server cache
   // (lib/storefront-data) — repeat visits skip the database entirely.
-  const [siteName, data, emiConfig] = await Promise.all([getSiteName(), getProductPageData(slug), getEmiConfig()]);
+  const [siteName, data, emiConfig, siteSettings] = await Promise.all([getSiteName(), getProductPageData(slug), getEmiConfig(), getSiteSettings()]);
 
   if (!data) {
     // Deleted / archived products can leave a redirect behind so their old
@@ -193,7 +194,7 @@ export default async function ProductDetailPage({ params }: Props) {
         offers: {
           '@type': 'Offer',
           url: productUrl,
-          priceCurrency: 'BDT',
+          priceCurrency: formatConfigFromSettings(siteSettings).currencyCode,
           // Upcoming-campaign teaser: keep the price out of structured data too.
           ...(priceBlurred ? {} : { price: currentPrice }),
           availability: effectiveStatus === 'In Stock' ? 'https://schema.org/InStock' : effectiveStatus === 'Pre-Order' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',

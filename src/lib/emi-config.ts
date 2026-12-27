@@ -1,5 +1,6 @@
 import pool, { query, queryOne } from '@/lib/db';
 import { ensureSettingsTable } from '@/lib/site-settings';
+import { isFeatureEnabled } from '@/lib/feature-guard';
 import {
   cloneDefaultEmiConfig,
   publicEmiConfig,
@@ -60,6 +61,14 @@ function ensureEmiConfigRow(): Promise<void> {
  * the calculator never breaks because of a bad settings row.
  */
 export async function getEmiConfig(): Promise<EmiConfig> {
+  // Feature toggle: EMI off in Site Settings overrides the stored
+  // config everywhere it is read (storefront, product page, admin
+  // editor API is separately 403-guarded). Stored config untouched,
+  // so re-enabling restores banks/settings exactly.
+  if (!(await isFeatureEnabled('emi'))) {
+    const base = cache?.config || cloneDefaultEmiConfig();
+    return { ...base, settings: { ...base.settings, enabled: false } };
+  }
   if (cache && Date.now() - cache.at < TTL_MS) return cache.config;
   if (inFlight) return inFlight; // one refresh, not one per render
   inFlight = (async () => {

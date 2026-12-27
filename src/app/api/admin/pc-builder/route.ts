@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
@@ -26,6 +27,8 @@ async function staffAuthError(): Promise<NextResponse | null> {
 // them automatically from the catalogue by category.
 
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('pc_builder');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
@@ -59,6 +62,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('pc_builder');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;

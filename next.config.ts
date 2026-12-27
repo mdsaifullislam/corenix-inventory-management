@@ -1,5 +1,72 @@
 import type { NextConfig } from "next";
 
+/**
+ * Remote image allowlist for the Next.js image optimizer.
+ *
+ * Previously this was `**` for both http and https, which turns the
+ * optimizer into an open image proxy for any host on the internet.
+ * Now the allowed hosts come from the IMAGE_HOSTS environment
+ * variable (comma-separated), e.g.:
+ *
+ *   IMAGE_HOSTS=cdn.example.com,*.example.com,http://legacy.example.com
+ *
+ * - Bare hostnames and `*.domain` wildcards are allowed over https.
+ * - Prefix an entry with `http://` to allow plain http for that one
+ *   host only (legacy image sources); https is the default.
+ * - Setting IMAGE_HOSTS replaces the defaults below entirely; set it
+ *   to an empty value for local images only (/uploads, /images need
+ *   no remote pattern). `IMAGE_HOSTS=**,http://**` restores the old
+ *   allow-everything behaviour as an explicit operator choice.
+ * - When IMAGE_HOSTS is unset, the defaults are the external hosts
+ *   this catalogue was imported from (see data/*-import.json source
+ *   hosts), so existing product images hotlinked from them keep
+ *   working. Any other external image URL stored in the database
+ *   (admin-pasted product/banner/logo URLs) must be added via
+ *   IMAGE_HOSTS or next/image will refuse to render it.
+ *
+ * Changing IMAGE_HOSTS requires a server restart (config is read at
+ * startup, like every Next.js config value).
+ */
+const DEFAULT_IMAGE_HOSTS = [
+  "www.startech.com.bd",
+  "startech.com.bd",
+  "www.digitalshopbd.com",
+  "digitalshopbd.com",
+  "www.camcornerbd.com",
+  "camcornerbd.com",
+];
+
+type RemotePattern = { protocol: "http" | "https"; hostname: string };
+
+function imageRemotePatterns(): RemotePattern[] {
+  const raw = process.env.IMAGE_HOSTS;
+  const entries =
+    raw === undefined
+      ? DEFAULT_IMAGE_HOSTS
+      : raw.split(",").map((entry) => entry.trim()).filter(Boolean);
+
+  const patterns: RemotePattern[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    let protocol: "http" | "https" = "https";
+    let hostname = entry.toLowerCase();
+    if (hostname.startsWith("http://")) {
+      protocol = "http";
+      hostname = hostname.slice("http://".length);
+    } else if (hostname.startsWith("https://")) {
+      hostname = hostname.slice("https://".length);
+    }
+    // Tolerate a pasted URL: drop any path/port, keep the host.
+    hostname = hostname.split("/")[0].split(":")[0];
+    if (!hostname) continue;
+    const key = `${protocol}://${hostname}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    patterns.push({ protocol, hostname });
+  }
+  return patterns;
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: false,
   // @react-pdf/renderer is server-only (API routes via src/lib/pdf/server.ts;
@@ -24,16 +91,8 @@ const nextConfig: NextConfig = {
     // (were rounding up to 256/640). Variants are only encoded on demand.
     deviceSizes: [640, 828, 1080, 1200, 1600, 1920],
     imageSizes: [64, 96, 128, 160, 256, 384, 480],
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**",
-      },
-      {
-        protocol: "http",
-        hostname: "**",
-      },
-    ],
+    // Env-configurable allowlist; see imageRemotePatterns above.
+    remotePatterns: imageRemotePatterns(),
   },
   eslint: {
     ignoreDuringBuilds: true,

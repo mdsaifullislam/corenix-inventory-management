@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
+import { useFeatures } from '@/components/FeatureProvider';
 import Link from 'next/link';
 import { Mail, Facebook, Instagram, Linkedin, Youtube, Play } from 'lucide-react';
 
@@ -19,6 +20,7 @@ interface FooterBranch {
 
 export default function Footer() {
   const siteName = useSiteName();
+  const features = useFeatures();
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
@@ -44,7 +46,7 @@ export default function Footer() {
     };
   }, []);
 
-  const newsletterHeading = settings ? settings.newsletter_heading : 'Subscribe to our newsletter';
+  const newsletterHeading = !features.newsletter ? '' : settings ? settings.newsletter_heading : 'Subscribe to our newsletter';
   const newsletterSubtext = settings
     ? settings.newsletter_subtext
     : 'Get all the latest information on Events, Sales and Offers.';
@@ -205,10 +207,10 @@ export default function Footer() {
             <ul className={listCls}>
               <li><Link href="/about" className={linkCls}>About Us</Link></li>
               <li><Link href="/stores" className={linkCls}>Our Stores</Link></li>
-              <li><Link href="/offer" className={linkCls}>Offers</Link></li>
-              <li><Link href="/pc-builder" className={linkCls}>PC Builder</Link></li>
+              {features.offers && <li><Link href="/offer" className={linkCls}>Offers</Link></li>}
+              {features.pc_builder && <li><Link href="/pc-builder" className={linkCls}>PC Builder</Link></li>}
               <li><Link href="/products" className={linkCls}>All Products</Link></li>
-              <li><Link href="/complaint" className={linkCls}>Submit a Complaint</Link></li>
+              {features.complaint && <li><Link href="/complaint" className={linkCls}>Submit a Complaint</Link></li>}
               <li><Link href="/admin" prefetch={false} className={linkCls}>Admin &amp; Staff Portal</Link></li>
             </ul>
           </div>
@@ -217,8 +219,8 @@ export default function Footer() {
           <div className="min-w-0">
             <h4 className={headCls}>Help Center</h4>
             <ul className={listCls}>
-              <li><Link href="/rma" className={linkCls}>RMA Case Tracking</Link></li>
-              <li><Link href="/emi-calculator" className={linkCls}>EMI Calculator</Link></li>
+              {features.rma && <li><Link href="/rma" className={linkCls}>RMA Case Tracking</Link></li>}
+              {features.emi && <li><Link href="/emi-calculator" className={linkCls}>EMI Calculator</Link></li>}
               <li><Link href="/ups-calculator" className={linkCls}>UPS Calculator</Link></li>
               <li><Link href="/account" className={linkCls}>My Account</Link></li>
               <li><Link href="/cart" className={linkCls}>My Cart</Link></li>
@@ -235,7 +237,7 @@ export default function Footer() {
               <li><Link href="/refund-policy" className={linkCls}>Refund Policy</Link></li>
               <li><Link href="/privacy-policy" className={linkCls}>Privacy Policy</Link></li>
               <li><Link href="/warranty-policy" className={linkCls}>Warranty Policy</Link></li>
-              <li><Link href="/emi-calculator" className={linkCls}>EMI Policy</Link></li>
+              {features.emi && <li><Link href="/emi-calculator" className={linkCls}>EMI Policy</Link></li>}
               <li><Link href="/about" className={linkCls}>About {siteName}</Link></li>
             </ul>
           </div>

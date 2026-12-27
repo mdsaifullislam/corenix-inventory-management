@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { requireStaff } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { ensureNewsletterTable } from '@/lib/newsletter';
@@ -18,6 +19,8 @@ export const dynamic = 'force-dynamic';
 
 // CSV export of newsletter subscribers for mailing tools.
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('newsletter');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;

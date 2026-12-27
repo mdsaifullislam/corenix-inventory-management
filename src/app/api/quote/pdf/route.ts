@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { ensureSchema, query, queryOne } from '@/lib/db';
 import { effectivePrice } from '@/lib/pricing';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
@@ -44,6 +45,8 @@ const fmtDate = (d: Date) =>
   d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('pc_builder');
+  if (featureBlocked) return featureBlocked;
   try {
     const body = await req.json().catch(() => null);
     const rawItems: RequestItem[] = Array.isArray(body?.items) ? body.items.slice(0, 60) : [];

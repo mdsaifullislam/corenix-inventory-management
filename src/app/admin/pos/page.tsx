@@ -6,6 +6,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { fetchSiteSettings, settingValue } from '@/lib/site';
 import { effectivePrice } from '@/lib/pricing';
+import { formatMoney, formatDate, currencySymbol, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { sortSerials } from '@/lib/serial-sort-shared';
 import Link from 'next/link';
@@ -111,6 +112,7 @@ export default function PosPage() {
     let cancelled = false;
     fetchSiteSettings().then((s) => {
       if (cancelled) return;
+      setActiveFormat(formatConfigFromSettings(s));
       setBinVat(settingValue(s, 'bin_vat', 'bin', 'vat_reg'));
       setSettingsPhone(settingValue(s, 'phone', 'hotline', 'contact_phone'));
     });
@@ -1144,7 +1146,7 @@ export default function PosPage() {
                         <th className="col-desc py-2 px-3">Item Description, SKU &amp; Serial Details</th>
                         <th className="col-qty py-2 px-2 text-center w-12">Qty</th>
                         <th className="col-unit py-2 px-3 text-right w-24">Unit Price</th>
-                        <th className="col-total py-2 px-3 text-right w-28">Total (৳)</th>
+                        <th className="col-total py-2 px-3 text-right w-28">Total ({currencySymbol()})</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800 print:divide-slate-300">
@@ -1175,10 +1177,10 @@ export default function PosPage() {
                             {it.quantity || it.qty}
                           </td>
                           <td className="col-unit py-2 px-3 text-right font-mono text-money text-slate-700 dark:text-slate-300 align-top print:text-black">
-                            ৳{Number(it.unitPrice).toLocaleString()}
+                            {formatMoney(Number(it.unitPrice))}
                           </td>
                           <td className="col-total py-2 px-3 text-right font-mono font-bold text-money text-slate-900 dark:text-white align-top print:text-black">
-                            ৳{Number(it.totalPrice || it.unitPrice * (it.quantity || it.qty)).toLocaleString()}
+                            {formatMoney(Number(it.totalPrice || it.unitPrice * (it.quantity || it.qty)))}
                           </td>
                         </tr>
                       ))}
@@ -1191,25 +1193,25 @@ export default function PosPage() {
                   <div className="flex justify-between text-slate-600 dark:text-slate-400 text-xs">
                     <span>Subtotal:</span>
                     <span className="font-mono font-semibold text-slate-900 dark:text-white print:text-black text-money">
-                      ৳{completedOrder.subtotal.toLocaleString()}
+                      {formatMoney(completedOrder.subtotal)}
                     </span>
                   </div>
                   {completedOrder.discount > 0 && (
                     <div className="flex justify-between text-emerald-600 dark:text-emerald-400 text-xs">
                       <span>Discount Applied:</span>
-                      <span className="font-mono font-semibold text-money">-৳{completedOrder.discount.toLocaleString()}</span>
+                      <span className="font-mono font-semibold text-money">-{formatMoney(completedOrder.discount)}</span>
                     </div>
                   )}
                   {completedOrder.tax > 0 && (
                     <div className="flex justify-between text-slate-600 dark:text-slate-400 text-xs">
                       <span>Tax / VAT:</span>
-                      <span className="font-mono font-semibold text-money">+৳{completedOrder.tax.toLocaleString()}</span>
+                      <span className="font-mono font-semibold text-money">+{formatMoney(completedOrder.tax)}</span>
                     </div>
                   )}
                   <div className="total-paid-row flex justify-between text-sm sm:text-base font-bold text-slate-900 dark:text-white pt-1.5 border-t border-slate-200 dark:border-slate-800 print:text-black">
                     <span>Total Amount Paid:</span>
                     <span className="text-sky-600 dark:text-brand-400 font-mono print:text-black text-money">
-                      ৳{completedOrder.grandTotal.toLocaleString()}
+                      {formatMoney(completedOrder.grandTotal)}
                     </span>
                   </div>
                   <div className="flex justify-between text-[11px] text-slate-500">
@@ -1497,7 +1499,7 @@ export default function PosPage() {
                           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                             <div>
                               <span className="text-xs font-bold text-slate-900 dark:text-white block font-mono">
-                                ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()}
+                                {formatMoney(effectivePrice(p.selling_price, p.discount_price, p.special_price))}
                               </span>
                             </div>
                             <button
@@ -1718,7 +1720,7 @@ export default function PosPage() {
                                 )}
                               </div>
                               <span className="text-[11px] text-slate-500 font-mono block mt-0.5">
-                                ৳{item.unitPrice.toLocaleString()} each
+                                {formatMoney(item.unitPrice)} each
                               </span>
                             </div>
 
@@ -1768,7 +1770,7 @@ export default function PosPage() {
                   <div className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-3">
                     {/* Discount Input */}
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-500 dark:text-slate-400 font-semibold">Custom Discount (৳):</span>
+                      <span className="text-slate-500 dark:text-slate-400 font-semibold">Custom Discount ({currencySymbol()}):</span>
                       <input
                         type="number"
                         min="0"
@@ -1812,12 +1814,12 @@ export default function PosPage() {
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
                       <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 font-medium">
                         <span>Subtotal:</span>
-                        <span className="font-mono">৳{subtotal.toLocaleString()}</span>
+                        <span className="font-mono">{formatMoney(subtotal)}</span>
                       </div>
                       <div className="flex justify-between items-center text-base font-bold text-slate-900 dark:text-white">
                         <span>Grand Total:</span>
                         <span className="text-xl text-sky-600 dark:text-brand-400 font-mono">
-                          ৳{grandTotal.toLocaleString()}
+                          {formatMoney(grandTotal)}
                         </span>
                       </div>
                     </div>
@@ -1830,7 +1832,7 @@ export default function PosPage() {
                       className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm disabled:opacity-50 transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Review &amp; Complete Sale (৳{grandTotal.toLocaleString()})</span>
+                      <span>Review &amp; Complete Sale ({formatMoney(grandTotal)})</span>
                     </button>
                   </div>
                 </div>
@@ -1911,10 +1913,7 @@ export default function PosPage() {
                           {ord.order_number}
                         </td>
                         <td className="py-3 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          {new Date(ord.created_at).toLocaleString([], {
-                            dateStyle: 'short',
-                            timeStyle: 'short',
-                          })}
+                          {formatDate(ord.created_at, { dateStyle: 'short', timeStyle: 'short' })}
                         </td>
                         <td className="py-3 px-4">
                           <span className="font-bold text-slate-900 dark:text-white block">{ord.customer.name}</span>
@@ -1950,7 +1949,7 @@ export default function PosPage() {
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
-                          ৳{ord.total_amount.toLocaleString()}
+                          {formatMoney(ord.total_amount)}
                         </td>
                         <td className="py-3 px-4 text-center whitespace-nowrap">
                           <button
@@ -2267,7 +2266,7 @@ export default function PosPage() {
                         )}
                       </div>
                       <span className="font-mono font-bold text-slate-900 dark:text-white">
-                        ৳{(it.unitPrice * it.qty).toLocaleString()}
+                        {formatMoney((it.unitPrice * it.qty))}
                       </span>
                     </div>
                   ))}
@@ -2278,7 +2277,7 @@ export default function PosPage() {
               <div className="flex justify-between items-center text-base font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
                 <span>Final Payable:</span>
                 <span className="text-xl text-sky-600 dark:text-brand-400 font-mono">
-                  ৳{grandTotal.toLocaleString()}
+                  {formatMoney(grandTotal)}
                 </span>
               </div>
             </div>
@@ -2398,7 +2397,7 @@ export default function PosPage() {
                         <option value="">-- Choose {slot.label} (Optional) --</option>
                         {availableForSlot.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} - ৳{effectivePrice(p.selling_price, p.discount_price, p.special_price).toLocaleString()} ({p.stock_quantity} in stock)
+                            {p.name} - {formatMoney(effectivePrice(p.selling_price, p.discount_price, p.special_price))} ({p.stock_quantity} in stock)
                           </option>
                         ))}
                       </select>
@@ -2406,7 +2405,7 @@ export default function PosPage() {
 
                     {selectedProd && (
                       <div className="text-right flex-shrink-0 font-mono font-bold text-slate-700 dark:text-slate-200 text-xs">
-                        ৳{effectivePrice(selectedProd.selling_price, selectedProd.discount_price, selectedProd.special_price).toLocaleString()}
+                        {formatMoney(effectivePrice(selectedProd.selling_price, selectedProd.discount_price, selectedProd.special_price))}
                       </div>
                     )}
                   </div>
@@ -2421,11 +2420,7 @@ export default function PosPage() {
                   Total Build Value:
                 </span>
                 <span className="text-lg font-bold font-mono text-slate-700 dark:text-slate-200">
-                  ৳
-                  {Object.values(pcBuilderSelections)
-                    .filter(Boolean)
-                    .reduce((sum, p) => sum + effectivePrice(p!.selling_price, p!.discount_price, p!.special_price), 0)
-                    .toLocaleString()}
+                  {formatMoney(Object.values(pcBuilderSelections).filter(Boolean).reduce((sum, p) => sum + effectivePrice(p!.selling_price, p!.discount_price, p!.special_price), 0))}
                 </span>
               </div>
 

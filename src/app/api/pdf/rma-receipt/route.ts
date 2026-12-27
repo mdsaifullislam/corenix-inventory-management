@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import pool from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
@@ -46,6 +47,8 @@ const fmtDateTime = (v: Date | string | null) =>
     : '—';
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('rma');
+  if (featureBlocked) return featureBlocked;
   const user = await requireStaff();
   if (!user) {
     return NextResponse.json(

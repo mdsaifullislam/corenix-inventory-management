@@ -8,7 +8,10 @@ import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { showToast } from '@/components/Toast';
 import { rmaStatusLabel } from '@/lib/rma-status';
 import { useSiteName } from '@/components/SiteNameProvider';
+import { useFeatures } from '@/components/FeatureProvider';
 import { fetchSiteSettings, settingValue } from '@/lib/site';
+import { PASSWORD_MIN_LENGTH, validateNewPassword } from '@/lib/password';
+import { formatMoney, formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import Footer from '@/components/layout/Footer';
 import {
   User,
@@ -49,12 +52,13 @@ interface AuthSession {
 }
 
 function AccountPageContent() {
+  const features = useFeatures();
   const siteName = useSiteName();
   const [shopAddress, setShopAddress] = useState('');
   useEffect(() => {
     let cancelled = false;
     fetchSiteSettings().then((s) => {
-      if (!cancelled) setShopAddress(settingValue(s, 'address', 'contact_address', 'shop_address'));
+      if (!cancelled) { setActiveFormat(formatConfigFromSettings(s)); setShopAddress(settingValue(s, 'address', 'contact_address', 'shop_address')); }
     });
     return () => { cancelled = true; };
   }, []);
@@ -274,8 +278,9 @@ function AccountPageContent() {
       setRegError('Please enter your phone number.');
       return;
     }
-    if (regPassword.length < 6) {
-      setRegError('Password must be at least 6 characters long.');
+    const passwordError = validateNewPassword(regPassword);
+    if (passwordError) {
+      setRegError(passwordError);
       return;
     }
     if (regPassword !== regConfirmPassword) {
@@ -415,25 +420,27 @@ function AccountPageContent() {
                     </div>
                   </Link>
 
-                  <Link
-                    href="/admin/pos"
-                    className="p-5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-800/80 dark:hover:bg-navy-800 border border-slate-200 dark:border-slate-700/80 transition-all group flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="text-slate-500 dark:text-slate-400 mb-3">
-                        <Package className="w-5 h-5" />
+                  {features.pos && (
+                    <Link
+                      href="/admin/pos"
+                      className="p-5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-800/80 dark:hover:bg-navy-800 border border-slate-200 dark:border-slate-700/80 transition-all group flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="text-slate-500 dark:text-slate-400 mb-3">
+                          <Package className="w-5 h-5" />
+                        </div>
+                        <h4 className="font-bold text-slate-900 dark:text-white group-hover:text-green-700 dark:group-hover:text-green-400 transition-colors">
+                          POS Counter
+                        </h4>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                          Barcode checkout and invoices.
+                        </p>
                       </div>
-                      <h4 className="font-bold text-slate-900 dark:text-white group-hover:text-green-700 dark:group-hover:text-green-400 transition-colors">
-                        POS Counter
-                      </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Barcode checkout and invoices.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-4 transition-transform">
-                      <span>Launch POS</span>
-                    </div>
-                  </Link>
+                      <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-4 transition-transform">
+                        <span>Launch POS</span>
+                      </div>
+                    </Link>
+                  )}
 
                   <Link
                     href="/"
@@ -539,17 +546,19 @@ function AccountPageContent() {
                   <Package className="w-4 h-4" />
                   <span>My Orders ({accountData.orders.length})</span>
                 </button>
-                <button
-                  onClick={() => setCustomerTab('rma')}
-                  className={`px-4 py-2 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    customerTab === 'rma'
-                      ? 'bg-green-700 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Wrench className="w-4 h-4" />
-                  <span>RMA & Warranty Claims ({accountData.rmaCases.length})</span>
-                </button>
+                {features.rma && (
+                  <button
+                    onClick={() => setCustomerTab('rma')}
+                    className={`px-4 py-2 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${
+                      customerTab === 'rma'
+                        ? 'bg-green-700 text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Wrench className="w-4 h-4" />
+                    <span>RMA & Warranty Claims ({accountData.rmaCases.length})</span>
+                  </button>
+                )}
               </div>
 
               {/* Tab 1: Overview */}
@@ -655,7 +664,7 @@ function AccountPageContent() {
                                   </span>
                                 </div>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                                  Placed on {new Date(ord.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} • {ord.branch_name || 'CORENIX Main'}
+                                  Placed on {formatDate(ord.created_at, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} • {ord.branch_name || 'CORENIX Main'}
                                 </p>
                               </div>
                               <div className="flex items-center gap-3">
@@ -667,7 +676,7 @@ function AccountPageContent() {
                                   <span>Invoice</span>
                                 </button>
                                 <span className="text-base font-black text-slate-900 dark:text-white">
-                                  ৳{Number(ord.total_amount).toLocaleString()}
+                                  {formatMoney(Number(ord.total_amount))}
                                 </span>
                               </div>
                             </div>
@@ -858,7 +867,7 @@ function AccountPageContent() {
                                 <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-1.5 flex-wrap">
                                   <span className="flex items-center gap-1">
                                     <Clock className="w-3.5 h-3.5" />
-                                    <span>Placed on {new Date(ord.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                    <span>Placed on {formatDate(ord.created_at, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                                   </span>
                                   <span>•</span>
                                   <span className="flex items-center gap-1">
@@ -879,7 +888,7 @@ function AccountPageContent() {
                                 </button>
                                 <div className="text-right">
                                   <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                                    ৳{Number(ord.total_amount).toLocaleString()}
+                                    {formatMoney(Number(ord.total_amount))}
                                   </div>
                                 </div>
                               </div>
@@ -1020,10 +1029,10 @@ function AccountPageContent() {
                                       {/* Pricing & Quantity */}
                                       <div className="flex items-center justify-between sm:justify-end gap-4 text-right flex-shrink-0 pl-15 sm:pl-0">
                                         <div className="text-xs text-slate-500 dark:text-slate-400">
-                                          <span className="font-semibold text-slate-700 dark:text-slate-300">Qty: {item.quantity}</span> × ৳{Number(item.unit_price).toLocaleString()}
+                                          <span className="font-semibold text-slate-700 dark:text-slate-300">Qty: {item.quantity}</span> × {formatMoney(Number(item.unit_price))}
                                         </div>
                                         <div className="text-sm font-black text-slate-900 dark:text-white">
-                                          ৳{Number(item.total_price || (item.unit_price * item.quantity)).toLocaleString()}
+                                          {formatMoney(Number(item.total_price || (item.unit_price * item.quantity)))}
                                         </div>
                                       </div>
                                     </div>
@@ -1031,7 +1040,7 @@ function AccountPageContent() {
                                 ) : (
                                   <div className="p-3 rounded-md bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 flex items-center justify-between">
                                     <span>1 × Hardware Procurement Package</span>
-                                    <span className="font-bold text-slate-900 dark:text-white">৳{Number(ord.total_amount).toLocaleString()}</span>
+                                    <span className="font-bold text-slate-900 dark:text-white">{formatMoney(Number(ord.total_amount))}</span>
                                   </div>
                                 )}
                               </div>
@@ -1055,7 +1064,7 @@ function AccountPageContent() {
               )}
 
               {/* Tab 3: RMA Claims */}
-              {customerTab === 'rma' && (
+              {features.rma && customerTab === 'rma' && (
                 <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                   <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                     <div>
@@ -1193,7 +1202,7 @@ function AccountPageContent() {
                           <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                             Password
                           </label>
-                          <Link href="/complaint" className="text-[11px] font-semibold text-green-700 dark:text-green-400 hover:underline">
+                          <Link href="/forgot-password" className="text-[11px] font-semibold text-green-700 dark:text-green-400 hover:underline">
                             Forgot password?
                           </Link>
                         </div>
@@ -1336,7 +1345,7 @@ function AccountPageContent() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            Password (min 6 characters) *
+                            Password (min {PASSWORD_MIN_LENGTH} characters) *
                           </label>
                           <div className="relative">
                             <input
@@ -1404,24 +1413,30 @@ function AccountPageContent() {
                         <Building2 className="w-4 h-4 text-slate-400" /> Our shops
                       </Link>
                     </li>
-                    <li>
-                      <Link href="/rma" className="flex items-center gap-2.5 py-3 font-semibold text-slate-700 dark:text-slate-200 hover:text-green-700 dark:hover:text-green-400">
-                        <ShieldCheck className="w-4 h-4 text-slate-400" /> Warranty / RMA service
-                      </Link>
-                    </li>
-                    <li>
-                      <Link href="/complaint" className="flex items-center gap-2.5 py-3 font-semibold text-slate-700 dark:text-slate-200 hover:text-green-700 dark:hover:text-green-400">
-                        <Mail className="w-4 h-4 text-slate-400" /> Contact us / submit a complaint
-                      </Link>
-                    </li>
-                    <li>
-                      <Link href="/pc-builder" className="flex items-center gap-2.5 py-3 font-semibold text-slate-700 dark:text-slate-200 hover:text-green-700 dark:hover:text-green-400">
-                        <Package className="w-4 h-4 text-slate-400" /> PC Builder
-                      </Link>
-                    </li>
+                    {features.rma && (
+                      <li>
+                        <Link href="/rma" className="flex items-center gap-2.5 py-3 font-semibold text-slate-700 dark:text-slate-200 hover:text-green-700 dark:hover:text-green-400">
+                          <ShieldCheck className="w-4 h-4 text-slate-400" /> Warranty / RMA service
+                        </Link>
+                      </li>
+                    )}
+                    {features.complaint && (
+                      <li>
+                        <Link href="/complaint" className="flex items-center gap-2.5 py-3 font-semibold text-slate-700 dark:text-slate-200 hover:text-green-700 dark:hover:text-green-400">
+                          <Mail className="w-4 h-4 text-slate-400" /> Contact us / submit a complaint
+                        </Link>
+                      </li>
+                    )}
+                    {features.pc_builder && (
+                      <li>
+                        <Link href="/pc-builder" className="flex items-center gap-2.5 py-3 font-semibold text-slate-700 dark:text-slate-200 hover:text-green-700 dark:hover:text-green-400">
+                          <Package className="w-4 h-4 text-slate-400" /> PC Builder
+                        </Link>
+                      </li>
+                    )}
                   </ul>
                   <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                    Forgot your password? Send us a message from the complaint page with your account phone number and we will help you reset it.
+                    Forgot your password? Use the &ldquo;Forgot password?&rdquo; link above to reset it by email, or send us a message from the complaint page with your account phone number and we will help you.
                   </p>
                 </div>
               </div>
@@ -1488,7 +1503,7 @@ function AccountPageContent() {
                     {selectedInvoiceOrder.order_number}
                   </span>
                   <span className="text-xs text-slate-500 block mt-0.5">
-                    Date: {new Date(selectedInvoiceOrder.created_at).toLocaleDateString()}
+                    Date: {formatDate(selectedInvoiceOrder.created_at)}
                   </span>
                 </div>
               </div>
@@ -1545,16 +1560,16 @@ function AccountPageContent() {
                             {item.warranty_details || 'See product page'}
                           </td>
                           <td className="p-3 text-center font-bold">{item.quantity}</td>
-                          <td className="p-3 text-right">৳{Number(item.unit_price).toLocaleString()}</td>
+                          <td className="p-3 text-right">{formatMoney(Number(item.unit_price))}</td>
                           <td className="p-3 text-right font-bold">
-                            ৳{Number(item.total_price || (item.unit_price * item.quantity)).toLocaleString()}
+                            {formatMoney(Number(item.total_price || (item.unit_price * item.quantity)))}
                           </td>
                         </tr>
                       ))
                     ) : (
                       <tr>
                         <td colSpan={6} className="p-4 text-center text-slate-400">
-                          1 × Standard Procurement Package • ৳{Number(selectedInvoiceOrder.total_amount).toLocaleString()}
+                          1 × Standard Procurement Package • {formatMoney(Number(selectedInvoiceOrder.total_amount))}
                         </td>
                       </tr>
                     )}
@@ -1568,24 +1583,24 @@ function AccountPageContent() {
                   <div className="flex justify-between text-slate-600 dark:text-slate-400">
                     <span>Subtotal:</span>
                     <span className="font-bold text-slate-900 dark:text-white">
-                      ৳{Number(selectedInvoiceOrder.subtotal || selectedInvoiceOrder.total_amount).toLocaleString()}
+                      {formatMoney(Number(selectedInvoiceOrder.subtotal || selectedInvoiceOrder.total_amount))}
                     </span>
                   </div>
                   {Number(selectedInvoiceOrder.shipping_fee) > 0 && (
                     <div className="flex justify-between text-slate-600 dark:text-slate-400">
                       <span>Delivery Fee:</span>
-                      <span>৳{Number(selectedInvoiceOrder.shipping_fee).toLocaleString()}</span>
+                      <span>{formatMoney(Number(selectedInvoiceOrder.shipping_fee))}</span>
                     </div>
                   )}
                   {Number(selectedInvoiceOrder.discount_amount) > 0 && (
                     <div className="flex justify-between text-emerald-600">
                       <span>Discount:</span>
-                      <span>-৳{Number(selectedInvoiceOrder.discount_amount).toLocaleString()}</span>
+                      <span>-{formatMoney(Number(selectedInvoiceOrder.discount_amount))}</span>
                     </div>
                   )}
                   <div className="border-t border-slate-200 dark:border-slate-800 pt-1.5 flex justify-between font-black text-sm text-slate-900 dark:text-white">
                     <span>Grand Total:</span>
-                    <span className="text-green-700 dark:text-green-400">৳{Number(selectedInvoiceOrder.total_amount).toLocaleString()}</span>
+                    <span className="text-green-700 dark:text-green-400">{formatMoney(Number(selectedInvoiceOrder.total_amount))}</span>
                   </div>
                 </div>
               </div>

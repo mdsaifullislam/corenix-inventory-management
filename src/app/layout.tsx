@@ -9,7 +9,8 @@ import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { CartProvider } from '@/context/CartContext';
 import { SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/site';
 import { getSiteName,getSiteSettings } from '@/lib/site-settings';
-import {formatConfigFromSettings,setActiveFormat} from '@/lib/format';
+import {formatConfigFromSettings,setActiveFormat,parseFeatureToggles} from '@/lib/format';
+import FeatureProvider from '@/components/FeatureProvider';
 import SiteNameProvider from '@/components/SiteNameProvider';
 import MenuProvider from '@/components/MenuProvider';
 import ToastProvider from '@/components/Toast';
@@ -51,7 +52,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [settings, menuTree, emiConfig] = await Promise.all([getSiteSettings(), getMenuTree(), getPublicEmiConfig()]);const siteName=settings.site_name;setActiveFormat(formatConfigFromSettings(settings));
+  const [settings, menuTree, emiConfig] = await Promise.all([getSiteSettings(), getMenuTree(), getPublicEmiConfig()]);const siteName=settings.site_name;setActiveFormat(formatConfigFromSettings(settings));const features=parseFeatureToggles(settings.feature_toggles);
   return (
     <html lang={settings.language||"en"} style={{"--brand-color":settings.brand_color||"#047857"} as React.CSSProperties} className={`light font-sans ${lato.variable}`} data-theme="light" suppressHydrationWarning>
       <head>{settings.favicon_url?<link rel="icon" href={settings.favicon_url}/>:null}
@@ -73,10 +74,12 @@ export default async function RootLayout({
             <SiteNameProvider initialName={siteName}>
               <MenuProvider initialTree={menuTree}>
                 <EmiConfigProvider initialConfig={emiConfig}>
+                 <FeatureProvider initialFeatures={features}>
                   {children}
-                  <PageViewBeacon />
-                  <CompareTray />
+                  {features.visitor_analytics && <PageViewBeacon />}
+                  {features.compare && <CompareTray />}
                   <ToastProvider />
+                 </FeatureProvider>
                 </EmiConfigProvider>
               </MenuProvider>
             </SiteNameProvider>

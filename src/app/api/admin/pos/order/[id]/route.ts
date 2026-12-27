@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query, queryOne } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
+import { formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { getSiteSettings } from '@/lib/site-settings';
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const featureBlocked = await guardFeatureApi('pos');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -16,6 +21,7 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Forbidden: your role has no POS menu access.' }, { status: 403 });
     }
 
+    setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
     const resolvedParams = await params;
     const orderId = Number(resolvedParams.id);
 
@@ -96,10 +102,7 @@ export async function GET(
         id: order.id,
         orderNumber: order.order_number,
         date: order.created_at,
-        formattedDate: timestamp.toLocaleString('en-US', {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        }),
+        formattedDate: formatDate(timestamp, { dateStyle: 'medium', timeStyle: 'short' }),
         branch: {
           id: order.branch_id,
           name: order.branch_name,

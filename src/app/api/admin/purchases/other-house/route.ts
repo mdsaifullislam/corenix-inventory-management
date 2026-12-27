@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi, isFeatureEnabled } from '@/lib/feature-guard';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { revalidateStorefront } from '@/lib/revalidate-storefront';
@@ -30,6 +31,8 @@ export const dynamic = 'force-dynamic';
 // tracking is identical either way.
 
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -61,6 +64,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -134,7 +139,7 @@ export async function POST(req: NextRequest) {
     const initialPaid = initialMoney.paid_amount;
 
     await ensureApprovalSchema();
-    const pendingApproval = needsApproval(user);
+    const pendingApproval = needsApproval(user) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
     const result = await withTransaction(async (conn) => {
       // Serialise stock mutations: invoice numbering, duplicate-serial checks
       // and inserts below cannot interleave with another purchase/sale/delete.
@@ -358,6 +363,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -402,6 +409,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

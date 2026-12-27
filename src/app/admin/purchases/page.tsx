@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { showToast, confirmDialog } from '@/components/Toast';
 import { useSiteName } from '@/components/SiteNameProvider';
+import { useFeatures } from '@/components/FeatureProvider';
+import { formatMoney, formatDate, currencySymbol, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { fetchSiteSettings } from '@/lib/site';
 import { canManagePurchases, canPurchaseProducts } from '@/lib/permissions';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
@@ -56,9 +59,9 @@ type FormLine = {
   serials: string[]; quantity: number; unitCost: number; unitPrice: number; costPrice: number; warranty: string;
 };
 
-const tk = (n: any) => '৳' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
-const tk2 = (n: any) => '৳' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+const tk = (n: any) => formatMoney(n);
+const tk2 = (n: any) => formatMoney(n, { decimals: 2 });
+const fmtDate = (d: any) => (d ? formatDate(d, { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const fmtStmtDate = (d: any) => {
   if (!d) return '—';
   const dt = new Date(d);
@@ -91,7 +94,7 @@ const invDue = (inv: Invoice) => Number(inv.total_amount || 0) - Number(inv.paid
 const isApprovedInv = (inv: Invoice) => !inv.approval_status || inv.approval_status === 'approved';
 // Ledger amounts are plain 2-decimal figures (no currency symbol), as in
 // the printed party-ledger format. Zero balance carries no Dr/Cr suffix.
-const amt2 = (n: any) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const amt2 = (n: any) => formatMoney(n, { symbol: false, decimals: 2 });
 const fmtBalance = (n: any) => {
   const v = Number(n || 0);
   return Math.abs(v) < 0.005 ? amt2(0) : `${amt2(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`;
@@ -140,9 +143,13 @@ function StatusPill({ inv }: { inv: Invoice }) {
 }
 
 export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = false }: { initialTab?: 'purchases' | 'sales' | 'houses' | 'ledger' | 'pos'; ledgerOnly?: boolean }) {
+  const [, setFormatTick] = useState(0);
+  useEffect(() => { fetchSiteSettings().then((s) => { setActiveFormat(formatConfigFromSettings(s)); setFormatTick((x) => x + 1); }).catch(() => undefined); }, []);
   const siteName = useSiteName();
+  const features = useFeatures();
+  const partnerOn = features.partner_purchasing;
   const [user, setUser] = useState<any>(null);
-  const [tab, setTab] = useState<'purchases' | 'sales' | 'houses' | 'ledger' | 'pos'>(initialTab);
+  const [tab, setTab] = useState<'purchases' | 'sales' | 'houses' | 'ledger' | 'pos'>(partnerOn || ledgerOnly ? initialTab : 'pos');
   const [loading, setLoading] = useState(true);
   const [houses, setHouses] = useState<House[]>([]);
   const [purchaseInvoices, setPurchaseInvoices] = useState<Invoice[]>([]);
@@ -191,6 +198,14 @@ export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = f
 
   const loadAll = useCallback(async () => {
     try {
+      if (!partnerOn) {
+        // Partner purchasing off: distributor POs only, no partner APIs.
+        const poRes = await fetch('/api/admin/purchases', { cache: 'no-store' });
+        const po = await poRes.json();
+        if (po.success) { setPos(po.purchaseOrders || []); setSuppliers(po.suppliers || []); if (po.branches?.length) setBranches(po.branches); }
+        else showToast(`Failed to load purchase orders: ${po.error || poRes.status}`, 'error');
+        return;
+      }
       const [hRes, pRes, sRes, poRes] = await Promise.all([
         fetch('/api/admin/partner-houses', { cache: 'no-store' }),
         fetch('/api/admin/purchases/other-house', { cache: 'no-store' }),
@@ -215,7 +230,7 @@ export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = f
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [partnerOn]);
 
   useEffect(() => {
     fetch('/api/auth/me').then((r) => r.json()).then((d) => setUser(d.user || null)).catch(() => {});
@@ -355,7 +370,7 @@ export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = f
   return (
     <div id="pp-page-root" className={`${tab === 'ledger' ? 'p-0 space-y-2' : 'p-4 md:p-5 space-y-3'} text-slate-900 dark:text-slate-100`}>
       {/* Summary */}
-      {!ledgerOnly && <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
+      {!ledgerOnly && partnerOn && <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
         <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({openCount(purchaseInvoices)} open)</span></span>
         <span>Owes us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({openCount(saleInvoices)} open)</span></span>
         <span>Net position: {Math.abs(netPosition) < 0.005
@@ -373,10 +388,12 @@ export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = f
       {/* Tabs */}
       {!ledgerOnly && <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-slate-200 dark:border-slate-800">
         {([
-          ['purchases', `Purchases (${purchaseInvoices.length})`],
-          ['sales', `Sales to Houses (${saleInvoices.length})`],
-          ['houses', `Partner Houses (${houses.length})`],
-          ...(canManage ? [['ledger', 'Ledger']] as const : []),
+          ...(partnerOn ? [
+            ['purchases', `Purchases (${purchaseInvoices.length})`],
+            ['sales', `Sales to Houses (${saleInvoices.length})`],
+            ['houses', `Partner Houses (${houses.length})`],
+            ...(canManage ? [['ledger', 'Ledger']] as const : []),
+          ] as const : []),
           ['pos', `Distributor POs (${pos.length})`],
         ] as const).map(([key, label]) => (
           <button key={key} onClick={() => setTab(key)}
@@ -943,7 +960,7 @@ function PaymentModal({ invoice, onClose, onSaved }: any) {
             <span>{isPurchase ? 'We owe' : 'Owes us'}: <b className="text-red-600 dark:text-red-400">{tk2(due)}</b></span>
           </div>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount (৳)</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount ({currencySymbol()})</span>
             <div className="mt-1 flex gap-2">
               <input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount" className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
               <button type="button" onClick={() => setAmount(String(due))} className="shrink-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold">Full due</button>
@@ -1055,7 +1072,7 @@ function HousePaymentModal({ house, onClose, onSaved }: any) {
           )}
           <p className="text-xs text-slate-400">Allocated to the oldest open {direction === 'pay' ? 'purchase' : 'sale'} invoices first.</p>
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount (৳)</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Amount ({currencySymbol()})</span>
             <div className="mt-1 flex gap-2">
               <input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount" className="w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2" />
               <button type="button" onClick={() => setAmount(String(due))} className="shrink-0 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold">Full due</button>
@@ -1453,7 +1470,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
               <input type="checkbox" checked={isLend} onChange={(e) => setIsLend(e.target.checked)} className="w-4 h-4" />
               On Lend (credit)
             </label>
-            <div><span className={labelCls}>{isPurchase ? 'Paid Now (৳)' : 'Collected Now (৳)'}</span>
+            <div><span className={labelCls}>{isPurchase ? `Paid Now (${currencySymbol()})` : `Collected Now (${currencySymbol()})`}</span>
               <input type="number" min={0} value={paidAmount} disabled={!isLend} placeholder={isLend ? '0' : 'Full payment'} onChange={(e) => setPaidAmount(e.target.value)} className={inputCls} /></div>
             <div><span className={labelCls}>Method</span>
               <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>

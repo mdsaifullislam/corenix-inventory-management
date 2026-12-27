@@ -2,8 +2,8 @@ import { formatMoney } from './format';
 /**
  * The one price rule for the whole store: a discount or scheduled special
  * price only counts when it is actually below the regular selling price.
- * A "discount" at or above the selling price (e.g. regular ৳1,300 with a
- * special discount of ৳1,350) is ignored everywhere — storefront, cart,
+ * A "discount" at or above the selling price (e.g. regular 1,300 with a
+ * special discount of 1,350) is ignored everywhere — storefront, cart,
  * POS, PC Builder and search all charge/show the regular price instead.
  */
 export function effectivePrice(
@@ -20,9 +20,16 @@ export function effectivePrice(
 }
 
 /**
- * The one taka formatter for the whole store: ৳ symbol, lakh/crore
- * grouping (en-IN: 1,00,000 not 100,000), whole taka. Pass
- * { symbol: false } for table columns whose header already says (৳).
- * quote-config re-exports this so PDF/quote code shares the same helper.
+ * The one money formatter for the whole store, kept under its historical
+ * name: configured currency symbol + number locale from lib/format
+ * (defaults: taka symbol, en-IN lakh/crore grouping — 1,00,000 not
+ * 100,000 — whole units). Pass { symbol: false } for table columns whose
+ * header already carries the symbol. quote-config re-exports this so
+ * PDF/quote code shares the same helper.
  */
-export function formatTaka(n:number|string|null|undefined,opts?:{symbol?:boolean}):string{return formatMoney(n,opts)}
+export function formatTaka(
+  n: number | string | null | undefined,
+  opts?: { symbol?: boolean; decimals?: number }
+): string {
+  return formatMoney(n, opts);
+}

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi, isFeatureEnabled } from '@/lib/feature-guard';
 import { createHash, randomBytes } from 'crypto';
 import bcrypt from 'bcryptjs';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 import { effectivePrice } from '@/lib/pricing';
+import { formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { getSiteSettings } from '@/lib/site-settings';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { ensureOtherHouseLineInventory, expandSerialField, linkOtherHouseLine, markPartnerSerialsSold, purchaseInventoryCountedQty, registerPurchaseSerials } from '@/lib/partner-invoices';
 import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
@@ -115,6 +118,7 @@ function parseCart(items: any): CartLine[] {
 
 /** Receipt payload rebuilt from stored rows (idempotent replay). */
 async function receiptFromDb(orderNumber: string) {
+  setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
   const order = await queryOne<any>(
     `SELECT o.*, b.name AS branch_name, b.code AS branch_code,
             b.address AS branch_address, b.phone AS branch_phone, b.email AS branch_email,
@@ -153,7 +157,7 @@ async function receiptFromDb(orderNumber: string) {
     id: order.id,
     orderNumber: order.order_number,
     date: ts.toISOString(),
-    formattedDate: ts.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
+    formattedDate: formatDate(ts, { dateStyle: 'medium', timeStyle: 'short' }),
     branch: {
       id: order.branch_id,
       name: order.branch_name,
@@ -192,6 +196,8 @@ async function receiptFromDb(orderNumber: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('pos');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -202,6 +208,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Forbidden: your role has no POS menu access.' }, { status: 403 });
     }
 
+    setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
     const body = await req.json().catch(() => null);
     if (!body) {
       return NextResponse.json({ success: false, error: 'Invalid sale request.' }, { status: 400 });
@@ -254,7 +261,7 @@ export async function POST(req: NextRequest) {
     await ensureSpecialPriceTable();
     // Non-admin sale waits for Sales approval: invoice saved pending,
     // stock/serials/payment move only on approval. Admin sells as before.
-    const pendingApproval = needsApproval(user);
+    const pendingApproval = needsApproval(user) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
     await ensureApprovalSchema();
     // If the app DB user could not ALTER orders (postgres-owned table),
     // approval columns may still be absent. Admin sale degrades to the
@@ -870,7 +877,7 @@ export async function POST(req: NextRequest) {
         id: result.orderId,
         orderNumber: result.orderNumber,
         date: timestamp.toISOString(),
-        formattedDate: timestamp.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
+        formattedDate: formatDate(timestamp, { dateStyle: 'medium', timeStyle: 'short' }),
         branch: { id: branch.id, name: branch.name, code: branch.code, address: branch.address, phone: branch.phone, email: branch.email },
         cashier: { id: user.id, name: user.name, role: user.role_name || 'Store Manager' },
         customer: { name: cleanName, phone: cleanPhone || PLACEHOLDER_PHONE, email: cleanEmail || '', address: cleanAddress || '' },

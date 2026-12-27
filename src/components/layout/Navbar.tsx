@@ -21,7 +21,7 @@ import {
   ArrowLeftRight,
   Heart
 } from 'lucide-react';
-import {parseFeatureToggles} from '@/lib/format';
+import { useFeatures } from '@/components/FeatureProvider';
 import { getCompareIds, onCompareChanged } from '@/lib/compare-store';
 import { getWishlistIds, onWishlistChanged } from '@/lib/wishlist-store';
 import CategoryNav from '@/components/layout/CategoryNav';
@@ -255,7 +255,8 @@ export default function Navbar() {
   // (popular_searches, comma-separated); this list is only the
   // pre-fetch fallback mirroring the seed default. Blank in admin
   // hides the chips.
-  const [features,setFeatures]=useState(()=>parseFeatureToggles('{}'));const [popularSearches, setPopularSearches] = useState<string[]>([
+  const features = useFeatures();
+  const [popularSearches, setPopularSearches] = useState<string[]>([
     'RTX 5060', 'Gaming Laptop', 'DDR5 RAM', 'SSD', 'Monitor', 'Keyboard',
   ]);
   useEffect(() => {
@@ -264,7 +265,7 @@ export default function Navbar() {
       .then((r) => r.json())
       .then((d) => {
         if (!cancelled && d?.success && d.settings) {
-          setFeatures(parseFeatureToggles(d.settings.feature_toggles));setPopularSearches(
+          setPopularSearches(
             String(d.settings.popular_searches || '')
               .split(',')
               .map((term: string) => term.trim())
@@ -502,24 +503,28 @@ export default function Navbar() {
         </div>
 
         {/* Offer Button (beside search) */}
-        <Link
-          href="/offer"
-          prefetch
-          className="flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400 text-white text-xs font-bold tracking-wide transition-colors"
-        >
-          <BadgePercent className="w-4 h-4" />
-          <span>Offer</span>
-        </Link>
+        {features.offers && (
+  <Link
+            href="/offer"
+            prefetch
+            className="flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-orange-600 hover:bg-orange-500 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400 text-white text-xs font-bold tracking-wide transition-colors"
+          >
+            <BadgePercent className="w-4 h-4" />
+            <span>Offer</span>
+          </Link>
+          )}
 
         {/* Action Buttons: PC Builder, Account, Cart */}
         <div className="flex items-center gap-3 lg:gap-1.5 xl:gap-2.5">
           {/* PC Builder Callout Button */}
-          <Link
-            href="/pc-builder" style={{display:features.pc_builder?undefined:"none"}}
-            className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-md bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/30 dark:hover:border-brand-500 font-semibold text-xs tracking-wide transition-all"
-          >
-            <span>PC Builder</span>
-          </Link>
+          {features.pc_builder && (
+  <Link
+              href="/pc-builder"
+              className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-md bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 dark:bg-brand-500/10 dark:text-brand-300 dark:border-brand-500/30 dark:hover:border-brand-500 font-semibold text-xs tracking-wide transition-all"
+            >
+              <span>PC Builder</span>
+            </Link>
+          )}
 
           {/* Calculators Dropdown */}
           <div className="relative hidden md:block" ref={toolsRef}>
@@ -609,35 +614,39 @@ export default function Navbar() {
           </Link>
 
           {/* Wishlist */}
-          <Link
-            href="/wishlist"
-            title="My wishlist"
-            aria-label={`My wishlist${wishlistCount > 0 ? ` (${wishlistCount} products)` : ''}`}
-            className="relative flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
-          >
-            <Heart className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-brand-600 dark:text-brand-400'}`} />
-            <span className="hidden lg:inline-block">Wishlist</span>
-            {wishlistCount > 0 && (
-              <span className="bg-rose-500 text-white font-bold text-[11px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
-                {wishlistCount}
-              </span>
-            )}
-          </Link>
+          {features.wishlist && (
+  <Link
+              href="/wishlist"
+              title="My wishlist"
+              aria-label={`My wishlist${wishlistCount > 0 ? ` (${wishlistCount} products)` : ''}`}
+              className="relative flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
+            >
+              <Heart className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-brand-600 dark:text-brand-400'}`} />
+              <span className="hidden lg:inline-block">Wishlist</span>
+              {wishlistCount > 0 && (
+                <span className="bg-rose-500 text-white font-bold text-[11px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
+          )}
 
           {/* Compare */}
-          <Link
-            href="/compare"
-            title="Compare products"
-            className="relative flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
-          >
-            <ArrowLeftRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-            <span className="hidden lg:inline-block">Compare</span>
-            {compareCount > 0 && (
-              <span className="bg-brand-600 dark:bg-brand-500 text-white dark:text-navy-950 font-bold text-[11px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
-                {compareCount}
-              </span>
-            )}
-          </Link>
+          {features.compare && (
+  <Link
+              href="/compare"
+              title="Compare products"
+              className="relative flex items-center gap-1.5 px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
+            >
+              <ArrowLeftRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+              <span className="hidden lg:inline-block">Compare</span>
+              {compareCount > 0 && (
+                <span className="bg-brand-600 dark:bg-brand-500 text-white dark:text-navy-950 font-bold text-[11px] min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
+                  {compareCount}
+                </span>
+              )}
+            </Link>
+          )}
 
           {/* Cart Drawer Trigger */}
           <Link
@@ -668,31 +677,37 @@ export default function Navbar() {
       {/* Mobile Drawer */}
       {isMobileMenuOpen && (
         <div className="lg:hidden bg-white dark:bg-navy-950 border-t border-slate-200 dark:border-slate-800 px-4 py-4 space-y-3 transition-colors max-h-[85vh] overflow-y-auto">
-          <Link
-            href="/pc-builder"
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="flex items-center justify-between p-3 rounded-md bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/30 text-brand-700 dark:text-brand-300 font-bold text-sm"
-          >
-            <span>Interactive PC Builder</span>
-          </Link>
+          {features.pc_builder && (
+  <Link
+              href="/pc-builder"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between p-3 rounded-md bg-brand-50 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/30 text-brand-700 dark:text-brand-300 font-bold text-sm"
+            >
+              <span>Interactive PC Builder</span>
+            </Link>
+          )}
 
-          <Link
-            href="/wishlist"
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
-          >
-            <span>My Wishlist{wishlistCount > 0 ? ` (${wishlistCount})` : ''}</span>
-            <Heart className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-brand-600 dark:text-brand-400'}`} />
-          </Link>
+          {features.wishlist && (
+  <Link
+              href="/wishlist"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
+            >
+              <span>My Wishlist{wishlistCount > 0 ? ` (${wishlistCount})` : ''}</span>
+              <Heart className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-brand-600 dark:text-brand-400'}`} />
+            </Link>
+          )}
 
-          <Link
-            href="/compare"
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
-          >
-            <span>Compare Products{compareCount > 0 ? ` (${compareCount})` : ''}</span>
-            <ArrowLeftRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-          </Link>
+          {features.compare && (
+  <Link
+              href="/compare"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center justify-between p-3 rounded-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm"
+            >
+              <span>Compare Products{compareCount > 0 ? ` (${compareCount})` : ''}</span>
+              <ArrowLeftRight className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+            </Link>
+          )}
 
           <Link
             href="/ups-calculator"
@@ -778,7 +793,7 @@ export default function Navbar() {
 
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <Link href="/stores" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-brand-600 dark:hover:text-brand-400">Showrooms</Link>
-            <Link href="/rma" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-brand-600 dark:hover:text-brand-400">RMA Hub</Link>
+            {features.rma && <Link href="/rma" onClick={() => setIsMobileMenuOpen(false)} className="hover:text-brand-600 dark:hover:text-brand-400">RMA Hub</Link>}
             <Link href="/admin" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="text-brand-600 dark:text-brand-400 font-semibold">Admin</Link>
           </div>
         </div>

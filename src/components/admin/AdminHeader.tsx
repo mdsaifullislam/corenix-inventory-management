@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useFeatures } from '@/components/FeatureProvider';
 import Link from 'next/link';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { useRouter } from 'next/navigation';
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/radix';
 
 export default function AdminHeader() {
+  const features = useFeatures();
   const siteName = useSiteName();
   const router = useRouter();
   const { toggleSidebar, isCollapsed } = useAdminSidebar();
@@ -126,15 +128,17 @@ export default function AdminHeader() {
         </Link>
 
         {/* Quick POS Button */}
-        <Link
-          href="/admin/pos"
-          className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors"
-          title="Point of Sale (POS)"
-        >
-          <Receipt className="w-4 h-4" />
-          <span className="hidden sm:inline">Launch POS</span>
-          <span className="sm:hidden text-[11px]">POS</span>
-        </Link>
+        {features.pos && (
+          <Link
+            href="/admin/pos"
+            className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-[13px] flex items-center gap-1.5 transition-colors"
+            title="Point of Sale (POS)"
+          >
+            <Receipt className="w-4 h-4" />
+            <span className="hidden sm:inline">Launch POS</span>
+            <span className="sm:hidden text-[11px]">POS</span>
+          </Link>
+        )}
 
         {/* Notifications Dropdown (New Orders & Safe Stock 10 Alerts) */}
         <NotificationDropdown activeBranch={activeBranch} />

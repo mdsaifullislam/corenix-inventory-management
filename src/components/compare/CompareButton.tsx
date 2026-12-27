@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
 import { showToast } from '@/components/Toast';
+import { useFeatures } from '@/components/FeatureProvider';
 
 /**
  * The one Add to Compare button, shared by every product-card variant
@@ -21,6 +22,7 @@ export default function CompareButton({
   compact?: boolean;
   className?: string;
 }) {
+  const features = useFeatures();
   const [isCompared, setIsCompared] = useState(false);
 
   useEffect(() => {
@@ -39,6 +41,7 @@ export default function CompareButton({
     setIsCompared(result.added);
   };
 
+  if (!features.compare) return null;
   return (
     <button
       type="button"

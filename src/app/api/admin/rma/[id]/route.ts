@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import pool from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
@@ -19,6 +20,8 @@ export const dynamic = 'force-dynamic';
  * serial; delivered/closed/rejected stamp closed_at, reopen clears it.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const featureBlocked = await guardFeatureApi('rma');
+  if (featureBlocked) return featureBlocked;
   const user = await requireStaff();
   if (!user) {
     return NextResponse.json({ success: false, error: 'Unauthorized: staff sign-in required.' }, { status: 401 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
 import { formatTaka } from '../../lib/quote-config';
+import { formatNumber } from '../../lib/format';
 import { registerQuoteFonts } from '../quote/QuoteDocument';
 import type { PdfConfig } from './PdfShell';
 
@@ -223,8 +224,7 @@ const s = StyleSheet.create({
 
 const UNICODE_CELL = /[\u09F3\u0980-\u09FF]/;
 /** Photo quantity format: 527.00 PCS style, two decimals. */
-export const formatQty = (n: number) =>
-  n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const formatQty = (n: number) => formatNumber(n, { decimals: 2 });
 const stockQtyBar = (name: string, qty: number) =>
   `${name} - Stock Qty. # ${formatQty(qty)} PCS`;
 

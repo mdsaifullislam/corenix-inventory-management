@@ -2,6 +2,8 @@
 
 import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
+import { formatMoney, formatDate, currencyCode, getActiveFormat, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { fetchSiteSettings } from '@/lib/site';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -150,6 +152,8 @@ interface BranchOption {
 export type ReportTab = 'items' | 'branches' | 'staff' | 'products' | 'other_house';
 
 export default function ReportsView({ initialTab = 'items' }: { initialTab?: ReportTab }) {
+  const [, setFormatTick] = useState(0);
+  useEffect(() => { fetchSiteSettings().then((s) => { setActiveFormat(formatConfigFromSettings(s)); setFormatTick((x) => x + 1); }).catch(() => undefined); }, []);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -236,11 +240,10 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
   };
 
   // Format dates
-  const formatDate = (dateStr: string) => {
+  const fmtSaleDate = (dateStr: string) => {
     if (!dateStr) return 'N/A';
     try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('en-GB', {
+      return formatDate(dateStr, {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -272,11 +275,11 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
       'SKU',
       'Serial Number',
       'Quantity',
-      'Unit Buying Price / Cost (BDT)',
-      'Unit Selling Price (BDT)',
-      'Total Buying Cost / COGS (BDT)',
-      'Total Revenue / Inflow (BDT)',
-      'Gross Profit (BDT)',
+      `Unit Buying Price / Cost (${currencyCode()})`,
+      `Unit Selling Price (${currencyCode()})`,
+      `Total Buying Cost / COGS (${currencyCode()})`,
+      `Total Revenue / Inflow (${currencyCode()})`,
+      `Gross Profit (${currencyCode()})`,
       'Profit Margin (%)',
       'Payment Status',
       'Payment Method',
@@ -284,7 +287,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
 
     const rows = items.map((it) => [
       `"${it.order_number || ''}"`,
-      `"${formatDate(it.sale_date)}"`,
+      `"${fmtSaleDate(it.sale_date)}"`,
       `"${it.order_type === 'pos' ? 'POS Showroom' : 'Online Store'}"`,
       `"${it.branch_name || ''}"`,
       `"${it.branch_code || ''}"`,
@@ -318,7 +321,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
   // Print Report: branded PDF (summary + active tab table) opened
   // instantly in the browser viewer — no browser print header/footer.
   const handlePrint = () => {
-    const tk = (n: any) => '৳ ' + Math.round(Number(n || 0)).toLocaleString('en-IN');
+    const tk = (n: any) => formatMoney(n);
     const pct = (n: any) => `${Number(n || 0).toFixed(1)}%`;
     const branchName =
       branchFilter === 'all'
@@ -335,7 +338,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
       { label: 'Period', value: period },
       { label: 'Channel', value: channelFilter === 'all' ? 'All' : channelFilter },
       ...(searchQuery.trim() ? [{ label: 'Search', value: searchQuery.trim() }] : []),
-      { label: 'Generated', value: new Date().toLocaleString('en-GB') },
+      { label: 'Generated', value: formatDate(new Date(), { dateStyle: 'short', timeStyle: 'medium' }) },
     ];
     const summarySection = {
       heading: 'Summary',
@@ -378,7 +381,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
           { label: 'Margin', align: 'right', width: 0.7 },
         ],
         rows: items.map((it) => [
-          formatDate(it.sale_date),
+          fmtSaleDate(it.sale_date),
           `${it.order_number}\n${it.order_type === 'pos' ? 'POS' : 'Online'} · ${it.payment_method || ''}`,
           it.branch_name || '',
           `${it.seller_name || ''}\n${it.customer_name || 'Walk-in Customer'}${it.customer_phone ? ` · ${it.customer_phone}` : ''}`,
@@ -509,7 +512,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
           </p>
           <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
             Delivered + paid sales only (pending/cancelled/unpaid excluded) · profit from real purchase cost ·
-            expenses &amp; RMA scoped to the selected range · dates in Asia/Dhaka — same definition as Dashboard.
+            expenses &amp; RMA scoped to the selected range · dates in {getActiveFormat().timeZone} — same definition as Dashboard.
           </p>
         </div>
 
@@ -549,7 +552,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
             <p className="text-sm font-semibold text-gray-600">Business Net Profit & Itemized Sales Audit Report</p>
           </div>
           <div className="text-right text-xs text-gray-500">
-            <p>Generated: {new Date().toLocaleString('en-GB')}</p>
+            <p>Generated: {formatDate(new Date(), { dateStyle: 'short', timeStyle: 'medium' })}</p>
             <p>Scope: {branchFilter === 'all' ? 'All Locations (Head Office)' : `Branch #${branchFilter}`}</p>
           </div>
         </div>
@@ -586,11 +589,11 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
               </span>
             </span>
             <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1.5 block tracking-tight print:text-gray-900 font-mono">
-              ৳{Number(summary.totalRevenue || 0).toLocaleString()}
+              {formatMoney(Number(summary.totalRevenue || 0))}
             </span>
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 print:border-gray-200 font-mono">
-              <span>POS: ৳{Number(summary.posRevenue || 0).toLocaleString()}</span>
-              <span>Web: ৳{Number(summary.onlineRevenue || 0).toLocaleString()}</span>
+              <span>POS: {formatMoney(Number(summary.posRevenue || 0))}</span>
+              <span>Web: {formatMoney(Number(summary.onlineRevenue || 0))}</span>
             </div>
           </div>
 
@@ -603,7 +606,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
               </span>
             </span>
             <span className="text-2xl font-bold text-slate-700 dark:text-slate-300 mt-1.5 block tracking-tight print:text-gray-800 font-mono">
-              -৳{Number(summary.totalCogs || 0).toLocaleString()}
+              -{formatMoney(Number(summary.totalCogs || 0))}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-500 block mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 print:border-gray-200">
               Hardware Procurement Cost
@@ -619,7 +622,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
               </span>
             </span>
             <span className="text-2xl font-bold text-cyan-700 dark:text-cyan-400 mt-1.5 block tracking-tight print:text-cyan-700 font-mono">
-              ৳{Number(summary.grossProfit || 0).toLocaleString()}
+              {formatMoney(Number(summary.grossProfit || 0))}
             </span>
             <span className="text-[11px] text-cyan-700 dark:text-cyan-400 font-bold block mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between print:border-gray-200">
               <span>Gross Margin %</span>
@@ -636,11 +639,11 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
               </span>
             </span>
             <span className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1.5 block tracking-tight print:text-rose-600 font-mono">
-              -৳{(Number(summary.operatingExpenses || 0) + Number(summary.rmaCosts || 0)).toLocaleString()}
+              -{formatMoney((Number(summary.operatingExpenses || 0) + Number(summary.rmaCosts || 0)))}
             </span>
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-500 mt-2 pt-2 border-t border-slate-200 dark:border-slate-800/80 print:border-gray-200 font-mono">
-              <span>Exp: ৳{Number(summary.operatingExpenses || 0).toLocaleString()}</span>
-              <span>RMA: ৳{Number(summary.rmaCosts || 0).toLocaleString()}</span>
+              <span>Exp: {formatMoney(Number(summary.operatingExpenses || 0))}</span>
+              <span>RMA: {formatMoney(Number(summary.rmaCosts || 0))}</span>
             </div>
           </div>
 
@@ -653,7 +656,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
               </span>
             </span>
             <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1.5 block tracking-tight print:text-emerald-700 font-mono">
-              ৳{Number(summary.netProfit || 0).toLocaleString()}
+              {formatMoney(Number(summary.netProfit || 0))}
             </span>
             <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-bold block mt-2 pt-2 border-t border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between print:border-emerald-200">
               <span>Net Margin %</span>
@@ -872,7 +875,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
             </div>
 
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              Total Filtered Volume: <strong className="text-emerald-600 dark:text-emerald-400 font-bold font-mono">৳{Number(summary.totalRevenue || 0).toLocaleString()}</strong>
+              Total Filtered Volume: <strong className="text-emerald-600 dark:text-emerald-400 font-bold font-mono">{formatMoney(Number(summary.totalRevenue || 0))}</strong>
             </div>
           </div>
 
@@ -919,11 +922,11 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                         {/* 1. When */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <span className="font-semibold text-slate-900 dark:text-slate-200 block print:text-gray-900">
-                            {formatDate(it.sale_date)}
+                            {fmtSaleDate(it.sale_date)}
                           </span>
                           <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5 font-mono">
                             <Clock className="w-2.5 h-2.5" />
-                            {new Date(it.sale_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {formatDate(it.sale_date, { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </td>
 
@@ -993,12 +996,12 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
 
                         {/* 6. Buying Price (Unit Cost) */}
                         <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap print:text-gray-700">
-                          ৳{Number(it.buying_price || 0).toLocaleString()}
+                          {formatMoney(Number(it.buying_price || 0))}
                         </td>
 
                         {/* 7. Selling Price (Unit Price) */}
                         <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap print:text-gray-900">
-                          ৳{Number(it.selling_price || 0).toLocaleString()}
+                          {formatMoney(Number(it.selling_price || 0))}
                         </td>
 
                         {/* 8. Quantity */}
@@ -1008,18 +1011,18 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
 
                         {/* 9. Total Cost */}
                         <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap print:text-gray-700">
-                          ৳{Number(it.total_buying_price || 0).toLocaleString()}
+                          {formatMoney(Number(it.total_buying_price || 0))}
                         </td>
 
                         {/* 10. Total Revenue (Inflow) */}
                         <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap print:text-gray-900">
-                          ৳{Number(it.total_selling_price || 0).toLocaleString()}
+                          {formatMoney(Number(it.total_selling_price || 0))}
                         </td>
 
                         {/* 11. Gross Profit */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono font-bold">
                           <span className={isProfit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
-                            {isProfit ? '+' : ''}৳{Number(it.gross_profit || 0).toLocaleString()}
+                            {isProfit ? '+' : ''}{formatMoney(Number(it.gross_profit || 0))}
                           </span>
                         </td>
 
@@ -1046,13 +1049,13 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                     </td>
                     <td className="py-3.5 px-4 text-center font-mono">{summary.totalUnitsSold}</td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                      ৳{Number(summary.totalCogs || 0).toLocaleString()}
+                      {formatMoney(Number(summary.totalCogs || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-900 dark:text-white">
-                      ৳{Number(summary.totalRevenue || 0).toLocaleString()}
+                      {formatMoney(Number(summary.totalRevenue || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-emerald-600 dark:text-emerald-400">
-                      +৳{Number(summary.grossProfit || 0).toLocaleString()}
+                      +{formatMoney(Number(summary.grossProfit || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right text-sky-700 dark:text-brand-400">
                       +{summary.grossMarginPct}%
@@ -1111,13 +1114,13 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                       <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-300 font-mono">{b.order_count || 0}</td>
                       <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-300 font-mono">{b.units_sold || 0}</td>
                       <td className="py-3.5 px-4 text-right font-bold text-slate-900 dark:text-white font-mono">
-                        ৳{rev.toLocaleString()}
+                        {formatMoney(rev)}
                       </td>
                       <td className="py-3.5 px-4 text-right text-slate-600 dark:text-slate-400 font-mono">
-                        ৳{cogs.toLocaleString()}
+                        {formatMoney(cogs)}
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                        +৳{gp.toLocaleString()}
+                        +{formatMoney(gp)}
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold text-sky-700 dark:text-brand-400">
                         <span className="px-2 py-0.5 rounded-full bg-sky-50 dark:bg-brand-500/10 border border-sky-200 dark:border-brand-500/20">
@@ -1176,13 +1179,13 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                     <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-300 font-mono">{s.total_orders}</td>
                     <td className="py-3.5 px-4 text-center font-bold text-cyan-600 dark:text-cyan-400 font-mono">{s.total_units_sold}</td>
                     <td className="py-3.5 px-4 text-right font-bold text-slate-900 dark:text-white font-mono">
-                      ৳{Number(s.total_revenue || 0).toLocaleString()}
+                      {formatMoney(Number(s.total_revenue || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right text-slate-600 dark:text-slate-400 font-mono">
-                      ৳{Number(s.total_cogs || 0).toLocaleString()}
+                      {formatMoney(Number(s.total_cogs || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                      +৳{Number(s.total_profit || 0).toLocaleString()}
+                      +{formatMoney(Number(s.total_profit || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200 dark:border-emerald-500/20">
@@ -1237,19 +1240,19 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                     </td>
                     <td className="py-3.5 px-4 text-center font-bold text-cyan-600 dark:text-cyan-400 font-mono">{p.units_sold}</td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                      ৳{Number(p.avg_buying_price || 0).toLocaleString()}
+                      {formatMoney(Number(p.avg_buying_price || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
-                      ৳{Number(p.avg_selling_price || 0).toLocaleString()}
+                      {formatMoney(Number(p.avg_selling_price || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
-                      ৳{Number(p.total_revenue || 0).toLocaleString()}
+                      {formatMoney(Number(p.total_revenue || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                      ৳{Number(p.total_cogs || 0).toLocaleString()}
+                      {formatMoney(Number(p.total_cogs || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      +৳{Number(p.total_profit || 0).toLocaleString()}
+                      +{formatMoney(Number(p.total_profit || 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200 dark:border-emerald-500/20">
@@ -1313,17 +1316,17 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                        ৳{Number(oh.buying_price || 0).toLocaleString()}
+                        {formatMoney(Number(oh.buying_price || 0))}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
-                        ৳{Number(oh.selling_price || 0).toLocaleString()}
+                        {formatMoney(Number(oh.selling_price || 0))}
                       </td>
                       <td className="py-3.5 px-4 text-center font-bold text-slate-800 dark:text-slate-300 font-mono">{oh.quantity}</td>
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
-                        ৳{Number(oh.total_selling_price || 0).toLocaleString()}
+                        {formatMoney(Number(oh.total_selling_price || 0))}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        +৳{Number(oh.gross_profit || 0).toLocaleString()}
+                        +{formatMoney(Number(oh.gross_profit || 0))}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200 dark:border-emerald-500/20">
@@ -1377,7 +1380,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <span className="text-slate-500 font-semibold block">When Sold (Timestamp)</span>
-                <span className="font-bold text-slate-900 dark:text-white mt-1 block">{formatDate(selectedItem.sale_date)}</span>
+                <span className="font-bold text-slate-900 dark:text-white mt-1 block">{fmtSaleDate(selectedItem.sale_date)}</span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
@@ -1419,19 +1422,19 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
                 <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-500 text-[10px] block">Buying Price (Cost)</span>
                   <span className="font-bold text-slate-700 dark:text-slate-300 block text-sm mt-0.5">
-                    ৳{Number(selectedItem.buying_price || 0).toLocaleString()}
+                    {formatMoney(Number(selectedItem.buying_price || 0))}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <span className="text-slate-500 text-[10px] block">Selling Price (Unit)</span>
                   <span className="font-bold text-slate-900 dark:text-white block text-sm mt-0.5">
-                    ৳{Number(selectedItem.selling_price || 0).toLocaleString()}
+                    {formatMoney(Number(selectedItem.selling_price || 0))}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/30">
                   <span className="text-emerald-700 dark:text-emerald-400 text-[10px] block">Gross Profit Margin</span>
                   <span className="font-bold text-emerald-600 dark:text-emerald-400 block text-sm mt-0.5">
-                    +৳{Number(selectedItem.gross_profit || 0).toLocaleString()} ({selectedItem.profit_margin_pct}%)
+                    +{formatMoney(Number(selectedItem.gross_profit || 0))} ({selectedItem.profit_margin_pct}%)
                   </span>
                 </div>
               </div>

@@ -642,11 +642,13 @@ export default function AdminUsersPage() {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Login Password *
+                  Login Password (min 10 characters) *
                 </label>
                 <input
                   type="password"
                   required
+                  minLength={10}
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"

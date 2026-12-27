@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { validateNewPassword } from '@/lib/password';
 import { query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
 import { ensureApprovalSchema, logApprovalEvent, parseApprovalPayload, ApprovalError } from '@/lib/approvals';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
@@ -3205,8 +3206,9 @@ async function applyFullUserEdit(
 
   const newPasswordRaw = header.newPassword ?? header.password;
   const newPassword = newPasswordRaw == null ? '' : String(newPasswordRaw);
-  if (newPassword && newPassword.length < 6) {
-    throw new ApprovalError(400, 'New password must be at least 6 characters.');
+  if (newPassword) {
+    const passwordError = validateNewPassword(newPassword);
+    if (passwordError) throw new ApprovalError(400, passwordError);
   }
 
   const emailClash = await one(

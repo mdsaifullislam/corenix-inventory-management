@@ -16,6 +16,8 @@ import {
 import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { formatTaka } from '@/lib/quote-config';
+import { formatNumber, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { fetchSiteSettings } from '@/lib/site';
 import type {
   StockBranchColumn,
   StockCategoryOption,
@@ -46,8 +48,7 @@ const FILTERS: { value: StockFilter; label: string }[] = [
 const PREVIEW_SERIALS = 20;
 
 /** Photo quantity format: 527.00. */
-const formatQty = (n: number) =>
-  n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatQty = (n: number) => formatNumber(n, { decimals: 2 });
 const stockQtyBar = (name: string, qty: number) =>
   `${name} - Stock Qty. # ${formatQty(qty)} PCS`;
 
@@ -82,6 +83,8 @@ function Toggle({
 }
 
 export default function StockReportClient() {
+  const [, setFormatTick] = useState(0);
+  useEffect(() => { fetchSiteSettings().then((s) => { setActiveFormat(formatConfigFromSettings(s)); setFormatTick((x) => x + 1); }).catch(() => undefined); }, []);
   const [categories, setCategories] = useState<StockCategoryOption[]>([]);
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -254,12 +257,12 @@ export default function StockReportClient() {
   const cards = [
     {
       label: 'Total products',
-      value: summary ? summary.totalProducts.toLocaleString('en-IN') : '—',
+      value: summary ? formatNumber(summary.totalProducts) : '—',
       icon: Package,
     },
     {
       label: 'Total quantity',
-      value: summary ? summary.totalQty.toLocaleString('en-IN') : '—',
+      value: summary ? formatNumber(summary.totalQty) : '—',
       icon: Boxes,
     },
     {
@@ -270,8 +273,8 @@ export default function StockReportClient() {
     },
     {
       label: 'Out of stock',
-      value: summary ? summary.outOfStock.toLocaleString('en-IN') : '—',
-      sub: summary ? `${summary.lowStock.toLocaleString('en-IN')} low stock` : undefined,
+      value: summary ? formatNumber(summary.outOfStock) : '—',
+      sub: summary ? `${formatNumber(summary.lowStock)} low stock` : undefined,
       icon: PackageX,
     },
   ];
@@ -318,8 +321,8 @@ export default function StockReportClient() {
         <div className="flex items-center gap-3">
           {estimatedPages > 30 && !loading && (
             <span className="text-xs text-right" style={{ color: 'var(--pa-text-muted)' }}>
-              ~{estimatedPages.toLocaleString('en-IN')} pages ·{' '}
-              {totalRows.toLocaleString('en-IN')} products
+              ~{formatNumber(estimatedPages)} pages ·{' '}
+              {formatNumber(totalRows)} products
               <br />
               Large report — generation may take a while.
               <br />
@@ -513,7 +516,7 @@ export default function StockReportClient() {
           <span className="text-xs paces-tabular" style={{ color: 'var(--pa-text-muted)' }}>
             {loading
               ? 'Loading…'
-              : `${totalRows.toLocaleString('en-IN')} products${previewCapped ? ` · showing first ${rows.length}` : ''}`}
+              : `${formatNumber(totalRows)} products${previewCapped ? ` · showing first ${rows.length}` : ''}`}
           </span>
         </div>
 
@@ -655,7 +658,7 @@ export default function StockReportClient() {
                       Grand Total
                       {previewCapped && (
                         <span className="font-medium opacity-60">
-                          {' '}(all {totalRows.toLocaleString('en-IN')} products)
+                          {' '}(all {formatNumber(totalRows)} products)
                         </span>
                       )}
                     </>,
@@ -678,7 +681,7 @@ export default function StockReportClient() {
           >
             {truncated
               ? 'Report capped at 5,000 products — narrow the category/branch filter. The PDF notes this too.'
-              : `Preview shows the first ${rows.length} products; the PDF includes all ${totalRows.toLocaleString('en-IN')}.`}
+              : `Preview shows the first ${rows.length} products; the PDF includes all ${formatNumber(totalRows)}.`}
           </div>
         )}
       </div>

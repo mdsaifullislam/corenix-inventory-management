@@ -7,6 +7,7 @@ import {
   VISITOR_ID_STORAGE_KEY,
   isTrackablePath,
 } from '@/lib/visitor-analytics-shared';
+import { useFeatures } from '@/components/FeatureProvider';
 
 function randomId(): string {
   try {
@@ -33,10 +34,11 @@ function storedId(storage: Storage, key: string): string {
  */
 export default function PageViewBeacon() {
   const pathname = usePathname();
+  const features = useFeatures();
   const lastSentRef = useRef<{ path: string; at: number } | null>(null);
 
   useEffect(() => {
-    if (!pathname || !isTrackablePath(pathname)) return;
+    if (!features.visitor_analytics || !pathname || !isTrackablePath(pathname)) return;
     // React strict-mode double effects / instant remounts would count
     // the same page twice; a real re-visit seconds later still counts.
     const now = Date.now();
@@ -61,7 +63,7 @@ export default function PageViewBeacon() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: pathname, visitorId, sessionId }),
     }).catch(() => {});
-  }, [pathname]);
+  }, [pathname, features.visitor_analytics]);
 
   return null;
 }

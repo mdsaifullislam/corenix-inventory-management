@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi, isFeatureEnabled } from '@/lib/feature-guard';
 import { query, withTransaction, type DbConnection } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/auth';
@@ -94,6 +95,8 @@ async function deductInventory(
 }
 
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -190,6 +193,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -264,7 +269,7 @@ export async function POST(req: NextRequest) {
     await ensureApprovalSchema();
     // Non-admin sell-to-house waits for Sales approval: invoice + lines
     // saved pending, no serial flip / inventory deduct / ledger entry.
-    const pendingApproval = needsApproval(user);
+    const pendingApproval = needsApproval(user) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
     const result = await withTransaction(async (conn) => {
       // Serialise stock mutations; a double-submit then finds its serials
       // already sold and is rejected instead of selling them twice.
@@ -517,6 +522,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -558,6 +565,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

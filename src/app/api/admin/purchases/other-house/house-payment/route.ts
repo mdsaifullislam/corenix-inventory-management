@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { getCurrentUser, canManagePurchases } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 import {
@@ -14,6 +15,8 @@ export const dynamic = 'force-dynamic';
 // applyHousePayment; one payment-log row per allocation keeps the ledger
 // footing. Money movement = canManagePurchases only, like settle/collect.
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('partner_purchasing');
+  if (featureBlocked) return featureBlocked;
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

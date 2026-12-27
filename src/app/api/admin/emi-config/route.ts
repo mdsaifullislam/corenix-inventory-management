@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { revalidatePath } from 'next/cache';
 import { requireStaff } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
@@ -21,12 +22,16 @@ async function staffAuthError(): Promise<NextResponse | null> {
 
 /** Full config for the admin editor, including disabled banks. */
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('emi');
+  if (featureBlocked) return featureBlocked;
   const authError = await staffAuthError();
   if (authError) return authError;
   return NextResponse.json({ success: true, config: await getEmiConfig() });
 }
 
 export async function PUT(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('emi');
+  if (featureBlocked) return featureBlocked;
   const authError = await staffAuthError();
   if (authError) return authError;
   try {

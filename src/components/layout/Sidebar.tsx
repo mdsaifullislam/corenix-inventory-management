@@ -13,6 +13,7 @@ import {
   type AdminMenuItem,
 } from './menu';
 import { parseMenuAccess } from '@/lib/menu-access-shared';
+import { useFeatures } from '@/components/FeatureProvider';
 
 export interface SidebarUser {
   name?: string;
@@ -41,9 +42,10 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
   const [menuSearch, setMenuSearch] = useState('');
   const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
   const [hovered, setHovered] = useState(false);
+  const features = useFeatures();
 
   const groups = useMemo(() => {
-    const filtered = filterMenuByRole(ADMIN_MENU, roleFlagsFromUser(user), parseMenuAccess(user?.menu_access));
+    const filtered = filterMenuByRole(ADMIN_MENU, roleFlagsFromUser(user), parseMenuAccess(user?.menu_access), features);
     const q = menuSearch.trim().toLowerCase();
     if (!q) return filtered;
     const tokens = q.split(/\s+/).filter(Boolean);
@@ -58,7 +60,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
     return filtered
       .map((g) => ({ ...g, items: g.items.map(match).filter(Boolean) as AdminMenuItem[] }))
       .filter((g) => g.items.length > 0);
-  }, [user, menuSearch]);
+  }, [user, menuSearch, features]);
 
   // Auto-open the branch containing the active route.
   useEffect(() => {

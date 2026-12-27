@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
@@ -14,6 +15,8 @@ export const dynamic = 'force-dynamic';
  * specs grouped by attribute label; no cost fields.
  */
 export async function GET(request: NextRequest) {
+  const featureBlocked = await guardFeatureApi('compare');
+  if (featureBlocked) return featureBlocked;
   const ids = [...new Set(
     (request.nextUrl.searchParams.get('ids') || '')
       .split(',')

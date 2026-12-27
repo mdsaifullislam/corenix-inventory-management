@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { useFeatures } from '@/components/FeatureProvider';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
@@ -137,6 +138,7 @@ const PRESETS = [
 ];
 
 export default function UpsCalculatorPage() {
+  const features = useFeatures();
   const [devices, setDevices] = useState<DeviceItem[]>(PRESET_DEVICES);
   const [customDevices, setCustomDevices] = useState<DeviceItem[]>([]);
   const [activeTab, setActiveTab] = useState<'appliance' | 'custom_battery' | 'target_runtime'>('appliance');
@@ -1007,15 +1009,17 @@ export default function UpsCalculatorPage() {
                     </button>
                   </div>
 
-                  <Link
-                    href="/emi-calculator"
-                    className="py-3 px-3.5 rounded-md bg-green-50 hover:bg-green-100 dark:bg-green-950/40 dark:hover:bg-green-900/40 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 text-xs font-bold flex items-center justify-between transition-colors"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Calculator className="w-3.5 h-3.5" />
-                      <span>Pay for your UPS with EMI</span>
-                    </span>
-                  </Link>
+                  {features.emi && (
+                    <Link
+                      href="/emi-calculator"
+                      className="py-3 px-3.5 rounded-md bg-green-50 hover:bg-green-100 dark:bg-green-950/40 dark:hover:bg-green-900/40 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300 text-xs font-bold flex items-center justify-between transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Calculator className="w-3.5 h-3.5" />
+                        <span>Pay for your UPS with EMI</span>
+                      </span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>

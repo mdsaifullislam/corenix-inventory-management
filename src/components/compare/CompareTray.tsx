@@ -12,6 +12,7 @@ import {
   onCompareChanged,
   removeFromCompare,
 } from '@/lib/compare-store';
+import { useFeatures } from '@/components/FeatureProvider';
 
 type TrayItem = { id: number; name: string; image: string | null };
 
@@ -22,6 +23,7 @@ type TrayItem = { id: number; name: string; image: string | null };
  */
 export default function CompareTray() {
   const pathname = usePathname();
+  const features = useFeatures();
   const [ids, setIds] = useState<number[]>([]);
   const [items, setItems] = useState<TrayItem[]>([]);
 
@@ -47,7 +49,7 @@ export default function CompareTray() {
     };
   }, [ids]);
 
-  if (ids.length === 0) return null;
+  if (!features.compare || ids.length === 0) return null;
   if (pathname?.startsWith('/admin') || pathname === '/compare') return null;
 
   const byId = new Map(items.map((i) => [i.id, i]));

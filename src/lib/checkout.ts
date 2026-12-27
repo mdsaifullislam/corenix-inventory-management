@@ -1,4 +1,5 @@
 import { effectivePrice } from './pricing';
+import { formatMoney } from './format';
 
 /**
  * Online checkout truth: the single server-side source for delivery
@@ -448,7 +449,7 @@ export function planPayment(input: {
     if (target <= 0 || target >= total) {
       return {
         ok: false,
-        error: `Partial payment must be between ৳1 and ৳${Math.max(0, total - 1).toLocaleString()} (order total ৳${total.toLocaleString()}). Use Paid for the full amount.`,
+        error: `Partial payment must be between ${formatMoney(1)} and ${formatMoney(Math.max(0, total - 1))} (order total ${formatMoney(total)}). Use Paid for the full amount.`,
       };
     }
   } else if (toStatus === 'refunded') {

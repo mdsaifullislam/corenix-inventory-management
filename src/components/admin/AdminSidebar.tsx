@@ -40,6 +40,8 @@ import {
   History,
 } from 'lucide-react';
 import { useAdminSidebar } from './AdminSidebarContext';
+import { useFeatures } from '@/components/FeatureProvider';
+import { featureForPath } from '@/lib/feature-routes';
 
 interface MenuItemDef {
   label: string;
@@ -116,6 +118,7 @@ const rawMenuItems: MenuItemDef[] = [
 export default function AdminSidebar() {
   const siteName = useSiteName();
   const pathname = usePathname();
+  const features = useFeatures();
   const { isCollapsed, isMobileOpen, setIsMobileOpen, toggleSidebar } = useAdminSidebar();
   const [menuSearch, setMenuSearch] = useState('');
   const [currentUser, setCurrentUser] = useState<{
@@ -180,6 +183,8 @@ export default function AdminSidebar() {
   );
 
   const menuItems = rawMenuItems.filter((item) => {
+    const itemFeature = featureForPath(item.href);
+    if (itemFeature && !features[itemFeature]) return false;
     if (item.superAdminOnly && !isSuperAdmin) return false;
     if (item.adminOnly && !(isSuperAdmin || roleSlug === 'admin' || roleName.trim() === 'admin')) return false;
     if (item.purchaseManageOnly && !canManagePurchasesRole) return false;

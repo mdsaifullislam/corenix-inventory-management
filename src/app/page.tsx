@@ -22,6 +22,7 @@ const ProductCard = dynamic(() => import('@/components/products/ProductCard'), {
 const Footer = dynamic(() => import('@/components/layout/Footer'));
 import AnnouncementMarquee from '@/components/layout/AnnouncementMarquee';
 import { query } from '@/lib/db';
+import { getFeatures } from '@/lib/feature-guard';
 import { Category, Brand } from '@/lib/types';
 import { getLandingProductsForPositions } from '@/lib/landing-products';
 import {
@@ -97,6 +98,7 @@ function BannerPair({ banners }: { banners: HomeBanner[] }) {
 }
 
 export default async function HomePage() {
+  const features = await getFeatures();
   const [
     allBanners,
     categories,
@@ -169,12 +171,12 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">
       <Navbar />
-      <PromotionPopup
+      {features.popup && <PromotionPopup
         bannerId={promotionBanner?.id}
         imageUrl={promotionBanner?.image_url}
         href={promotionBanner?.link_url}
         alt={promotionBanner?.title || 'Special promotion'}
-      />
+      />}
 
       <main className="flex-1">
         {/* HERO SLIDER & 3-COLLAGE SECTION */}
@@ -188,31 +190,39 @@ export default async function HomePage() {
         <AnnouncementMarquee messages={marqueeMessages} />
 
         {/* SERVICE BUTTONS */}
+        {(features.rma || features.complaint || features.emi) && (
         <div className="bg-white dark:bg-navy-900 border-b border-slate-200/80 dark:border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 sm:py-8 grid grid-cols-3 gap-2 sm:gap-3">
-            <Link
-              href="/rma"
-              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
-            >
-              <Wrench className="w-4 h-4 flex-shrink-0" />
-              <span className="whitespace-nowrap">RMA Service</span>
-            </Link>
-            <Link
-              href="/complaint"
-              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
-            >
-              <MessageSquareWarning className="w-4 h-4 flex-shrink-0" />
-              <span className="whitespace-nowrap">Complain</span>
-            </Link>
-            <Link
-              href="/emi-calculator"
-              className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
-            >
-              <CreditCard className="w-4 h-4 flex-shrink-0" />
-              <span className="whitespace-nowrap">EMI</span>
-            </Link>
+          <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-6 sm:py-8 grid gap-2 sm:gap-3" style={{ gridTemplateColumns: `repeat(${[features.rma, features.complaint, features.emi].filter(Boolean).length}, minmax(0, 1fr))` }}>
+            {features.rma && (
+              <Link
+                href="/rma"
+                className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+              >
+                <Wrench className="w-4 h-4 flex-shrink-0" />
+                <span className="whitespace-nowrap">RMA Service</span>
+              </Link>
+            )}
+            {features.complaint && (
+              <Link
+                href="/complaint"
+                className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+              >
+                <MessageSquareWarning className="w-4 h-4 flex-shrink-0" />
+                <span className="whitespace-nowrap">Complain</span>
+              </Link>
+            )}
+            {features.emi && (
+              <Link
+                href="/emi-calculator"
+                className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-brand-200 bg-brand-50 px-2 py-3.5 sm:py-4 text-xs sm:text-sm font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white"
+              >
+                <CreditCard className="w-4 h-4 flex-shrink-0" />
+                <span className="whitespace-nowrap">EMI</span>
+              </Link>
+            )}
           </div>
         </div>
+        )}
 
         {/* FEATURED CATEGORY SHOWCASE */}
         <section className="border-b border-slate-200/80 bg-white py-10 dark:border-slate-800/80 dark:bg-navy-900/40">
@@ -344,39 +354,41 @@ export default async function HomePage() {
         )}
 
         {/* INTERACTIVE PC BUILDER CALLOUT BANNER */}
-        <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
-          <div className="rounded-lg p-8 sm:p-12 bg-slate-900 border border-slate-800 text-white">
+        {features.pc_builder && (
+          <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+            <div className="rounded-lg p-8 sm:p-12 bg-slate-900 border border-slate-800 text-white">
 
-            <div className="max-w-2xl relative z-10 space-y-4">
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                Design Your Dream Custom Rig with Zero Compatibility Errors
-              </h2>
-              <p className="text-slate-300 text-sm leading-relaxed">
-                Our dynamic PC Builder instantly verifies motherboard socket types, DDR4 vs DDR5 RAM compatibility, estimated PSU power wattage, and GPU clearances before you purchase.
-              </p>
+              <div className="max-w-2xl relative z-10 space-y-4">
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+                  Design Your Dream Custom Rig with Zero Compatibility Errors
+                </h2>
+                <p className="text-slate-300 text-sm leading-relaxed">
+                  Our dynamic PC Builder instantly verifies motherboard socket types, DDR4 vs DDR5 RAM compatibility, estimated PSU power wattage, and GPU clearances before you purchase.
+                </p>
 
-              <div className="pt-4 flex flex-wrap items-center gap-4">
-                <Link
-                  href="/pc-builder"
-                  className="px-6 py-3 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm transition-colors"
-                >
-                  <span>Start Custom Build</span>
-                </Link>
+                <div className="pt-4 flex flex-wrap items-center gap-4">
+                  <Link
+                    href="/pc-builder"
+                    className="px-6 py-3 rounded-md bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm transition-colors"
+                  >
+                    <span>Start Custom Build</span>
+                  </Link>
 
-                <div className="flex items-center gap-4 text-xs text-slate-300">
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle className="w-4 h-4 text-brand-300" />
-                    Real-time Wattage Calc
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle className="w-4 h-4 text-brand-300" />
-                    Socket Validation
-                  </span>
+                  <div className="flex items-center gap-4 text-xs text-slate-300">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-brand-300" />
+                      Real-time Wattage Calc
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-brand-300" />
+                      Socket Validation
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* OFFICIAL BRANDS DIRECTORY */}
         <section className="py-12 bg-slate-50 dark:bg-navy-900/30 border-t border-slate-200/80 dark:border-slate-800/80">

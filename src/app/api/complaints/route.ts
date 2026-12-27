@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { getCurrentCustomer } from '@/lib/auth';
 import { ensureComplaintsTable } from '@/lib/complaints';
 
 export async function POST(request: NextRequest) {
+  const featureBlocked = await guardFeatureApi('complaint');
+  if (featureBlocked) return featureBlocked;
   try {
     const body = await request.json();
     const name = String(body.name || '').trim();

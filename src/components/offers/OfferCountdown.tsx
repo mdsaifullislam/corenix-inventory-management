@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { useNow } from './useNow';
 import { useRouter } from 'next/navigation';
 import { Timer } from 'lucide-react';
+import { useFeatures } from '@/components/FeatureProvider';
 
 interface OfferCountdownProps {
   startsAt: string | null;
@@ -24,7 +25,10 @@ function pad(value: number) {
  * while live it counts down to the end ("Ends in").
  */
 export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', campaignName, tone = 'offer' }: OfferCountdownProps) {
+  const features = useFeatures();
   const now = useNow();
+  // Offers toggle hides campaign clocks; the green special-price clock stays.
+  if (tone === 'offer' && !features.offers) return null;
 
   if (!startsAt && !endsAt) return null;
 
@@ -149,11 +153,12 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
  * reveal. Renders nothing.
  */
 export function OfferRevealRefresh({ startsAt }: { startsAt: string | null }) {
+  const features = useFeatures();
   const router = useRouter();
   const done = useRef(false);
 
   useEffect(() => {
-    if (!startsAt) return;
+    if (!features.offers || !startsAt) return;
     const start = new Date(startsAt).getTime();
     if (Number.isNaN(start) || start <= Date.now()) return;
     const timer = setInterval(() => {
@@ -164,7 +169,7 @@ export function OfferRevealRefresh({ startsAt }: { startsAt: string | null }) {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [startsAt, router]);
+  }, [startsAt, router, features.offers]);
 
   return null;
 }

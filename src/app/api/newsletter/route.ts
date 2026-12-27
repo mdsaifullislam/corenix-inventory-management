@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { ensureNewsletterTable } from '@/lib/newsletter';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('newsletter');
+  if (featureBlocked) return featureBlocked;
   try {
     const body = await req.json().catch(() => ({}));
     const email = String(body.email || '').trim().toLowerCase();

@@ -19,9 +19,12 @@ import { useCart } from '@/context/CartContext';
 import OptimizedImage from '@/components/OptimizedImage';
 import { DEFAULT_SHIPPING_FEES, shippingFeesFromSettings } from '@/lib/checkout';
 import { fetchSiteSettings } from '@/lib/site';
+import { formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { formatTaka } from '@/lib/pricing';
+import { useFeatures } from '@/components/FeatureProvider';
 
 export default function CartPage() {
+  const features = useFeatures();
   const { cartItems, removeFromCart, updateQuantity, clearCart, subtotal, cartCount, isLoaded, priceUpdates, clearPriceUpdates } = useCart();
   const hasUnavailable = cartItems.some((i) => i.unavailable);
   const [shippingMethod, setShippingMethod] = useState<'pickup' | 'dhaka' | 'outside'>('pickup');
@@ -39,6 +42,7 @@ export default function CartPage() {
     let cancelled = false;
     fetchSiteSettings().then((settings) => {
       if (cancelled) return;
+      setActiveFormat(formatConfigFromSettings(settings));
       setShippingFees(shippingFeesFromSettings(settings));
       setBranchNames({
         shop1: settings.branch_2_name || 'Shop 1',
@@ -370,12 +374,14 @@ export default function CartPage() {
               >
                 <span>Browse Products</span>
               </Link>
-              <Link
-                href="/pc-builder"
-                className="px-5 py-2.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors border border-slate-200 dark:border-slate-700"
-              >
-                <span>Custom PC Builder</span>
-              </Link>
+              {features.pc_builder && (
+                <Link
+                  href="/pc-builder"
+                  className="px-5 py-2.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-2 transition-colors border border-slate-200 dark:border-slate-700"
+                >
+                  <span>Custom PC Builder</span>
+                </Link>
+              )}
             </div>
           </div>
         )}

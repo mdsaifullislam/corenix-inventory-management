@@ -31,6 +31,8 @@ import {
   Check,
 } from 'lucide-react';
 import NotificationDropdown from '@/components/admin/NotificationDropdown';
+import { useFeatures } from '@/components/FeatureProvider';
+import { featureForPath } from '@/lib/feature-routes';
 import { useAdminTheme, type ColorScheme } from '@/lib/theme-store';
 import {
   DropdownMenu,
@@ -126,6 +128,8 @@ function useDismiss(open: boolean, close: () => void) {
 }
 
 export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: TopbarProps) {
+  const features = useFeatures();
+  const linkVisible = (href: string) => { const f = featureForPath(href); return !f || features[f]; };
   const router = useRouter();
   const scheme = useAdminTheme((s) => s.scheme);
   const setTheme = useAdminTheme((s) => s.set);
@@ -240,7 +244,7 @@ export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: Topba
               className="paces-card absolute start-0 top-full z-50 mt-2 grid w-[520px] grid-cols-3 gap-6 p-5"
               style={{ boxShadow: 'var(--pa-shadow-pop)' }}
             >
-              {MEGA_MENU.map((col) => (
+              {MEGA_MENU.map((col) => ({ ...col, links: col.links.filter(([, href]) => linkVisible(href)) })).filter((col) => col.links.length > 0).map((col) => (
                 <div key={col.heading}>
                   <p className="pb-2 text-[11px] font-semibold" style={{ color: 'var(--pa-text-muted)' }}>{col.heading}</p>
                   <ul className="space-y-1">
@@ -346,7 +350,7 @@ export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: Topba
               className="paces-card absolute end-0 top-full z-50 mt-2 grid w-[340px] grid-cols-2 gap-1 p-3"
               style={{ boxShadow: 'var(--pa-shadow-pop)' }}
             >
-              {APPS.map((app) => (
+              {APPS.filter((app) => linkVisible(app.href)).map((app) => (
                 <Link
                   key={app.href}
                   href={app.href}

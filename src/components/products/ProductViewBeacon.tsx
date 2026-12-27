@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { shouldCountView, VIEW_DEDUPE_MINUTES } from '@/lib/product-views-shared';
 import { saveRecentProduct, type RecentProduct } from '@/lib/recent-products';
+import { useFeatures } from '@/components/FeatureProvider';
 
 /**
  * Counts one product view per browser session per product per
@@ -18,9 +19,11 @@ export default function ProductViewBeacon({
   productId: number;
   recent?: Omit<RecentProduct, 'id'>;
 }) {
+  const features = useFeatures();
   useEffect(() => {
     if (!productId) return;
     if (recent?.slug) saveRecentProduct({ id: productId, ...recent });
+    if (!features.visitor_analytics) return; // recently-viewed still saved
     const key = `corenix_product_view_${productId}`;
     try {
       const last = Number(sessionStorage.getItem(key) || 0) || null;
@@ -35,7 +38,7 @@ export default function ProductViewBeacon({
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     }).catch(() => {});
-  }, [productId]);
+  }, [productId, features.visitor_analytics]);
 
   return null;
 }

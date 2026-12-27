@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
@@ -52,6 +53,8 @@ async function loadSections() {
 }
 
 export async function GET() {
+  const featureBlocked = await guardFeatureApi('offers');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
@@ -67,6 +70,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('offers');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
@@ -110,6 +115,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('offers');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
@@ -203,6 +210,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('offers');
+  if (featureBlocked) return featureBlocked;
   try {
     const authError = await staffAuthError();
     if (authError) return authError;

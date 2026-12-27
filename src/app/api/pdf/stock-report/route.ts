@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
+import { formatNumber, getActiveFormat, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
+import { getSiteSettings } from '@/lib/site-settings';
 import { renderStockReportPdf, pdfBufferResponse } from '@/lib/pdf/server';
 import type { StockPdfCategory, StockReportPdfData } from '@/components/pdf/StockReportDocument';
 import {
@@ -42,6 +44,7 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  setActiveFormat(formatConfigFromSettings(await getSiteSettings()));
   const body = await req.json().catch(() => ({}));
   const parsed = parseStockReportParams(body ?? {});
   const cacheKey = JSON.stringify({
@@ -52,6 +55,7 @@ export async function POST(req: NextRequest) {
     filter: parsed.filter,
     includeSerials: body?.includeSerials === true,
     includePrices: body?.includePrices !== false,
+    format: getActiveFormat(),
   });
 
   const cached = pdfCache.get(cacheKey);
@@ -117,9 +121,9 @@ async function buildStockReportPdf(body: any, printedBy: string): Promise<{ buff
 
     const { categoryName, branchLabel } = labels;
     const now = new Date();
-    // Photo datetime: '05-Oct-2026 12:13:40 PM', Asia/Dhaka.
-    const dhaka = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Dhaka',
+    // Photo datetime: '05-Oct-2026 12:13:40 PM' in the configured locale/time zone.
+    const dhaka = new Intl.DateTimeFormat(getActiveFormat().dateLocale, {
+      timeZone: getActiveFormat().timeZone,
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -202,7 +206,7 @@ async function buildStockReportPdf(body: any, printedBy: string): Promise<{ buff
     }
     if (report.truncated) {
       notes.push(
-        `Report capped at ${STOCK_REPORT_MAX_ROWS.toLocaleString('en-IN')} products — narrow the category/branch filter to see the rest. Totals cover printed rows only.`
+        `Report capped at ${formatNumber(STOCK_REPORT_MAX_ROWS)} products — narrow the category/branch filter to see the rest. Totals cover printed rows only.`
       );
     }
 

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Star } from 'lucide-react';
 import { adminAlert } from '@/lib/admin-events';
+import { useFeatures } from '@/components/FeatureProvider';
 
 interface Review {
   id: number;
@@ -35,6 +36,7 @@ export default function ProductReviews({
   initialReviews: Review[];
   summary: { count: number; average: number };
 }) {
+  const features = useFeatures();
   const [form, setForm] = useState({ author_name: '', author_email: '', rating: 5, title: '', body: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -60,6 +62,7 @@ export default function ProductReviews({
     }
   };
 
+  if (!features.reviews) return null;
   return (
     <section className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
       <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Customer Reviews</h2>

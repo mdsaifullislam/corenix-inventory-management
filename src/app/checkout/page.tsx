@@ -22,6 +22,7 @@ import { useCart, getCartSessionKey } from '@/context/CartContext';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { DEFAULT_SHIPPING_FEES, shippingFeesFromSettings, type DeliveryType } from '@/lib/checkout';
 import { fetchSiteSettings } from '@/lib/site';
+import { formatMoney, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
 
@@ -89,6 +90,7 @@ export default function CheckoutPage() {
     let cancelled = false;
     fetchSiteSettings().then((settings) => {
       if (cancelled) return;
+      setActiveFormat(formatConfigFromSettings(settings));
       setShippingFees(shippingFeesFromSettings(settings));
       setBranchInfo({
         shop1: {
@@ -194,7 +196,7 @@ export default function CheckoutPage() {
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-800 text-sm">
                 <span className="font-bold text-slate-900 dark:text-white">Total Amount:</span>
-                <span className="font-black text-green-700 dark:text-green-400">৳{orderConfirmed.totalAmount.toLocaleString()}</span>
+                <span className="font-black text-green-700 dark:text-green-400">{formatMoney(orderConfirmed.totalAmount)}</span>
               </div>
             </div>
 
@@ -355,7 +357,7 @@ export default function CheckoutPage() {
                         />
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Home delivery inside Dhaka.</p>
-                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${shippingFees.inside_dhaka} Fee`}</span>
+                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`${formatMoney(shippingFees.inside_dhaka)} Fee`}</span>
                     </label>
 
                     <label className={`p-4 rounded-md border cursor-pointer flex flex-col justify-between transition-colors ${
@@ -372,7 +374,7 @@ export default function CheckoutPage() {
                         />
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Courier delivery outside Dhaka.</p>
-                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`৳${shippingFees.outside_dhaka} Fee`}</span>
+                      <span className="text-green-700 dark:text-green-400 font-bold mt-2">{`${formatMoney(shippingFees.outside_dhaka)} Fee`}</span>
                     </label>
                   </div>
 
@@ -489,7 +491,7 @@ export default function CheckoutPage() {
                       <div key={item.id} className="flex items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
                         <span>{item.name} (x{item.quantity})</span>
                         <span className="font-bold text-slate-900 dark:text-white shrink-0">
-                          ৳{(item.price * item.quantity).toLocaleString()}
+                          {formatMoney((item.price * item.quantity))}
                         </span>
                       </div>
                     ))}
@@ -497,17 +499,17 @@ export default function CheckoutPage() {
                     <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
                       <div className="flex justify-between text-slate-500 dark:text-slate-400">
                         <span>Subtotal:</span>
-                        <span className="text-slate-900 dark:text-white font-medium">৳{subtotal.toLocaleString()}</span>
+                        <span className="text-slate-900 dark:text-white font-medium">{formatMoney(subtotal)}</span>
                       </div>
                       <div className="flex justify-between text-slate-500 dark:text-slate-400">
                         <span>Delivery / Pickup:</span>
                         <span className={shippingFee === 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-900 dark:text-white font-medium'}>
-                          {shippingFee === 0 ? 'FREE' : `৳${shippingFee}`}
+                          {shippingFee === 0 ? 'FREE' : formatMoney(shippingFee)}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm pt-2 border-t border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-white">
                         <span>Payable Total:</span>
-                        <span className="text-xl font-black text-green-700 dark:text-green-400">৳{total.toLocaleString()}</span>
+                        <span className="text-xl font-black text-green-700 dark:text-green-400">{formatMoney(total)}</span>
                       </div>
                     </div>
                   </div>

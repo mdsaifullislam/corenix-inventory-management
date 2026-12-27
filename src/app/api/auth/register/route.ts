@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { query, queryOne } from '@/lib/db';
 import { signToken } from '@/lib/auth';
+import { validateNewPassword } from '@/lib/password';
 import { checkRateLimit, clientIp, recordFailure } from '@/lib/rate-limit';
 
 // Basic abuse guard: at most 10 accounts created per IP per hour.
@@ -55,9 +56,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!password || password.length < 6) {
+    const passwordError = validateNewPassword(password);
+    if (passwordError) {
       return NextResponse.json(
-        { success: false, error: 'Password must be at least 6 characters long.' },
+        { success: false, error: passwordError },
         { status: 400 }
       );
     }

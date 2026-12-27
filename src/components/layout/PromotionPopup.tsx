@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import OptimizedImage from '@/components/OptimizedImage';
 import { X } from 'lucide-react';
+import { useFeatures } from '@/components/FeatureProvider';
 
 interface PromotionPopupProps {
   bannerId?: number;
@@ -13,10 +14,11 @@ interface PromotionPopupProps {
 }
 
 export default function PromotionPopup({ bannerId, imageUrl, href = '#', alt = 'Promotional offer' }: PromotionPopupProps) {
+  const features = useFeatures();
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    if (!imageUrl || !bannerId || sessionStorage.getItem(`corenix-promotion-dismissed-${bannerId}`) === 'true') return;
+    if (!features.popup || !imageUrl || !bannerId || sessionStorage.getItem(`corenix-promotion-dismissed-${bannerId}`) === 'true') return;
 
     setIsOpen(true);
     document.body.style.overflow = 'hidden';
@@ -45,7 +47,7 @@ export default function PromotionPopup({ bannerId, imageUrl, href = '#', alt = '
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  if (!isOpen || !imageUrl) return null;
+  if (!features.popup || !isOpen || !imageUrl) return null;
 
   const image = (
     // No priority: the popup mounts after the hero, and a preload here would

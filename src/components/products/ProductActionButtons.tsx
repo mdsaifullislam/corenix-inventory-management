@@ -23,6 +23,7 @@ import { effectivePrice } from '@/lib/pricing';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
 import { getWishlistIds, onWishlistChanged, toggleWishlist } from '@/lib/wishlist-store';
+import { useFeatures } from '@/components/FeatureProvider';
 
 // The buy/action block of the product page. It renders in the right-hand
 // info column, directly under the Key Features box.
@@ -40,6 +41,7 @@ export default function ProductActionButtons({
   blurPrice?: boolean;
   revealAt?: string | null;
 }) {
+  const features = useFeatures();
   const priceBlurred = usePriceBlur(blurPrice, revealAt);
   const { addToCart } = useCart();
   const variant = useProductVariant();
@@ -163,18 +165,20 @@ export default function ProductActionButtons({
     <div className="flex flex-col gap-3 lg:gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
       {/* Row 1: Wishlist + Add to Cart + Buy Now */}
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleWishlistToggle}
-          className={`flex items-center gap-2 px-4 lg:px-3 xl:px-4 [@media(min-width:1024px)_and_(max-height:920px)]:px-3 h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg border font-semibold text-sm transition-all flex-shrink-0 ${
-            isWishlisted
-              ? 'border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-400'
-              : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-          }`}
-        >
-          <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current text-rose-500' : ''}`} />
-          <span>Add to Wishlist</span>
-        </button>
+        {features.wishlist && (
+          <button
+            type="button"
+            onClick={handleWishlistToggle}
+            className={`flex items-center gap-2 px-4 lg:px-3 xl:px-4 [@media(min-width:1024px)_and_(max-height:920px)]:px-3 h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg border font-semibold text-sm transition-all flex-shrink-0 ${
+              isWishlisted
+                ? 'border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-400'
+                : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current text-rose-500' : ''}`} />
+            <span>Add to Wishlist</span>
+          </button>
+        )}
 
         {isCallForPrice ? (
           <a
@@ -243,32 +247,34 @@ export default function ProductActionButtons({
       </div>
 
       {/* Compare: full-width bordered button so it is easy to see */}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleCompareToggle}
-          aria-pressed={isCompared}
-          className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition-colors ${
-            isCompared
-              ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
-              : 'border-slate-300 bg-white text-slate-700 hover:border-[#047857] hover:text-[#047857] dark:border-slate-600 dark:bg-navy-900 dark:text-slate-200'
-          }`}
-        >
-          <ArrowLeftRight className="w-4 h-4" />
-          <span>{isCompared ? 'In Compare — tap to remove' : 'Add to Compare'}</span>
-        </button>
-        {compareCount >= 2 && (
-          <Link
-            href="/compare"
-            className="flex h-10 shrink-0 items-center justify-center rounded-lg bg-[#047857] px-4 text-sm font-bold text-white hover:bg-[#065f46]"
+      {features.compare && (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={handleCompareToggle}
+            aria-pressed={isCompared}
+            className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition-colors ${
+              isCompared
+                ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
+                : 'border-slate-300 bg-white text-slate-700 hover:border-[#047857] hover:text-[#047857] dark:border-slate-600 dark:bg-navy-900 dark:text-slate-200'
+            }`}
           >
-            Compare ({compareCount})
-          </Link>
-        )}
-      </div>
+            <ArrowLeftRight className="w-4 h-4" />
+            <span>{isCompared ? 'In Compare — tap to remove' : 'Add to Compare'}</span>
+          </button>
+          {compareCount >= 2 && (
+            <Link
+              href="/compare"
+              className="flex h-10 shrink-0 items-center justify-center rounded-lg bg-[#047857] px-4 text-sm font-bold text-white hover:bg-[#065f46]"
+            >
+              Compare ({compareCount})
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* PC Builder link */}
-      {!!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (
+      {features.pc_builder && !!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (
         <Link
           href={`/pc-builder?select=${product.pc_builder_component}&pid=${product.id}`}
           className="w-full py-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:py-2 px-4 rounded-lg border border-[#047857]/30 dark:border-[#34D399]/30 bg-[#047857]/5 dark:bg-[#34D399]/5 text-[#047857] dark:text-[#34D399] font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#047857]/10 transition-colors"

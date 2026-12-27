@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isFeatureEnabled } from '@/lib/feature-guard';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { revalidateStorefront } from '@/lib/revalidate-storefront';
@@ -188,7 +189,7 @@ export async function POST(req: NextRequest) {
     if (!poNumber) poNumber = `PO-${new Date().getFullYear()}-${Date.now() % 100000}`;
 
     await ensureApprovalSchema();
-    const pendingApproval = needsApproval(user);
+    const pendingApproval = needsApproval(user) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
     const newId = await withTransaction(async (conn) => {
       const [result]: any = pendingApproval
         ? await conn.query(
@@ -299,7 +300,7 @@ export async function PATCH(req: NextRequest) {
     await ensureApprovalSchema();
     // Non-admin receiving stock needs approval first: save the receive
     // request on the PO, add nothing to inventory until approved.
-    if (needsApproval(user) && (status === 'partial' || status === 'received')) {
+    if (needsApproval(user) && (await isFeatureEnabled('approvals')) && (status === 'partial' || status === 'received')) {
       const po = await queryOne<any>(`SELECT * FROM purchase_orders WHERE id = ?`, [id]);
       if (!po) return NextResponse.json({ success: false, error: 'Purchase order not found.' }, { status: 404 });
       if (po.approval_status === 'pending') {
@@ -340,7 +341,7 @@ export async function PATCH(req: NextRequest) {
         approvalStatus: 'pending', unitsReceived: 0,
       });
     }
-    if (needsApproval(user) && status !== 'cancelled') {
+    if (needsApproval(user) && (await isFeatureEnabled('approvals')) && status !== 'cancelled') {
       return NextResponse.json(
         { success: false, error: 'Only Admin can change a purchase order status directly. Receiving sends an approval request.' },
         { status: 403 }

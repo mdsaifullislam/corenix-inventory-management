@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { SITE_URL } from '@/lib/site';
+import { getFeatures } from '@/lib/feature-guard';
 
 // Regenerate at most hourly instead of 5 DB queries per crawler hit.
 export const revalidate = 3600;
@@ -32,14 +33,15 @@ function absoluteImageUrl(baseUrl: string, imageUrl: string): string {
 
 export async function GET() {
   const baseUrl = SITE_URL;
+  const features = await getFeatures();
 
   const urls: string[] = [
     `<url><loc>${baseUrl}</loc><priority>1.0</priority><changefreq>daily</changefreq></url>`,
     `<url><loc>${baseUrl}/products</loc><priority>0.9</priority><changefreq>daily</changefreq></url>`,
-    `<url><loc>${baseUrl}/pc-builder</loc><priority>0.9</priority><changefreq>weekly</changefreq></url>`,
+    ...(features.pc_builder ? [`<url><loc>${baseUrl}/pc-builder</loc><priority>0.9</priority><changefreq>weekly</changefreq></url>`,] : []),
     `<url><loc>${baseUrl}/ups-calculator</loc><priority>0.9</priority><changefreq>weekly</changefreq></url>`,
-    `<url><loc>${baseUrl}/emi-calculator</loc><priority>0.9</priority><changefreq>weekly</changefreq></url>`,
-    `<url><loc>${baseUrl}/rma</loc><priority>0.8</priority><changefreq>weekly</changefreq></url>`,
+    ...(features.emi ? [`<url><loc>${baseUrl}/emi-calculator</loc><priority>0.9</priority><changefreq>weekly</changefreq></url>`,] : []),
+    ...(features.rma ? [`<url><loc>${baseUrl}/rma</loc><priority>0.8</priority><changefreq>weekly</changefreq></url>`,] : []),
     `<url><loc>${baseUrl}/stores</loc><priority>0.7</priority><changefreq>monthly</changefreq></url>`,
   ];
 

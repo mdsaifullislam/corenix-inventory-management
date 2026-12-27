@@ -1,6 +1,7 @@
 'use client';
 
 import { useNow } from './useNow';
+import { useFeatures } from '@/components/FeatureProvider';
 
 /**
  * Price teaser blur for upcoming offer campaigns: prices stay blurred
@@ -13,8 +14,10 @@ export function usePriceBlur(
   blurPrice?: boolean,
   revealAt?: string | null
 ): boolean {
+  const features = useFeatures();
   const now = useNow(Boolean(blurPrice && revealAt));
 
+  if (!features.offers) return false; // offers toggle off: no campaign teaser
   if (!blurPrice) return false;
   if (!revealAt) return true;
   const start = new Date(revealAt).getTime();

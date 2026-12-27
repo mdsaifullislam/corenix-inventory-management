@@ -5,6 +5,7 @@ import Footer from '@/components/layout/Footer';
 import { MapPin, Phone, Mail } from 'lucide-react';
 import type { Metadata } from 'next';
 import { query } from '@/lib/db';
+import { getFeatures } from '@/lib/feature-guard';
 
 // DB-backed page: prerender + ISR so branch edits in Admin > Branches
 // refresh within 5 minutes instead of staying at their build-time values.
@@ -32,6 +33,7 @@ function typeLabel(type?: string | null): string {
 }
 
 export default async function StoresPage() {
+  const features = await getFeatures();
   // Locations come from the branches table (Admin > Branches) — never
   // hard-coded names, addresses or phone numbers.
   let branches: Branch[] = [];
@@ -57,9 +59,9 @@ export default async function StoresPage() {
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
           Pick up an online order from one of our shops, or open a warranty
           claim online. For opening hours or anything else, please{' '}
-          <Link href="/complaint" className="font-semibold text-green-700 dark:text-green-400 hover:underline">
-            contact us
-          </Link>{' '}
+          {features.complaint ? (
+            <Link href="/complaint" className="font-semibold text-green-700 dark:text-green-400 hover:underline">contact us</Link>
+          ) : 'contact us'}{' '}
           and we will confirm.
         </p>
 
@@ -114,20 +116,22 @@ export default async function StoresPage() {
         ) : (
           <p className="mt-8 text-sm text-slate-600 dark:text-slate-300">
             No shop locations are listed yet. Please{' '}
-            <Link href="/complaint" className="font-semibold text-green-700 dark:text-green-400 hover:underline">
-              contact us
-            </Link>{' '}
+            {features.complaint ? (
+              <Link href="/complaint" className="font-semibold text-green-700 dark:text-green-400 hover:underline">contact us</Link>
+            ) : 'contact us'}{' '}
             and we will help.
           </p>
         )}
 
-        <p className="mt-8 text-sm text-slate-600 dark:text-slate-300">
-          Need warranty service?{' '}
-          <Link href="/rma" className="font-semibold text-green-700 dark:text-green-400 hover:underline">
-            Track or open an RMA claim
-          </Link>
-          .
-        </p>
+        {features.rma && (
+          <p className="mt-8 text-sm text-slate-600 dark:text-slate-300">
+            Need warranty service?{' '}
+            <Link href="/rma" className="font-semibold text-green-700 dark:text-green-400 hover:underline">
+              Track or open an RMA claim
+            </Link>
+            .
+          </p>
+        )}
       </main>
 
       <Footer />

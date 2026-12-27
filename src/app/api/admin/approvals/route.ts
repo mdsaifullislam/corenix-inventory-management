@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { requireStaff } from '@/lib/auth';
@@ -63,6 +64,8 @@ async function approverOrError(section?: ApprovalSection) {
 }
 
 export async function GET(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('approvals');
+  if (featureBlocked) return featureBlocked;
   try {
     const sectionParam = req.nextUrl.searchParams.get('section');
     const section = SECTIONS.includes(sectionParam as ApprovalSection)
@@ -734,6 +737,8 @@ async function decideNewKind(
 }
 
 export async function PATCH(req: NextRequest) {
+  const featureBlocked = await guardFeatureApi('approvals');
+  if (featureBlocked) return featureBlocked;
   try {
     const body = await req.json().catch(() => null);
     if (!body) return NextResponse.json({ success: false, error: 'Invalid request body.' }, { status: 400 });

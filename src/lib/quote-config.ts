@@ -82,11 +82,12 @@ export function quoteTotals(items: QuoteItem[], discount = 0, delivery = 0) {
 
 // Single implementation lives in lib/pricing; re-exported for quote/PDF callers.
 export { formatTaka } from './pricing';
+import { currencyName } from './format';
 
-/** South Asian (lakh/crore) amount in words, e.g. "Five Thousand Five Hundred Taka Only". */
+/** South Asian (lakh/crore) amount in words with the configured currency name, e.g. "Five Thousand Five Hundred Taka Only" by default. */
 export function amountInWords(num: number): string {
   const n = Math.floor(Math.abs(num));
-  if (n === 0) return 'Zero Taka Only';
+  if (n === 0) return `Zero ${currencyName()} Only`;
   const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
     'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
   const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
@@ -102,5 +103,5 @@ export function amountInWords(num: number): string {
   if (lakh) words += two(lakh) + ' Lakh ';
   if (thousand) words += two(thousand) + ' Thousand ';
   if (rest) words += three(rest) + ' ';
-  return words.trim() + ' Taka Only';
+  return `${words.trim()} ${currencyName()} Only`;
 }

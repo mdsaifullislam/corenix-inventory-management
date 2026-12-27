@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guardFeatureApi } from '@/lib/feature-guard';
 import { query } from '@/lib/db';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { ensureOfferTables } from '@/lib/offer-sections';
@@ -15,6 +16,8 @@ export const dynamic = 'force-dynamic';
  * IDs that no longer exist or are unpublished simply drop out.
  */
 export async function GET(request: NextRequest) {
+  const featureBlocked = await guardFeatureApi('wishlist');
+  if (featureBlocked) return featureBlocked;
   const ids = [...new Set(
     (request.nextUrl.searchParams.get('ids') || '')
       .split(',')

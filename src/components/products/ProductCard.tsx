@@ -14,6 +14,7 @@ import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { effectivePrice } from '@/lib/pricing';
 import { useCart } from '@/context/CartContext';
 import { getWishlistIds, onWishlistChanged, toggleWishlist } from '@/lib/wishlist-store';
+import { useFeatures } from '@/components/FeatureProvider';
 
 interface ProductCardProps {
   product: Product;
@@ -31,6 +32,7 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   const autoBlur = revealAt ? new Date(revealAt).getTime() > Date.now() : false;
   const priceBlurred = usePriceBlur(blurPrice || autoBlur, revealAt);
   const router = useRouter();
+  const features = useFeatures();
   const { addToCart } = useCart();
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [added, setAdded] = useState(false);
@@ -134,21 +136,23 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
       )}
 
       {/* Top action buttons (hidden by default, revealed on hover) */}
-      <div className="absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
-        <button
-          type="button"
-          onClick={handleWishlistToggle}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white transition-colors focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800 ${
-            isWishlisted
-              ? 'border-rose-200 bg-rose-50 text-rose-500 dark:border-rose-900/50 dark:bg-rose-950/40'
-              : 'text-slate-500 hover:border-slate-400 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-          }`}
-          title={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-          aria-label="Wishlist"
-        >
-          <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current text-rose-500' : ''}`} />
-        </button>
-      </div>
+      {features.wishlist && (
+        <div className="absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
+          <button
+            type="button"
+            onClick={handleWishlistToggle}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white transition-colors focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800 ${
+              isWishlisted
+                ? 'border-rose-200 bg-rose-50 text-rose-500 dark:border-rose-900/50 dark:bg-rose-950/40'
+                : 'text-slate-500 hover:border-slate-400 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+            }`}
+            title={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+            aria-label="Wishlist"
+          >
+            <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current text-rose-500' : ''}`} />
+          </button>
+        </div>
+      )}
 
       {/* Product Image Area - Uniform fixed height for all cards */}
       <div className="relative flex h-52 sm:h-60 lg:h-52 xl:h-56 2xl:h-60 w-full shrink-0 items-center justify-center overflow-hidden bg-[#f8fafc] p-4 sm:p-5 lg:p-4 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80">
