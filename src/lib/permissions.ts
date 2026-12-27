@@ -31,7 +31,7 @@ export function isSuperAdmin(user: User | null | undefined): boolean {
 
 /** Admin menu hrefs that govern each API route group. */
 export const MENU_ACCESS_GROUPS = {
-  purchases: ['/admin/purchases', '/admin/purchases/other-house'],
+  purchases: ['/admin/purchases', '/admin/purchases/other-house', '/admin/reports/party-ledger'],
   suppliers: ['/admin/suppliers', '/admin/purchases', '/admin/purchases/other-house'],
   products: ['/admin/products', '/admin/products/create'],
   orders: ['/admin/orders'],
@@ -39,7 +39,7 @@ export const MENU_ACCESS_GROUPS = {
   users: ['/admin/users'],
   media: ['/admin/media'],
   settings: ['/admin/settings'],
-  finance: ['/admin/expenses', '/admin/reports'],
+  finance: ['/admin/expenses', '/admin/reports', '/admin/reports/staff', '/admin/reports/branch', '/admin/reports/product', '/admin/reports/other-house'],
   inventory: ['/admin/inventory', '/admin/inventory/transfer', '/admin/branches'],
   approvals: ['/admin/approvals/purchase', '/admin/approvals/transfer', '/admin/approvals/sales', '/admin/approvals/users', '/admin/approvals'],
   purchaseApprovals: ['/admin/approvals/purchase', '/admin/approvals'],

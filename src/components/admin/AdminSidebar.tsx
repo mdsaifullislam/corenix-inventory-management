@@ -35,6 +35,9 @@ import {
   MessageSquareWarning, Star, Settings, Images, Bell,
   BadgePercent,
   Pencil,
+  Eye,
+  ClipboardList,
+  History,
 } from 'lucide-react';
 import { useAdminSidebar } from './AdminSidebarContext';
 
@@ -67,8 +70,6 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Stock Transfer', href: '/admin/inventory/transfer', icon: ArrowRightLeft, indent: true },
   { label: 'Branches & Locations', href: '/admin/branches', icon: Building2 },
   { label: 'Customer Orders', href: '/admin/orders', icon: ShoppingCart },
-  { label: 'Abandoned Carts', href: '/admin/abandoned-carts', icon: ShoppingBasket, indent: true },
-  { label: 'Visitors', href: '/admin/visitors', icon: Users, indent: true },
   { label: 'Customer Complaints', href: '/admin/complaints', icon: MessageSquareWarning },
   { label: 'Point of Sale (POS)', href: '/admin/pos', icon: Receipt },
   { label: 'Purchases & Procurement', href: '/admin/purchases', icon: Truck, purchaseAccess: true },
@@ -76,7 +77,18 @@ const rawMenuItems: MenuItemDef[] = [
   { label: 'Suppliers Management', href: '/admin/suppliers', icon: Building2, purchaseManageOnly: true },
   { label: 'RMA & Service Center', href: '/admin/rma', icon: Wrench },
   { label: 'Expenses & Finance', href: '/admin/expenses', icon: DollarSign, financeAccess: true },
-  { label: 'Reports & Profit Analysis', href: '/admin/reports', icon: BarChart3, financeAccess: true },
+  { label: 'Reports', href: '/admin/reports', icon: BarChart3, financeAccess: true },
+  { label: 'Sales & Profit Report', href: '/admin/reports', icon: BarChart3, indent: true, financeAccess: true },
+  { label: 'Staff Sales Report', href: '/admin/reports/staff', icon: Users, indent: true, financeAccess: true },
+  { label: 'Branch Performance Report', href: '/admin/reports/branch', icon: Building2, indent: true, financeAccess: true },
+  { label: 'Product Profit Report', href: '/admin/reports/product', icon: Package, indent: true, financeAccess: true },
+  { label: 'Other House Sales Report', href: '/admin/reports/other-house', icon: Store, indent: true, financeAccess: true },
+  { label: 'Stock Report', href: '/admin/stock-report', icon: ClipboardList, indent: true },
+  { label: 'Party Ledger Report', href: '/admin/reports/party-ledger', icon: Receipt, indent: true, purchaseAccess: true },
+  { label: 'Product History Report', href: '/admin/product-history', icon: History, indent: true },
+  { label: 'Visitors Report', href: '/admin/visitors', icon: Users, indent: true },
+  { label: 'Product Views Report', href: '/admin/product-views', icon: Eye, indent: true },
+  { label: 'Abandoned Carts Report', href: '/admin/abandoned-carts', icon: ShoppingBasket, indent: true },
   { label: 'SEO & Landing Pages', href: '/admin/seo', icon: Search },
   { label: 'Search Insights', href: '/admin/search-insights', icon: Search, indent: true },
   { label: 'Newsletter', href: '/admin/newsletter', icon: Mail, indent: true },
@@ -265,7 +277,7 @@ export default function AdminSidebar() {
               const isActive = pathname === item.href;
               return (
                 <Link
-                  key={item.href}
+                  key={`${item.label}-${item.href}`}
                   href={item.href}
                   onClick={handleLinkClick}
                   aria-current={isActive ? 'page' : undefined}

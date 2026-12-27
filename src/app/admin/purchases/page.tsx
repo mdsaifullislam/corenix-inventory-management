@@ -139,10 +139,10 @@ function StatusPill({ inv }: { inv: Invoice }) {
   );
 }
 
-export default function PurchasesPage() {
+export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = false }: { initialTab?: 'purchases' | 'sales' | 'houses' | 'ledger' | 'pos'; ledgerOnly?: boolean }) {
   const siteName = useSiteName();
   const [user, setUser] = useState<any>(null);
-  const [tab, setTab] = useState<'purchases' | 'sales' | 'houses' | 'ledger' | 'pos'>('purchases');
+  const [tab, setTab] = useState<'purchases' | 'sales' | 'houses' | 'ledger' | 'pos'>(initialTab);
   const [loading, setLoading] = useState(true);
   const [houses, setHouses] = useState<House[]>([]);
   const [purchaseInvoices, setPurchaseInvoices] = useState<Invoice[]>([]);
@@ -355,7 +355,7 @@ export default function PurchasesPage() {
   return (
     <div id="pp-page-root" className={`${tab === 'ledger' ? 'p-0 space-y-2' : 'p-4 md:p-5 space-y-3'} text-slate-900 dark:text-slate-100`}>
       {/* Summary */}
-      <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
+      {!ledgerOnly && <div className="flex flex-nowrap items-baseline gap-x-4 overflow-x-auto whitespace-nowrap text-[13px]">
         <span>We owe <strong className="text-red-600 dark:text-red-400">{tk(totalPayable)}</strong> <span className="text-slate-400">({openCount(purchaseInvoices)} open)</span></span>
         <span>Owes us <strong className="text-emerald-600">{tk(totalReceivable)}</strong> <span className="text-slate-400">({openCount(saleInvoices)} open)</span></span>
         <span>Net position: {Math.abs(netPosition) < 0.005
@@ -368,10 +368,10 @@ export default function PurchasesPage() {
         {advanceCollected > 0.005 && <span>Advance collected <strong className="text-sky-600">{tk(advanceCollected)}</strong></span>}
         <span className="text-slate-500 dark:text-slate-400">{houses.length} partner houses · {stock.length} products in partner stock</span>
         <span className="text-slate-500 dark:text-slate-400">{purchaseInvoices.length + saleInvoices.length} invoices ({purchaseInvoices.length} purchases · {saleInvoices.length} sales)</span>
-      </div>
+      </div>}
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-slate-200 dark:border-slate-800">
+      {!ledgerOnly && <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-slate-200 dark:border-slate-800">
         {([
           ['purchases', `Purchases (${purchaseInvoices.length})`],
           ['sales', `Sales to Houses (${saleInvoices.length})`],
@@ -401,7 +401,7 @@ export default function PurchasesPage() {
         {tab === 'houses' && canManage && (
           <button onClick={() => setHouseForm(true)} className="px-3 py-1.5 mb-1.5 rounded-md bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"><Plus size={16} /> Add House</button>
         )}
-      </div>
+      </div>}
 
       {/* Invoice tables */}
       {(tab === 'purchases' || tab === 'sales') && (

@@ -147,7 +147,9 @@ interface BranchOption {
   type: string;
 }
 
-export default function ReportsView() {
+export type ReportTab = 'items' | 'branches' | 'staff' | 'products' | 'other_house';
+
+export default function ReportsView({ initialTab = 'items' }: { initialTab?: ReportTab }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -160,7 +162,7 @@ export default function ReportsView() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'items' | 'branches' | 'staff' | 'products' | 'other_house'>('items');
+  const [activeTab, setActiveTab] = useState<ReportTab>(initialTab);
 
   // Selected Item Modal
   const [selectedItem, setSelectedItem] = useState<ReportItem | null>(null);
