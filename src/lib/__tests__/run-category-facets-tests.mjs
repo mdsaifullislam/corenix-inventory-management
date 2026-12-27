@@ -117,4 +117,25 @@ check('rpm commas and refresh-rate text parse numerically', () => {
   assert.deepEqual(refresh.options.map((o) => o.label), ['100Hz', '144Hz']);
 });
 
+check('punctuation variants slugifying to one key merge into one option (usb-3-0)', () => {
+  const groups = buildCategoryFacets([
+    row('interface', 'Interface', 'USB 3.0', 6),
+    row('interface', 'Interface', 'USB-3.0', 4),
+    row('interface', 'Interface', 'USB 3 0', 2),
+    row('interface', 'Interface', 'USB 2.0', 5),
+    row('interface', 'Interface', 'Type-C', 3),
+    row('interface', 'Interface', 'Type C', 3),
+  ], 23);
+  assert.equal(groups.length, 1);
+  const keys = groups[0].options.map((o) => o.key);
+  assert.equal(new Set(keys).size, keys.length, 'option keys must be unique');
+  const usb3 = groups[0].options.find((o) => o.key === 'usb-3-0');
+  assert.equal(usb3.count, 12);
+  assert.equal(usb3.label, 'USB 3.0');
+  assert.deepEqual(usb3.rawValues.sort(), ['USB 3 0', 'USB 3.0', 'USB-3.0']);
+  const typeC = groups[0].options.find((o) => o.key === 'type-c');
+  assert.equal(typeC.count, 6);
+  assert.deepEqual(typeC.rawValues.sort(), ['Type C', 'Type-C']);
+});
+
 console.log(`\n${passed} passed`);

@@ -174,13 +174,17 @@ export function buildCategoryFacets(rows: FacetRow[], totalProducts: number): Fa
     const coverage = covered / total;
     if (covered < 4 || coverage < 0.15) continue;
 
-    // Merge case/spacing variants of the same value.
+    // Merge case/spacing/punctuation variants of the same value. The
+    // merge key is the option key itself (the URL value and React key),
+    // so "USB 3.0", "USB-3.0" and "USB 3 0" — which all slugify to
+    // "usb-3-0" — become ONE option with summed count and every raw
+    // value kept for the SQL filter, never two options sharing a key.
     const merged = new Map<string, { label: string; labelCount: number; count: number; rawValues: string[] }>();
     for (const r of bucket.rows) {
-      const key = normalizeKey(r.value);
+      const key = optionKey(normalizeKey(r.value));
       const entry = merged.get(key) || { label: r.value, labelCount: 0, count: 0, rawValues: [] };
       entry.count += r.n;
-      entry.rawValues.push(r.value);
+      if (!entry.rawValues.includes(r.value)) entry.rawValues.push(r.value);
       if (r.n > entry.labelCount) {
         entry.label = r.value;
         entry.labelCount = r.n;
@@ -253,6 +257,23 @@ export function buildCategoryFacets(rows: FacetRow[], totalProducts: number): Fa
         .slice(0, MAX_OPTIONS)
         .map(([key, e]) => ({ key: optionKey(key), label: e.label, count: e.count, rawValues: e.rawValues }));
     }
+    // Final guarantee: no two options in a group ever share a key
+    // (React key + URL value). Merge any collision by summing counts
+    // and unioning raw values, keeping the bigger option's label.
+    const deduped = new Map<string, FacetOption>();
+    for (const o of options) {
+      const existing = deduped.get(o.key);
+      if (!existing) {
+        deduped.set(o.key, { ...o, rawValues: [...new Set(o.rawValues)] });
+      } else {
+        if (o.count > existing.count) existing.label = o.label;
+        existing.count += o.count;
+        for (const raw of o.rawValues) {
+          if (!existing.rawValues.includes(raw)) existing.rawValues.push(raw);
+        }
+      }
+    }
+    options = [...deduped.values()];
     if (options.length < 2) continue;
 
     // Rank: DB order first (script/admin set), then coverage. Attributes
@@ -278,11 +299,13 @@ export function buildCategoryFacets(rows: FacetRow[], totalProducts: number): Fa
   // same label — keep the first by DB order.
   const seenSignatures = new Set<string>();
   const seenLabels = new Set<string>();
+  const seenGroupKeys = new Set<string>();
   const groups: FacetGroup[] = [];
   for (const c of candidates) {
     const signature = c.group.options.map((o) => `${o.key}:${o.count}`).sort().join('|');
     const label = c.group.label.toLowerCase();
-    if (seenSignatures.has(signature) || seenLabels.has(label)) continue;
+    if (seenGroupKeys.has(c.group.key) || seenSignatures.has(signature) || seenLabels.has(label)) continue;
+    seenGroupKeys.add(c.group.key);
     seenSignatures.add(signature);
     seenLabels.add(label);
     groups.push(c.group);

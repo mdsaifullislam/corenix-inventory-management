@@ -50,8 +50,8 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
   const searchQuery = (sParams.q || '').trim();
   const minParam = Number(sParams.min) > 0 ? Number(sParams.min) : null;
   const maxParam = Number(sParams.max) > 0 ? Number(sParams.max) : null;
-  const availabilitySel = (sParams.availability || '').split(',').map((x) => x.trim())
-    .filter((x) => ['in-stock', 'out-of-stock', 'pre-order', 'upcoming'].includes(x));
+  const availabilitySel = [...new Set((sParams.availability || '').split(',').map((x) => x.trim())
+    .filter((x) => ['in-stock', 'out-of-stock', 'pre-order', 'upcoming'].includes(x)))];
   const PAGE_SIZE = 18;
   const pageParam = Math.max(1, Number(sParams.page) || 1);
 

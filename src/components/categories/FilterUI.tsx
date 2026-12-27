@@ -145,10 +145,13 @@ export type FilterChip = { label: string; href: string };
 
 /** Active filter chips shown above the product grid. */
 export function FilterChips({ chips, clearHref }: { chips: FilterChip[]; clearHref: string }) {
-  if (chips.length === 0) return null;
+  // Duplicate selections in the URL (brand=msi,msi) must never render
+  // two chips with the same React key.
+  const uniqueChips = [...new Map(chips.map((chip) => [`${chip.label}-${chip.href}`, chip])).values()];
+  if (uniqueChips.length === 0) return null;
   return (
     <div className="flex items-center flex-wrap gap-1.5">
-      {chips.map((chip) => (
+      {uniqueChips.map((chip) => (
         <Link
           key={`${chip.label}-${chip.href}`}
           href={chip.href}
@@ -182,7 +185,7 @@ export function SortBar({
       <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-900 p-0.5">
         {options.map((o) => (
           <Link
-            key={o.label}
+            key={`${o.label}-${o.href}`}
             href={o.href}
             scroll={false}
             className={`px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${

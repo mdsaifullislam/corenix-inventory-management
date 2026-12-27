@@ -154,20 +154,20 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   // 2. Build Filters
   const brandFilter = forcedBrandSlug ?? (sParams.brand || '');
-  const selectedBrands = brandFilter.split(',').map((x: string) => x.trim()).filter(Boolean);
+  const selectedBrands = [...new Set(brandFilter.split(',').map((x: string) => x.trim()).filter(Boolean))];
   const sortBy = sParams.sort || 'featured';
   const minParam = Number(sParams.min) > 0 ? Number(sParams.min) : null;
   const maxParam = Number(sParams.max) > 0 ? Number(sParams.max) : null;
   const stockOnly = sParams.stock === '1';
-  const availabilitySel = (sParams.availability || (stockOnly ? 'in-stock' : ''))
+  const availabilitySel = [...new Set((sParams.availability || (stockOnly ? 'in-stock' : ''))
     .split(',').map((x: string) => x.trim())
-    .filter((x: string) => ['in-stock', 'out-of-stock', 'pre-order', 'upcoming'].includes(x));
+    .filter((x: string) => ['in-stock', 'out-of-stock', 'pre-order', 'upcoming'].includes(x)))];
   const facetSelections = new Map<string, string[]>();
   facetGroups.forEach((g) => {
     const raw = sParams[g.key];
     if (raw) {
       const valid = new Set(g.options.map((o) => o.key));
-      const sel = raw.split(',').map((x: string) => x.trim()).filter((x: string) => valid.has(x));
+      const sel = [...new Set(raw.split(',').map((x: string) => x.trim()).filter((x: string) => valid.has(x)))];
       if (sel.length) facetSelections.set(g.key, sel);
     }
   });
