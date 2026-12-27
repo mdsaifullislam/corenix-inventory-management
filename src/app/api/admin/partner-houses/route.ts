@@ -4,6 +4,9 @@ import { getCurrentUser, canManagePurchases, canPurchaseProducts } from '@/lib/a
 import { normName } from '@/lib/partner-invoices';
 import { roundMoney } from '@/lib/partner-money';
 import { ensureApprovalSchema } from '@/lib/approvals';
+import {
+  ensurePartyCreditDaysColumn, normalizeCreditDays, partyCode, PARTY_CREDIT_DAYS_SCRIPT,
+} from '@/lib/partner-ledger';
 
 // Always read fresh DB state (invoices change outside the app too, e.g. SQL scripts).
 export const dynamic = 'force-dynamic';
@@ -19,6 +22,9 @@ export async function GET() {
     if (!canPurchaseProducts(user)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
 
     await ensureApprovalSchema();
+    // Best-effort: credit_days reads as 0 until the column exists
+    // (scripts/add-party-credit-days.sql as postgres if ensure cannot).
+    await ensurePartyCreditDaysColumn().catch(() => false);
     const houses = await query<any[]>(`SELECT * FROM partner_houses ORDER BY name ASC`);
     // Due is DERIVED per invoice (total - paid, clamped at 0), never the
     // stored due_amount: a drifted/overpaid header must not inflate or
@@ -55,6 +61,8 @@ export async function GET() {
       const s = st.sale || {};
       return {
         ...h,
+        code: partyCode(h.id),
+        credit_days: normalizeCreditDays(h.credit_days),
         total_purchase_invoices: Number(p.invoices || 0),
         total_purchase_amount: roundMoney(Number(p.total || 0)),
         total_purchase_paid: roundMoney(Number(p.paid || 0)),
@@ -82,6 +90,8 @@ export async function GET() {
       merged.push({
         id: --syntheticId,
         name: st.displayName,
+        code: null,
+        credit_days: 0,
         contact_person: null, phone: null, address: null, notes: null,
         unregistered: true,
         total_purchase_invoices: Number(p.invoices || 0),
@@ -132,17 +142,52 @@ export async function POST(req: NextRequest) {
     for (const f of [contact, phone, address, notes]) {
       if ('error' in f) return NextResponse.json({ success: false, error: f.error }, { status: 400 });
     }
+    // Credit allowed days for the party ledger. Absent/empty = 0 (none).
+    const creditDaysRaw = body.creditDays ?? body.credit_days;
+    let creditDays = 0;
+    if (creditDaysRaw !== undefined && creditDaysRaw !== null && creditDaysRaw !== '') {
+      creditDays = Number(creditDaysRaw);
+      if (!Number.isInteger(creditDays) || creditDays < 0 || creditDays > 3650) {
+        return NextResponse.json(
+          { success: false, error: 'Credit days must be a whole number of days between 0 and 3650.' },
+          { status: 400 }
+        );
+      }
+    }
 
     const existing = await query<any[]>(`SELECT id, name FROM partner_houses`);
     if ((existing || []).some((h: any) => normName(h.name) === name)) {
       return NextResponse.json({ success: false, error: `A partner house named "${name}" already exists.` }, { status: 409 });
     }
 
-    const result: any = await query(
-      `INSERT INTO partner_houses (name, contact_person, phone, address, notes) VALUES (?, ?, ?, ?, ?)`,
-      [name, contact.value, phone.value, address.value, notes.value]
-    );
-    return NextResponse.json({ success: true, id: result.insertId, message: 'Partner house added' });
+    const hasCreditDays = await ensurePartyCreditDaysColumn().catch(() => false);
+    if (!hasCreditDays && creditDays > 0) {
+      // Never silently drop a value the user typed: the column needs the
+      // postgres-run script first (same pattern as role menu access).
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Credit days column is not ready. Run ${PARTY_CREDIT_DAYS_SCRIPT} as postgres, restart, then add the house again.`,
+        },
+        { status: 503 }
+      );
+    }
+    const result: any = hasCreditDays
+      ? await query(
+          `INSERT INTO partner_houses (name, contact_person, phone, address, notes, credit_days) VALUES (?, ?, ?, ?, ?, ?)`,
+          [name, contact.value, phone.value, address.value, notes.value, creditDays]
+        )
+      : await query(
+          `INSERT INTO partner_houses (name, contact_person, phone, address, notes) VALUES (?, ?, ?, ?, ?)`,
+          [name, contact.value, phone.value, address.value, notes.value]
+        );
+    return NextResponse.json({
+      success: true,
+      id: result.insertId,
+      code: partyCode(result.insertId),
+      credit_days: creditDays,
+      message: 'Partner house added',
+    });
   } catch (error: any) {
     console.error('Create partner house error:', error);
     return NextResponse.json({ success: false, error: 'Failed to add partner house' }, { status: 500 });

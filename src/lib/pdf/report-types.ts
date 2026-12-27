@@ -23,10 +23,19 @@ export type PdfCell = string | { text: string; href: string };
 
 export interface PdfSection {
   heading?: string;
+  /** Suppress the automatic "- N Record(s)" suffix on the heading
+   *  (summary sections whose rows are not records). */
+  hideHeadingCount?: boolean;
   columns: PdfColumn[];
   rows: PdfCell[][];
+  /** Row indexes rendered bold (e.g. an opening-balance row). */
+  boldRowIndexes?: number[];
   /** Optional footer row (same length as columns), rendered bold. */
   totalsRow?: string[];
+  /** Small note line printed under the table. */
+  note?: string;
+  /** Keep heading + table on one page (short summary sections). */
+  keepTogether?: boolean;
   emptyText?: string;
   /** Start this section on a new page, repeating the full report header. */
   pageBreakBefore?: boolean;
@@ -45,6 +54,12 @@ export interface PdfReportData {
   subtitle?: string;
   /** Right-aligned meta block under the header. */
   meta?: PdfMetaLine[];
+  /** Meta block alignment in the header title box (default centered,
+   *  photo format; 'left' for label : value party details). */
+  metaAlign?: 'center' | 'left';
+  /** Hide the automatic "As On …" line in the header title box (when
+   *  the meta already carries a From–To period). */
+  hideAsOn?: boolean;
   /** Left info box lines (customer / party / route…). */
   infoLines?: string[];
   infoTitle?: string;

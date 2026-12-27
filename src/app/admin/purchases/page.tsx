@@ -20,7 +20,8 @@ import EditRecordModal from '@/components/admin/EditRecordModal';
 // ---------------------------------------------------------------------------
 
 type House = {
-  id: number; name: string; contact_person?: string; phone?: string; address?: string; notes?: string;
+  id: number; name: string; code?: string; contact_person?: string; phone?: string; address?: string; notes?: string;
+  credit_days?: number;
   total_purchase_amount?: number; total_purchase_paid?: number; total_lend_due?: number;
   total_sales_amount?: number; total_sales_paid?: number; total_sales_due?: number;
   total_purchase_invoices?: number; total_sales_invoices?: number; total_transactions?: number;
@@ -88,11 +89,25 @@ function expandSerials(serialField: string | null | undefined, qty: number): str
 // due_amount, which can go stale. Negative = overpaid = advance.
 const invDue = (inv: Invoice) => Number(inv.total_amount || 0) - Number(inv.paid_amount || 0);
 const isApprovedInv = (inv: Invoice) => !inv.approval_status || inv.approval_status === 'approved';
-// Zero balance carries no Dr/Cr suffix.
+// Ledger amounts are plain 2-decimal figures (no currency symbol), as in
+// the printed party-ledger format. Zero balance carries no Dr/Cr suffix.
+const amt2 = (n: any) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtBalance = (n: any) => {
   const v = Number(n || 0);
-  return Math.abs(v) < 0.005 ? tk2(0) : `${tk2(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`;
+  return Math.abs(v) < 0.005 ? amt2(0) : `${amt2(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`;
 };
+// Credit-summary side label: API may send 'payable'/'advance' or 'Dr'/'Cr';
+// fall back to the sign of the amount when it sends neither.
+const sideLabel = (side: any, amount: any) => {
+  const s = String(side || '').trim();
+  if (s) return s.length <= 2 ? s : s.charAt(0).toUpperCase() + s.slice(1);
+  if (Math.abs(Number(amount || 0)) < 0.005) return '';
+  return Number(amount || 0) < 0 ? 'Advance' : 'Payable';
+};
+const ledgerTh = 'sticky top-0 z-10 border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-semibold';
+const ledgerTd = 'border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 align-top';
+const summaryTh = 'border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-semibold';
+const summaryTd = 'border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 align-top';
 
 const blankLine = (): FormLine => ({
   productId: null, productName: '', brand: '', category: '', model: '', serials: [''],
@@ -153,6 +168,9 @@ export default function PurchasesPage() {
   const [ledgerFrom, setLedgerFrom] = useState('');
   const [ledgerTo, setLedgerTo] = useState('');
   const [ledgerData, setLedgerData] = useState<any>(null);
+  // What the loaded statement was actually requested for, so changing the
+  // controls afterwards does not relabel the statement still on screen.
+  const [ledgerLoaded, setLedgerLoaded] = useState<{ house: string; from: string; to: string } | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const ledgerEndRef = useRef<HTMLTableRowElement>(null);
 
@@ -242,6 +260,7 @@ export default function PurchasesPage() {
       const r = await fetch(`/api/admin/purchases/other-house/ledger?${qs.toString()}`);
       const d = await r.json();
       if (!d.success) { setLedgerData(null); showToast(d.error || 'Failed to load the ledger — please try again', 'error'); return; }
+      setLedgerLoaded({ house: h, from: ledgerFrom, to: ledgerTo });
       setLedgerData(d);
     } catch {
       setLedgerData(null);
@@ -308,6 +327,26 @@ export default function PurchasesPage() {
     return { payable, receivable, advPaid, advCollected, net: receivable - payable + advPaid - advCollected };
   };
   const openHousePayment = (name: string) => setHousePayFor({ name, ...houseDues(name) });
+
+  // Party-ledger statement fields. Every new field is optional: older API
+  // responses (no house/period/summaries, snake_case totals only) still
+  // render, with dashes where the data is not there.
+  const ledgerHouseInfo = ledgerData?.house || {};
+  const ledgerDirectoryHouse = houses.find((h) => h.name === (ledgerLoaded ? ledgerLoaded.house : ledgerHouse));
+  const ledgerPartyName = ledgerHouseInfo.name || ledgerData?.house_name || ledgerLoaded?.house || 'All Houses';
+  const ledgerIsAllHouses = ledgerPartyName === 'All Houses' || (!ledgerHouseInfo.name && !ledgerLoaded?.house);
+  const ledgerPeriodFrom = ledgerData?.period?.from || ledgerLoaded?.from || '';
+  const ledgerPeriodTo = ledgerData?.period?.to || ledgerLoaded?.to || '';
+  const ledgerOpening = ledgerData?.opening_balance ?? ledgerData?.opening ?? 0;
+  const ledgerTotalDebit = ledgerData?.total_debit ?? ledgerData?.total?.debit ?? ledgerData?.totals?.debit ?? 0;
+  const ledgerTotalCredit = ledgerData?.total_credit ?? ledgerData?.total?.credit ?? ledgerData?.totals?.credit ?? 0;
+  const ledgerClosing = ledgerData?.closing_balance ?? ledgerData?.closing ?? 0;
+  const txnSummary = ledgerData?.transaction_summary || null;
+  const txnSummaryRows: any[] = txnSummary
+    ? [txnSummary.selective || { label: 'Selective', range_label: '' }, ...(Array.isArray(txnSummary.months) ? txnSummary.months.slice(0, 3) : [])].filter(Boolean)
+    : [{ label: 'Selective', range_label: '' }];
+  const creditSummary = ledgerData?.credit_summary || null;
+  const creditAllowedDays = creditSummary?.credit_allowed_days ?? ledgerHouseInfo.credit_days ?? ledgerDirectoryHouse?.credit_days ?? null;
 
   if (loading) {
     return <div className="p-8 text-slate-500 dark:text-slate-400 flex items-center gap-2"><RefreshCw className="animate-spin" size={18} /> Loading Purchases & Procurement…</div>;
@@ -532,71 +571,161 @@ export default function PurchasesPage() {
           </div>
 
           {ledgerData && (
-            <div className="bg-white dark:bg-navy-900 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-              <div className="px-3 py-1.5 flex flex-nowrap items-center gap-4 overflow-x-auto whitespace-nowrap text-[13px] border-b border-slate-100 dark:border-slate-800">
-                <span>Opening Balance: <b>{fmtBalance(ledgerData.opening_balance)}</b></span>
-                <span>Total Debit: <b>{tk2(ledgerData.total_debit)}</b></span>
-                <span>Total Credit: <b>{tk2(ledgerData.total_credit)}</b></span>
-                <span>Closing Balance: <b>{fmtBalance(ledgerData.closing_balance)}</b></span>
-                <span className="text-slate-400 text-xs self-center">First to last · Dr = house owes {siteName} · Cr = {siteName} owes the house{ledgerHouse ? ` · Gross open (all-time, not netted): We owe ${tk(houseDues(ledgerHouse).payable)} · Owes us ${tk(houseDues(ledgerHouse).receivable)}` : ' · Gross all-time dues are not netted in the summary above'}</span>
+            <>
+              {/* Statement header: shop on the left, party on the right */}
+              <div className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 px-3 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="text-lg font-bold leading-tight">{siteName}</div>
+                <div className="text-[13px] leading-snug sm:text-right">
+                  <div className="text-[15px] font-bold">Party Ledger of {ledgerPartyName}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400">Code:</span> {ledgerHouseInfo.code || ledgerDirectoryHouse?.code || '—'}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400">Phone:</span> {ledgerHouseInfo.phone || ledgerDirectoryHouse?.phone || '—'}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400">Address:</span> {ledgerHouseInfo.address || ledgerDirectoryHouse?.address || '—'}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400">Sales person:</span> {ledgerHouseInfo.contact_person || ledgerDirectoryHouse?.contact_person || '—'}</div>
+                  <div><span className="text-slate-500 dark:text-slate-400">From:</span> {ledgerPeriodFrom ? fmtStmtDate(ledgerPeriodFrom) : '—'} <span className="text-slate-500 dark:text-slate-400">To:</span> {ledgerPeriodTo ? fmtStmtDate(ledgerPeriodTo) : '—'}</div>
+                </div>
               </div>
-              <div className="overflow-auto h-[calc(100dvh-318px)] min-h-[220px]">
-                <table className="w-full min-w-[820px] text-sm">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">Type</th>
-                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">Date</th>
-                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">Voucher No</th>
-                      {(!ledgerHouse) && <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold">House</th>}
-                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold text-right">Debit (৳)</th>
-                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold text-right">Credit (৳)</th>
-                      <th className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-semibold text-right">Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60">
-                      <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400" colSpan={(!ledgerHouse ? 4 : 3)}>Opening Balance</td>
-                      <td className="px-3 py-1.5 text-right text-slate-400">—</td>
-                      <td className="px-3 py-1.5 text-right text-slate-400">—</td>
-                      <td className="px-3 py-1.5 text-right font-semibold">{fmtBalance(ledgerData.opening_balance)}</td>
-                    </tr>
-                    {(ledgerData.activities || []).map((a: any, i: number) => (
-                      <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="px-3 py-1.5 font-medium">{a.type_display}
-                          {(a.payment_method || a.payment_reference || a.notes) && (
-                            <div className="text-xs font-normal text-slate-400">{[a.payment_method, a.payment_reference, a.notes].filter(Boolean).join(' · ')}</div>
-                          )}
-                        </td>
-                        <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">{fmtStmtDate(a.date)}</td>
-                        <td className="px-3 py-1.5">
-                          {(a.invoice_no || a.type === 'sale_invoice' || a.type === 'purchase_invoice') ? (
-                            <button
-                              type="button"
-                              title="View invoice"
-                              className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium cursor-pointer"
-                              onClick={() => openInvoiceByNo(a.invoice_no || a.doc_no)}
-                            >{a.doc_no}</button>
-                          ) : <span className="text-slate-600 dark:text-slate-300">{a.doc_no}</span>}
-                        </td>
-                        {(!ledgerHouse) && <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400">{a.house_name}</td>}
-                        <td className="px-3 py-1.5 text-right">{a.debit ? tk2(a.debit) : '—'}</td>
-                        <td className="px-3 py-1.5 text-right">{a.credit ? tk2(a.credit) : '—'}</td>
-                        <td className="px-3 py-1.5 text-right font-medium">{fmtBalance(a.balance)}</td>
+
+              <div className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 overflow-hidden">
+                <div className="overflow-auto h-[calc(100dvh-470px)] min-h-[220px]">
+                  <table className="w-full min-w-[900px] border-collapse text-sm">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                        <th className={ledgerTh}>Date</th>
+                        <th className={ledgerTh}>Transaction Type</th>
+                        <th className={ledgerTh}>Particular</th>
+                        <th className={ledgerTh}>Transaction No.</th>
+                        <th className={`${ledgerTh} text-right`}>Dr</th>
+                        <th className={`${ledgerTh} text-right`}>Cr</th>
+                        <th className={`${ledgerTh} text-right`}>Balance</th>
                       </tr>
-                    ))}
-                    {(ledgerData.activities || []).length === 0 && (
-                      <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400">No transactions recorded for the selected house and date period</td></tr>
-                    )}
-                    <tr ref={ledgerEndRef} className="sticky bottom-0 border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 font-bold">
-                      <td className="px-3 py-2 text-right" colSpan={(!ledgerHouse ? 4 : 3)}>Closing Balance</td>
-                      <td className="px-3 py-2 text-right">{tk2(ledgerData.total_debit)}</td>
-                      <td className="px-3 py-2 text-right">{tk2(ledgerData.total_credit)}</td>
-                      <td className="px-3 py-2 text-right">{fmtBalance(ledgerData.closing_balance)}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      <tr className="bg-slate-50/60 dark:bg-slate-800/40">
+                        <td className={`${ledgerTd} whitespace-nowrap text-slate-500 dark:text-slate-400`}>{ledgerPeriodFrom ? fmtStmtDate(ledgerPeriodFrom) : '—'}</td>
+                        <td className={`${ledgerTd} font-medium`}>Opening Balance</td>
+                        <td className={`${ledgerTd} text-slate-400`}>—</td>
+                        <td className={`${ledgerTd} text-slate-400`}>—</td>
+                        <td className={`${ledgerTd} text-right text-slate-400`}>—</td>
+                        <td className={`${ledgerTd} text-right text-slate-400`}>—</td>
+                        <td className={`${ledgerTd} text-right font-semibold whitespace-nowrap tabular-nums`}>{fmtBalance(ledgerOpening)}</td>
+                      </tr>
+                      {(ledgerData.activities || []).map((a: any, i: number) => {
+                        const extra = [a.payment_method, a.payment_reference, a.notes]
+                          .filter(Boolean)
+                          .filter((x: string) => !String(a.particular || '').includes(x))
+                          .join(' · ');
+                        return (
+                          <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                            <td className={`${ledgerTd} whitespace-nowrap text-slate-500 dark:text-slate-400`}>{fmtStmtDate(a.date)}</td>
+                            <td className={`${ledgerTd} font-medium whitespace-nowrap`}>{a.type_display || '—'}</td>
+                            <td className={ledgerTd}>
+                              <div>{a.particular || extra || '—'}</div>
+                              {a.particular && extra && <div className="text-xs text-slate-400">{extra}</div>}
+                              {ledgerIsAllHouses && a.house_name && (
+                                <div className="text-xs text-slate-500 dark:text-slate-400">{a.house_name}</div>
+                              )}
+                            </td>
+                            <td className={`${ledgerTd} whitespace-nowrap`}>
+                              {(a.invoice_no || a.type === 'sale_invoice' || a.type === 'purchase_invoice') ? (
+                                <button
+                                  type="button"
+                                  title="View invoice"
+                                  className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium cursor-pointer"
+                                  onClick={() => openInvoiceByNo(a.invoice_no || a.doc_no)}
+                                >{a.doc_no || a.invoice_no}</button>
+                              ) : <span className="text-slate-600 dark:text-slate-300">{a.doc_no || '—'}</span>}
+                            </td>
+                            <td className={`${ledgerTd} text-right whitespace-nowrap tabular-nums`}>{Number(a.debit) ? amt2(a.debit) : '—'}</td>
+                            <td className={`${ledgerTd} text-right whitespace-nowrap tabular-nums`}>{Number(a.credit) ? amt2(a.credit) : '—'}</td>
+                            <td className={`${ledgerTd} text-right font-medium whitespace-nowrap tabular-nums`}>{fmtBalance(a.balance)}</td>
+                          </tr>
+                        );
+                      })}
+                      {(ledgerData.activities || []).length === 0 && (
+                        <tr><td colSpan={7} className={`${ledgerTd} px-3 py-8 text-center text-slate-400`}>No transactions recorded for the selected house and date period</td></tr>
+                      )}
+                      <tr ref={ledgerEndRef} className="sticky bottom-0 font-bold">
+                        <td className={`${ledgerTd} border-t-2 bg-slate-50 dark:bg-slate-800 text-right`} colSpan={4}>Total (s)</td>
+                        <td className={`${ledgerTd} border-t-2 bg-slate-50 dark:bg-slate-800 text-right whitespace-nowrap tabular-nums`}>{amt2(ledgerTotalDebit)}</td>
+                        <td className={`${ledgerTd} border-t-2 bg-slate-50 dark:bg-slate-800 text-right whitespace-nowrap tabular-nums`}>{amt2(ledgerTotalCredit)}</td>
+                        <td className={`${ledgerTd} border-t-2 bg-slate-50 dark:bg-slate-800 text-right whitespace-nowrap tabular-nums`}>{fmtBalance(ledgerClosing)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+
+              <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+                {/* Transaction summary: selective period + last 3 months */}
+                <div className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700 overflow-x-auto">
+                  <div className="px-2.5 py-1.5 font-bold text-sm border-b border-slate-300 dark:border-slate-700">Transaction Summary</div>
+                  <table className="w-full min-w-[640px] border-collapse text-sm">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                        <th className={summaryTh}>Period</th>
+                        <th className={`${summaryTh} text-right`}>Sales</th>
+                        <th className={`${summaryTh} text-right`}>Collection</th>
+                        <th className={`${summaryTh} text-right`}>Purchase</th>
+                        <th className={`${summaryTh} text-right`}>Purchase Return</th>
+                        <th className={`${summaryTh} text-right`}>Payment</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {txnSummaryRows.map((row: any, i: number) => (
+                        <tr key={i}>
+                          <td className={`${summaryTd} font-medium whitespace-nowrap`}>
+                            {row.label || (i === 0 ? 'Selective' : '—')}
+                            {row.range_label && <div className="text-xs font-normal text-slate-400">{row.range_label}</div>}
+                          </td>
+                          {['sales', 'collection', 'purchase', 'purchase_return', 'payment'].map((k) => (
+                            <td key={k} className={`${summaryTd} text-right whitespace-nowrap tabular-nums`}>
+                              {txnSummary && row[k] != null ? amt2(row[k]) : '—'}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Credit limit summary */}
+                <div className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-slate-700">
+                  <div className="px-2.5 py-1.5 font-bold text-sm border-b border-slate-300 dark:border-slate-700">Credit Limit Summary</div>
+                  <table className="w-full border-collapse text-sm">
+                    <tbody>
+                      <tr>
+                        <td className={summaryTd}>Net Payable / Advance</td>
+                        <td className={`${summaryTd} text-right font-semibold whitespace-nowrap tabular-nums`}>
+                          {creditSummary?.net_payable_advance != null
+                            ? `${amt2(Math.abs(Number(creditSummary.net_payable_advance)))} ${sideLabel(creditSummary.net_side, creditSummary.net_payable_advance)}`
+                            : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className={summaryTd}>Unsettled Order Balance</td>
+                        <td className={`${summaryTd} text-right font-semibold whitespace-nowrap tabular-nums`}>
+                          {creditSummary?.unsettled_order_balance != null ? amt2(creditSummary.unsettled_order_balance) : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className={summaryTd}>Net Considering Unsettled</td>
+                        <td className={`${summaryTd} text-right font-semibold whitespace-nowrap tabular-nums`}>
+                          {creditSummary?.net_considering_unsettled != null
+                            ? `${amt2(Math.abs(Number(creditSummary.net_considering_unsettled)))} ${sideLabel(creditSummary.net_considering_side, creditSummary.net_considering_unsettled)}`
+                            : '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className={summaryTd}>Credit Allowed Days</td>
+                        <td className={`${summaryTd} text-right font-semibold whitespace-nowrap tabular-nums`}>
+                          {creditAllowedDays != null ? creditAllowedDays : '—'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
           )}
           {!ledgerData && !ledgerLoading && (
             <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 text-center text-slate-400">Choose a house and press “Show Ledger”.</div>
@@ -968,14 +1097,19 @@ function HousePaymentModal({ house, onClose, onSaved }: any) {
 // Add partner house modal
 // ---------------------------------------------------------------------------
 function HouseFormModal({ onClose, onSaved }: any) {
-  const [f, setF] = useState({ name: '', contactPerson: '', phone: '', address: '', notes: '' });
+  const [f, setF] = useState({ name: '', contactPerson: '', phone: '', address: '', notes: '', creditDays: '' });
   const [saving, setSaving] = useState(false);
   const submit = async () => {
     if (saving) return;
     if (!f.name.trim()) { showToast('House name is required', 'error'); return; }
+    const creditDays = f.creditDays.trim() === '' ? undefined : Number(f.creditDays);
+    if (creditDays != null && (!Number.isInteger(creditDays) || creditDays < 0)) {
+      showToast('Credit Allowed Days must be a whole number of days (0 or more)', 'error');
+      return;
+    }
     setSaving(true);
     try {
-      const r = await fetch('/api/admin/partner-houses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) });
+      const r = await fetch('/api/admin/partner-houses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...f, creditDays }) });
       const d = await r.json();
       if (d.success) { showToast('Partner house added', 'success'); onSaved(); }
       else showToast(d.error || 'Failed to add house', 'error');
@@ -1000,6 +1134,12 @@ function HouseFormModal({ onClose, onSaved }: any) {
           {field('contactPerson', 'Contact Person')}
           {field('phone', 'Phone')}
           {field('address', 'Address')}
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Credit Allowed Days</span>
+            <input type="number" min={0} step={1} inputMode="numeric" value={f.creditDays}
+              onChange={(e) => setF({ ...f, creditDays: e.target.value })} placeholder="e.g. 30"
+              className="mt-1 w-full border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
+          </label>
           {field('notes', 'Notes')}
         </div>
         <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">

@@ -67,6 +67,7 @@ function makeStyles(config: PdfConfig, landscape = false) {
       fontWeight: 'bold', fontSize: 9.5, textAlign: 'center',
       paddingVertical: 3.5, paddingHorizontal: 6, marginTop: 10,
     },
+    sectionNote: { fontSize: 8.8, marginTop: 4, color: '#111111' },
     table: { borderWidth: 0.6, borderColor: '#666666' },
     tr: { flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: '#666666' },
     th: {
@@ -160,12 +161,18 @@ export function PhotoHeader({
   title,
   subtitle,
   meta,
+  metaAlign,
+  hideAsOn,
   s,
 }: {
   config: PdfConfig;
   title: string;
   subtitle?: string;
   meta?: { label: string; value: string }[];
+  /** 'left' for label : value party details; default centered. */
+  metaAlign?: 'center' | 'left';
+  /** Skip the "As On …" line when meta already shows a From–To period. */
+  hideAsOn?: boolean;
   s: Styles;
 }) {
   const asOn = new Date().toLocaleString('en-GB', {
@@ -190,14 +197,30 @@ export function PhotoHeader({
         {config.website ? <Text style={s.shopMeta}>{config.website}</Text> : null}
       </View>
       <View style={s.headerRight}>
-        <Text style={s.titleBox}>{title}</Text>
+        <Text
+          style={[
+            s.titleBox,
+            // Long titles ("Party Ledger of …") step down so they stay
+            // on one/two lines inside the title box.
+            title.length > 34 ? { fontSize: 11.5 } : title.length > 24 ? { fontSize: 13 } : {},
+          ]}
+        >
+          {title}
+        </Text>
         {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
         {(meta || []).map((m, i) => (
-          <Text key={i} style={s.meta}>
+          <Text
+            key={i}
+            style={
+              metaAlign === 'left'
+                ? [s.meta, { textAlign: 'left' as const, alignSelf: 'stretch' as const }]
+                : s.meta
+            }
+          >
             {m.label} : {m.value}
           </Text>
         ))}
-        <Text style={s.meta}>As On {asOn}</Text>
+        {hideAsOn ? null : <Text style={s.meta}>As On {asOn}</Text>}
       </View>
     </View>
   );
@@ -256,6 +279,9 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
     i === section.columns.length - 1 ? { borderRightWidth: 0 } : {},
   ]);
   const cellUnicodeStyles = cellStyles.map((style) => [...style, s.tdUnicode]);
+  const boldCellStyles = cellStyles.map((style) => [...style, { fontWeight: 'bold' as const }]);
+  const boldCellUnicodeStyles = boldCellStyles.map((style) => [...style, s.tdUnicode]);
+  const boldRows = new Set(section.boldRowIndexes || []);
   const totalsStyles = cellStyles.map((style) => [...style, { fontWeight: 'bold' as const }]);
   const totalsUnicodeStyles = totalsStyles.map((style) => [...style, s.tdUnicode]);
   const rowEven = [s.tr];
@@ -264,11 +290,13 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
   const rowOddLast = [s.tr, s.zebra, { borderBottomWidth: 0 }];
   const lastIndex = section.rows.length - 1;
   return (
-    <View break={section.pageBreakBefore}>
+    <View break={section.pageBreakBefore} wrap={section.keepTogether ? false : undefined}>
       {section.heading ? (
         <Text style={s.sectionHeading}>
           {section.heading}
-          {section.rows.length ? ` - ${section.rows.length} Record(s)` : ''}
+          {section.rows.length && !section.hideHeadingCount
+            ? ` - ${section.rows.length} Record(s)`
+            : ''}
         </Text>
       ) : null}
       <View style={s.table}>
@@ -301,7 +329,13 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
               {section.columns.map((_, i) => {
                 const cell = row[i] ?? '';
                 const text = typeof cell === 'string' ? cell : cell.text;
-                const style = UNICODE_CELL.test(text) ? cellUnicodeStyles[i] : cellStyles[i];
+                const style = boldRows.has(r)
+                  ? UNICODE_CELL.test(text)
+                    ? boldCellUnicodeStyles[i]
+                    : boldCellStyles[i]
+                  : UNICODE_CELL.test(text)
+                    ? cellUnicodeStyles[i]
+                    : cellStyles[i];
                 return typeof cell === 'string' || !/^https?:\/\//.test(cell.href) ? (
                   <Text key={i} style={style}>
                     {text}
@@ -332,6 +366,7 @@ function SectionTable({ section, s }: { section: PdfSection; s: Styles }) {
           </View>
         ) : null}
       </View>
+      {section.note ? <Text style={s.sectionNote}>{section.note}</Text> : null}
     </View>
   );
 }
@@ -423,7 +458,15 @@ function ReportHeader({
 }) {
   return (
     <>
-      <PhotoHeader config={config} title={data.title} subtitle={data.subtitle} meta={data.meta} s={s} />
+      <PhotoHeader
+        config={config}
+        title={data.title}
+        subtitle={data.subtitle}
+        meta={data.meta}
+        metaAlign={data.metaAlign}
+        hideAsOn={data.hideAsOn}
+        s={s}
+      />
       {data.infoLines?.length ? (
         <View style={s.infoBox}>
           {data.infoTitle ? <Text style={s.label}>{data.infoTitle}</Text> : null}

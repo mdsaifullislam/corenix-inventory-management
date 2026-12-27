@@ -271,9 +271,13 @@ export function allocateHousePaymentFifo(
 // ---------------------------------------------------------------------------
 // Ledger
 // Debit  = sale invoices (house took goods) + purchase payments (we paid)
+//          + purchase returns (goods sent back to the house)
 // Credit = purchase invoices (we took goods) + sale collections (house paid)
 // Balance = Opening + Debit - Credit (positive Dr: house owes us,
 //                                     negative Cr: we owe the house)
+// type_display is exactly one of: Purchase / Payment / Sales / Collection /
+// Purchase Return. There is no sale-return invoice/payment type in the
+// schema (returns exist only as line statuses), so none is invented here.
 // ---------------------------------------------------------------------------
 
 export interface LedgerInvoiceRow {
@@ -283,6 +287,9 @@ export interface LedgerInvoiceRow {
   house_name: string;
   total_amount: any;
   created_at: any;
+  notes?: string | null;
+  payment_method?: string | null;
+  is_lend?: any;
 }
 export interface LedgerPaymentRow {
   reference_no?: string | null;
@@ -308,6 +315,7 @@ export interface LedgerActivity {
   date: any;
   type: string;
   type_display: string;
+  particular: string;
   doc_no: string;
   invoice_no: string;
   house_name: string;
@@ -317,7 +325,24 @@ export interface LedgerActivity {
   payment_method?: string | null;
   payment_reference?: string | null;
   notes?: string | null;
+  is_lend?: any;
   payment_id?: number | null;
+}
+
+/** One Transaction Summary column/row: amounts are positive magnitudes
+ *  summed by activity date (invoice date / payment_date), never netted. */
+export interface TransactionSummaryBucket {
+  label: string;
+  range_label: string;
+  sales: number;
+  collection: number;
+  purchase: number;
+  purchase_return: number;
+  payment: number;
+}
+export interface TransactionSummary {
+  selective: TransactionSummaryBucket;
+  months: TransactionSummaryBucket[];
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -356,10 +381,53 @@ export function validateHousePaymentDate(dateRaw: any, now: Date = new Date()): 
   return date;
 }
 
+const cleanText = (v: any): string => (typeof v === 'string' ? v.trim() : '');
+
+/** Invoice Particular: the invoice notes when written; otherwise Credit
+ *  for a lend/credit invoice, else how it was settled (payment_method),
+ *  else the plain Purchase/Sales Ref fallback. */
+function invoiceParticular(inv: LedgerInvoiceRow): string {
+  const notes = cleanText(inv.notes);
+  if (notes) return notes;
+  if (inv.is_lend === true || Number(inv.is_lend) === 1) return 'Credit';
+  const method = cleanText(inv.payment_method);
+  if (method) return method;
+  if (inv.type === 'sale') return 'Sales Ref';
+  if (inv.type === 'purchase_return') return 'Purchase Return Ref';
+  return 'Purchase Ref';
+}
+
+/** Payment/Collection Particular: method (Cash when none was recorded)
+ *  plus its reference when there is one, e.g. "Bank Transfer · TXN-9". */
+function paymentParticular(pay: LedgerPaymentRow): string {
+  const method = cleanText(pay.payment_method) || 'Cash';
+  const reference = cleanText(pay.payment_reference);
+  return reference ? `${method} · ${reference}` : method;
+}
+
+/** Activity-date instant for period/summary bucketing. A date-only value
+ *  (payment_date) is that calendar day at local midnight — new Date(str)
+ *  would parse it as UTC midnight and shift it a day in some timezones. */
+function activityTs(value: any): number {
+  if (typeof value === 'string' && DATE_RE.test(value)) {
+    try {
+      return parseLedgerDate(value, 'Activity date').getTime();
+    } catch {
+      return NaN;
+    }
+  }
+  return new Date(value).getTime();
+}
+
+const isoDate = (y: number, m0: number, d: number): string =>
+  `${y}-${String(m0 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+type SummaryKind = 'sales' | 'collection' | 'purchase' | 'purchase_return' | 'payment';
+
 export function buildLedger(
   invoices: LedgerInvoiceRow[],
   payments: LedgerPaymentRow[],
-  opts: { fromDate?: string; toDate?: string } = {}
+  opts: { fromDate?: string; toDate?: string; now?: Date } = {}
 ) {
   const fromTs = opts.fromDate ? parseLedgerDate(opts.fromDate, 'From date').getTime() : null;
   // Inclusive end date: everything before local midnight of the next day
@@ -379,28 +447,39 @@ export function buildLedger(
     sort_ts: number;
     activity_ts: number;
     source_id: number;
+    summary_kind: SummaryKind;
+    summary_amount: number;
   };
   const all: Act[] = [];
   let seq = 0;
   for (const inv of invoices || []) {
-    if (inv.type !== 'sale' && inv.type !== 'purchase') continue;
+    if (inv.type !== 'sale' && inv.type !== 'purchase' && inv.type !== 'purchase_return') continue;
     const isSale = inv.type === 'sale';
+    const isReturn = inv.type === 'purchase_return';
     const total = roundMoney(Number(inv.total_amount) || 0);
     all.push({
       ts: new Date(inv.created_at).getTime(),
       date: inv.created_at,
-      type: isSale ? 'sale_invoice' : 'purchase_invoice',
-      type_display: isSale ? 'SALE TO HOUSE' : 'PURCHASE',
+      type: isSale ? 'sale_invoice' : isReturn ? 'purchase_return' : 'purchase_invoice',
+      type_display: isSale ? 'Sales' : isReturn ? 'Purchase Return' : 'Purchase',
+      particular: invoiceParticular(inv),
       doc_no: inv.invoice_no,
       invoice_no: inv.invoice_no,
       house_name: inv.house_name,
-      debit: isSale ? total : 0,
-      credit: isSale ? 0 : total,
+      // Purchase Cr; Sales and Purchase Return Dr.
+      debit: isSale || isReturn ? total : 0,
+      credit: isSale || isReturn ? 0 : total,
+      payment_method: cleanText(inv.payment_method) || null,
+      payment_reference: null,
+      notes: cleanText(inv.notes) || null,
+      is_lend: inv.is_lend ?? null,
       order: 0,
       seq: seq++,
       sort_ts: new Date(inv.created_at).getTime(),
-      activity_ts: new Date(inv.created_at).getTime(),
+      activity_ts: activityTs(inv.created_at),
       source_id: Number(inv.id) || 0,
+      summary_kind: isSale ? 'sales' : isReturn ? 'purchase_return' : 'purchase',
+      summary_amount: total,
     });
   }
   for (const pay of payments || []) {
@@ -428,21 +507,25 @@ export function buildLedger(
       ts: paymentTs,
       date: pay.payment_date || pay.created_at,
       type: pay.type,
-      type_display: isCollection ? 'COLLECTION' : 'PAYMENT',
+      type_display: isCollection ? 'Collection' : 'Payment',
+      particular: paymentParticular(pay),
       doc_no: pay.reference_no || pay.invoice_no || '',
       invoice_no: pay.invoice_no || '',
       house_name: pay.house_name,
+      // Payment Dr; Collection Cr.
       debit: isCollection ? 0 : amount,
       credit: isCollection ? amount : 0,
-      payment_method: pay.payment_method || null,
-      payment_reference: pay.payment_reference || null,
+      payment_method: cleanText(pay.payment_method) || null,
+      payment_reference: cleanText(pay.payment_reference) || null,
       notes: pay.notes || null,
       payment_id: pay.payment_id ?? null,
       order: 1,
       seq: seq++,
       sort_ts: paymentTs,
-      activity_ts: new Date(pay.payment_date || pay.created_at).getTime(),
+      activity_ts: activityTs(pay.payment_date || pay.created_at),
       source_id: Number(pay.payment_id) || 0,
+      summary_kind: isCollection ? 'collection' : 'payment',
+      summary_amount: amount,
     });
   }
   // Strict input-time sequence (created_at = when entered; latest input
@@ -474,9 +557,56 @@ export function buildLedger(
     running = roundMoney(running + act.debit - act.credit);
     totalDebit = roundMoney(totalDebit + act.debit);
     totalCredit = roundMoney(totalCredit + act.credit);
-    const { order, seq: _seq, sort_ts: _sortTs, activity_ts: _activityTs, source_id: _sourceId, ...rest } = act;
+    const {
+      order, seq: _seq, sort_ts: _sortTs, activity_ts: _activityTs,
+      source_id: _sourceId, summary_kind: _kind, summary_amount: _amount, ...rest
+    } = act;
     return { ...rest, balance: running };
   });
+
+  // Transaction Summary, summed by ACTIVITY date over every row (not just
+  // the displayed period): selective = the selected from-to (all-time when
+  // neither bound is given; a single bound still applies), months = the
+  // month of toDate — or Dhaka today when no toDate — from the 1st to that
+  // day, then the previous two full months, newest first.
+  const bucket = (
+    label: string, rangeLabel: string, startTs: number | null, endExclusiveTs: number | null
+  ): TransactionSummaryBucket => {
+    const sums: Record<SummaryKind, number> = {
+      sales: 0, collection: 0, purchase: 0, purchase_return: 0, payment: 0,
+    };
+    for (const act of all) {
+      if (!Number.isFinite(act.activity_ts)) continue;
+      if (startTs != null && act.activity_ts < startTs) continue;
+      if (endExclusiveTs != null && act.activity_ts >= endExclusiveTs) continue;
+      sums[act.summary_kind] = roundMoney(sums[act.summary_kind] + act.summary_amount);
+    }
+    return { label, range_label: rangeLabel, ...sums };
+  };
+
+  const selectiveRange =
+    opts.fromDate && opts.toDate ? `${opts.fromDate} to ${opts.toDate}`
+    : opts.fromDate ? `From ${opts.fromDate}`
+    : opts.toDate ? `Up to ${opts.toDate}`
+    : 'All time';
+  const selective = bucket('Selective', selectiveRange, fromTs, toExclusiveTs);
+
+  const anchor = opts.toDate || dhakaToday(opts.now || new Date());
+  const [anchorY, anchorM, anchorD] = anchor.split('-').map(Number);
+  const months: TransactionSummaryBucket[] = [];
+  for (let back = 0; back < 3; back++) {
+    const first = new Date(anchorY, anchorM - 1 - back, 1);
+    const y = first.getFullYear();
+    const m0 = first.getMonth();
+    const lastDay = back === 0 ? anchorD : new Date(y, m0 + 1, 0).getDate();
+    const label = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(first);
+    months.push(bucket(
+      label,
+      `${isoDate(y, m0, 1)} to ${isoDate(y, m0, lastDay)}`,
+      first.getTime(),
+      new Date(y, m0, lastDay + 1).getTime()
+    ));
+  }
 
   return {
     opening_balance: opening,
@@ -484,5 +614,6 @@ export function buildLedger(
     total_debit: totalDebit,
     total_credit: totalCredit,
     activities,
+    transaction_summary: { selective, months } as TransactionSummary,
   };
 }

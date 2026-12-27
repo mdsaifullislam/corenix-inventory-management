@@ -60,74 +60,213 @@ export async function POST(req: NextRequest) {
       const houseName = String(body.houseName || '');
       const from = String(body.from || '');
       const to = String(body.to || '');
-      const data = await getPartnerLedger({ houseName, fromDate: from, toDate: to });
+      const data: any = await getPartnerLedger({ houseName, fromDate: from, toDate: to });
+      const allHouses = !houseName || houseName === 'all';
       const house = data.house || { name: houseName || 'All Houses' };
-      const bal = (v: number) => `${tk2(Math.abs(v))} ${v >= 0 ? 'Dr' : 'Cr'}`;
-      const period =
-        from || to
-          ? `${from ? fmtPdfDate(from) : 'Start'} to ${to ? fmtPdfDate(to) : 'Today'}`
-          : fmtPdfDate(new Date());
-      const showHouseCol = !houseName;
+      const displayName = allHouses ? 'All Houses' : String(house.name || houseName);
+      // Photo format: plain 2-decimal amounts, no ৳ inside table cells.
+      const plain = (n: any) =>
+        Number(n || 0).toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      const bal = (v: any) => {
+        const n = Number(v || 0);
+        return `${plain(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`;
+      };
+      const cell = (n: any) => (Number(n || 0) ? plain(n) : '');
+      const dateCell = (d: any) => {
+        if (!d) return '';
+        // Date-only values are that calendar day; new Date(str) would
+        // parse them as UTC midnight and shift a day behind UTC.
+        const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d));
+        const parsed = iso
+          ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+          : new Date(d);
+        return Number.isNaN(parsed.getTime()) ? String(d) : fmtPdfDate(parsed);
+      };
+      const periodFrom = data.period?.from || from;
+      const periodTo = data.period?.to || to;
+      const origin = requestOrigin(req);
+
+      // Opening balance row first, then the period's activities.
+      const rows: any[][] = [
+        [
+          dateCell(periodFrom),
+          '',
+          'Opening Balance',
+          '',
+          '',
+          '',
+          bal(data.opening_balance),
+        ],
+        ...(data.activities || []).map((a: any) => {
+          let particular = String(a.particular || '');
+          if (
+            a.payment_method &&
+            !particular.toLowerCase().includes(String(a.payment_method).toLowerCase())
+          ) {
+            particular = particular
+              ? `${particular} · ${a.payment_method}`
+              : String(a.payment_method);
+          }
+          // All Houses keeps the 7 photo columns; the house rides as a
+          // Particular prefix instead of an extra column.
+          if (allHouses && a.house_name && !particular.startsWith(String(a.house_name))) {
+            particular = particular
+              ? `${a.house_name} — ${particular}`
+              : String(a.house_name);
+          }
+          return [
+            dateCell(a.date),
+            String(a.type_display || a.type || ''),
+            particular,
+            a.invoice_no
+              ? {
+                  text: String(a.doc_no || a.invoice_no),
+                  // Viewer page, not the raw PDF endpoint: download
+                  // managers intercept direct PDF responses (even
+                  // inline) and pop their download dialog. The viewer
+                  // fetches the PDF as a blob and renders it from an
+                  // object URL, which they don't intercept.
+                  href: `${origin}/admin/purchases/invoice-view?no=${encodeURIComponent(a.invoice_no)}`,
+                }
+              : String(a.doc_no || ''),
+            cell(a.debit),
+            cell(a.credit),
+            bal(a.balance),
+          ];
+        }),
+      ];
+
+      const sections: any[] = [
+        {
+          columns: [
+            { label: 'Date', width: 1.1 },
+            { label: 'Transaction Type', width: 1.2 },
+            { label: 'Particular', width: 2.4 },
+            { label: 'Transaction No.', width: 1.4 },
+            { label: 'Dr', align: 'right' as const, width: 1 },
+            { label: 'Cr', align: 'right' as const, width: 1 },
+            { label: 'Balance', align: 'right' as const, width: 1.3 },
+          ],
+          rows,
+          boldRowIndexes: [0],
+          totalsRow: [
+            'Total (s)',
+            '',
+            '',
+            '',
+            plain(data.total_debit),
+            plain(data.total_credit),
+            bal(data.closing_balance),
+          ],
+          emptyText: 'No transactions recorded for the selected house and date period.',
+        },
+      ];
+
+      // Transaction Summary: selective duration vs the last 3 months.
+      const summary = data.transaction_summary;
+      if (summary?.selective) {
+        const periods = [summary.selective, ...(summary.months || [])];
+        // Range labels arrive ISO-dated ("2026-12-01 to 2026-12-27");
+        // print them in the same date style as the ledger table.
+        const rangeText = (p: any) =>
+          String(p?.range_label || '').replace(/\d{4}-\d{2}-\d{2}/g, (iso) =>
+            dateCell(iso)
+          );
+        const head = (p: any, fallback: string) =>
+          p?.range_label
+            ? `${fallback || p.label || ''}\n(${rangeText(p)})`
+            : String(fallback || p?.label || '');
+        const summaryRows: [string, string][] = [
+          ['Sales', 'sales'],
+          ['Collection', 'collection'],
+          ['Purchase', 'purchase'],
+          ['Purchase Return', 'purchase_return'],
+          ['Payment', 'payment'],
+        ];
+        sections.push({
+          heading: 'Transaction Summary',
+          hideHeadingCount: true,
+          keepTogether: true,
+          columns: [
+            { label: '', width: 1.6 },
+            {
+              label: head(summary.selective, 'Selective Duration'),
+              align: 'right' as const,
+              width: 1.4,
+            },
+            ...(summary.months || []).map((m: any) => ({
+              label: head(m, String(m?.label || '')),
+              align: 'right' as const,
+              width: 1.4,
+            })),
+          ],
+          rows: summaryRows.map(([label, key]) => [
+            label,
+            ...periods.map((p: any) => plain(p?.[key])),
+          ]),
+        });
+      }
+
+      // Credit Limit Summary.
+      const credit = data.credit_summary;
+      if (credit) {
+        const withSide = (amount: any, side: any) =>
+          side ? `${plain(amount)} (${side})` : plain(amount);
+        const creditDays = credit.credit_allowed_days ?? house.credit_days;
+        sections.push({
+          heading: 'Credit Limit Summary',
+          hideHeadingCount: true,
+          keepTogether: true,
+          columns: [
+            { label: '', width: 3 },
+            { label: 'Amount', align: 'right' as const, width: 1.6 },
+          ],
+          rows: [
+            [
+              'Net Payable/Advance (৳)',
+              withSide(credit.net_payable_advance, credit.net_side),
+            ],
+            ['Unsettled Order Balance (৳)', plain(credit.unsettled_order_balance)],
+            [
+              'Net Payable/Advance (Considering Unsettled Order Value) (৳)',
+              withSide(credit.net_considering_unsettled, credit.net_considering_side),
+            ],
+          ],
+          boldRowIndexes: [2],
+          // 0 = no credit days set (or All Houses): no note.
+          ...(Number(creditDays) > 0
+            ? { note: `Credit Allowed Days - ${creditDays}` }
+            : {}),
+        });
+      }
 
       return await reportPdfResponse({
-        title: 'Ledger Statement',
-        subtitle: 'Dr = house owes us · Cr = we owe the house',
+        title: `Party Ledger of ${displayName}`,
+        metaAlign: 'left',
+        hideAsOn: true,
         meta: [
-          { label: 'Period', value: period },
-          { label: 'Opening Bal', value: bal(Number(data.opening_balance || 0)) },
-          { label: 'Closing Bal', value: bal(Number(data.closing_balance || 0)) },
-        ],
-        infoTitle: 'Party',
-        infoLines: [
-          String(house.name || 'All Houses'),
-          ...(house.address ? [`Address: ${house.address}`] : []),
-          ...(house.phone
-            ? [`Phone: ${house.phone}${house.contact_person ? ` (Attn: ${house.contact_person})` : ''}`]
+          ...(!allHouses && house.code ? [{ label: 'Code', value: String(house.code) }] : []),
+          ...(!allHouses && house.phone
+            ? [{ label: 'Phone', value: String(house.phone) }]
             : []),
-        ],
-        sections: [
+          ...(!allHouses && house.address
+            ? [{ label: 'Address', value: String(house.address) }]
+            : []),
+          ...(!allHouses && house.contact_person
+            ? [{ label: 'Sales person', value: String(house.contact_person) }]
+            : []),
           {
-            columns: [
-              { label: 'Type', width: 1.1 },
-              { label: 'Date', width: 1.1 },
-              { label: 'Voucher No', width: 1.5 },
-              ...(showHouseCol ? [{ label: 'House', width: 1.5 }] : []),
-              { label: 'Debit (৳)', align: 'right' as const, width: 1.3 },
-              { label: 'Credit (৳)', align: 'right' as const, width: 1.3 },
-              { label: 'Balance', align: 'right' as const, width: 1.5 },
-            ],
-            rows: (data.activities || []).map((a: any) => [
-              [a.type_display, a.payment_method, a.payment_reference].filter(Boolean).join(' · '),
-              fmtPdfDate(a.date),
-              a.invoice_no
-                ? {
-                    text: String(a.doc_no || a.invoice_no),
-                    // Viewer page, not the raw PDF endpoint: download
-                    // managers intercept direct PDF responses (even
-                    // inline) and pop their download dialog. The viewer
-                    // fetches the PDF as a blob and renders it from an
-                    // object URL, which they don't intercept.
-                    href: `${requestOrigin(req)}/admin/purchases/invoice-view?no=${encodeURIComponent(a.invoice_no)}`,
-                  }
-                : String(a.doc_no || ''),
-              ...(showHouseCol ? [String(a.house_name || '')] : []),
-              a.debit ? tk2(a.debit) : '',
-              a.credit ? tk2(a.credit) : '',
-              bal(Number(a.balance || 0)),
-            ]),
-            totalsRow: [
-              'Total',
-              '',
-              '',
-              ...(showHouseCol ? [''] : []),
-              tk2(data.total_debit),
-              tk2(data.total_credit),
-              bal(Number(data.closing_balance || 0)),
-            ],
-            emptyText: 'No transactions recorded for the selected house and date period.',
+            label: 'From',
+            value: `${periodFrom ? dateCell(periodFrom) : 'Start'} To ${
+              periodTo ? dateCell(periodTo) : 'Today'
+            }`,
           },
         ],
-        filename: `Ledger-${house.name || 'All-Houses'}`,
+        sections,
+        filename: `Party-Ledger-${displayName}`,
         printedBy: (await getCurrentUser().catch(() => null))?.name || undefined,
       });
     }

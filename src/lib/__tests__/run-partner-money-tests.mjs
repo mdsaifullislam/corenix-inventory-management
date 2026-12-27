@@ -87,7 +87,7 @@ check('ledger signs: purchase Cr, payment Dr, sale Dr, collection Cr; Ryans-styl
   assert.equal(l.total_credit, 170000);
   assert.equal(l.closing_balance, l.opening_balance + l.total_debit - l.total_credit);
   assert.deepEqual(l.activities.map((a) => a.balance), [-150000, -103309, -83309, -103309]);
-  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'SALE TO HOUSE', 'COLLECTION']);
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['Purchase', 'Payment', 'Sales', 'Collection']);
 });
 
 check('ledger closing equals sale dues minus purchase dues when payments = paid', () => {
@@ -136,7 +136,7 @@ check('same-instant invoice sorts before its payment; float dust rounded', () =>
     [pay('purchase_payment', 0.1, '2026-12-01T10:00:00', 'P1'),
      pay('purchase_payment', 0.2, '2026-12-01T10:00:01', 'P1')]
   );
-  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT', 'PAYMENT']);
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['Purchase', 'Payment', 'Payment']);
   assert.equal(l.closing_balance, 0);
 });
 
@@ -187,7 +187,7 @@ check('payment history row carries method/reference/notes for ledger display', (
     [{ type: 'purchase_payment', amount: 20000, created_at: '2026-12-24T12:00:00', reference_no: 'P1', invoice_no: 'P1', house_name: 'Ryans', payment_method: 'Bank Transfer', payment_reference: 'TXN-9', notes: 'House payment', payment_id: 7 }]
   );
   const row = l.activities.find((a) => a.type === 'purchase_payment');
-  assert.equal(row.type_display, 'PAYMENT');
+  assert.equal(row.type_display, 'Payment');
   assert.equal(row.debit, 20000);
   assert.equal(row.payment_method, 'Bank Transfer');
   assert.equal(row.payment_reference, 'TXN-9');
@@ -212,7 +212,7 @@ check('ledger strict input-time sequence: latest input last, no end-of-day hack'
   assert.deepEqual(l.activities.map((a) => a.doc_no),
     ['DEMO-PUR-203', 'OHP-1', 'OHP-2', 'OHS-1', 'OHS-1', 'OHP-1']);
   assert.deepEqual(l.activities.map((a) => a.type_display),
-    ['PAYMENT', 'PURCHASE', 'PURCHASE', 'SALE TO HOUSE', 'COLLECTION', 'PAYMENT']);
+    ['Payment', 'Purchase', 'Purchase', 'Sales', 'Collection', 'Payment']);
   assert.equal(l.activities.at(-1).balance, l.closing_balance);
 });
 
@@ -223,7 +223,7 @@ check('backdated payment entered last appears last; display/filter use payment_d
        payment_id: 5, payment_date: '2026-12-10' }]
   );
   // Input order wins over activity date: payment is last, shows 10 Dec.
-  assert.deepEqual(l.activities.map((a) => a.type_display), ['PURCHASE', 'PAYMENT']);
+  assert.deepEqual(l.activities.map((a) => a.type_display), ['Purchase', 'Payment']);
   assert.equal(l.activities.at(-1).date, '2026-12-10');
   assert.equal(l.activities.at(-1).balance, -30000);
   // Period filter keys off the activity date.
@@ -234,7 +234,7 @@ check('backdated payment entered last appears last; display/filter use payment_d
     { fromDate: '2026-12-01', toDate: '2026-12-31' }
   );
   assert.equal(dec.opening_balance, 20000); // November payment is opening
-  assert.deepEqual(dec.activities.map((a) => a.type_display), ['PURCHASE']);
+  assert.deepEqual(dec.activities.map((a) => a.type_display), ['Purchase']);
   assert.equal(dec.closing_balance, -30000);
 });
 
@@ -250,10 +250,10 @@ check('ledger same-instant ties use invoice-before-payment then database id', ()
     ]
   );
   assert.deepEqual(l.activities.map((a) => [a.type_display, a.doc_no]), [
-    ['PURCHASE', 'P1'],
-    ['PURCHASE', 'P2'],
-    ['PAYMENT', 'P1'],
-    ['PAYMENT', 'P2'],
+    ['Purchase', 'P1'],
+    ['Purchase', 'P2'],
+    ['Payment', 'P1'],
+    ['Payment', 'P2'],
   ]);
 });
 
@@ -332,7 +332,7 @@ check('ledger excludes orphan and type-mismatched payments', () => {
     ]
   );
   assert.deepEqual(l.activities.map((a) => a.type_display),
-    ['PURCHASE', 'SALE TO HOUSE', 'PAYMENT', 'COLLECTION']);
+    ['Purchase', 'Sales', 'Payment', 'Collection']);
   assert.equal(l.closing_balance, -30000); // sale due 0 - purchase due 30000
 });
 
@@ -348,6 +348,100 @@ check('house payment date: future judged by Dhaka today, not server today', () =
   assert.throws(() => validateHousePaymentDate('2026-12-27', lateDhaka), /cannot be in the future/);
   assert.throws(() => validateHousePaymentDate('2026-02-30', lateDhaka), /not a real calendar date/);
   assert.throws(() => validateHousePaymentDate('27-12-2026', lateDhaka), /YYYY-MM-DD/);
+});
+
+check('particular + exact type labels: notes / Credit / method / Ref, Cash default, purchase return Dr', () => {
+  const l = buildLedger(
+    [
+      { ...inv('P1', 'purchase', 10000, '2026-12-01T10:00:00'), notes: '  Urgent stock  ', is_lend: 1 },
+      { ...inv('S1', 'sale', 4000, '2026-12-02T10:00:00'), is_lend: 1 },
+      { ...inv('P2', 'purchase', 6000, '2026-12-03T10:00:00'), is_lend: 0, payment_method: 'Bank Transfer' },
+      { ...inv('P3', 'purchase', 1000, '2026-12-04T10:00:00'), is_lend: 0 },
+      { ...inv('S2', 'sale', 2000, '2026-12-05T10:00:00'), is_lend: 0 },
+      { ...inv('PR1', 'purchase_return', 1500, '2026-12-06T10:00:00'), is_lend: 0 },
+    ],
+    [
+      { ...pay('purchase_payment', 3000, '2026-12-07T10:00:00', 'P1'), payment_reference: 'TXN-1' },
+      { ...pay('sale_collection', 1000, '2026-12-08T10:00:00', 'S1'), payment_method: 'bKash' },
+    ]
+  );
+  assert.deepEqual(l.activities.map((a) => [a.type_display, a.particular, a.debit, a.credit]), [
+    ['Purchase', 'Urgent stock', 0, 10000],
+    ['Sales', 'Credit', 4000, 0],
+    ['Purchase', 'Bank Transfer', 0, 6000],
+    ['Purchase', 'Purchase Ref', 0, 1000],
+    ['Sales', 'Sales Ref', 2000, 0],
+    ['Purchase Return', 'Purchase Return Ref', 1500, 0],
+    ['Payment', 'Cash · TXN-1', 3000, 0],
+    ['Collection', 'bKash', 0, 1000],
+  ]);
+  assert.equal(l.closing_balance, l.opening_balance + l.total_debit - l.total_credit);
+  assert.equal(l.transaction_summary.selective.purchase_return, 1500);
+});
+
+check('transaction summary: selective range + anchor month partial and previous two full months', () => {
+  const invoices = [
+    inv('PO', 'purchase', 10000, '2026-10-05T10:00:00'),
+    inv('SO', 'sale', 4000, '2026-10-06T10:00:00'),
+    inv('PRO', 'purchase_return', 500, '2026-10-09T10:00:00'),
+    inv('PN', 'purchase', 20000, '2026-11-05T10:00:00'),
+    inv('SN', 'sale', 8000, '2026-11-06T10:00:00'),
+    inv('PD', 'purchase', 30000, '2026-12-02T10:00:00'),
+    inv('SD', 'sale', 12000, '2026-12-03T10:00:00'),
+    inv('PRD', 'purchase_return', 1500, '2026-12-06T10:00:00'),
+    inv('PJ', 'purchase', 99999, '2027-01-02T10:00:00'),
+  ];
+  const payments = [
+    pay('purchase_payment', 3000, '2026-10-07T10:00:00', 'PO'),
+    pay('sale_collection', 1000, '2026-10-08T10:00:00', 'SO'),
+    // Backdated: entered 20 Dec, activity date 7 Nov -> counts in November.
+    { ...pay('purchase_payment', 5000, '2026-12-20T10:00:00', 'PN'), payment_date: '2026-11-07' },
+    pay('sale_collection', 2000, '2026-11-08T10:00:00', 'SN'),
+    pay('purchase_payment', 7000, '2026-12-04T10:00:00', 'PD'),
+    pay('sale_collection', 3000, '2026-12-05T10:00:00', 'SD'),
+  ];
+  const l = buildLedger(invoices, payments, { fromDate: '2026-12-01', toDate: '2026-12-27' });
+  assert.deepEqual(l.transaction_summary.selective, {
+    label: 'Selective', range_label: '2026-12-01 to 2026-12-27',
+    sales: 12000, collection: 3000, purchase: 30000, purchase_return: 1500, payment: 7000,
+  });
+  assert.deepEqual(l.transaction_summary.months, [
+    { label: 'December 2026', range_label: '2026-12-01 to 2026-12-27',
+      sales: 12000, collection: 3000, purchase: 30000, purchase_return: 1500, payment: 7000 },
+    { label: 'November 2026', range_label: '2026-11-01 to 2026-11-30',
+      sales: 8000, collection: 2000, purchase: 20000, purchase_return: 0, payment: 5000 },
+    { label: 'October 2026', range_label: '2026-10-01 to 2026-10-31',
+      sales: 4000, collection: 1000, purchase: 10000, purchase_return: 500, payment: 3000 },
+  ]);
+  // No period: selective is all-time (January purchase included), months
+  // anchor on Dhaka today (26 Dec 19:30 UTC = 27 Dec in Dhaka).
+  const all = buildLedger(invoices, payments, { now: new Date('2026-12-26T19:30:00Z') });
+  assert.deepEqual(all.transaction_summary.selective, {
+    label: 'Selective', range_label: 'All time',
+    sales: 24000, collection: 6000, purchase: 159999, purchase_return: 2000, payment: 15000,
+  });
+  assert.deepEqual(all.transaction_summary.months.map((m) => m.range_label),
+    ['2026-12-01 to 2026-12-27', '2026-11-01 to 2026-11-30', '2026-10-01 to 2026-10-31']);
+  // Single-bound selective labels.
+  assert.equal(buildLedger([], [], { fromDate: '2026-12-01' }).transaction_summary.selective.range_label,
+    'From 2026-12-01');
+  assert.equal(buildLedger([], [], { toDate: '2026-12-27' }).transaction_summary.selective.range_label,
+    'Up to 2026-12-27');
+});
+
+check('house payment FIFO: random partial amount foots exactly', () => {
+  const plan = allocateHousePaymentFifo([
+    openInv(1, 'PA', 12345.67, 2345.67, '2026-12-01T10:00:00'),
+    openInv(2, 'PB', 20000, 0, '2026-12-02T10:00:00'),
+    openInv(3, 'PC', 7777.77, 0, '2026-12-03T10:00:00'),
+  ], 27483.57, 'pay');
+  assert.deepEqual(plan.allocations.map((a) => [a.invoice_no, a.amount, a.due_after, a.payment_status]), [
+    ['PA', 10000, 0, 'paid'],
+    ['PB', 17483.57, 2516.43, 'partially_paid'],
+  ]);
+  assert.equal(plan.allocations.reduce((s, a) => roundMoney(s + a.amount), 0), 27483.57);
+  assert.equal(plan.total_due, 37777.77);
+  assert.equal(plan.remaining_due, 10294.2);
 });
 
 console.log(`\nAll ${passed} partner-money tests passed.`);
