@@ -191,12 +191,16 @@ function CategoryNav() {
         <div
           ref={wrapRef}
           className="relative"
-          onMouseEnter={openMenu}
+          // Hovering the bar/panel never opens the menu — only the
+          // "Shop by Category" button below does. Re-entering the wrap
+          // just cancels a pending close while the panel is open.
+          onMouseEnter={clearLeaveTimer}
           onMouseLeave={handleMouseLeave}
         >
           <div className="flex min-h-[44px] items-center">
             <button
               type="button"
+              onMouseEnter={openMenu}
               onClick={handleButtonClick}
               aria-expanded={open}
               aria-haspopup="true"
