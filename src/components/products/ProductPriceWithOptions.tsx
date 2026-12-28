@@ -117,7 +117,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           <Link
             href={emiHref}
             aria-label="View EMI options for this product"
-            className="inline-flex h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-full border border-purple-300 bg-purple-50 px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-purple-700 transition-colors hover:border-purple-400 hover:bg-purple-100 dark:border-purple-500/40 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 dark:border-slate-600 dark:bg-navy-900 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-slate-700 transition-colors hover:border-[#047857] hover:text-[#047857] dark:text-slate-200 dark:hover:border-[#34D399] dark:hover:text-[#34D399]"
           >
             <CreditCard className="h-5 w-5 [@media(min-width:1024px)_and_(max-height:920px)]:h-4 [@media(min-width:1024px)_and_(max-height:920px)]:w-4" aria-hidden="true" />
             <span>View EMI Options</span>
@@ -129,17 +129,12 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Ask about this product on WhatsApp"
-          className="group relative inline-flex h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 shrink-0 items-center justify-center gap-2 self-center overflow-hidden rounded-full border border-emerald-600/40 bg-[linear-gradient(180deg,#3be37c_0%,#25D366_45%,#128C7E_100%)] px-5 lg:px-4 xl:px-5 [@media(min-width:1024px)_and_(max-height:920px)]:px-3.5 text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(18,140,126,0.65),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_5px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/25 transition-all duration-200 hover:-translate-y-px hover:brightness-110 hover:shadow-[0_12px_22px_-6px_rgba(18,140,126,0.7),inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-2px_5px_rgba(0,0,0,0.18)] active:translate-y-0 active:brightness-95"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-center rounded-lg bg-[#128C7E] px-4 text-sm font-bold text-white transition-colors hover:bg-[#0E7568]"
         >
-          {/* Glossy shine across the top half */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-1 top-px h-1/2 rounded-full bg-gradient-to-b from-white/40 via-white/15 to-transparent"
-          />
-          <svg className="relative h-5 w-5 [@media(min-width:1024px)_and_(max-height:920px)]:h-4 [@media(min-width:1024px)_and_(max-height:920px)]:w-4 fill-current drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
           </svg>
-          <span className="relative drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">WhatsApp</span>
+          <span>WhatsApp</span>
         </a>
         )}
       </div>

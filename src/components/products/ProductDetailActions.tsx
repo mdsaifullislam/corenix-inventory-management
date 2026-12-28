@@ -91,13 +91,13 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
   ) : null;
 
   return (
-    <div className="flex flex-col gap-3 lg:gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
-      <div className="flex gap-2.5 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
+    <div className="flex flex-col gap-3">
+      <div className="flex gap-3">
         {/* ── Thumbnails: vertical column on the left of the main photo ── */}
         {images.length > 1 && (
           <div
             aria-label="Product photos"
-            className="flex w-14 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 sm:w-16 lg:w-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:w-14 max-h-[calc(100vw-7rem)] sm:max-h-[520px] lg:max-h-[380px] xl:max-h-[400px] 2xl:max-h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:max-h-[320px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex w-14 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 sm:w-16 lg:w-16 max-h-[calc(100vw-7rem)] sm:max-h-[520px] lg:max-h-[400px] [@media(min-width:1024px)_and_(max-height:920px)]:max-h-[340px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {images.map((img, i) => (
               <button
@@ -106,7 +106,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
                 aria-label={`Photo ${i + 1}`}
                 aria-pressed={displayImage === img.image_url}
                 onClick={() => setSelectedImage(img.image_url)}
-                className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 bg-white transition-all dark:bg-slate-900 sm:h-16 sm:w-16 lg:h-[68px] lg:w-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:h-14 [@media(min-width:1024px)_and_(max-height:920px)]:w-14 ${
+                className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 bg-white transition-all dark:bg-slate-900 sm:h-16 sm:w-16 lg:h-16 lg:w-16 ${
                   displayImage === img.image_url
                     ? 'border-[#047857] dark:border-[#34D399]'
                     : 'border-slate-200 hover:border-slate-400 dark:border-slate-700'
@@ -127,7 +127,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
 
         {/* ── Main Photo ── */}
         <div
-          className="relative min-w-0 flex-1 aspect-square lg:aspect-auto lg:h-[380px] xl:h-[400px] 2xl:h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:h-[320px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
+          className="relative min-w-0 flex-1 aspect-square lg:aspect-auto lg:h-[400px] [@media(min-width:1024px)_and_(max-height:920px)]:h-[340px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
           onClick={() => setIsZoomed(true)}
         >
           <OptimizedImage

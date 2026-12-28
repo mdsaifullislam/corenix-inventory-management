@@ -288,10 +288,10 @@ export default async function ProductDetailPage({ params }: Props) {
         {/* ─── MAIN PRODUCT PANEL ─── */}
         <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden lg:overflow-clip mb-6 lg:mb-4">
           <ProductVariantProvider options={productOptions}>
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] 2xl:grid-cols-2 gap-0">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] gap-0">
 
             {/* Left — Interactive Gallery (client) */}
-            <div className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-5 lg:p-3.5 xl:p-4 [@media(min-width:1024px)_and_(max-height:920px)]:p-3">
+            <div className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 sm:p-5 lg:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-4">
               {/* Sticky on laptop so the gallery stays in view while the
                   (taller) details column scrolls; panel uses overflow-clip
                   at lg, which unlike overflow-hidden allows sticky. */}
@@ -308,11 +308,11 @@ export default async function ProductDetailPage({ params }: Props) {
             </div>
 
             {/* Right — Product Info */}
-            <div className={`p-6 lg:p-4 xl:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3.5 flex min-w-0 flex-col gap-5 lg:justify-between ${hasTimer ? 'lg:gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1' : 'lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2'}`}>
+            <div className={`p-5 sm:p-6 lg:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-4 flex min-w-0 flex-col gap-4 ${hasTimer ? 'lg:gap-2.5' : 'lg:gap-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-3'}`}>
 
               {/* Title + wishlist/compare icons only */}
               <div className="flex items-start gap-3">
-                <h1 className="min-w-0 flex-1 text-[27px] sm:text-[33px] lg:text-[27px] xl:text-[28px] 2xl:text-[29px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[24px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight bg-transparent selection:bg-emerald-100 selection:text-slate-900 dark:selection:bg-emerald-900 dark:selection:text-white">
+                <h1 className="min-w-0 flex-1 text-[26px] sm:text-[30px] lg:text-[26px] xl:text-[27px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[24px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight bg-transparent selection:bg-emerald-100 selection:text-slate-900 dark:selection:bg-emerald-900 dark:selection:text-white">
                   {product.name}
                 </h1>
                 <ProductTitleActions productId={product.id} />
