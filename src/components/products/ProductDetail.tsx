@@ -15,7 +15,7 @@ import ProductReviews from '@/components/products/ProductReviews';
 import ProductViewBeacon from '@/components/products/ProductViewBeacon';
 import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName, getSiteSettings } from '@/lib/site-settings';
-import { formatConfigFromSettings } from '@/lib/format';
+import { formatConfigFromSettings, parseFeatureToggles } from '@/lib/format';
 import { visibleProductAds } from '@/lib/product-ads';
 import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
@@ -28,6 +28,7 @@ import { safeJsonLdStringify } from '@/lib/json-ld';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import type { Metadata } from 'next';
+import { Truck, ShieldCheck, CreditCard, Wrench } from 'lucide-react';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -237,6 +238,36 @@ export default async function ProductDetailPage({ params }: Props) {
     ],
   };
 
+  const timerNow = Date.now();
+  const campaignTimerLive = Boolean(
+    offerCampaign &&
+      parseFeatureToggles(siteSettings.feature_toggles).offers &&
+      ((offerCampaign.starts_at && new Date(offerCampaign.starts_at).getTime() > timerNow) ||
+        (offerCampaign.ends_at && new Date(offerCampaign.ends_at).getTime() > timerNow))
+  );
+  const specialTimerLive = Boolean(
+    !campaignTimerLive && liveSpecial?.special_ends_at && new Date(liveSpecial.special_ends_at).getTime() > timerNow
+  );
+  const hasOfferTimer = campaignTimerLive || specialTimerLive;
+  const shippingInside = Number(siteSettings.shipping_inside_dhaka);
+  const shippingOutside = Number(siteSettings.shipping_outside_dhaka);
+  const fillInfo = [
+    {
+      icon: Truck,
+      title: 'Delivery',
+      text: `${siteSettings.shipping_local_label || 'Inside Dhaka'} ${Number.isFinite(shippingInside) ? formatTaka(shippingInside) : ''} · ${siteSettings.shipping_remote_label || 'Outside Dhaka'} ${Number.isFinite(shippingOutside) ? formatTaka(shippingOutside) : ''}`.trim(),
+    },
+    {
+      icon: ShieldCheck,
+      title: 'Warranty',
+      text: product.warranty_period ? `${product.warranty_period} warranty` : 'See warranty policy for service details',
+    },
+    showEmiOptions && displayStatus !== 'Out of Stock'
+      ? { icon: CreditCard, title: 'EMI Available', text: 'View EMI options beside the price' }
+      : { icon: CreditCard, title: 'Payment', text: siteSettings.payment_methods || 'Cash on Delivery' },
+    { icon: Wrench, title: 'RMA Service', text: 'Submit and track an RMA request online' },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F3F5F8] dark:bg-navy-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
       <script
@@ -359,26 +390,6 @@ export default async function ProductDetailPage({ params }: Props) {
               />
               <OfferRevealRefresh startsAt={offerCampaign?.starts_at ?? null} />
 
-              {/* Countdown under the price: the offer campaign clock wins;
-                  a scheduled special price clock shows only when the product
-                  is not in a timed campaign. */}
-              {offerCampaign && (offerCampaign.starts_at || offerCampaign.ends_at) ? (
-                <OfferCountdown
-                  startsAt={offerCampaign.starts_at}
-                  endsAt={offerCampaign.ends_at}
-                  campaignName={offerCampaign.title}
-                  variant="banner"
-                />
-              ) : liveSpecial?.special_ends_at ? (
-                <OfferCountdown
-                  startsAt={null}
-                  endsAt={liveSpecial.special_ends_at}
-                  campaignName="Special Price"
-                  tone="special"
-                  variant="banner"
-                />
-              ) : null}
-
               {/* Key Features List */}
               {keyFeatures.length > 0 && (
                 <div className="border-t border-slate-200 dark:border-slate-800 pt-4 lg:pt-3 [@media(min-width:1024px)_and_(max-height:920px)]:pt-2.5">
@@ -401,6 +412,33 @@ export default async function ProductDetailPage({ params }: Props) {
                 blurPrice={priceBlurred}
                 revealAt={offerCampaign?.starts_at ?? null}
               />
+
+              {/* Bottom fill: stretches to match the left gallery + ad
+                  height so no empty space is left. With an offer timer
+                  the clock fills this same block; without one, delivery /
+                  warranty / EMI / RMA info fills it. */}
+              <div className="flex-1 flex flex-col min-h-[150px] lg:min-h-[132px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-4 lg:p-3.5">
+                {hasOfferTimer && (
+                  <div className="flex flex-1 items-center justify-center pb-3">
+                    {campaignTimerLive && offerCampaign ? (
+                      <OfferCountdown startsAt={offerCampaign.starts_at} endsAt={offerCampaign.ends_at} campaignName={offerCampaign.title} variant="banner" />
+                    ) : (
+                      <OfferCountdown startsAt={null} endsAt={liveSpecial?.special_ends_at ?? null} campaignName="Special Price" tone="special" variant="banner" />
+                    )}
+                  </div>
+                )}
+                <div className={`grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 ${hasOfferTimer ? 'border-t border-slate-200 dark:border-slate-800 pt-3' : 'flex-1 content-center'}`}>
+                  {fillInfo.map((item) => (
+                    <div key={item.title} className="flex items-start gap-2.5 min-w-0">
+                      <item.icon className="mt-0.5 h-5 w-5 shrink-0 text-[#047857] dark:text-[#34D399]" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold leading-tight text-slate-900 dark:text-white">{item.title}</p>
+                        <p className="mt-0.5 text-xs leading-snug text-slate-600 dark:text-slate-300">{item.text}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
 
             </div>{/* /right */}
           </div>
