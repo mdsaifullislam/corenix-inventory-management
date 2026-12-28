@@ -712,7 +712,10 @@ export function variantUrls(id: number) {
     thumb: `/api/media/${id}?variant=thumb&format=webp`,
     listing: `/api/media/${id}?variant=listing&format=webp`,
     detail: `/api/media/${id}?variant=detail&format=webp`,
-    original: `/api/media/${id}`,
+    full: `/api/media/${id}?variant=full&format=webp`,
+    webp: `/api/media/${id}?variant=full&format=webp`,
+    // Bare URL auto-serves WebP; original bytes need the explicit flag.
+    original: `/api/media/${id}?format=original`,
   };
 }
 
@@ -724,9 +727,13 @@ export function serializeFile(
   const id = Number(row.id);
   const size = Number(row.size_bytes || 0);
   const originalSize = schema.originalSizeCol ? Number(row[schema.originalSizeCol] || 0) || null : null;
-  const detailVariant = (opts.variants || []).find(
-    (v: any) => v.variant === 'detail' && (v.format === 'webp' || !v.format)
-  );
+  const detailVariant =
+    (opts.variants || []).find(
+      (v: any) => v.variant === 'full' && (v.format === 'webp' || !v.format)
+    ) ||
+    (opts.variants || []).find(
+      (v: any) => v.variant === 'detail' && (v.format === 'webp' || !v.format)
+    );
   const optimizedSize = schema.optimizedSizeCol
     ? Number(row[schema.optimizedSizeCol] || 0) || size
     : detailVariant?.size_bytes
@@ -749,6 +756,19 @@ export function serializeFile(
     thumb_url: urls.thumb,
     listing_url: urls.listing,
     detail_url: urls.detail,
+    full_url: urls.full,
+    webp_url: urls.webp,
+    original_url: urls.original,
+    // Auto-WebP indicator for admin: stored full WebP, already-WebP
+    // original, or SVG/GIF which are intentionally served as stored.
+    webp_ready: Boolean(
+      detailVariant ||
+        mime === 'image/webp' ||
+        mime === 'image/svg+xml' ||
+        mime === 'image/gif'
+    ),
+    served_format:
+      mime === 'image/svg+xml' ? 'svg' : mime === 'image/gif' ? 'gif' : 'webp',
     variant_urls: urls,
     filename: row.filename,
     alt_text: schema.altCol ? row[schema.altCol] ?? null : null,
@@ -815,6 +835,7 @@ export function serializeFile(
       { variant: 'thumb', url: urls.thumb },
       { variant: 'listing', url: urls.listing },
       { variant: 'detail', url: urls.detail },
+      { variant: 'full', format: 'webp', url: urls.full },
       { variant: 'original', url: urls.original },
     ],
     is_trashed: trashed,
@@ -1771,6 +1792,9 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
         filename: existing.filename,
         content_hash: hash,
         processing_status: existing.processing_status,
+        webp_url: existing.webp_url ?? `/api/media/${existing.id}?variant=full&format=webp`,
+        original_url: `/api/media/${existing.id}?format=original`,
+        webp_ready: existing.webp_ready ?? null,
         existing,
         message: 'Identical image already in the library; existing file returned.',
       };
@@ -1856,6 +1880,9 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
       filename: existing?.filename ?? stored.filename,
       content_hash: hash,
       processing_status: existing?.processing_status ?? 'done',
+      webp_url: `/api/media/${id}?variant=full&format=webp`,
+      original_url: `/api/media/${id}?format=original`,
+      webp_ready: existing?.webp_ready ?? null,
       existing,
       message: 'Identical image already in this folder; existing file returned.',
     };
@@ -1894,6 +1921,10 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
     folder_path: details?.folder_path ?? folderPath,
     content_hash: hash,
     processing_status: processing.status,
+    webp_url: `/api/media/${id}?variant=full&format=webp`,
+    original_url: `/api/media/${id}?format=original`,
+    webp_ready: details?.webp_ready ?? processing.ok,
+    served_format: details?.served_format ?? 'webp',
     ...(validated.warnings.length ? { warnings: validated.warnings } : {}),
     ...(processing.error ? { processing_error: processing.error } : {}),
     ...(skipped.length ? { skipped_fields: skipped } : {}),
@@ -2671,6 +2702,8 @@ export async function duplicateFile(
     url: `/api/media/${newId}`,
     duplicated_from: id,
     processing_status: processing.status,
+    webp_url: `/api/media/${newId}?variant=full&format=webp`,
+    original_url: `/api/media/${newId}?format=original`,
     file: await fetchFileDetails(schema, newId),
   };
 }
@@ -2716,6 +2749,8 @@ export async function replaceFileBytes(
     replaced: true,
     content_hash: hash,
     processing_status: processing.status,
+    webp_url: `/api/media/${id}?variant=full&format=webp`,
+    original_url: `/api/media/${id}?format=original`,
     ...(processing.error ? { processing_error: processing.error } : {}),
     file: await fetchFileDetails(schema, id),
   };

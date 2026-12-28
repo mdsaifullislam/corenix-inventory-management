@@ -77,7 +77,7 @@ export function mediaUrl(id: number): string {
  */
 export function mediaVariantUrl(
   id: number,
-  variant: 'thumb' | 'listing' | 'detail',
+  variant: 'thumb' | 'listing' | 'detail' | 'full',
   format: 'webp' | 'avif' = 'webp'
 ): string {
   return `/api/media/${id}?variant=${variant}&format=${format}`;
@@ -336,7 +336,7 @@ export async function listMediaVariants(mediaId: number): Promise<MediaVariantRo
   const rows = await queryOrThrow<any[]>(
     `SELECT id, media_id, variant, format, width, height, size_bytes, created_at
        FROM media_variants WHERE media_id = ?
-      ORDER BY CASE variant WHEN 'thumb' THEN 0 WHEN 'listing' THEN 1 ELSE 2 END, format ASC`,
+      ORDER BY CASE variant WHEN 'thumb' THEN 0 WHEN 'listing' THEN 1 WHEN 'detail' THEN 2 ELSE 3 END, format ASC`,
     [mediaId]
   );
   return (rows || []).map((r) => ({

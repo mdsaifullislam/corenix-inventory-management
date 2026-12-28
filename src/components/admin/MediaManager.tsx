@@ -54,6 +54,8 @@ interface MediaFileItem {
   brandName?: string;
   section?: string;
   variants?: number;
+  webpReady?: boolean;
+  servedFormat?: string;
   compressionPercent?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -179,6 +181,8 @@ function normalizeFile(r: Raw): MediaFileItem {
     brandName: str(r.brand_name, r.brand?.name),
     section: str(r.section, r.type, r.kind),
     variants: Array.isArray(variantsRaw) ? variantsRaw.length : num(variantsRaw),
+    webpReady: typeof r.webp_ready === 'boolean' ? r.webp_ready : undefined,
+    servedFormat: str(r.served_format),
     compressionPercent: compression,
     createdAt: str(r.created_at, r.createdAt, r.uploaded_at),
     updatedAt: str(r.updated_at, r.updatedAt),
@@ -1058,6 +1062,14 @@ export default function MediaManager() {
     return null;
   };
 
+  const webpBadge = (f: MediaFileItem) => {
+    if (f.servedFormat === 'svg' || f.servedFormat === 'gif' || f.format === 'svg' || f.format === 'gif') return null;
+    if (isProcessing(f)) return <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">WEBP…</span>;
+    if (f.webpReady || f.format === 'webp' || f.status === 'done' || f.status === 'completed')
+      return <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold" title="Served as WebP automatically; original kept">WEBP ✓</span>;
+    return <span className="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[9px] font-bold" title="WebP variant not generated yet">NO WEBP</span>;
+  };
+
   const thumb = (f: MediaFileItem, cls: string) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -1458,6 +1470,7 @@ export default function MediaManager() {
                     {thumb(f, 'max-w-full max-h-full object-contain')}
                     <span className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1">
                       {statusBadge(f)}
+                      {webpBadge(f)}
                       {f.format && (
                         <span className="px-1.5 py-0.5 rounded bg-black/55 text-white text-[9px] font-bold uppercase">{f.format}</span>
                       )}
@@ -1628,6 +1641,7 @@ export default function MediaManager() {
               )}
               <div className="mt-1.5 flex gap-1.5 flex-wrap">
                 {statusBadge(active)}
+                {webpBadge(active)}
                 {active.format && <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold uppercase text-slate-600 dark:text-slate-300">{active.format}</span>}
                 {active.section && <span className="px-1.5 py-0.5 rounded bg-brand-100 dark:bg-slate-800 text-[9px] font-bold uppercase text-brand-700 dark:text-brand-300">{active.section}</span>}
               </div>
@@ -1641,6 +1655,7 @@ export default function MediaManager() {
                 ['Optimized size', formatSize(active.optimizedSizeBytes ?? active.sizeBytes)],
                 ['Compression', active.compressionPercent ? `−${active.compressionPercent}%` : '—'],
                 ['Variants', active.variants !== undefined ? String(active.variants) : '—'],
+                ['Served as', active.servedFormat ? active.servedFormat.toUpperCase() : 'WEBP'],
                 ['Usage', active.usageCount !== undefined ? (active.usageCount ? `Used ×${active.usageCount}` : 'Unused') : (active.usedIn || '—')],
                 ['Folder', active.folderPath || (active.folderId ? `#${active.folderId}` : 'Root')],
                 ['Uploaded', formatDate(active.createdAt)],

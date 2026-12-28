@@ -4,6 +4,7 @@ import { requireStaff } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { query, withTransaction } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { convertDataUrlToWebp } from '@/lib/media-optimize';
 import {
   ensurePcBuilderConfigTable,
   getPcBuilderSelections,
@@ -80,7 +81,7 @@ export async function PUT(req: NextRequest) {
     // small data:image URLs (the admin converts uploaded icons to data
     // URLs in the browser because the hosted filesystem is read-only).
     // Anything else (javascript:, data:text/html, ...) is dropped.
-    const cleanImageUrl = (value: any): string | null => {
+    const cleanImageUrl = async (value: any): Promise<string | null> => {
       if (typeof value !== 'string') return null;
       const url = value.trim();
       if (!url) return null;
@@ -88,7 +89,9 @@ export async function PUT(req: NextRequest) {
         const ok =
           /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/.test(url) &&
           url.length <= 500_000;
-        return ok ? url : null;
+        if (!ok) return null;
+        // Auto-WebP even if a client sent PNG/JPEG inline.
+        return convertDataUrlToWebp(url, 400);
       }
       const short = url.slice(0, 1000);
       if (short.startsWith('/') && !short.startsWith('//')) return short;
@@ -97,21 +100,21 @@ export async function PUT(req: NextRequest) {
     };
 
     if (Array.isArray(body.selections)) {
-      selections = body.selections
-        .map((s: any, index: number) => ({
+      selections = (await Promise.all(
+        body.selections.map(async (s: any, index: number) => ({
           category_id: Number(s?.category_id ?? s?.categoryId),
           subcategory_id:
             s?.subcategory_id === null || s?.subcategory_id === undefined
               ? null
               : Number(s.subcategory_id),
-          image_url: cleanImageUrl(s?.image_url ?? s?.imageUrl),
+          image_url: await cleanImageUrl(s?.image_url ?? s?.imageUrl),
           // Array position is the display order unless one is supplied.
           display_order:
             s?.display_order === null || s?.display_order === undefined
               ? index
               : Number(s.display_order),
         }))
-        .filter(
+      )).filter(
           (s: PcBuilderSelection) =>
             Number.isInteger(s.category_id) && s.category_id > 0 &&
             (s.subcategory_id === null || (Number.isInteger(s.subcategory_id) && s.subcategory_id > 0))

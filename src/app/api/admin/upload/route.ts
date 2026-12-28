@@ -1,18 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
-import sharp from 'sharp';
-import { ensureFolderPath, getFolderBySlug, storeMediaFile, autoFolderForProduct } from '@/lib/media';
+import { ensureFolderPath, getFolderBySlug, autoFolderForProduct } from '@/lib/media';
+import { ensureSchema, probeSchema, uploadOne } from '../media/_shared';
 import { query } from '@/lib/db';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
 // this in-route check does not rely on middleware alone.
-async function staffAuthError(): Promise<NextResponse | null> {
+async function staffAuthError(): Promise<{ user: any; error: NextResponse | null }> {
   const user = await requireStaff();
   if (!user) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    return {
+      user: null,
+      error: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
+    };
   }
-  return null;
+  return { user, error: null };
 }
 
 // If the requested folder is a category slug without its own media folder
@@ -54,7 +57,7 @@ const LEGACY_FOLDERS: Record<string, string> = {
 
 export async function POST(req: NextRequest) {
   try {
-    const authError = await staffAuthError();
+    const { user, error: authError } = await staffAuthError();
     if (authError) return authError;
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
@@ -131,42 +134,43 @@ export async function POST(req: NextRequest) {
       }
     }
     if (!folder) folder = (await resolveFolder(mapped)) || (await getFolderBySlug('products'));
-    const width = mapped === 'banners' ? 1600 : mapped === 'brands' ? 400 : 1000;
-
+    // Same pipeline as Image Manager uploads: original preserved,
+    // thumb/listing/detail/full WebP (+AVIF) variants generated
+    // automatically, bare /api/media/<id> serves the full WebP.
     const bytes = Buffer.from(await file.arrayBuffer());
-    const isSvg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
-    let output = bytes;
-    let outWidth: number | null = null;
-    let outHeight: number | null = null;
-    if (!isSvg) {
-      output = await sharp(bytes, { animated: false })
-        .resize({ width, withoutEnlargement: true, fit: 'inside' })
-        .webp({ quality: 82 })
-        .toBuffer();
-      const meta = await sharp(output).metadata();
-      outWidth = meta.width ?? null;
-      outHeight = meta.height ?? null;
-    }
-    const outputType = isSvg ? 'image/svg+xml' : 'image/webp';
-
-    const stored = await storeMediaFile({
-      folderId: folder ? folder.id : null,
-      folderPath: folder ? `/${folder.slug}` : null,
+    await ensureSchema();
+    const schema = await probeSchema();
+    const sectionMap: Record<string, string> = {
+      brands: 'brand', products: 'product', banners: 'banners',
+      categories: 'category', general: 'general', uncategorized: 'general',
+    };
+    const result: any = await uploadOne(schema, {
+      buffer: bytes,
       filename: file.name || `upload-${Date.now()}`,
-      mimeType: outputType,
-      buffer: output,
-      width: outWidth,
-      height: outHeight,
+      mimeType: file.type,
+      folderId: folder ? folder.id : null,
+      productId,
+      categoryId,
+      brandId,
+      section: sectionMap[mapped] || sectionMap[folderRaw] || null,
+      uploadedBy: user?.id ? Number(user.id) : null,
     });
 
     return NextResponse.json({
       success: true,
-      url: stored.url,
-      id: stored.id,
+      url: result.url,
+      webp_url: result.webp_url,
+      original_url: result.original_url,
+      webp_ready: result.webp_ready,
+      served_format: result.served_format,
+      processing_status: result.processing_status,
+      duplicate: Boolean(result.duplicate),
+      id: result.id,
       folder: folder?.slug,
-      filename: file.name,
-      size: output.length,
-      type: outputType,
+      filename: result.filename || file.name,
+      size: result.file?.optimized_size_bytes ?? result.file?.size_bytes ?? bytes.length,
+      type: result.served_format === 'webp' ? 'image/webp' : file.type,
+      file: result.file ?? null,
     });
   } catch (error: any) {
     console.error('Upload error:', error);

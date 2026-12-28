@@ -19,6 +19,8 @@ export const VARIANT_SPECS = [
   { variant: 'thumb', maxDimension: 300 },
   { variant: 'listing', maxDimension: 600 },
   { variant: 'detail', maxDimension: 1000 },
+  // Default storefront image: full-size WebP (capped for banners/zoom).
+  { variant: 'full', maxDimension: 1920 },
 ] as const;
 
 export type MediaVariantName = (typeof VARIANT_SPECS)[number]['variant'];
@@ -277,7 +279,7 @@ export interface OptimizeImageResult {
   animated: boolean;
   originalSize: number;
   variants: OptimizedVariant[];
-  /** Size of the detail WebP (the main optimized image), bytes. */
+  /** Size of the full WebP (the main optimized image), bytes. */
   optimizedSize: number;
   /** optimizedSize vs originalSize, percent saved (can be negative). */
   savingsPercent: number;
@@ -291,7 +293,7 @@ export interface OptimizeImageOptions {
 }
 
 /**
- * Generate thumb/listing/detail in WebP (q80) and AVIF (q55).
+ * Generate thumb/listing/detail/full in WebP (q80) and AVIF (q55).
  * Transparency is preserved (both formats carry alpha; nothing is
  * flattened onto a background). EXIF rotation is baked in. Animated
  * GIF/WebP variants use the first frame — the original stays untouched
@@ -355,9 +357,10 @@ export async function optimizeImage(
     }
   }
 
-  const detailWebp = variants.find((v) => v.variant === 'detail' && v.format === 'webp');
-  const optimizedSize = detailWebp
-    ? detailWebp.size
+  const fullWebp = variants.find((v) => v.variant === 'full' && v.format === 'webp')
+    || variants.find((v) => v.variant === 'detail' && v.format === 'webp');
+  const optimizedSize = fullWebp
+    ? fullWebp.size
     : variants.reduce((min, v) => Math.min(min, v.size), buffer.length);
   return {
     width,
@@ -422,7 +425,8 @@ export async function processMediaFile(
     !opts.force
   ) {
     const existing = await queryOrThrow<any[]>(
-      `SELECT COUNT(*) AS c FROM media_variants WHERE media_id = ?`,
+      `SELECT COUNT(*) AS c FROM media_variants
+        WHERE media_id = ? AND variant = 'full' AND format = 'webp'`,
       [id]
     );
     if (Number(existing?.[0]?.c || 0) > 0) {
@@ -496,10 +500,16 @@ export async function processPendingMedia(
   if (!(await ensureMediaSchema())) return summary;
   const safeLimit = Math.min(Math.max(1, Math.floor(limit) || 20), 200);
   const rows = await queryOrThrow<any[]>(
-    `SELECT id FROM media_files
-      WHERE deleted_at IS NULL
-        AND COALESCE(optimization_status, 'pending') IN ('pending', 'failed')
-      ORDER BY id ASC LIMIT ${safeLimit}`
+    `SELECT mf.id FROM media_files mf
+      WHERE mf.deleted_at IS NULL
+        AND (
+          COALESCE(mf.optimization_status, 'pending') IN ('pending', 'failed')
+          OR NOT EXISTS (
+            SELECT 1 FROM media_variants mv
+             WHERE mv.media_id = mf.id AND mv.variant = 'full' AND mv.format = 'webp'
+          )
+        )
+      ORDER BY mf.id ASC LIMIT ${safeLimit}`
   );
   for (const row of rows || []) {
     const result = await processMediaFile(Number(row.id), { force: true });
@@ -509,4 +519,33 @@ export async function processPendingMedia(
     else if (!result.ok) summary.failed++;
   }
   return summary;
+}
+
+/**
+ * Convert a raster data URL to a WebP data URL (server-side guard for
+ * small inline uploads such as PC Builder icons). SVG and animated GIF
+ * are returned unchanged; invalid input returns null.
+ */
+export async function convertDataUrlToWebp(
+  dataUrl: string,
+  maxDimension = 800
+): Promise<string | null> {
+  const match = String(dataUrl || '').match(/^data:([^;]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  if (mime === 'image/webp' || mime === 'image/svg+xml') return dataUrl;
+  const buffer = Buffer.from(match[2], 'base64');
+  const validation = await validateImage(buffer, undefined, mime);
+  if (!validation.ok) return null;
+  if (validation.animated) return dataUrl;
+  try {
+    const out = await sharp(buffer, { animated: false, failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS })
+      .rotate()
+      .resize({ width: maxDimension, height: maxDimension, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+    return `data:image/webp;base64,${out.toString('base64')}`;
+  } catch {
+    return null;
+  }
 }

@@ -4,9 +4,9 @@ import { query } from '@/lib/db';
 import { ensureSchema, probeSchema, isTrashedRow } from '../../admin/media/_shared';
 
 // Public image serving for the Image Manager library.
-//   GET /api/media/<id>                              original stored bytes
-//   GET /api/media/<id>?variant=thumb|listing|detail resized variant
-//   GET /api/media/<id>?format=webp|avif|original    converted format
+//   GET /api/media/<id>                              auto WebP (full variant)
+//   GET /api/media/<id>?variant=thumb|listing|detail|full resized variant
+//   GET /api/media/<id>?format=webp|avif|original    converted / original
 // Variants come from media_variants when the optimiser has stored them,
 // otherwise they are generated on the fly with sharp from the original.
 // Responses are immutable-cached for a year with an ETag; trashed files
@@ -14,7 +14,7 @@ import { ensureSchema, probeSchema, isTrashedRow } from '../../admin/media/_shar
 
 export const dynamic = 'force-dynamic';
 
-// media-optimize VARIANT_SPECS: thumb 300 / listing 600 / detail 1000.
+// media-optimize VARIANT_SPECS: thumb 300 / listing 600 / detail 1000 / full 1920.
 // card/medium/large are MEDIA_SYSTEM.md-era aliases for listing/detail.
 const VARIANT_WIDTHS: Record<string, number> = {
   thumb: 300,
@@ -24,6 +24,7 @@ const VARIANT_WIDTHS: Record<string, number> = {
   medium: 600,
   detail: 1000,
   large: 1000,
+  full: 1920,
 };
 const VARIANT_CANONICAL: Record<string, string> = {
   thumbnail: 'thumb',
@@ -71,7 +72,7 @@ async function serve(req: NextRequest, params: Promise<{ id: string }>, headOnly
   const format = (sp.get('format') || '').toLowerCase();
   if (variant && !(variant in VARIANT_WIDTHS) && variant !== 'original') {
     return NextResponse.json(
-      { success: false, error: `Unknown variant "${variant}". Expected thumb, listing, detail or original.` },
+      { success: false, error: `Unknown variant "${variant}". Expected thumb, listing, detail, full or original.` },
       { status: 400 }
     );
   }
@@ -103,31 +104,45 @@ async function serve(req: NextRequest, params: Promise<{ id: string }>, headOnly
     );
   }
 
+  const storedMime = String(file.mime_type || '').toLowerCase();
+  const isSvg = storedMime === 'image/svg+xml';
+  const isGif = storedMime === 'image/gif';
+  // Auto-WebP: a bare /api/media/<id> serves the full WebP variant for
+  // raster uploads. Original stays available via ?format=original, and
+  // clients whose Accept header rules WebP out get the original bytes.
+  // SVG (vector) and GIF (possibly animated) are served as stored.
+  const accept = req.headers.get('accept') || '';
+  const acceptsWebp = !accept || accept.includes('image/webp') || accept.includes('*/*');
+  const autoWebp = !variant && !format && !isSvg && !isGif && acceptsWebp;
+  const effectiveVariant = autoWebp ? 'full' : variant;
+  const effectiveFormat = autoWebp ? 'webp' : format;
+  const wantsTransform =
+    !isSvg && ((effectiveVariant && effectiveVariant !== 'original') || (effectiveFormat && effectiveFormat !== 'original'));
+
   const version =
     (schema.hashCol && file[schema.hashCol]) ||
     `${file.size_bytes || 0}-${schema.updatedAtCol ? file[schema.updatedAtCol] || '' : ''}`;
-  const etag = `"media-${numericId}-${variant || 'original'}-${format || 'original'}-${String(version).slice(0, 32)}"`;
+  const etag = `"media-${numericId}-${effectiveVariant || 'original'}-${effectiveFormat || 'original'}-${String(version).slice(0, 32)}"`;
   if (etagMatches(req.headers.get('if-none-match'), etag)) {
-    return new NextResponse(null, { status: 304, headers: { ETag: etag, 'Cache-Control': CACHE } });
+    return new NextResponse(null, {
+      status: 304,
+      headers: { ETag: etag, 'Cache-Control': CACHE, Vary: 'Accept' },
+    });
   }
-
-  const storedMime = String(file.mime_type || '').toLowerCase();
-  const isSvg = storedMime === 'image/svg+xml';
-  const wantsTransform = !isSvg && ((variant && variant !== 'original') || (format && format !== 'original'));
 
   // 1) Stored variant from the optimiser, when available.
   if (wantsTransform && schema.tables.has('media_variants') && schema.variantMediaCol && schema.variantDataCol) {
     try {
       const conditions = [`${schema.variantMediaCol} = ?`];
       const values: any[] = [numericId];
-      if (schema.variantNameCol && variant) {
+      if (schema.variantNameCol && effectiveVariant) {
         conditions.push(`${schema.variantNameCol} = ?`);
-        values.push(variant);
+        values.push(effectiveVariant);
       }
       if (schema.variantCols.has('format')) {
         // Variant with no explicit format defaults to the stored WebP.
         conditions.push('format = ?');
-        values.push(format && format !== 'original' ? format : 'webp');
+        values.push(effectiveFormat && effectiveFormat !== 'original' ? effectiveFormat : 'webp');
       }
       const variantRows = await query<any[]>(
         `SELECT ${schema.variantDataCol} AS data_base64${
@@ -141,7 +156,7 @@ async function serve(req: NextRequest, params: Promise<{ id: string }>, headOnly
         const buffer = Buffer.from(stored.data_base64, 'base64');
         const mime =
           String(stored.mime_type || '').toLowerCase() ||
-          FORMAT_MIME[String(stored.format || format)] ||
+          FORMAT_MIME[String(stored.format || effectiveFormat)] ||
           'image/webp';
         return respond(buffer, mime, etag, file.filename, headOnly);
       }
@@ -177,14 +192,14 @@ async function serve(req: NextRequest, params: Promise<{ id: string }>, headOnly
 
   // 3) On-the-fly resize/convert.
   try {
-    const width = variant && variant !== 'original' ? VARIANT_WIDTHS[variant] : undefined;
+    const width = effectiveVariant && effectiveVariant !== 'original' ? VARIANT_WIDTHS[effectiveVariant] : undefined;
     let pipeline = sharp(original, { animated: false }).rotate();
     if (width) pipeline = pipeline.resize({ width, withoutEnlargement: true, fit: 'inside' });
     let outMime: string;
-    if (format === 'avif') {
+    if (effectiveFormat === 'avif') {
       pipeline = pipeline.avif({ quality: 50, effort: 4 });
       outMime = 'image/avif';
-    } else if (format === 'webp' || !format) {
+    } else if (effectiveFormat === 'webp' || !effectiveFormat) {
       // A variant with no explicit format defaults to WebP.
       pipeline = pipeline.webp({ quality: 82 });
       outMime = 'image/webp';
@@ -228,6 +243,7 @@ function respond(
       'Cache-Control': CACHE,
       'X-Content-Type-Options': 'nosniff',
       ETag: etag,
+      Vary: 'Accept',
       'Content-Disposition': `${opts.attachment ? 'attachment' : 'inline'}; filename="${safeName}"`,
       // SVG is XML that can carry <script>: inert inside <img>, but a
       // direct navigation to this URL would run it on the shop origin.

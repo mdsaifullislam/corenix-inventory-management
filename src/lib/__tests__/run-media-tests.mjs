@@ -162,18 +162,18 @@ await check('folder segments are traversal-proof', () => {
 await check('planVariants fit-inside, aspect preserved', () => {
   assert.deepEqual(
     opt.planVariants(2000, 1000).map((v) => [v.variant, v.width, v.height]),
-    [['thumb', 300, 150], ['listing', 600, 300], ['detail', 1000, 500]]
+    [['thumb', 300, 150], ['listing', 600, 300], ['detail', 1000, 500], ['full', 1920, 960]]
   );
   assert.deepEqual(
     opt.planVariants(800, 1600).map((v) => [v.width, v.height]),
-    [[150, 300], [300, 600], [500, 1000]]
+    [[150, 300], [300, 600], [500, 1000], [800, 1600]]
   );
 });
 
 await check('planVariants never upscales small originals', () => {
   assert.deepEqual(
     opt.planVariants(200, 100).map((v) => [v.width, v.height]),
-    [[200, 100], [200, 100], [200, 100]]
+    [[200, 100], [200, 100], [200, 100], [200, 100]]
   );
   assert.deepEqual(opt.planVariantSize(301, 300, 300), { width: 300, height: 299 });
   assert.deepEqual(opt.planVariantSize(1, 1, 300), { width: 1, height: 1 });
@@ -255,17 +255,18 @@ await check('validateImage rejects corrupt, mismatched, oversize, unsafe', async
   assert.equal(svgOk.width, 100);
 });
 
-await check('optimizeImage generates 3 sizes x webp/avif, alpha preserved', async () => {
+await check('optimizeImage generates 4 sizes x webp/avif, alpha preserved', async () => {
   const png = await rawImage(1200, 800, 'png');
   const result = await opt.optimizeImage(png);
   assert.equal(result.width, 1200);
   assert.equal(result.height, 800);
-  assert.equal(result.variants.length, 6);
+  assert.equal(result.variants.length, 8);
   const byKey = Object.fromEntries(result.variants.map((v) => [`${v.variant}.${v.format}`, v]));
   assert.deepEqual([byKey['thumb.webp'].width, byKey['thumb.webp'].height], [300, 200]);
   assert.deepEqual([byKey['listing.avif'].width, byKey['listing.avif'].height], [600, 400]);
   assert.deepEqual([byKey['detail.webp'].width, byKey['detail.webp'].height], [1000, 667]);
-  assert.equal(result.optimizedSize, byKey['detail.webp'].size);
+  assert.deepEqual([byKey['full.webp'].width, byKey['full.webp'].height], [1200, 800]);
+  assert.equal(result.optimizedSize, byKey['full.webp'].size);
   for (const v of result.variants) {
     assert.equal(v.size, v.buffer.length);
     assert.ok(v.size > 0);
@@ -277,7 +278,7 @@ await check('optimizeImage generates 3 sizes x webp/avif, alpha preserved', asyn
 await check('optimizeImage does not upscale a small original', async () => {
   const png = await rawImage(200, 100, 'png');
   const result = await opt.optimizeImage(png, { formats: ['webp'] });
-  assert.equal(result.variants.length, 3);
+  assert.equal(result.variants.length, 4);
   for (const v of result.variants) {
     assert.deepEqual([v.width, v.height], [200, 100]);
   }
