@@ -9,7 +9,7 @@ import { useFeatures } from '@/components/FeatureProvider';
 interface OfferCountdownProps {
   startsAt: string | null;
   endsAt: string | null;
-  variant?: 'banner' | 'compact';
+  variant?: 'banner' | 'compact' | 'fit';
   campaignName?: string;
   /** 'special' = green scheduled-special-price clock; default offer colors. */
   tone?: 'offer' | 'special';
@@ -78,6 +78,38 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
         <Timer className="h-3.5 w-3.5 shrink-0" />
         <span>
           {campaignName ? `${campaignName} · ` : ''}{label} {d > 0 ? `${d}d ` : ''}{pad(h)}:{pad(m)}:{pad(sec)}
+        </span>
+      </div>
+    );
+  }
+
+  if (variant === 'fit') {
+    if (target === null) return null;
+    const diffMs = mounted ? Math.max(0, target - current) : 0;
+    const d = Math.floor(diffMs / 86_400_000);
+    const h = Math.floor((diffMs % 86_400_000) / 3_600_000);
+    const m = Math.floor((diffMs % 3_600_000) / 60_000);
+    const sec = Math.floor((diffMs % 60_000) / 1000);
+    const upcomingFit = label === 'Starts in';
+    const parts = [
+      { value: mounted ? pad(d) : '--', unit: 'Days' },
+      { value: mounted ? pad(h) : '--', unit: 'Hrs' },
+      { value: mounted ? pad(m) : '--', unit: 'Min' },
+      { value: mounted ? pad(sec) : '--', unit: 'Sec' },
+    ];
+    return (
+      <div className={`flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-lg border px-2.5 sm:gap-3 sm:px-3 ${tone === 'special' || upcomingFit ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40' : 'border-orange-200 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/40'}`} role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}>
+        <span className={`flex min-w-0 flex-1 items-center gap-1.5 truncate text-[11px] font-black uppercase sm:text-xs ${tone === 'special' || upcomingFit ? 'text-emerald-700 dark:text-emerald-300' : 'text-orange-700 dark:text-orange-300'}`}>
+          <Timer className="h-4 w-4 shrink-0" />
+          <span className="truncate">{campaignName ? `${campaignName} · ${label}` : label}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 sm:gap-1.5" aria-hidden="true">
+          {parts.map((part) => (
+            <span key={part.unit} className="flex flex-col items-center leading-none">
+              <span className={`flex h-5 min-w-7 items-center justify-center rounded px-1 text-sm font-black tabular-nums text-white ${tone === 'special' || upcomingFit ? 'bg-green-700' : 'bg-orange-700'}`}>{part.value}</span>
+              <span className="mt-0.5 text-[8px] font-bold uppercase text-slate-500 dark:text-slate-400">{part.unit}</span>
+            </span>
+          ))}
         </span>
       </div>
     );

@@ -15,7 +15,7 @@ import ProductReviews from '@/components/products/ProductReviews';
 import ProductViewBeacon from '@/components/products/ProductViewBeacon';
 import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName, getSiteSettings } from '@/lib/site-settings';
-import { formatConfigFromSettings } from '@/lib/format';
+import { formatConfigFromSettings, parseFeatureToggles } from '@/lib/format';
 import { visibleProductAds } from '@/lib/product-ads';
 import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
@@ -98,6 +98,22 @@ export default async function ProductDetailPage({ params }: Props) {
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
   // Upcoming campaign teaser: blur this product's price until launch.
   const priceBlurred = isOfferUpcoming(offerCampaign?.starts_at);
+  // Timer state decides the right-column fit: no timer = content spreads
+  // to the panel height with nothing empty at the bottom; timer = a fixed
+  // 36px fit row inside the same container, compensated by tighter gaps
+  // below so the container keeps its no-timer size.
+  const offersEnabled = parseFeatureToggles(siteSettings.feature_toggles).offers;
+  const timerTarget = (value: string | null | undefined) => {
+    if (!value) return null;
+    const t = new Date(value).getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const campaignStart = timerTarget(offerCampaign?.starts_at);
+  const campaignEnd = timerTarget(offerCampaign?.ends_at);
+  const specialEnd = timerTarget(liveSpecial?.special_ends_at);
+  const nowMs = Date.now();
+  const hasCampaignTimer = offersEnabled && !!offerCampaign && ((campaignStart !== null && nowMs < campaignStart) || (campaignEnd !== null && nowMs < campaignEnd));
+  const hasTimer = hasCampaignTimer || (specialEnd !== null && nowMs < specialEnd);
 
   const relatedMap = new Map<number, Product>();
   rawRelated.forEach((item) => {
@@ -292,7 +308,7 @@ export default async function ProductDetailPage({ params }: Props) {
             </div>
 
             {/* Right — Product Info */}
-            <div className="p-6 lg:p-4 xl:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3.5 flex flex-col gap-5 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
+            <div className={`p-6 lg:p-4 xl:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3.5 flex min-w-0 flex-col gap-5 lg:justify-between ${hasTimer ? 'lg:gap-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1' : 'lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2'}`}>
 
               {/* Title + wishlist/compare icons only */}
               <div className="flex items-start gap-3">
@@ -359,32 +375,32 @@ export default async function ProductDetailPage({ params }: Props) {
               />
               <OfferRevealRefresh startsAt={offerCampaign?.starts_at ?? null} />
 
-              {/* Countdown under the price: the offer campaign clock wins;
-                  a scheduled special price clock shows only when the product
-                  is not in a timed campaign. */}
-              {offerCampaign && (offerCampaign.starts_at || offerCampaign.ends_at) ? (
+              {/* Offer timer fixed inside the right container: one 36px
+                  row, never the tall banner, so the container keeps the
+                  same size as without a timer. Campaign clock wins. */}
+              {hasCampaignTimer ? (
                 <OfferCountdown
-                  startsAt={offerCampaign.starts_at}
-                  endsAt={offerCampaign.ends_at}
-                  campaignName={offerCampaign.title}
-                  variant="banner"
+                  startsAt={offerCampaign!.starts_at}
+                  endsAt={offerCampaign!.ends_at}
+                  campaignName={offerCampaign!.title}
+                  variant="fit"
                 />
-              ) : liveSpecial?.special_ends_at ? (
+              ) : hasTimer ? (
                 <OfferCountdown
                   startsAt={null}
-                  endsAt={liveSpecial.special_ends_at}
+                  endsAt={liveSpecial!.special_ends_at}
                   campaignName="Special Price"
                   tone="special"
-                  variant="banner"
+                  variant="fit"
                 />
               ) : null}
 
               {/* Key Features List */}
               {keyFeatures.length > 0 && (
-                <div className="border-t border-slate-200 dark:border-slate-800 pt-4 lg:pt-3 [@media(min-width:1024px)_and_(max-height:920px)]:pt-2.5">
+                <div className={`border-t border-slate-200 dark:border-slate-800 pt-4 ${hasTimer ? 'lg:pt-2 [@media(min-width:1024px)_and_(max-height:920px)]:pt-1.5' : 'lg:pt-3 [@media(min-width:1024px)_and_(max-height:920px)]:pt-2.5'}`}>
                   <h2 className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-slate-900 dark:text-white mb-2.5 lg:mb-2 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1.5">Key Features</h2>
                   <ul className="space-y-1.5 lg:space-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:space-y-0.5 text-sm lg:text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[12.5px] font-semibold text-slate-800 dark:text-slate-200">
-                    {keyFeatures.slice(0, 5).map((kf, i) => (
+                    {keyFeatures.slice(0, hasTimer ? 4 : 5).map((kf, i) => (
                       <li key={i} className={`flex items-start gap-2 leading-snug ${i >= 4 ? '[@media(min-width:1024px)_and_(max-height:920px)]:hidden' : ''}`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 mt-1.5 flex-shrink-0" />
                         <span>{kf}</span>
