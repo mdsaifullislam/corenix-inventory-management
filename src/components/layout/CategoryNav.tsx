@@ -197,7 +197,7 @@ function CategoryNav() {
           onMouseEnter={clearLeaveTimer}
           onMouseLeave={handleMouseLeave}
         >
-          <div className="flex min-h-[44px] items-center">
+          <div className="flex min-h-[44px] items-center gap-1">
             <button
               type="button"
               onMouseEnter={openMenu}
@@ -215,13 +215,54 @@ function CategoryNav() {
                 aria-hidden="true"
               />
             </button>
+
+            {/*
+              Laptop widths (<1600px): only the Shop by Category button,
+              opening the mega menu exactly as before. Larger PC/desktop
+              widths: root categories also sit in the horizontal bar —
+              hovering one opens the mega panel on that category, clicking
+              goes to the category page.
+            */}
+            <ul className="hidden min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[1600px]:flex">
+              {categories.map((cat) => {
+                const isActive = open && active?.slug === cat.slug;
+                return (
+                  <li key={cat.slug} className="shrink-0">
+                    <Link
+                      href={`/${cat.slug}`}
+                      prefetch={false}
+                      onMouseEnter={() => {
+                        clearLeaveTimer();
+                        setActiveSlug(cat.slug);
+                        setOpen(true);
+                      }}
+                      onFocus={() => {
+                        setActiveSlug(cat.slug);
+                        setOpen(true);
+                      }}
+                      onClick={closeMenu}
+                      aria-expanded={isActive}
+                      className={`block whitespace-nowrap px-3 py-2.5 text-[13.5px] transition-colors ${
+                        isActive
+                          ? 'font-bold text-brand-700 dark:text-brand-400'
+                          : 'font-medium text-slate-700 hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-400'
+                      }`}
+                    >
+                      {cat.name}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
 
           {open && active && (
-            <div className="absolute left-0 top-full z-50 w-[min(1180px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950">
+            <div className="absolute left-0 top-full z-50 w-[min(1180px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950 min-[1600px]:w-[min(1408px,calc(100vw-2rem))]">
               <div className="flex h-[min(620px,calc(100dvh-168px))] min-h-[min(440px,calc(100dvh-168px))]">
-                {/* Left: root categories */}
-                <div className="flex w-[248px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-navy-900/60">
+                {/* Left: root categories (laptop mega menu; on larger PC
+                    widths the roots are in the bar, so the rail hides and
+                    subcategories take the full panel width) */}
+                <div className="flex w-[248px] shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-navy-900/60 min-[1600px]:hidden">
                   <div className="px-4 pb-2 pt-3.5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     All Categories
                   </div>
