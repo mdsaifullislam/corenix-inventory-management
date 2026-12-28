@@ -383,7 +383,7 @@ export default async function ProductDetailPage({ params }: Props) {
               {keyFeatures.length > 0 && (
                 <div className="border-t border-slate-200 dark:border-slate-800 pt-4 lg:pt-3 [@media(min-width:1024px)_and_(max-height:920px)]:pt-2.5">
                   <h2 className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-slate-900 dark:text-white mb-2.5 lg:mb-2 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1.5">Key Features</h2>
-                  <ul className="space-y-1.5 lg:space-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:space-y-0.5 text-sm lg:text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[12.5px] text-slate-700 dark:text-slate-300">
+                  <ul className="space-y-1.5 lg:space-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:space-y-0.5 text-sm lg:text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[12.5px] font-semibold text-slate-800 dark:text-slate-200">
                     {keyFeatures.slice(0, 5).map((kf, i) => (
                       <li key={i} className={`flex items-start gap-2 leading-snug ${i >= 4 ? '[@media(min-width:1024px)_and_(max-height:920px)]:hidden' : ''}`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 mt-1.5 flex-shrink-0" />
