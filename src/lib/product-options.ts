@@ -1,4 +1,5 @@
 import { ensureSchema, query, withTransaction } from './db';
+import { cleanColorHex } from './color-swatches';
 
 export interface ProductOptionValueInput {
   label: string;
@@ -6,6 +7,7 @@ export interface ProductOptionValueInput {
   quantity?: number | null;
   sku_suffix?: string | null;
   image_url?: string | null;
+  color_hex?: string | null;
 }
 
 export interface ProductOptionGroupInput {
@@ -46,6 +48,7 @@ export function ensureProductOptionsTables(): Promise<boolean> {
     `CREATE INDEX IF NOT EXISTS idx_product_options_product ON product_options(product_id)`,
     `CREATE INDEX IF NOT EXISTS idx_product_option_values_option ON product_option_values(option_id)`,
     `ALTER TABLE product_option_values ADD COLUMN IF NOT EXISTS quantity INTEGER`,
+    `ALTER TABLE product_option_values ADD COLUMN IF NOT EXISTS color_hex VARCHAR(7)`,
     // image_url holds uploaded images as data URLs, which exceed VARCHAR(500);
     // catalog check skips this when the column is already TEXT.
     `ALTER TABLE product_option_values ALTER COLUMN image_url TYPE TEXT`,
@@ -66,6 +69,7 @@ export function ensureProductOptionsTables(): Promise<boolean> {
       UNIQUE (group_id, label)
     )`,
     `ALTER TABLE option_library_values ALTER COLUMN image_url TYPE TEXT`,
+    `ALTER TABLE option_library_values ADD COLUMN IF NOT EXISTS color_hex VARCHAR(7)`,
   ]);
 }
 
@@ -76,7 +80,7 @@ export async function getProductOptions(productId: number): Promise<ProductOptio
   const rows = await query<any[]>(
     `SELECT g.id AS group_id, g.name, g.is_required,
             v.id AS value_id, v.label, v.price_adjustment, v.quantity,
-            v.sku_suffix, v.image_url
+            v.sku_suffix, v.image_url, v.color_hex
      FROM product_options g
      LEFT JOIN product_option_values v ON v.option_id = g.id
      WHERE g.product_id = ?
@@ -106,6 +110,7 @@ export async function getProductOptions(productId: number): Promise<ProductOptio
         quantity: r.quantity === null || r.quantity === undefined ? null : Number(r.quantity),
         sku_suffix: r.sku_suffix ?? null,
         image_url: r.image_url ?? null,
+        color_hex: r.color_hex ?? null,
       });
     }
   }
@@ -161,6 +166,7 @@ export function validateProductOptions(input: unknown): { ok: true; groups: Prod
         quantity,
         sku_suffix: cleanText(v?.sku_suffix, 50) || null,
         image_url: cleanImageUrl(v?.image_url),
+        color_hex: cleanColorHex(v?.color_hex),
       });
     }
     if (values.length === 0) return { ok: false, error: `Option "${name}" needs at least one value` };
@@ -183,8 +189,8 @@ export async function replaceProductOptions(productId: number, groups: ProductOp
       for (let vi = 0; vi < g.values.length; vi++) {
         const v = g.values[vi];
         await conn.query(
-          `INSERT INTO product_option_values (option_id, label, price_adjustment, quantity, sku_suffix, image_url, display_order) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [optionId, v.label, v.price_adjustment, v.quantity ?? null, v.sku_suffix, v.image_url, vi]
+          `INSERT INTO product_option_values (option_id, label, price_adjustment, quantity, sku_suffix, image_url, color_hex, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [optionId, v.label, v.price_adjustment, v.quantity ?? null, v.sku_suffix, v.image_url, v.color_hex ?? null, vi]
         );
       }
     }
@@ -200,6 +206,7 @@ export interface OptionLibraryValue {
   id: number;
   label: string;
   image_url: string | null;
+  color_hex: string | null;
   is_visible: boolean;
 }
 
@@ -212,6 +219,7 @@ export interface OptionLibraryGroup {
 export interface OptionLibraryValueInput {
   label: string;
   image_url?: string | null;
+  color_hex?: string | null;
   is_visible: boolean;
 }
 
@@ -228,7 +236,7 @@ export async function getOptionLibrary(): Promise<OptionLibraryGroup[]> {
   if (!groups.length) return [];
   const ids = groups.map((g) => Number(g.id));
   const values = await query<any[]>(
-    `SELECT id, group_id, label, image_url, is_visible FROM option_library_values
+    `SELECT id, group_id, label, image_url, color_hex, is_visible FROM option_library_values
      WHERE group_id IN (${ids.map(() => '?').join(',')}) ORDER BY display_order ASC, id ASC`,
     ids
   );
@@ -240,6 +248,7 @@ export async function getOptionLibrary(): Promise<OptionLibraryGroup[]> {
       id: Number(v.id),
       label: v.label,
       image_url: v.image_url ?? null,
+      color_hex: v.color_hex ?? null,
       is_visible: Number(v.is_visible) === 1,
     });
   }
@@ -274,6 +283,7 @@ export function validateOptionLibrary(input: unknown): { ok: true; groups: Optio
       values.push({
         label,
         image_url: cleanImageUrl(v?.image_url),
+        color_hex: cleanColorHex(v?.color_hex),
         is_visible: v?.is_visible === false ? false : true,
       });
     }
@@ -296,8 +306,8 @@ export async function replaceOptionLibrary(groups: OptionLibraryGroupInput[]): P
       for (let vi = 0; vi < g.values.length; vi++) {
         const v = g.values[vi];
         await conn.query(
-          `INSERT INTO option_library_values (group_id, label, image_url, is_visible, display_order) VALUES (?, ?, ?, ?, ?)`,
-          [groupId, v.label, v.image_url, v.is_visible ? 1 : 0, vi]
+          `INSERT INTO option_library_values (group_id, label, image_url, color_hex, is_visible, display_order) VALUES (?, ?, ?, ?, ?, ?)`,
+          [groupId, v.label, v.image_url, v.color_hex ?? null, v.is_visible ? 1 : 0, vi]
         );
       }
     }

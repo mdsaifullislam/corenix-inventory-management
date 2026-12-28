@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { Plus, Trash2, Save, Loader2, CheckCircle2, AlertCircle, Upload, X } from 'lucide-react';
 import { fileToImageDataUrl } from './imageDataUrl';
+import { cleanColorHex, isColorGroup, swatchColor } from '@/lib/color-swatches';
 
 // Product Options editor (Edit Product page).
 // Values come from the global library (Admin → Product Options): tick the
@@ -21,6 +22,7 @@ interface RowState {
   quantity: string; // '' = not tracked
   sku_suffix: string;
   image_url: string;
+  color_hex: string;
 }
 
 interface GroupState {
@@ -29,7 +31,7 @@ interface GroupState {
   is_required: boolean;
   isCustomGroup: boolean;
   // every value known for this group (library + previously saved custom ones)
-  allValues: { label: string; inLibrary: boolean; libraryImage: string }[];
+  allValues: { label: string; inLibrary: boolean; libraryImage: string; libraryColor: string }[];
   checked: Record<string, RowState>; // label -> row fields, only for ticked values
   newCustomValue: string;
 }
@@ -48,10 +50,11 @@ function rowFromSaved(label: string, inLibrary: boolean, saved: any): RowState {
     quantity: saved?.quantity === null || saved?.quantity === undefined ? '' : String(saved.quantity),
     sku_suffix: saved?.sku_suffix || '',
     image_url: saved?.image_url || '',
+    color_hex: saved?.color_hex || '',
   };
 }
 
-function blankRow(label: string, inLibrary: boolean, libraryImage: string): RowState {
+function blankRow(label: string, inLibrary: boolean, libraryImage: string, libraryColor = ''): RowState {
   return {
     key: nextKey(),
     label,
@@ -61,6 +64,7 @@ function blankRow(label: string, inLibrary: boolean, libraryImage: string): RowS
     quantity: '',
     sku_suffix: '',
     image_url: libraryImage || '',
+    color_hex: libraryColor || '',
   };
 }
 
@@ -73,6 +77,7 @@ export interface ProductOptionsPayloadGroup {
     quantity: number | null;
     sku_suffix: string | null;
     image_url: string | null;
+    color_hex: string | null;
   }[];
 }
 
@@ -154,11 +159,12 @@ export default function ProductOptionsManager({
           label: v.label,
           inLibrary: true,
           libraryImage: v.image_url || '',
+          libraryColor: v.color_hex || '',
         }));
         // keep previously saved values that are no longer in the library
         for (const v of sg?.values || []) {
           if (!allValues.some((x) => x.label.toLowerCase() === String(v.label).toLowerCase())) {
-            allValues.push({ label: v.label, inLibrary: false, libraryImage: '' });
+            allValues.push({ label: v.label, inLibrary: false, libraryImage: '', libraryColor: v.color_hex || '' });
           }
         }
         const checked: Record<string, RowState> = {};
@@ -181,7 +187,7 @@ export default function ProductOptionsManager({
       for (const sg of saved) {
         if (usedSaved.has(String(sg.name).toLowerCase())) continue;
         const allValues: GroupState['allValues'] = (sg.values || []).map((v: any) => ({
-          label: v.label, inLibrary: false, libraryImage: '',
+          label: v.label, inLibrary: false, libraryImage: '', libraryColor: v.color_hex || '',
         }));
         const checked: Record<string, RowState> = {};
         for (const v of sg.values || []) checked[v.label] = rowFromSaved(v.label, false, v);
@@ -212,7 +218,7 @@ export default function ProductOptionsManager({
   const toggleValue = (g: GroupState, av: GroupState['allValues'][number]) => {
     const checked = { ...g.checked };
     if (checked[av.label]) delete checked[av.label];
-    else checked[av.label] = blankRow(av.label, av.inLibrary, av.libraryImage);
+    else checked[av.label] = blankRow(av.label, av.inLibrary, av.libraryImage, av.libraryColor);
     updateGroup(g.key, { checked });
   };
 
@@ -230,10 +236,10 @@ export default function ProductOptionsManager({
       setMessage({ type: 'error', text: `"${label}" already exists in ${g.name}.` });
       return;
     }
-    const av = { label, inLibrary: false, libraryImage: '' };
+    const av = { label, inLibrary: false, libraryImage: '', libraryColor: isColorGroup(g.name) ? swatchColor(label) : '' };
     updateGroup(g.key, {
       allValues: [...g.allValues, av],
-      checked: { ...g.checked, [label]: blankRow(label, false, '') },
+      checked: { ...g.checked, [label]: blankRow(label, false, '', av.libraryColor) },
       newCustomValue: '',
     });
     setMessage(null);
@@ -274,6 +280,7 @@ export default function ProductOptionsManager({
           quantity,
           sku_suffix: r.sku_suffix.trim() || null,
           image_url: r.image_url.trim() || null,
+          color_hex: cleanColorHex(r.color_hex),
         });
       }
       payloadGroups.push({ name: g.name, is_required: g.is_required, values });
@@ -387,6 +394,7 @@ export default function ProductOptionsManager({
                           <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] ${on ? 'bg-[#047857] border-[#047857] text-white dark:bg-[#34D399] dark:border-[#34D399]' : 'border-slate-400'}`}>
                             {on ? '✓' : ''}
                           </span>
+                          {isColorGroup(g.name) && <span className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: swatchColor(av.label, g.checked[av.label]?.color_hex || av.libraryColor) }} />}
                           {av.label}
                           {!av.inLibrary && <span className="text-[9px] text-slate-400">(custom)</span>}
                         </button>
@@ -405,7 +413,15 @@ export default function ProductOptionsManager({
                         const r = g.checked[av.label];
                         return (
                           <div key={av.label} className="grid grid-cols-2 md:grid-cols-[1fr_64px_110px_90px_110px_1fr] gap-2 items-center">
-                            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{av.label}</span>
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              {isColorGroup(g.name) && (
+                                <>
+                                  <input type="color" value={swatchColor(av.label, r.color_hex)} onChange={(e) => updateRow(g.key, av.label, { color_hex: e.target.value.toUpperCase() })} className="w-8 h-8 rounded-full border border-slate-300 dark:border-slate-600 bg-white p-0.5 cursor-pointer shrink-0" title="Colour palette" aria-label={`${av.label} colour`} />
+                                  <input value={r.color_hex} onChange={(e) => updateRow(g.key, av.label, { color_hex: e.target.value })} placeholder={swatchColor(av.label)} className="h-8 w-[76px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-1.5 text-[11px] uppercase text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857] shrink-0" aria-label={`${av.label} hex`} />
+                                </>
+                              )}
+                              <span className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{av.label}</span>
+                            </span>
                             <select value={r.sign} onChange={(e) => updateRow(g.key, av.label, { sign: e.target.value as '+' | '-' })} className={inputCls}>
                               <option value="+">+</option>
                               <option value="-">−</option>

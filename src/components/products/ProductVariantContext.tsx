@@ -9,6 +9,7 @@ export interface VariantOptionValue {
   quantity?: number | null;
   sku_suffix?: string | null;
   image_url?: string | null;
+  color_hex?: string | null;
 }
 
 export interface VariantOptionGroup {

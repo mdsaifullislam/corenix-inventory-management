@@ -4,11 +4,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { Plus, Trash2, Save, Loader2, CheckCircle2, AlertCircle, Eye, EyeOff, Upload, X } from 'lucide-react';
 import { fileToImageDataUrl } from '@/components/admin/imageDataUrl';
+import { cleanColorHex, isColorGroup, swatchColor } from '@/lib/color-swatches';
 
 interface ValueState {
   key: string;
   label: string;
   image_url: string;
+  color_hex: string;
   is_visible: boolean;
 }
 
@@ -74,6 +76,7 @@ export default function AdminOptionsPage() {
               key: nextKey(),
               label: v.label,
               image_url: v.image_url || '',
+              color_hex: v.color_hex || '',
               is_visible: !!v.is_visible,
             })),
           }))
@@ -104,7 +107,7 @@ export default function AdminOptionsPage() {
       return;
     }
     updateGroup(g.key, {
-      values: [...g.values, { key: nextKey(), label, image_url: '', is_visible: true }],
+      values: [...g.values, { key: nextKey(), label, image_url: '', color_hex: isColorGroup(g.name) ? swatchColor(label) : '', is_visible: true }],
       newValue: '',
     });
     setMessage(null);
@@ -137,6 +140,7 @@ export default function AdminOptionsPage() {
             values: g.values.map((v) => ({
               label: v.label,
               image_url: v.image_url.trim() || null,
+              color_hex: cleanColorHex(v.color_hex),
               is_visible: v.is_visible,
             })),
           })),
@@ -163,7 +167,7 @@ export default function AdminOptionsPage() {
           The master option lists (Color, Switch, Type…). Create each option and its values here once —
           then, on any product's edit page, tick the values that product offers. Ticked Color values become
           variation rows with their own price change, quantity, SKU and image. Use the eye icon to hide a
-          value without deleting it, and the image field for a color swatch (can stay blank).
+          value without deleting it. For Color, pick each colour from the palette (or type a hex) — it shows as the dot on the product page; the image field is optional.
         </p>
       </div>
 
@@ -194,6 +198,24 @@ export default function AdminOptionsPage() {
                     <span className={`flex-1 min-w-[180px] text-sm font-medium ${v.is_visible ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 line-through'}`}>
                       {v.label}
                     </span>
+                    {isColorGroup(g.name) && (
+                      <span className="flex items-center gap-1.5 flex-shrink-0" title="Colour palette — pick or type hex">
+                        <input
+                          type="color"
+                          value={swatchColor(v.label, v.color_hex)}
+                          onChange={(e) => updateValue(g.key, v.key, { color_hex: e.target.value.toUpperCase() })}
+                          className="w-9 h-9 rounded-full border border-slate-300 dark:border-slate-600 bg-white p-0.5 cursor-pointer"
+                          aria-label={`${v.label} colour`}
+                        />
+                        <input
+                          value={v.color_hex}
+                          onChange={(e) => updateValue(g.key, v.key, { color_hex: e.target.value })}
+                          placeholder={swatchColor(v.label)}
+                          className="h-9 w-24 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 px-2 text-xs uppercase text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#047857]"
+                          aria-label={`${v.label} hex`}
+                        />
+                      </span>
+                    )}
                     {v.image_url && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={v.image_url} alt={v.label} className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0" />

@@ -295,6 +295,7 @@ CREATE TABLE IF NOT EXISTS product_option_values (
   price_adjustment NUMERIC(12,2) NOT NULL DEFAULT 0,
   sku_suffix VARCHAR(50),
   image_url TEXT,
+  color_hex VARCHAR(7),
   display_order INTEGER NOT NULL DEFAULT 0,
   quantity INTEGER,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -312,6 +313,7 @@ CREATE TABLE IF NOT EXISTS option_library_values (
   group_id INTEGER NOT NULL REFERENCES option_library_groups(id) ON DELETE CASCADE,
   label VARCHAR(100) NOT NULL,
   image_url TEXT,
+  color_hex VARCHAR(7),
   is_visible SMALLINT NOT NULL DEFAULT 1,
   display_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
