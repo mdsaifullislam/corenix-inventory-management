@@ -13,14 +13,18 @@ interface Props {
   // Images attached to product options (e.g. a color variation photo). They
   // are added to the gallery alongside the product's own photos.
   optionImages?: string[];
+  // Admin-customizable ad banner under the gallery (Admin → Site
+  // Settings → Product Page Ad). Null/empty image = nothing shown.
+  ad?: { imageUrl: string; linkUrl?: string; alt?: string } | null;
 }
 
-// Left column of the product page: the photo gallery — main photo on top,
-// all photos (product photos + option photos) as thumbnails underneath.
+// Left column of the product page: the photo gallery — thumbnails in a
+// vertical column on the left of the main photo, and the admin ad banner
+// underneath where the thumbnails used to be.
 // The buy/action buttons live in ProductActionButtons (right column).
 // Selecting an option with its own image shows that image as the main
 // photo; clicking any thumbnail shows that photo instead.
-export default function ProductDetailActions({ product, allImages = [], optionImages = [] }: Props) {
+export default function ProductDetailActions({ product, allImages = [], optionImages = [], ad = null }: Props) {
   const variant = useProductVariant();
   // '' means "no thumbnail clicked" — fall back to the option photo / primary
   const [selectedImage, setSelectedImage] = useState<string>('');
@@ -72,58 +76,93 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
     };
   }, [isZoomed, stepZoom]);
 
+  const adImage = ad?.imageUrl?.trim() ? (
+    <OptimizedImage
+      src={ad.imageUrl}
+      alt={ad.alt || 'Advertisement'}
+      width={1200}
+      height={200}
+      sizes="(max-width: 1024px) 92vw, 560px"
+      className="h-full w-full object-cover"
+    />
+  ) : null;
+
   return (
     <div className="flex flex-col gap-3 lg:gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
-      {/* ── Main Photo ── */}
-      <div
-        className="relative w-full aspect-square lg:aspect-auto lg:h-[380px] xl:h-[400px] 2xl:h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:h-[320px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
-        onClick={() => setIsZoomed(true)}
-      >
-        <OptimizedImage
-          src={displayImage || '/logo-icon.png'}
-          alt={product.name}
-          width={800}
-          height={800}
-          sizes="(max-width: 1024px) 80vw, (max-width: 1536px) 500px, 560px"
-          priority
-          className="w-4/5 h-4/5 lg:w-[92%] lg:h-[92%] object-contain"
-        />
+      <div className="flex gap-2.5 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
+        {/* ── Thumbnails: vertical column on the left of the main photo ── */}
+        {images.length > 1 && (
+          <div
+            aria-label="Product photos"
+            className="flex w-14 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 sm:w-16 lg:w-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:w-14 max-h-[calc(100vw-7rem)] sm:max-h-[520px] lg:max-h-[380px] xl:max-h-[400px] 2xl:max-h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:max-h-[320px] [scrollbar-width:thin]"
+          >
+            {images.map((img, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Photo ${i + 1}`}
+                aria-pressed={displayImage === img.image_url}
+                onClick={() => setSelectedImage(img.image_url)}
+                className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 bg-white transition-all dark:bg-slate-900 sm:h-16 sm:w-16 lg:h-[68px] lg:w-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:h-14 [@media(min-width:1024px)_and_(max-height:920px)]:w-14 ${
+                  displayImage === img.image_url
+                    ? 'border-[#047857] dark:border-[#34D399]'
+                    : 'border-slate-200 hover:border-slate-400 dark:border-slate-700'
+                }`}
+              >
+                <OptimizedImage
+                  src={img.image_url}
+                  alt={img.alt_text || product.name}
+                  width={72}
+                  height={72}
+                  sizes="72px"
+                  className="h-full w-full object-contain p-1"
+                />
+              </button>
+            ))}
+          </div>
+        )}
 
-        {/* Zoom button */}
-        <button
-          type="button"
-          className="absolute bottom-3 right-3 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white"
-          onClick={(e) => { e.stopPropagation(); setIsZoomed(true); }}
+        {/* ── Main Photo ── */}
+        <div
+          className="relative min-w-0 flex-1 aspect-square lg:aspect-auto lg:h-[380px] xl:h-[400px] 2xl:h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:h-[320px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-zoom-in group"
+          onClick={() => setIsZoomed(true)}
         >
-          <Maximize2 className="w-4 h-4" />
-        </button>
+          <OptimizedImage
+            src={displayImage || '/logo-icon.png'}
+            alt={product.name}
+            width={800}
+            height={800}
+            sizes="(max-width: 1024px) 75vw, (max-width: 1536px) 460px, 500px"
+            priority
+            className="w-4/5 h-4/5 lg:w-[92%] lg:h-[92%] object-contain"
+          />
+          <button
+            type="button"
+            aria-label="Zoom photo"
+            className="absolute bottom-3 right-3 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white"
+            onClick={(e) => { e.stopPropagation(); setIsZoomed(true); }}
+          >
+            <Maximize2 className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {/* ── Thumbnails under the main photo (product photos + option photos) ── */}
-      {images.length > 1 && (
-        <div className="flex gap-2 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1.5 flex-wrap">
-          {images.map((img, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setSelectedImage(img.image_url)}
-              className={`w-[72px] h-[72px] lg:w-14 lg:h-14 xl:w-14 xl:h-14 [@media(min-width:1024px)_and_(max-height:920px)]:w-12 [@media(min-width:1024px)_and_(max-height:920px)]:h-12 rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center transition-all ${
-                displayImage === img.image_url
-                  ? 'border-[#047857] dark:border-[#34D399]'
-                  : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
-              }`}
-            >
-              <OptimizedImage
-                src={img.image_url}
-                alt={img.alt_text || product.name}
-                width={72}
-                height={72}
-                sizes="72px"
-                className="w-full h-full object-contain p-1"
-              />
-            </button>
-          ))}
-        </div>
+      {/* ── Ad banner where the thumbnails used to be. Empty = nothing. ── */}
+      {adImage && (
+        ad?.linkUrl?.trim() ? (
+          <a
+            href={ad.linkUrl}
+            {...(/^https?:\/\//i.test(ad.linkUrl) ? { target: '_blank', rel: 'noopener noreferrer sponsored' } : {})}
+            aria-label={ad.alt || 'Advertisement'}
+            className="block aspect-[3/1] w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 sm:aspect-[5/1] lg:aspect-[6/1]"
+          >
+            {adImage}
+          </a>
+        ) : (
+          <div className="aspect-[3/1] w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 sm:aspect-[5/1] lg:aspect-[6/1]">
+            {adImage}
+          </div>
+        )
       )}
 
       {/* Zoom Lightbox — portalled to <body>: rendered inline it sits

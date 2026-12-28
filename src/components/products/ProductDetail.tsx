@@ -284,6 +284,13 @@ export default async function ProductDetailPage({ params }: Props) {
                 optionImages={Array.from(new Set(
                   productOptions.flatMap((g) => g.values.map((v) => v.image_url).filter((u): u is string => !!u))
                 ))}
+                ad={siteSettings.product_ad_enabled !== '0' && siteSettings.product_ad_image_url.trim()
+                  ? {
+                      imageUrl: siteSettings.product_ad_image_url.trim(),
+                      linkUrl: siteSettings.product_ad_link_url.trim(),
+                      alt: siteSettings.product_ad_alt.trim(),
+                    }
+                  : null}
               />
               </div>
             </div>

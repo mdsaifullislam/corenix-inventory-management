@@ -66,13 +66,13 @@ export function ProductDetailSkeleton() {
     <div className="mx-auto max-w-7xl animate-pulse motion-reduce:animate-none px-4 py-6" aria-label="Loading">
       <div className={`h-4 w-96 max-w-full ${bar}`} />
       <div className="mt-5 grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <div>
-          <div className={`aspect-square w-full ${bar}`} />
-          <div className="mt-3 flex gap-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className={`h-20 w-20 ${bar}`} />
+        <div className="flex gap-3">
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className={`h-16 w-16 ${bar}`} />
             ))}
           </div>
+          <div className={`aspect-square min-w-0 flex-1 ${bar}`} />
         </div>
         <div>
           <div className={`h-8 w-full ${bar}`} />

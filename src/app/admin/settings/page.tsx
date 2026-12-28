@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Building2, Save } from 'lucide-react';
 import { adminAlert } from '@/lib/admin-events';
+import { MediaPicker } from '@/components/admin/lazy-admin';
 
 // Editable storefront settings (everything except the company name,
 // which keeps its own rename flow above). Blank = hidden on the site:
@@ -70,6 +71,26 @@ const SETTING_FIELDS: Array<{
   {key:'brand_color',label:'Brand Colour',placeholder:'#047857',type:'color'},
   {key:'feature_toggles',label:'Feature Toggles JSON',placeholder:'{"pc_builder":true,"compare":true}',hint:'Keys: pc_builder compare wishlist reviews rma complaint emi newsletter popup visitor_analytics partner_purchasing approvals offers pos. false hides module.'},
   { key: 'quote_validity_days', label: 'Quote Validity (days)', placeholder: '3', type: 'number' },
+  {
+    key: 'product_ad_enabled',
+    label: 'Product Page Ad — Show',
+    placeholder: '',
+    hint: 'Ad banner under the product photo gallery, where the thumbnails used to be. No image = nothing shown.',
+    type: 'select',
+  },
+  {
+    key: 'product_ad_image_url',
+    label: 'Product Page Ad — Image',
+    placeholder: 'Choose from Image Manager or paste an image URL — blank shows nothing',
+    hint: 'Wide banner works best (about 6:1, e.g. 1200×200).',
+    type: 'ad-image',
+  },
+  {
+    key: 'product_ad_link_url',
+    label: 'Product Page Ad — Link',
+    placeholder: '/offer or https://… — blank = image only, not clickable',
+  },
+  { key: 'product_ad_alt', label: 'Product Page Ad — Alt Text', placeholder: 'Describe the ad for screen readers' },
 ];
 
 const inputCls =
@@ -84,6 +105,7 @@ export default function AdminSettingsPage() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [error, setError] = useState('');
   const [settingsError, setSettingsError] = useState('');
+  const [adPickerOpen, setAdPickerOpen] = useState(false);
 
   useEffect(() => {
     fetch('/api/admin/site-settings')
@@ -226,13 +248,45 @@ export default function AdminSettingsPage() {
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">
                 {field.label}
               </label>
-              <input
-                type={field.type || 'text'}
-                value={settings[field.key] ?? ''}
-                onChange={(e) => setSettings((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                placeholder={field.placeholder}
-                className={inputCls}
-              />
+              {field.type === 'select' ? (
+                <select
+                  value={settings[field.key] === '0' ? '0' : '1'}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  className={inputCls}
+                >
+                  <option value="1">Show ad</option>
+                  <option value="0">Hide ad</option>
+                </select>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <input
+                      type={field.type === 'ad-image' ? 'text' : field.type || 'text'}
+                      value={settings[field.key] ?? ''}
+                      onChange={(e) => setSettings((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                      placeholder={field.placeholder}
+                      className={inputCls}
+                    />
+                    {field.type === 'ad-image' && (
+                      <button
+                        type="button"
+                        onClick={() => setAdPickerOpen(true)}
+                        className="shrink-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold dark:border-slate-700"
+                      >
+                        Choose image
+                      </button>
+                    )}
+                  </div>
+                  {field.type === 'ad-image' && settings[field.key] && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={settings[field.key]}
+                      alt="Product page ad preview"
+                      className="mt-2 aspect-[6/1] w-full rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                    />
+                  )}
+                </>
+              )}
               {field.hint && <p className="text-xs text-slate-400 mt-1">{field.hint}</p>}
             </div>
           ))
@@ -246,6 +300,20 @@ export default function AdminSettingsPage() {
           <Save className="w-4 h-4" /> {savingSettings ? 'Saving…' : 'Save Settings'}
         </button>
       </form>
+      <MediaPicker
+        open={adPickerOpen}
+        onClose={() => setAdPickerOpen(false)}
+        section="banners"
+        title="Choose product page ad image"
+        onSelect={(url, item) => {
+          setSettings((prev) => ({
+            ...prev,
+            product_ad_image_url: url,
+            ...(item.alt_text && !prev.product_ad_alt ? { product_ad_alt: item.alt_text } : {}),
+          }));
+          setAdPickerOpen(false);
+        }}
+      />
     </div>
   );
 }

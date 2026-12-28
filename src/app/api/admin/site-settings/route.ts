@@ -49,6 +49,23 @@ function cleanSettings(
     if (key === 'site_name' || !(key in (input as Record<string, unknown>))) continue;
     let value = String((input as Record<string, unknown>)[key] ?? '').trim().slice(0, 2000);
 
+    if ((key === 'product_ad_image_url' || key === 'product_ad_link_url') && value) {
+      // Ad slot accepts an uploaded media path (/api/media/…), an
+      // internal page (/offer) or a full external URL.
+      if (value.startsWith('/')) {
+        if (value.startsWith('//')) return { error: 'Please enter a valid product ad URL (or leave it blank).' };
+      } else {
+        if (!/^https?:\/\//i.test(value)) value = `https://${value}`;
+        try {
+          const url = new URL(value);
+          if (!url.hostname.includes('.')) throw new Error('bad host');
+          value = url.toString();
+        } catch {
+          return { error: 'Please enter a valid product ad URL (or leave it blank).' };
+        }
+      }
+    }
+    if (key === 'product_ad_enabled') value = value === '0' || value.toLowerCase() === 'false' ? '0' : '1';
     if (URL_KEYS.includes(key) && value) {
       // Accept a bare domain and store a real link; anything that is not
       // an http(s) URL after that is rejected instead of saved broken.
