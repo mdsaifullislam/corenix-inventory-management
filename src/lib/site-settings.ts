@@ -35,7 +35,7 @@ export const SITE_SETTING_KEYS = [
   'address',
   'quote_terms',
   'quote_validity_days',
-  'currency_code','currency_symbol','currency_name','number_locale','date_locale','time_zone','language','country','tax_label','tax_rate_percent','shipping_local_label','shipping_remote_label','logo_url','logo_dark_url','favicon_url','og_image_url','brand_color','feature_toggles','product_ad_enabled','product_ad_image_url','product_ad_link_url','product_ad_alt','product_ads_json',
+  'currency_code','currency_symbol','currency_name','number_locale','date_locale','time_zone','language','country','tax_label','tax_rate_percent','shipping_local_label','shipping_remote_label','logo_url','logo_dark_url','favicon_url','og_image_url','brand_color','feature_toggles','product_ad_enabled','product_ad_image_url','product_ad_link_url','product_ad_alt','product_ads_json','product_ad_default_seeded',
 ] as const;
 
 export type SiteSettingKey = (typeof SITE_SETTING_KEYS)[number];
@@ -67,7 +67,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   address: '',
   quote_terms: '',
   quote_validity_days: '3',
-  currency_code:'BDT',currency_symbol:'\u09f3',currency_name:'Taka',number_locale:'en-IN',date_locale:'en-GB',time_zone:'Asia/Dhaka',language:'en',country:'Bangladesh',tax_label:'VAT',tax_rate_percent:'',shipping_local_label:'Inside Dhaka',shipping_remote_label:'Outside Dhaka',logo_url:'',logo_dark_url:'',favicon_url:'',og_image_url:'',brand_color:'#047857',feature_toggles:'{}',product_ad_enabled:'1',product_ad_image_url:'',product_ad_link_url:'',product_ad_alt:'',product_ads_json:'[]',
+  currency_code:'BDT',currency_symbol:'\u09f3',currency_name:'Taka',number_locale:'en-IN',date_locale:'en-GB',time_zone:'Asia/Dhaka',language:'en',country:'Bangladesh',tax_label:'VAT',tax_rate_percent:'',shipping_local_label:'Inside Dhaka',shipping_remote_label:'Outside Dhaka',logo_url:'',logo_dark_url:'',favicon_url:'',og_image_url:'',brand_color:'#047857',feature_toggles:'{}',product_ad_enabled:'1',product_ad_image_url:'/images/product-ad-banner.png',product_ad_link_url:'/offer',product_ad_alt:'Lego special offers — explore current deals',product_ads_json:'[{"enabled":true,"imageUrl":"/images/product-ad-banner.png","linkUrl":"/offer","alt":"Lego special offers — explore current deals"}]',product_ad_default_seeded:'0',
 };
 
 let ensurePromise: Promise<void> | null = null;
@@ -93,6 +93,45 @@ export function ensureSettingsTable(): Promise<void> {
         `INSERT INTO site_settings (key, value) VALUES ${values} ON CONFLICT (key) DO NOTHING`,
         SITE_SETTING_KEYS.flatMap((key) => [key, DEFAULT_SITE_SETTINGS[key]])
       ).catch(() => undefined);
+
+      // One-time product-ad seed for databases created before the
+      // bundled banner existed (their ad rows are already present but
+      // blank). The marker is set whether we seed or find an existing
+      // custom ad, so an admin who later changes/removes the ad in
+      // Site Settings is never overridden on the next restart.
+      try {
+        const rows = await query<Array<{ key: string; value: string | null }>>(
+          `SELECT key, value FROM site_settings
+            WHERE key IN ('product_ad_default_seeded', 'product_ads_json', 'product_ad_image_url')`
+        );
+        const stored = new Map((rows || []).map((row) => [row.key, row.value ?? '']));
+        if (stored.get('product_ad_default_seeded') !== '1') {
+          const adsJson = (stored.get('product_ads_json') || '').trim();
+          const hasCustomAd =
+            Boolean((stored.get('product_ad_image_url') || '').trim()) ||
+            (adsJson !== '' && adsJson !== '[]');
+          const updates: Array<[SiteSettingKey, string]> = hasCustomAd
+            ? [['product_ad_default_seeded', '1']]
+            : [
+                ['product_ad_enabled', DEFAULT_SITE_SETTINGS.product_ad_enabled],
+                ['product_ad_image_url', DEFAULT_SITE_SETTINGS.product_ad_image_url],
+                ['product_ad_link_url', DEFAULT_SITE_SETTINGS.product_ad_link_url],
+                ['product_ad_alt', DEFAULT_SITE_SETTINGS.product_ad_alt],
+                ['product_ads_json', DEFAULT_SITE_SETTINGS.product_ads_json],
+                ['product_ad_default_seeded', '1'],
+              ];
+          const values = updates.map(() => '(?, ?, NOW())').join(', ');
+          await query(
+            `INSERT INTO site_settings (key, value, updated_at) VALUES ${values}
+             ON CONFLICT (key) DO UPDATE
+               SET value = EXCLUDED.value, updated_at = NOW()`,
+            updates.flatMap(([key, value]) => [key, value])
+          );
+        }
+      } catch {
+        // Best-effort like the seed above: a read-only/foreign-owned
+        // settings table must never break storefront rendering.
+      }
     })();
   }
   return ensurePromise;
@@ -169,7 +208,7 @@ export async function setSiteSettings(
   await ensureSettingsTable();
   for (const key of SITE_SETTING_KEYS) {
     if (!(key in partial)) continue;
-    const value = String(partial[key] ?? '').trim().slice(0, 2000);
+    const value = String(partial[key] ?? '').trim().slice(0, key === 'product_ads_json' ? 20000 : 2000);
     await query(
       `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, NOW())
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,

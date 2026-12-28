@@ -46,7 +46,7 @@ function cleanSettings(
   }
   const values: Partial<Record<SiteSettingKey, string>> = {};
   for (const key of SITE_SETTING_KEYS) {
-    if (key === 'site_name' || !(key in (input as Record<string, unknown>))) continue;
+    if (key === 'site_name' || key === 'product_ad_default_seeded' || !(key in (input as Record<string, unknown>))) continue;
     let value = String((input as Record<string, unknown>)[key] ?? '').trim().slice(0, key==='product_ads_json'?20000:2000);
 
     if ((key === 'product_ad_image_url' || key === 'product_ad_link_url') && value) {
