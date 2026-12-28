@@ -26,7 +26,6 @@ import { effectiveStockStatus, isInventorySynced, websiteStockQty } from '@/lib/
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
-import { Truck, ShieldCheck, CreditCard, Wrench } from 'lucide-react';
 import { Product, ProductSpecification, ProductInventory } from '@/lib/types';
 import type { Metadata } from 'next';
 
@@ -411,43 +410,6 @@ export default async function ProductDetailPage({ params }: Props) {
                       </li>
                     ))}
                   </ul>
-                </div>
-              )}
-
-              {/* No countdown: info panel fills the empty space evenly.
-                  With a countdown the clock above fills it instead. */}
-              {!hasTimer && (
-                <div className="flex-1 flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 px-4 py-3">
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-3 w-full">
-                    <div className="flex gap-2.5 min-w-0">
-                      <Truck className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-slate-900 dark:text-white leading-tight">Delivery</p>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">{siteSettings.shipping_local_label || 'Inside Dhaka'} {formatTaka(Number(siteSettings.shipping_inside_dhaka || 0))} · {siteSettings.shipping_remote_label || 'Outside Dhaka'} {formatTaka(Number(siteSettings.shipping_outside_dhaka || 0))}</p>
-                      </div>
-                    </div>
-                    <div className="flex gap-2.5 min-w-0">
-                      <ShieldCheck className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-slate-900 dark:text-white leading-tight">Warranty</p>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">{product.warranty_period ? `${product.warranty_period} warranty` : 'See warranty policy for service details'}</p>
-                      </div>
-                    </div>
-                    <div className="flex gap-2.5 min-w-0">
-                      <CreditCard className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-slate-900 dark:text-white leading-tight">{showEmiOptions ? 'EMI Available' : 'Payment'}</p>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">{showEmiOptions ? 'Bank EMI options at checkout' : (siteSettings.payment_methods || 'Cash on Delivery')}</p>
-                      </div>
-                    </div>
-                    <Link href="/rma" className="flex gap-2.5 min-w-0 group">
-                      <Wrench className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-slate-900 dark:text-white leading-tight group-hover:underline underline-offset-2">RMA Service</p>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">Submit &amp; track warranty claims online</p>
-                      </div>
-                    </Link>
-                  </div>
                 </div>
               )}
 
