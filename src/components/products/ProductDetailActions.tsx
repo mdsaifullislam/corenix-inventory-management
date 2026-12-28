@@ -15,7 +15,7 @@ interface Props {
   optionImages?: string[];
   // Admin-customizable ad banner under the gallery (Admin → Site
   // Settings → Product Page Ad). Null/empty image = nothing shown.
-  ad?: { imageUrl: string; linkUrl?: string; alt?: string } | null;
+  ads?: Array<{ imageUrl: string; linkUrl?: string; alt?: string }>;
 }
 
 // Left column of the product page: the photo gallery — thumbnails in a
@@ -24,11 +24,14 @@ interface Props {
 // The buy/action buttons live in ProductActionButtons (right column).
 // Selecting an option with its own image shows that image as the main
 // photo; clicking any thumbnail shows that photo instead.
-export default function ProductDetailActions({ product, allImages = [], optionImages = [], ad = null }: Props) {
+export default function ProductDetailActions({ product, allImages = [], optionImages = [], ads = [] }: Props) {
   const variant = useProductVariant();
   // '' means "no thumbnail clicked" — fall back to the option photo / primary
   const [selectedImage, setSelectedImage] = useState<string>('');
   const [isZoomed, setIsZoomed] = useState(false);
+  const [adIndex,setAdIndex]=useState(0); const [adPaused,setAdPaused]=useState(false);
+  useEffect(()=>{ if(ads.length<2||adPaused) return; const t=setInterval(()=>setAdIndex(i=>(i+1)%ads.length),5000); return ()=>clearInterval(t); },[ads.length,adPaused]);
+  const ad=ads[Math.min(adIndex,Math.max(ads.length-1,0))];
 
   const productImages = allImages.length > 0 ? allImages : (
     product.primary_image ? [{ image_url: product.primary_image, is_primary: true }] : []
@@ -149,20 +152,23 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
 
       {/* ── Ad banner where the thumbnails used to be. Empty = nothing. ── */}
       {adImage && (
-        ad?.linkUrl?.trim() ? (
+        <div className="relative" onMouseEnter={()=>setAdPaused(true)} onMouseLeave={()=>setAdPaused(false)} onFocus={()=>setAdPaused(true)} onBlur={()=>setAdPaused(false)}>
+        {ad?.linkUrl?.trim() ? (
           <a
             href={ad.linkUrl}
             {...(/^https?:\/\//i.test(ad.linkUrl) ? { target: '_blank', rel: 'noopener noreferrer sponsored' } : {})}
             aria-label={ad.alt || 'Advertisement'}
-            className="block aspect-[3/1] w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 sm:aspect-[5/1] lg:aspect-[6/1]"
+            className="block aspect-[5/1] w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 sm:aspect-[6/1]"
           >
             {adImage}
           </a>
         ) : (
-          <div className="aspect-[3/1] w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 sm:aspect-[5/1] lg:aspect-[6/1]">
+          <div className="aspect-[5/1] w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 sm:aspect-[6/1]">
             {adImage}
           </div>
-        )
+        )}
+        {ads.length>1 && <div className="absolute bottom-1.5 left-1/2 flex -translate-x-1/2 gap-1">{ads.map((_,i)=><button key={i} type="button" aria-label={`Ad ${i+1}`} onClick={()=>setAdIndex(i)} className={`h-1.5 rounded-full ${i===adIndex?'w-4 bg-white':'w-1.5 bg-white/60'}`} />)}</div>}
+        </div>
       )}
 
       {/* Zoom Lightbox — portalled to <body>: rendered inline it sits

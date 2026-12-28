@@ -15,6 +15,7 @@ import ProductViewBeacon from '@/components/products/ProductViewBeacon';
 import { SITE_URL, absoluteUrl } from '@/lib/site';
 import { getSiteName, getSiteSettings } from '@/lib/site-settings';
 import { formatConfigFromSettings } from '@/lib/format';
+import { visibleProductAds } from '@/lib/product-ads';
 import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
@@ -284,13 +285,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 optionImages={Array.from(new Set(
                   productOptions.flatMap((g) => g.values.map((v) => v.image_url).filter((u): u is string => !!u))
                 ))}
-                ad={siteSettings.product_ad_enabled !== '0' && siteSettings.product_ad_image_url.trim()
-                  ? {
-                      imageUrl: siteSettings.product_ad_image_url.trim(),
-                      linkUrl: siteSettings.product_ad_link_url.trim(),
-                      alt: siteSettings.product_ad_alt.trim(),
-                    }
-                  : null}
+                ads={visibleProductAds(siteSettings.product_ads_json,{enabled:siteSettings.product_ad_enabled,imageUrl:siteSettings.product_ad_image_url,linkUrl:siteSettings.product_ad_link_url,alt:siteSettings.product_ad_alt})}
               />
               </div>
             </div>

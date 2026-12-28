@@ -47,7 +47,7 @@ function cleanSettings(
   const values: Partial<Record<SiteSettingKey, string>> = {};
   for (const key of SITE_SETTING_KEYS) {
     if (key === 'site_name' || !(key in (input as Record<string, unknown>))) continue;
-    let value = String((input as Record<string, unknown>)[key] ?? '').trim().slice(0, 2000);
+    let value = String((input as Record<string, unknown>)[key] ?? '').trim().slice(0, key==='product_ads_json'?20000:2000);
 
     if ((key === 'product_ad_image_url' || key === 'product_ad_link_url') && value) {
       // Ad slot accepts an uploaded media path (/api/media/…), an
@@ -64,6 +64,20 @@ function cleanSettings(
           return { error: 'Please enter a valid product ad URL (or leave it blank).' };
         }
       }
+    }
+    if (key === 'product_ads_json') {
+      try {
+        const parsed = JSON.parse(value || '[]');
+        if (!Array.isArray(parsed) || parsed.length > 10) throw new Error('bad');
+        const cleanUrl = (v: unknown) => {
+          let u = String(v || '').trim().slice(0,2000);
+          if (!u) return '';
+          if (u.startsWith('/')) { if (u.startsWith('//')) throw new Error('bad'); return u; }
+          if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+          const url = new URL(u); if (!url.hostname.includes('.')) throw new Error('bad'); return url.toString();
+        };
+        value = JSON.stringify(parsed.map((a:any)=>({enabled:a?.enabled!==false,imageUrl:cleanUrl(a?.imageUrl),linkUrl:cleanUrl(a?.linkUrl),alt:String(a?.alt||'').trim().slice(0,300)})).filter((a:any)=>a.imageUrl));
+      } catch { return { error: 'Product page ads must be a valid list of up to 10 ads with valid image/link URLs.' }; }
     }
     if (key === 'product_ad_enabled') value = value === '0' || value.toLowerCase() === 'false' ? '0' : '1';
     if (URL_KEYS.includes(key) && value) {

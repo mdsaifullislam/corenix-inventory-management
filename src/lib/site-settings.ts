@@ -35,7 +35,7 @@ export const SITE_SETTING_KEYS = [
   'address',
   'quote_terms',
   'quote_validity_days',
-  'currency_code','currency_symbol','currency_name','number_locale','date_locale','time_zone','language','country','tax_label','tax_rate_percent','shipping_local_label','shipping_remote_label','logo_url','logo_dark_url','favicon_url','og_image_url','brand_color','feature_toggles','product_ad_enabled','product_ad_image_url','product_ad_link_url','product_ad_alt',
+  'currency_code','currency_symbol','currency_name','number_locale','date_locale','time_zone','language','country','tax_label','tax_rate_percent','shipping_local_label','shipping_remote_label','logo_url','logo_dark_url','favicon_url','og_image_url','brand_color','feature_toggles','product_ad_enabled','product_ad_image_url','product_ad_link_url','product_ad_alt','product_ads_json',
 ] as const;
 
 export type SiteSettingKey = (typeof SITE_SETTING_KEYS)[number];
@@ -67,7 +67,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   address: '',
   quote_terms: '',
   quote_validity_days: '3',
-  currency_code:'BDT',currency_symbol:'\u09f3',currency_name:'Taka',number_locale:'en-IN',date_locale:'en-GB',time_zone:'Asia/Dhaka',language:'en',country:'Bangladesh',tax_label:'VAT',tax_rate_percent:'',shipping_local_label:'Inside Dhaka',shipping_remote_label:'Outside Dhaka',logo_url:'',logo_dark_url:'',favicon_url:'',og_image_url:'',brand_color:'#047857',feature_toggles:'{}',product_ad_enabled:'1',product_ad_image_url:'',product_ad_link_url:'',product_ad_alt:'',
+  currency_code:'BDT',currency_symbol:'\u09f3',currency_name:'Taka',number_locale:'en-IN',date_locale:'en-GB',time_zone:'Asia/Dhaka',language:'en',country:'Bangladesh',tax_label:'VAT',tax_rate_percent:'',shipping_local_label:'Inside Dhaka',shipping_remote_label:'Outside Dhaka',logo_url:'',logo_dark_url:'',favicon_url:'',og_image_url:'',brand_color:'#047857',feature_toggles:'{}',product_ad_enabled:'1',product_ad_image_url:'',product_ad_link_url:'',product_ad_alt:'',product_ads_json:'[]',
 };
 
 let ensurePromise: Promise<void> | null = null;

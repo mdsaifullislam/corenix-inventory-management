@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Building2, Save } from 'lucide-react';
 import { adminAlert } from '@/lib/admin-events';
 import { MediaPicker } from '@/components/admin/lazy-admin';
+import { parseProductAds, type ProductAd } from '@/lib/product-ads';
 
 // Editable storefront settings (everything except the company name,
 // which keeps its own rename flow above). Blank = hidden on the site:
@@ -71,26 +72,6 @@ const SETTING_FIELDS: Array<{
   {key:'brand_color',label:'Brand Colour',placeholder:'#047857',type:'color'},
   {key:'feature_toggles',label:'Feature Toggles JSON',placeholder:'{"pc_builder":true,"compare":true}',hint:'Keys: pc_builder compare wishlist reviews rma complaint emi newsletter popup visitor_analytics partner_purchasing approvals offers pos. false hides module.'},
   { key: 'quote_validity_days', label: 'Quote Validity (days)', placeholder: '3', type: 'number' },
-  {
-    key: 'product_ad_enabled',
-    label: 'Product Page Ad — Show',
-    placeholder: '',
-    hint: 'Ad banner under the product photo gallery, where the thumbnails used to be. No image = nothing shown.',
-    type: 'select',
-  },
-  {
-    key: 'product_ad_image_url',
-    label: 'Product Page Ad — Image',
-    placeholder: 'Choose from Image Manager or paste an image URL — blank shows nothing',
-    hint: 'Wide banner works best (about 6:1, e.g. 1200×200).',
-    type: 'ad-image',
-  },
-  {
-    key: 'product_ad_link_url',
-    label: 'Product Page Ad — Link',
-    placeholder: '/offer or https://… — blank = image only, not clickable',
-  },
-  { key: 'product_ad_alt', label: 'Product Page Ad — Alt Text', placeholder: 'Describe the ad for screen readers' },
 ];
 
 const inputCls =
@@ -106,6 +87,7 @@ export default function AdminSettingsPage() {
   const [error, setError] = useState('');
   const [settingsError, setSettingsError] = useState('');
   const [adPickerOpen, setAdPickerOpen] = useState(false);
+  const [ads,setAds]=useState<ProductAd[]>([]); const [adPickerIndex,setAdPickerIndex]=useState(0);
 
   useEffect(() => {
     fetch('/api/admin/site-settings')
@@ -114,7 +96,7 @@ export default function AdminSettingsPage() {
         if (d.success) {
           setCurrent(d.name);
           setName(d.name);
-          if (d.settings) setSettings(d.settings);
+          if (d.settings) { setSettings(d.settings); setAds(parseProductAds(d.settings.product_ads_json,{enabled:d.settings.product_ad_enabled||'1',imageUrl:d.settings.product_ad_image_url||'',linkUrl:d.settings.product_ad_link_url||'',alt:d.settings.product_ad_alt||''})); }
         }
       })
       .catch(() => undefined)
@@ -158,6 +140,10 @@ export default function AdminSettingsPage() {
     try {
       const payload: Record<string, string> = {};
       for (const field of SETTING_FIELDS) payload[field.key] = settings[field.key] ?? '';
+      const cleanAds=ads.filter(a=>a.imageUrl.trim());
+      payload.product_ads_json=JSON.stringify(cleanAds);
+      const first=cleanAds.find(a=>a.enabled);
+      payload.product_ad_enabled=first?'1':'0'; payload.product_ad_image_url=first?.imageUrl||''; payload.product_ad_link_url=first?.linkUrl||''; payload.product_ad_alt=first?.alt||'';
       const res = await fetch('/api/admin/site-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -291,6 +277,20 @@ export default function AdminSettingsPage() {
             </div>
           ))
         )}
+
+        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold">Product Page Ads</h3><p className="text-xs text-slate-400">Wide banner under product photo (about 6:1, e.g. 1200×200). Multiple ads rotate automatically. No enabled ad = nothing shown.</p></div>
+          <button type="button" disabled={ads.length>=10} onClick={()=>setAds(a=>[...a,{enabled:true,imageUrl:'',linkUrl:'',alt:''}])} className="shrink-0 rounded-lg bg-[#047857] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Add ad</button></div>
+          <div className="mt-3 space-y-3">{ads.map((ad,i)=>(
+            <div key={i} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div className="mb-2 flex items-center justify-between"><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={ad.enabled} onChange={e=>setAds(a=>a.map((x,j)=>j===i?{...x,enabled:e.target.checked}:x))}/> Ad {i+1} show</label>
+              <div className="flex gap-1">{['↑','↓','Delete'].map((label,k)=><button key={label} type="button" disabled={(k===0&&i===0)||(k===1&&i===ads.length-1)} onClick={()=>{if(k===2)setAds(a=>a.filter((_,j)=>j!==i));else setAds(a=>{const n=[...a];const t=n[i];n[i]=n[i+(k===0?-1:1)];n[i+(k===0?-1:1)]=t;return n;});}} className="rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-40 dark:border-slate-700">{label}</button>)}</div></div>
+              {ad.imageUrl && <img src={ad.imageUrl} alt="Ad preview" className="mb-2 aspect-[6/1] w-full rounded border object-cover"/>}
+              <div className="flex gap-2"><input value={ad.imageUrl} onChange={e=>setAds(a=>a.map((x,j)=>j===i?{...x,imageUrl:e.target.value}:x))} placeholder="Image URL" className={inputCls}/><button type="button" onClick={()=>{setAdPickerIndex(i);setAdPickerOpen(true);}} className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-700">Choose image</button></div>
+              <input value={ad.linkUrl} onChange={e=>setAds(a=>a.map((x,j)=>j===i?{...x,linkUrl:e.target.value}:x))} placeholder="/offer or https://… (blank = not clickable)" className={`${inputCls} mt-2`}/>
+              <input value={ad.alt} onChange={e=>setAds(a=>a.map((x,j)=>j===i?{...x,alt:e.target.value}:x))} placeholder="Alt text" className={`${inputCls} mt-2`}/>
+            </div>))}</div>
+        </div>
         {settingsError && <p className="text-sm text-rose-600">{settingsError}</p>}
         <button
           type="submit"
@@ -306,11 +306,7 @@ export default function AdminSettingsPage() {
         section="banners"
         title="Choose product page ad image"
         onSelect={(url, item) => {
-          setSettings((prev) => ({
-            ...prev,
-            product_ad_image_url: url,
-            ...(item.alt_text && !prev.product_ad_alt ? { product_ad_alt: item.alt_text } : {}),
-          }));
+          setAds(a=>a.map((x,j)=>j===adPickerIndex?{...x,imageUrl:url,alt:x.alt||item.alt_text||''}:x));
           setAdPickerOpen(false);
         }}
       />
