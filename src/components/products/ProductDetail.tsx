@@ -8,6 +8,7 @@ import ProductCard from '@/components/products/ProductCard';
 import OptimizedImage from '@/components/OptimizedImage';
 import ProductDetailActions from '@/components/products/ProductDetailActions';
 import ProductActionButtons from '@/components/products/ProductActionButtons';
+import ProductTitleActions from '@/components/products/ProductTitleActions';
 import { ProductVariantProvider } from '@/components/products/ProductVariantContext';
 import ProductPriceWithOptions from '@/components/products/ProductPriceWithOptions';
 import ProductReviews from '@/components/products/ProductReviews';
@@ -293,10 +294,13 @@ export default async function ProductDetailPage({ params }: Props) {
             {/* Right — Product Info */}
             <div className="p-6 lg:p-4 xl:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-3.5 flex flex-col gap-5 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
 
-              {/* Title */}
-              <h1 className="text-[27px] sm:text-[33px] lg:text-[27px] xl:text-[28px] 2xl:text-[29px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[24px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight bg-transparent selection:bg-emerald-100 selection:text-slate-900 dark:selection:bg-emerald-900 dark:selection:text-white">
-                {product.name}
-              </h1>
+              {/* Title + wishlist/compare icons only */}
+              <div className="flex items-start gap-3">
+                <h1 className="min-w-0 flex-1 text-[27px] sm:text-[33px] lg:text-[27px] xl:text-[28px] 2xl:text-[29px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[24px] font-extrabold text-slate-900 dark:text-white leading-snug lg:leading-[1.2] [@media(min-width:1024px)_and_(max-height:920px)]:leading-[1.15] tracking-tight bg-transparent selection:bg-emerald-100 selection:text-slate-900 dark:selection:bg-emerald-900 dark:selection:text-white">
+                  {product.name}
+                </h1>
+                <ProductTitleActions productId={product.id} />
+              </div>
 
               {/* Plain-text row above price: Brand Store, Status, SKU, Model
                   (View EMI Options sits in the price row beside WhatsApp) */}
@@ -390,7 +394,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 </div>
               )}
 
-              {/* Action buttons (Wishlist / Cart / Buy / contact) — under Key Features */}
+              {/* Action buttons (Cart / Buy / contact) — under Key Features */}
               <ProductActionButtons
                 product={{ ...product, total_stock: totalAvailableStock }}
                 liveSpecialPrice={liveSpecialPrice}

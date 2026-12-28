@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   ShoppingCart,
@@ -8,8 +8,6 @@ import {
   PhoneCall,
   Clock,
   Bell,
-  Heart,
-  ArrowLeftRight,
   Lock,
 } from 'lucide-react';
 import { Product } from '@/lib/types';
@@ -21,8 +19,6 @@ import { showToast } from '@/components/Toast';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { effectivePrice } from '@/lib/pricing';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
-import { COMPARE_MAX, getCompareIds, onCompareChanged, toggleCompare } from '@/lib/compare-store';
-import { getWishlistIds, onWishlistChanged, toggleWishlist } from '@/lib/wishlist-store';
 import { useFeatures } from '@/components/FeatureProvider';
 
 // The buy/action block of the product page. It renders in the right-hand
@@ -46,9 +42,6 @@ export default function ProductActionButtons({
   const { addToCart } = useCart();
   const variant = useProductVariant();
   const [added, setAdded] = useState(false);
-  const [isWishlisted, setIsWishlisted] = useState(false);
-  const [isCompared, setIsCompared] = useState(false);
-  const [compareCount, setCompareCount] = useState(0);
   // Notify-me (restock / launch) interactive dialog state
   const [notifyKind, setNotifyKind] = useState<'restock' | 'launch' | null>(null);
   const [notifyContact, setNotifyContact] = useState('');
@@ -105,17 +98,6 @@ export default function ProductActionButtons({
   const isOutOfStock = !isPreOrder && !isUpcoming && stockStatusStr.includes('out');
   const purchasable = !priceBlurred && !isCallForPrice && !isOutOfStock && !isUpcoming;
 
-  useEffect(() => {
-    setIsWishlisted(getWishlistIds().includes(product.id));
-    const offWishlist = onWishlistChanged((ids) => setIsWishlisted(ids.includes(product.id)));
-    const sync = (ids: number[]) => {
-      setIsCompared(ids.includes(product.id));
-      setCompareCount(ids.length);
-    };
-    sync(getCompareIds());
-    const offCompare = onCompareChanged(sync);
-    return () => { offWishlist(); offCompare(); };
-  }, [product.id]);
 
   const buildCartItem = () => {
     const hasVariant = variant && variant.selectedVariants.length > 0;
@@ -147,39 +129,11 @@ export default function ProductActionButtons({
     window.location.href = '/checkout';
   };
 
-  const handleWishlistToggle = () => {
-    setIsWishlisted(toggleWishlist(product.id).added);
-  };
-
-  const handleCompareToggle = () => {
-    const result = toggleCompare(product.id);
-    if (result.full) {
-      showToast(`Compare list is full (${COMPARE_MAX} products). Remove one first.`, 'error');
-      return;
-    }
-    setIsCompared(result.added);
-    setCompareCount(result.ids.length);
-  };
 
   return (
     <div className="flex flex-col gap-3 lg:gap-2.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
-      {/* Row 1: Wishlist + Add to Cart + Buy Now */}
+      {/* Add to Cart + Buy Now (wishlist/compare icons sit beside the title) */}
       <div className="flex gap-2">
-        {features.wishlist && (
-          <button
-            type="button"
-            onClick={handleWishlistToggle}
-            className={`flex items-center gap-2 px-4 lg:px-3 xl:px-4 [@media(min-width:1024px)_and_(max-height:920px)]:px-3 h-11 lg:h-10 xl:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:h-9 rounded-lg border font-semibold text-sm transition-all flex-shrink-0 ${
-              isWishlisted
-                ? 'border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-400'
-                : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-            }`}
-          >
-            <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current text-rose-500' : ''}`} />
-            <span>Add to Wishlist</span>
-          </button>
-        )}
-
         {isCallForPrice ? (
           <a
             href="tel:09600267364"
@@ -246,32 +200,6 @@ export default function ProductActionButtons({
         )}
       </div>
 
-      {/* Compare: full-width bordered button so it is easy to see */}
-      {features.compare && (
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleCompareToggle}
-            aria-pressed={isCompared}
-            className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition-colors ${
-              isCompared
-                ? 'border-[#047857] bg-[#047857]/5 text-[#047857] dark:border-[#34D399] dark:text-[#34D399]'
-                : 'border-slate-300 bg-white text-slate-700 hover:border-[#047857] hover:text-[#047857] dark:border-slate-600 dark:bg-navy-900 dark:text-slate-200'
-            }`}
-          >
-            <ArrowLeftRight className="w-4 h-4" />
-            <span>{isCompared ? 'In Compare — tap to remove' : 'Add to Compare'}</span>
-          </button>
-          {compareCount >= 2 && (
-            <Link
-              href="/compare"
-              className="flex h-10 shrink-0 items-center justify-center rounded-lg bg-[#047857] px-4 text-sm font-bold text-white hover:bg-[#065f46]"
-            >
-              Compare ({compareCount})
-            </Link>
-          )}
-        </div>
-      )}
 
       {/* PC Builder link */}
       {features.pc_builder && !!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (
