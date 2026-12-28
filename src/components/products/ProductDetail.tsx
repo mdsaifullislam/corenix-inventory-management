@@ -11,6 +11,7 @@ import ProductActionButtons from '@/components/products/ProductActionButtons';
 import ProductTitleActions from '@/components/products/ProductTitleActions';
 import { ProductVariantProvider } from '@/components/products/ProductVariantContext';
 import ProductPriceWithOptions from '@/components/products/ProductPriceWithOptions';
+import ProductOptionSelectors from '@/components/products/ProductOptionSelectors';
 import ProductReviews from '@/components/products/ProductReviews';
 import ProductViewBeacon from '@/components/products/ProductViewBeacon';
 import { SITE_URL, absoluteUrl } from '@/lib/site';
@@ -362,7 +363,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 ) : null}
               </div>
 
-              {/* Price + Option selectors (client, option-aware) */}
+              {/* Price (client, option-aware; selectors sit under Key Features) */}
               <ProductPriceWithOptions
                 sellingPrice={regularPrice}
                 discountPrice={hasDiscount ? currentPrice : null}
@@ -413,7 +414,14 @@ export default async function ProductDetailPage({ params }: Props) {
                 </div>
               )}
 
-              {/* Action buttons (Cart / Buy / contact) — under Key Features */}
+              {/* Option selectors (Color / Type etc.) — under Key Features,
+                  above the action buttons; same variant context as price. */}
+              <ProductOptionSelectors
+                blurPrice={priceBlurred}
+                revealAt={offerCampaign?.starts_at ?? null}
+              />
+
+              {/* Action buttons (Cart / Buy / contact) — under the options */}
               <ProductActionButtons
                 product={{ ...product, total_stock: totalAvailableStock }}
                 liveSpecialPrice={liveSpecialPrice}
