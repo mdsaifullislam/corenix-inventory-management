@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guardFeatureApi } from '@/lib/feature-guard';
-import { getCartIdentity } from '@/lib/auth';
+import { hasActiveStaffSession } from '@/lib/auth';
 import { recordProductView } from '@/lib/product-views';
 import { isBotUserAgent, parseProductId } from '@/lib/product-views-shared';
 
@@ -28,8 +28,7 @@ export async function POST(
     return NextResponse.json({ counted: false, reason: 'bot' });
   }
   try {
-    const identity = await getCartIdentity();
-    if (identity.staffUserId) {
+    if (await hasActiveStaffSession()) {
       return NextResponse.json({ counted: false, reason: 'staff' });
     }
     const counted = await recordProductView(productId);

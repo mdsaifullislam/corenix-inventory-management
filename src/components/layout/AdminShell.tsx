@@ -13,6 +13,7 @@ import { ALL_MENU_HREFS, roleFlagsFromUser } from './menu';
 import { firstAllowedHref, isAdminPathAllowed } from '@/lib/menu-access-shared';
 import { useFeatures } from '@/components/FeatureProvider';
 import { featureForPath, FEATURE_LABELS } from '@/lib/feature-routes';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 
 // Lazy-load the customizer so it never bloats the initial admin bundle.
 const ThemeCustomizer = dynamic(() => import('./ThemeCustomizer'), { ssr: false });
@@ -31,8 +32,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const featureDisabled = pathFeature && !features[pathFeature] ? pathFeature : null;
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
+    fetchAuthSession()
       .then((data) => {
         if (data.authenticated && data.userType === 'staff' && data.user) setUser(data.user);
       })

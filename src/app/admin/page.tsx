@@ -44,14 +44,19 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function AdminDashboardPage() {
-  const features = await getFeatures();
-  // User-independent widgets start immediately, in parallel with the
-  // session lookup and the aggregates below — they used to run as two
-  // extra sequential round trips after everything else.
+  // Cart widget is user/feature independent — start it first, then
+  // resolve feature toggles and the session in parallel (settings are
+  // cached ~30s, but a cold cache used to serialise the whole page).
   const cartSummaryPromise = getAbandonedCartSummary().catch(() => null);
-  const topViewedPromise = getTopViewedProducts(7, 5).catch(() => []);
-  const visitorSummaryPromise = getVisitorSummary().catch(() => null);
-  const currentUser = await getCurrentUser();
+  const [features, currentUser] = await Promise.all([getFeatures(), getCurrentUser()]);
+  // Visitor widgets only render under the visitor_analytics toggle —
+  // when it is off, don't pay their two aggregate queries at all.
+  const topViewedPromise = features.visitor_analytics
+    ? getTopViewedProducts(7, 5).catch(() => [])
+    : Promise.resolve([]);
+  const visitorSummaryPromise = features.visitor_analytics
+    ? getVisitorSummary().catch(() => null)
+    : Promise.resolve(null);
   const isSuper = isSuperAdmin(currentUser);
   const managerBranchId = !isSuper && currentUser?.branch_id ? currentUser.branch_id : null;
 
@@ -171,7 +176,8 @@ export default async function AdminDashboardPage() {
       ),
       isSuper
         ? query<any[]>(
-            `SELECT id, user_id, user_name, role_name, module, action, record_id, new_data_json, created_at
+            `SELECT id, user_id, user_name, role_name, module, action, record_id,
+                    LEFT(new_data_json, 2000) AS new_data_json, created_at
              FROM audit_logs
              ORDER BY id DESC
              LIMIT 6`

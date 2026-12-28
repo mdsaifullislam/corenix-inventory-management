@@ -141,3 +141,9 @@ Reminder: dev mode compiles each route on first click — browse with
   dashboard charts on scroll, one PDF, Admin Products paging/filters,
   PC Builder slot modal. Optional: node scripts/convert-uploads-webp.mjs
   then --write.
+
+## Round 4 — 2026-12-28 (faster locally)
+- Homepage/layout, admin/API, DB/image/bundle audit; duplicate settings/auth fetches removed, reports/analytics/media slimmed/parallel, lazy client work.
+- Image optimizer cache 1d -> 30d, image-host parse memoized.
+- `npm run warm` after production start warms /, /products, /offer, /stores, /brands.
+- Local guidance: browse production (`npm run build` + `npm run start` + `npm run warm`), not dev; exclude repo/.next/node_modules from Defender real-time scan. public/uploads still ~78 MB; WebP conversion script exists, DB repoint needs approval.

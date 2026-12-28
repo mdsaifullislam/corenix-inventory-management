@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Pencil, RefreshCw, Search } from 'lucide-react';
 import EditRecordModal, { type EditKind } from '@/components/admin/EditRecordModal';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 
 export type EditSectionKey = 'purchases' | 'sales' | 'transfers' | 'users' | 'products';
 
@@ -221,8 +222,7 @@ export default function EditSection({ section }: { section: EditSectionKey }) {
   );
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((r) => r.json())
+    fetchAuthSession()
       .then((d) => setIsAdmin(isApprovalExemptAdmin(d.user)))
       .catch(() => setIsAdmin(false));
     load('');

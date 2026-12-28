@@ -26,6 +26,7 @@ const SALES_BRANCH_IDS = [1, 2, 3];
 // catalogue. A 30s in-memory cache (per branch filter) makes repeat
 // polls nearly free; the data is advisory and already poll-based.
 const notifCache = new Map<string, { at: number; payload: any }>();
+const notifInFlight = new Map<string, Promise<any>>();
 const NOTIF_TTL_MS = 30_000;
 
 export async function GET(req: NextRequest) {
@@ -40,6 +41,11 @@ export async function GET(req: NextRequest) {
     if (cached && Date.now() - cached.at < NOTIF_TTL_MS) {
       return NextResponse.json(cached.payload);
     }
+    const inFlight = notifInFlight.get(cacheKey);
+    if (inFlight) {
+      return NextResponse.json(await inFlight);
+    }
+    const compute = (async () => {
 
     // 1. Fetch recent orders (last 48 hours or latest 25 orders)
     let orderSql = `
@@ -70,7 +76,8 @@ export async function GET(req: NextRequest) {
 
     orderSql += ` ORDER BY o.created_at DESC LIMIT 20`;
 
-    const rawOrders = await query<any[]>(orderSql, orderParams);
+    // Orders and stock alerts are independent — run together.
+    const rawOrdersPromise = query<any[]>(orderSql, orderParams);
 
     // 2. Fetch Low Stock & Out of Stock products — ONE alert per product,
     // aggregated across the sales branches.
@@ -115,7 +122,7 @@ export async function GET(req: NextRequest) {
       ORDER BY available_qty ASC, p.name ASC
     `;
 
-    const rawStockAll = await query<any[]>(stockSql, []);
+    const [rawOrders, rawStockAll] = await Promise.all([rawOrdersPromise, query<any[]>(stockSql, [])]);
     // Drop never-stocked zero rows: a product at 0 with no history that is
     // already marked Out of Stock is not an alert.
     const rawStockFiltered = rawStockAll.filter((stk) => {
@@ -230,7 +237,14 @@ export async function GET(req: NextRequest) {
       },
     };
     notifCache.set(cacheKey, { at: Date.now(), payload });
-    return NextResponse.json(payload);
+    return payload;
+    })();
+    notifInFlight.set(cacheKey, compute);
+    try {
+      return NextResponse.json(await compute);
+    } finally {
+      if (notifInFlight.get(cacheKey) === compute) notifInFlight.delete(cacheKey);
+    }
   } catch (error: any) {
     console.error('Fetch notifications error:', error);
     return NextResponse.json({ success: false, error: 'Failed to fetch notifications' }, { status: 500 });

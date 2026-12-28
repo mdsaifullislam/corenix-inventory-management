@@ -12,6 +12,7 @@ import { formatMoney, formatDate, currencySymbol, formatConfigFromSettings, setA
 import { fetchSiteSettings } from '@/lib/site';
 import { canManagePurchases, canPurchaseProducts } from '@/lib/permissions';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { useProductSearch } from '@/components/admin/useProductSearch';
 import EditRecordModal from '@/components/admin/EditRecordModal';
@@ -233,7 +234,7 @@ export default function PurchasesPage({ initialTab = 'purchases', ledgerOnly = f
   }, [partnerOn]);
 
   useEffect(() => {
-    fetch('/api/auth/me').then((r) => r.json()).then((d) => setUser(d.user || null)).catch(() => {});
+    fetchAuthSession().then((d) => setUser(d.user || null)).catch(() => {});
     loadAll();
   }, [loadAll]);
 

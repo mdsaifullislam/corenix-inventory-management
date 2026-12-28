@@ -5,7 +5,7 @@ import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { formatMoney, formatDate, currencyCode, getActiveFormat, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { fetchSiteSettings } from '@/lib/site';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   DollarSign,
   TrendingUp,
@@ -193,8 +193,14 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
   const [otherHouseSales, setOtherHouseSales] = useState<OtherHouseItem[]>([]);
   const [branches, setBranches] = useState<BranchOption[]>([]);
 
-  // Fetch report data
+  // Fetch report data. Filter changes abort the previous request so a
+  // slow earlier report can neither overwrite the newer one nor keep
+  // the server crunching a result nobody will see.
+  const fetchAbortRef = useRef<AbortController | null>(null);
   const fetchReportData = async (showRefreshIndicator = false) => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
     try {
       if (showRefreshIndicator) setRefreshing(true);
       else setLoading(true);
@@ -209,7 +215,7 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
       if (channelFilter !== 'all') params.append('channel', channelFilter);
       if (searchQuery.trim()) params.append('search', searchQuery.trim());
 
-      const res = await fetch(`/api/admin/reports?${params.toString()}`);
+      const res = await fetch(`/api/admin/reports?${params.toString()}`, { signal: controller.signal });
       const data = await res.json();
 
       if (data.success) {
@@ -221,11 +227,13 @@ export default function ReportsView({ initialTab = 'items' }: { initialTab?: Rep
         setOtherHouseSales(data.otherHouseSales || []);
         if (data.branches) setBranches(data.branches);
       }
-    } catch (err) {
-      console.error('Error fetching reports:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') console.error('Error fetching reports:', err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (fetchAbortRef.current === controller) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 

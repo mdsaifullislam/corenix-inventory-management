@@ -20,7 +20,11 @@ const ProductCard = dynamic(() => import('@/components/products/ProductCard'), {
   ),
 });
 const Footer = dynamic(() => import('@/components/layout/Footer'));
-import AnnouncementMarquee from '@/components/layout/AnnouncementMarquee';
+// Text strip whose only JS is hover pause: split out of first-load,
+// SSR stays on so the marquee HTML is unchanged.
+const AnnouncementMarquee = dynamic(
+  () => import('@/components/layout/AnnouncementMarquee')
+);
 import QuickExplore from '@/components/home/QuickExplore';
 import { getQuickExplore } from '@/lib/quick-explore';
 import { query } from '@/lib/db';
@@ -99,8 +103,10 @@ function BannerPair({ banners }: { banners: HomeBanner[] }) {
 }
 
 export default async function HomePage() {
-  const features = await getFeatures();
+  // Features join the same parallel round: awaiting them first serialised
+  // a settings round-trip ahead of every home query on a cold cache.
   const [
+    features,
     allBanners,
     categories,
     landingSections,
@@ -108,14 +114,17 @@ export default async function HomePage() {
     branches,
     quickExplore,
   ] = await Promise.all([
+    getFeatures(),
+    // Only columns the home sections actually render (button_text /
+    // text_color / order_index were fetched and, for hero banners,
+    // serialised into the client payload unused).
     query<any[]>(
       `SELECT id, title, subtitle, description, image_url, link_url,
-              button_text, cta2_text, cta2_link, badge_text, text_color,
-              position, order_index
+              cta2_text, cta2_link, badge_text, position
        FROM banners WHERE is_active = 1 ORDER BY order_index ASC, id ASC`
     ),
     query<Category[]>(
-      `SELECT id, name, slug, image, link_url, short_desc
+      `SELECT id, name, slug, image, link_url
        FROM categories
        WHERE is_active = 1 AND is_featured = 1
       ORDER BY order_index ASC, name ASC LIMIT 16`
@@ -123,7 +132,7 @@ export default async function HomePage() {
     // All three landing sections in one query (was 3 identical shapes).
     getLandingProductsForPositions(['featured', 'gaming_laptops', 'accessories']),
     query<Brand[]>(
-      `SELECT id, name, slug, logo, country, short_desc
+      `SELECT id, name, slug, logo
        FROM brands
        WHERE is_active = 1
        ORDER BY is_featured DESC, name ASC LIMIT 13`
@@ -131,7 +140,7 @@ export default async function HomePage() {
     // Showroom cards come from the branches table (Admin > Branches),
     // never hard-coded names/addresses.
     query<any[]>(
-      `SELECT id, name, code, type, address, phone, email
+      `SELECT id, name, type, address, phone
        FROM branches
        WHERE COALESCE(is_active, 1) = 1
        ORDER BY CASE type WHEN 'shop' THEN 0 WHEN 'warehouse' THEN 1 WHEN 'rma_center' THEN 2 ELSE 3 END, id ASC`
@@ -151,6 +160,26 @@ export default async function HomePage() {
   const marqueeMessages = allBanners
     ?.filter(b => b.position === 'marquee' && b.title?.trim())
     .map(b => b.title.trim()) || [];
+
+  // HeroSlider is a client component: every field passed here is
+  // serialised into the HTML flight payload. Send only what it renders
+  // (collage cards never show subtitle/description/CTA copy).
+  const heroSlides = heroBanners.map((b) => ({
+    id: b.id,
+    title: b.title,
+    subtitle: b.subtitle,
+    description: b.description,
+    image_url: b.image_url,
+    cta2_text: b.cta2_text,
+    cta2_link: b.cta2_link,
+    badge_text: b.badge_text,
+  }));
+  const collageCards = collageBanners.map((b) => ({
+    id: b.id,
+    title: b.title,
+    image_url: b.image_url,
+    link_url: b.link_url,
+  }));
 
   // Landing-page product sections are fully controlled by Admin > Landing page
   // merchandising. An empty saved placement intentionally renders no products.
@@ -187,12 +216,14 @@ export default async function HomePage() {
         {/* HERO SLIDER & 3-COLLAGE SECTION */}
         <section className="w-full border-b border-slate-200/80 dark:border-slate-800/80">
           <HeroSlider
-            initialBanners={heroBanners ?? []}
-            initialCollageBanners={collageBanners ?? []}
+            initialBanners={heroSlides}
+            initialCollageBanners={collageCards}
           />
         </section>
 
-        <AnnouncementMarquee messages={marqueeMessages} />
+        {marqueeMessages.length > 0 && (
+          <AnnouncementMarquee messages={marqueeMessages} />
+        )}
 
         {/* SERVICE BUTTONS */}
         {(features.rma || features.complaint || features.emi) && (

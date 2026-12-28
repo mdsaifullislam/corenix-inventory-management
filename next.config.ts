@@ -52,7 +52,7 @@ const nextConfig: NextConfig = {
       process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
   },
   images: {
-    minimumCacheTTL: 86400,
+    minimumCacheTTL: 2592000,
     // WebP only: AVIF encoding takes seconds per variant on a laptop CPU
     // (first hit in dev / after cache clear) for a small size saving.
     formats: ["image/webp"],

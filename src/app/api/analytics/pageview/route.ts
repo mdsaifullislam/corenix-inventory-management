@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guardFeatureApi } from '@/lib/feature-guard';
-import { getCartIdentity } from '@/lib/auth';
+import { hasActiveStaffSession } from '@/lib/auth';
 import { recordPageView } from '@/lib/visitor-analytics';
 import { isBotUserAgent } from '@/lib/product-views-shared';
 
@@ -27,8 +27,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ counted: false, reason: 'bad-body' }, { status: 400 });
   }
   try {
-    const identity = await getCartIdentity();
-    if (identity.staffUserId) {
+    if (await hasActiveStaffSession()) {
       return NextResponse.json({ counted: false, reason: 'staff' });
     }
     const counted = await recordPageView({

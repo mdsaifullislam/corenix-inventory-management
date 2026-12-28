@@ -173,6 +173,33 @@ export async function getCartIdentity(): Promise<CartIdentity> {
   return identity;
 }
 
+/**
+ * Beacon guard (visitor/product-view analytics): is this request from
+ * a signed-in, still-active staff account? Only the staff cookie is
+ * checked — getCartIdentity() also verifies the customer cookie and
+ * re-checks the customer row, which the beacons never use, and they
+ * fire on every storefront page view. Guests and customers (no staff
+ * cookie, or a customer-type token in it) cost zero DB queries; staff
+ * cost one indexed lookup, same active-account rule as elsewhere.
+ */
+export async function hasActiveStaffSession(): Promise<boolean> {
+  const cookieStore = await cookies();
+  // Same cookie pair getCartIdentity() inspected, so a staff token is
+  // recognised wherever it was presented; customer tokens are ignored.
+  const decoded = [
+    cookieStore.get('corenix_token')?.value,
+    cookieStore.get('corenix_cust_token')?.value,
+  ]
+    .map((token) => (token ? verifyToken(token) : null))
+    .find((d) => d?.type === 'staff');
+  if (!decoded) return false;
+  const staff = await queryOne<any>(
+    `SELECT id FROM users WHERE id = ? AND status = 'active'`,
+    [decoded.userId]
+  );
+  return Boolean(staff);
+}
+
 interface CachedSession {
   data: {
     authenticated: boolean;

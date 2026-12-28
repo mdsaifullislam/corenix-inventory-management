@@ -4,6 +4,7 @@ import { showToast, confirmDialog } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import EditRecordModal from '@/components/admin/EditRecordModal';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 import { useSiteName } from '@/components/SiteNameProvider';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -130,7 +131,7 @@ export default function StockTransferPage() {
   const [editTransferId, setEditTransferId] = useState<number | null>(null);
   const [canEdit, setCanEdit] = useState(false); // only admin can edit
   useEffect(() => {
-    fetch('/api/auth/me').then((r) => r.json()).then((d) => setCanEdit(isApprovalExemptAdmin(d.user))).catch(() => {});
+    fetchAuthSession().then((d) => setCanEdit(isApprovalExemptAdmin(d.user))).catch(() => {});
   }, []);
   const [loadingDetail, setLoadingDetail] = useState(false);
 

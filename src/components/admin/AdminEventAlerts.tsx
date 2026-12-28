@@ -93,6 +93,8 @@ export default function AdminEventAlerts() {
     let cancelled = false;
 
     async function poll() {
+      // Hidden tab: toasts can't be seen; skip and catch up next tick.
+      if (document.hidden) return;
       try {
         const res = await fetch('/api/admin/notifications');
         if (!res.ok) return;
@@ -124,9 +126,14 @@ export default function AdminEventAlerts() {
 
     poll();
     const interval = setInterval(poll, 30000);
+    const onVisible = () => {
+      if (!document.hidden) poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [push]);
 

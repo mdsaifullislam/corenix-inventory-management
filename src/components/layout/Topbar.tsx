@@ -143,7 +143,7 @@ export default function Topbar({ user, onToggleSidebar, sidebarExpanded }: Topba
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/admin/branches')
+    fetch('/api/admin/branches?slim=1')
       .then((r) => r.json())
       .then((d) => {
         if (cancelled || !d?.success || !Array.isArray(d.branches)) return;

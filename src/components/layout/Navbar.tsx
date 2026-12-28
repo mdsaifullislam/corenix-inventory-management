@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useSiteName } from '@/components/SiteNameProvider';
 import OptimizedImage from '@/components/OptimizedImage';
@@ -103,6 +103,31 @@ export default function Navbar() {
       return next;
     });
   };
+  // Dedupe + alphabetise each subcategory's brand chips once per menu
+  // tree while the drawer is open, instead of re-sorting every expanded
+  // group on each drawer toggle render. Closed drawer = no work.
+  const mobileBrandsBySub = useMemo(() => {
+    const map = new Map<string, Array<{ name: string; slug: string; href?: string }>>();
+    if (!isMobileMenuOpen) return map;
+    for (const cat of MEGA_CATEGORIES) {
+      const subItems = cat.columns ? cat.columns.flat() : cat.items || [];
+      subItems.forEach((sub, subIdx) => {
+        const seen = new Set<string>();
+        map.set(
+          `${cat.slug}:${sub.slug}-${subIdx}`,
+          (sub.children || [])
+            .filter((child) => {
+              const key = `${child.href || child.slug}|${child.name.toLowerCase()}`;
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
+            })
+            .sort((a, b) => a.name.localeCompare(b.name))
+        );
+      });
+    }
+    return map;
+  }, [isMobileMenuOpen, MEGA_CATEGORIES]);
   const [session, setSession] = useState<{ authenticated: boolean; userType: 'staff' | 'customer' | null; user: any | null }>({
     authenticated: false,
     userType: null,
@@ -284,12 +309,20 @@ export default function Navbar() {
   const [popularSearches, setPopularSearches] = useState<string[]>([
     'RTX 5060', 'Gaming Laptop', 'DDR5 RAM', 'SSD', 'Monitor', 'Keyboard',
   ]);
-  useEffect(() => {
-    let cancelled = false;
+  // The chips only appear in the no-matches dropdown, so fetching all
+  // site settings (+ branches) on every page mount — duplicating the
+  // footer's identical request in the same tick — was pure contention
+  // with the hero. Load once on first search focus instead; the seed
+  // defaults above cover the dropdown until it lands, exactly as they
+  // covered it until the mount fetch landed before.
+  const popularSearchesRequested = useRef(false);
+  const loadPopularSearches = () => {
+    if (popularSearchesRequested.current) return;
+    popularSearchesRequested.current = true;
     fetch('/api/site-settings')
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelled && d?.success && d.settings) {
+        if (d?.success && d.settings) {
           setPopularSearches(
             String(d.settings.popular_searches || '')
               .split(',')
@@ -299,10 +332,7 @@ export default function Navbar() {
         }
       })
       .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  };
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
@@ -328,7 +358,7 @@ export default function Navbar() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              onFocus={() => { setSearchFocused(true); if (searchQuery.length >= 2) setShowSuggestions(true); }}
+              onFocus={() => { setSearchFocused(true); loadPopularSearches(); if (searchQuery.length >= 2) setShowSuggestions(true); }}
               onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
               placeholder="Search RTX 5060, Core i7, DDR5 RAM, Gaming Laptops, SKU..."
               className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-brand-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 lg:py-2 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
@@ -793,16 +823,8 @@ export default function Navbar() {
                   {isExpanded && subItems.length > 0 && (
                     <div className="pb-3 pl-1 pr-1">
                       {subItems.map((sub, subIdx) => {
-                        const seen = new Set<string>();
-                        const brands = (sub.children || [])
-                          .filter((child) => {
-                            const key = `${child.href || child.slug}|${child.name.toLowerCase()}`;
-                            if (seen.has(key)) return false;
-                            seen.add(key);
-                            return true;
-                          })
-                          .sort((a, b) => a.name.localeCompare(b.name));
                         const subKey = `${cat.slug}:${sub.slug}-${subIdx}`;
+                        const brands = mobileBrandsBySub.get(subKey) || [];
                         const brandsExpanded = expandedMobileSubs.has(subKey);
                         const subCollapsed = collapsedMobileSubs.has(subKey);
                         const shownBrands = brandsExpanded ? brands : brands.slice(0, 6);

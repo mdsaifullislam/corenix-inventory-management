@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { useFeatures } from '@/components/FeatureProvider';
 import Link from 'next/link';
@@ -31,18 +31,47 @@ export default function Footer() {
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
   const [branches, setBranches] = useState<FooterBranch[]>([]);
 
+  const footerRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    // Below-the-fold content: don't compete with the hero/LCP for a
+    // settings+branches request on mount. Start loading when the
+    // footer is within 1000px of the viewport — well before it is
+    // visible on a scroll, and immediately on an anchor jump to it.
+    // SSR/default copy is unchanged until the fetch lands, as before.
     let cancelled = false;
-    fetch('/api/site-settings')
-      .then((r) => r.json())
-      .then((d) => {
-        if (cancelled || !d?.success) return;
-        if (d.settings) setSettings(d.settings);
-        if (Array.isArray(d.branches)) setBranches(d.branches);
-      })
-      .catch(() => undefined);
+    let started = false;
+    const load = () => {
+      if (started) return;
+      started = true;
+      fetch('/api/site-settings')
+        .then((r) => r.json())
+        .then((d) => {
+          if (cancelled || !d?.success) return;
+          if (d.settings) setSettings(d.settings);
+          if (Array.isArray(d.branches)) setBranches(d.branches);
+        })
+        .catch(() => undefined);
+    };
+    const el = footerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          load();
+        }
+      },
+      { rootMargin: '1000px 0px' }
+    );
+    observer.observe(el);
     return () => {
       cancelled = true;
+      observer.disconnect();
     };
   }, []);
 
@@ -85,7 +114,7 @@ export default function Footer() {
   }
 
   return (
-    <footer className="mt-12 px-3 pb-3 sm:mt-24 sm:px-5 sm:pb-5">
+    <footer ref={footerRef} className="mt-12 px-3 pb-3 sm:mt-24 sm:px-5 sm:pb-5">
       {/* Newsletter card overlapping the footer top (hidden when the
           admin clears the heading in Site Settings) */}
       {newsletterHeading && (

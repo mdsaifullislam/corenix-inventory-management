@@ -118,37 +118,7 @@ export async function GET(req: NextRequest) {
       ORDER BY o.created_at DESC, oi.id DESC
     `;
 
-    const items = await query<any[]>(itemsQuery, allParams);
-
-    // Summary Totals Calculation based on filtered scope
-    let totalRevenue = 0;
-    let totalCogs = 0;
-    let totalGrossProfit = 0;
-    let totalUnitsSold = 0;
-    const uniqueOrders = new Set<number>();
-    let posRevenue = 0;
-    let onlineRevenue = 0;
-
-    for (const it of items) {
-      const rev = Number(it.total_selling_price || 0);
-      const cost = Number(it.total_buying_price || 0);
-      const profit = Number(it.gross_profit || 0);
-      const qty = Number(it.quantity || 1);
-
-      totalRevenue += rev;
-      totalCogs += cost;
-      totalGrossProfit += profit;
-      totalUnitsSold += qty;
-      uniqueOrders.add(it.order_id);
-
-      if (it.order_type === 'pos') {
-        posRevenue += rev;
-      } else {
-        onlineRevenue += rev;
-      }
-    }
-
-    const grossMarginPct = totalRevenue > 0 ? Number(((totalGrossProfit / totalRevenue) * 100).toFixed(1)) : 0;
+    const itemsPromise = query<any[]>(itemsQuery, allParams);
 
     // Expenses & RMA costs scoped to the SAME date range as the sales
     // (previously all-time, so "Today" net subtracted every expense ever).
@@ -160,18 +130,13 @@ export async function GET(req: NextRequest) {
       expensesSql += ` AND branch_id = ?`;
       expParams.push(Number(branchId));
     }
-    const expensesRes = await query<any[]>(expensesSql, expParams);
-    const operatingExpenses = Number(expensesRes[0]?.total_expenses || 0);
+    const expensesPromise = query<any[]>(expensesSql, expParams);
 
     const rmaDate = dateRangeSql('created_at', range);
-    const rmaRes = await query<any[]>(
+    const rmaPromise = query<any[]>(
       `SELECT COALESCE(SUM(total_rma_cost), 0) as total_rma FROM rma_cases WHERE status != 'rejected'${rmaDate.sql}`,
       rmaDate.params
     );
-    const rmaCosts = Number(rmaRes[0]?.total_rma || 0);
-
-    const netProfit = totalGrossProfit - operatingExpenses - rmaCosts;
-    const netMarginPct = totalRevenue > 0 ? Number(((netProfit / totalRevenue) * 100).toFixed(1)) : 0;
 
     // Showroom Branches Comparison
     const branchesSql = `
@@ -193,7 +158,7 @@ export async function GET(req: NextRequest) {
       GROUP BY b.id, b.name, b.code, b.type
       ORDER BY revenue DESC
     `;
-    const branchReport = await query<any[]>(branchesSql, [...dateParams, ...channelParams]);
+    const branchReportPromise = query<any[]>(branchesSql, [...dateParams, ...channelParams]);
 
     // Staff Performance Leaderboard (Who is Selling)
     const staffSql = `
@@ -220,7 +185,7 @@ export async function GET(req: NextRequest) {
       GROUP BY u.id, u.name, u.email, b.name, o.order_type
       ORDER BY total_revenue DESC
     `;
-    const staffReport = await query<any[]>(staffSql, [...dateParams, ...branchParams, ...channelParams]);
+    const staffReportPromise = query<any[]>(staffSql, [...dateParams, ...branchParams, ...channelParams]);
 
     // Top Profit-Generating Products (What is Selling)
     const topProductsSql = `
@@ -246,7 +211,7 @@ export async function GET(req: NextRequest) {
       ORDER BY gross_profit DESC
       LIMIT 10
     `;
-    const topProducts = await query<any[]>(topProductsSql, [...dateParams, ...branchParams, ...channelParams]);
+    const topProductsPromise = query<any[]>(topProductsSql, [...dateParams, ...branchParams, ...channelParams]);
 
     // Other House sales: same completed + paid definition, same
     // date/branch scope (lend/unpaid/cancelled/returned excluded).
@@ -288,10 +253,61 @@ export async function GET(req: NextRequest) {
         AND ohs.payment_status = 'paid'${ohDate.sql}${ohBranchSql}
       ORDER BY ohs.created_at DESC
     `;
-    const otherHouseSales = await query<any[]>(otherHouseSql, ohParams);
+    const otherHouseSalesPromise = query<any[]>(otherHouseSql, ohParams);
 
     // Fetch all active branches for filter dropdown
-    const allBranches = await query<any[]>(`SELECT id, name, code, type FROM branches WHERE is_active = 1 ORDER BY id ASC`);
+    const allBranchesPromise = query<any[]>(`SELECT id, name, code, type FROM branches WHERE is_active = 1 ORDER BY id ASC`);
+
+    // All eight queries above are independent (same filters, no shared
+    // results) — they used to run one after another, so the report
+    // waited for 8 sequential DB round trips. Start them all, then
+    // collect. Summary math below is unchanged.
+    const [items, expensesRes, rmaRes, branchReport, staffReport, topProducts, otherHouseSales, allBranches] =
+      await Promise.all([
+        itemsPromise,
+        expensesPromise,
+        rmaPromise,
+        branchReportPromise,
+        staffReportPromise,
+        topProductsPromise,
+        otherHouseSalesPromise,
+        allBranchesPromise,
+      ]);
+    const operatingExpenses = Number(expensesRes[0]?.total_expenses || 0);
+    const rmaCosts = Number(rmaRes[0]?.total_rma || 0);
+
+    // Summary Totals Calculation based on filtered scope
+    let totalRevenue = 0;
+    let totalCogs = 0;
+    let totalGrossProfit = 0;
+    let totalUnitsSold = 0;
+    const uniqueOrders = new Set<number>();
+    let posRevenue = 0;
+    let onlineRevenue = 0;
+
+    for (const it of items) {
+      const rev = Number(it.total_selling_price || 0);
+      const cost = Number(it.total_buying_price || 0);
+      const profit = Number(it.gross_profit || 0);
+      const qty = Number(it.quantity || 1);
+
+      totalRevenue += rev;
+      totalCogs += cost;
+      totalGrossProfit += profit;
+      totalUnitsSold += qty;
+      uniqueOrders.add(it.order_id);
+
+      if (it.order_type === 'pos') {
+        posRevenue += rev;
+      } else {
+        onlineRevenue += rev;
+      }
+    }
+
+    const grossMarginPct = totalRevenue > 0 ? Number(((totalGrossProfit / totalRevenue) * 100).toFixed(1)) : 0;
+
+    const netProfit = totalGrossProfit - operatingExpenses - rmaCosts;
+    const netMarginPct = totalRevenue > 0 ? Number(((netProfit / totalRevenue) * 100).toFixed(1)) : 0;
 
     return NextResponse.json({
       success: true,

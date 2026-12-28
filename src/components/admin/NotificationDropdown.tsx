@@ -69,6 +69,9 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
   }, []);
 
   const fetchNotifications = async () => {
+    // Hidden tab: nobody sees the badge — skip the poll (the interval
+    // keeps running and refreshes within 30s of returning).
+    if (typeof document !== 'undefined' && document.hidden) return;
     try {
       setLoading(true);
       const res = await fetch(`/api/admin/notifications?branch=${encodeURIComponent(activeBranch)}`);
@@ -88,9 +91,18 @@ export default function NotificationDropdown({ activeBranch = 'all' }: Notificat
 
   useEffect(() => {
     fetchNotifications();
-    // Real-time polling every 30 seconds
+    // Real-time polling every 30 seconds (paused while the tab is
+    // hidden; returning to the tab refreshes immediately).
     const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
+    const onVisible = () => {
+      if (!document.hidden) fetchNotifications();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBranch]);
 
   // Handle click outside to close

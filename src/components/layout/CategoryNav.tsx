@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronDown, ChevronRight, Folder, Menu as MenuIcon } from 'lucide-react';
 import { useMenu } from '@/components/MenuProvider';
@@ -68,7 +68,10 @@ function balancedColumns(subs: SubCategory[], columnCount: number): SubCategory[
  * with the root list on the left (hover/click to switch) and the active
  * root's subcategories in chevron columns on the right.
  */
-export default function CategoryNav() {
+// Memoized: Navbar re-renders on every search keystroke, and this
+// subtree (closed: one button) has no props to change. Menu-tree
+// context updates and its own open/hover state still re-render it.
+function CategoryNav() {
   const categories = useMenu();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -103,7 +106,9 @@ export default function CategoryNav() {
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const active = categories.find((c) => c.slug === activeSlug) || categories[0] || null;
-  const activeSubs = active ? subsOf(active) : [];
+  // subsOf flat()s multi-column trees into a new array; memoize so the
+  // column/brand memos below key on the category, not on each render.
+  const activeSubs = useMemo(() => (active ? subsOf(active) : []), [active]);
 
   const clearLeaveTimer = () => {
     if (leaveTimerRef.current) {
@@ -160,10 +165,22 @@ export default function CategoryNav() {
 
   useEffect(() => clearLeaveTimer, []);
 
-  if (categories.length === 0) return null;
+  // Column balancing + per-sub brand dedupe/sort only matter while the
+  // panel is open. Previously both ran on every render — including
+  // every Navbar search keystroke with the menu closed — and brandsOf
+  // re-sorted on each expand/collapse toggle inside the panel.
+  const columns = useMemo(() => {
+    if (!open) return [];
+    const columnCount = activeSubs.length > 8 ? 3 : activeSubs.length > 4 ? 2 : 1;
+    return balancedColumns(activeSubs, columnCount);
+  }, [open, activeSubs]);
+  const brandsBySub = useMemo(() => {
+    const map = new Map<SubCategory, ReturnType<typeof brandsOf>>();
+    if (open) for (const sub of activeSubs) map.set(sub, brandsOf(sub));
+    return map;
+  }, [open, activeSubs]);
 
-  const columnCount = activeSubs.length > 8 ? 3 : activeSubs.length > 4 ? 2 : 1;
-  const columns = balancedColumns(activeSubs, columnCount);
+  if (categories.length === 0) return null;
 
   return (
     <nav
@@ -296,7 +313,7 @@ export default function CategoryNav() {
                             } ${columnIdx < columns.length - 1 ? 'pr-6' : ''}`}
                           >
                             {column.map((sub, subIdx) => {
-                              const brands = brandsOf(sub);
+                              const brands = brandsBySub.get(sub) || [];
                               const subKey = `${active.slug}:${sub.slug}-${subIdx}`;
                               const isExpanded = expandedSubs.has(subKey);
                               const isCollapsed = collapsedSubs.has(subKey);
@@ -375,3 +392,5 @@ export default function CategoryNav() {
     </nav>
   );
 }
+
+export default React.memo(CategoryNav);

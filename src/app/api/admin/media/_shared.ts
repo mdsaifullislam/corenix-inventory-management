@@ -237,6 +237,7 @@ const REF_CANDIDATES: RefColumn[] = [
 ];
 
 let schemaCache: { at: number; schema: MediaSchema } | null = null;
+let schemaProbeInFlight: Promise<MediaSchema> | null = null;
 const SCHEMA_TTL_MS = 60_000;
 
 function pick(cols: Set<string>, names: string[]): string | null {
@@ -244,10 +245,26 @@ function pick(cols: Set<string>, names: string[]): string | null {
   return null;
 }
 
-export async function probeSchema(force = false): Promise<MediaSchema> {
+export function probeSchema(force = false): Promise<MediaSchema> {
   if (!force && schemaCache && Date.now() - schemaCache.at < SCHEMA_TTL_MS) {
-    return schemaCache.schema;
+    return Promise.resolve(schemaCache.schema);
   }
+  // Concurrent cold/expired probes share one information_schema scan
+  // instead of stampeding it once per simultaneous request.
+  if (!force && schemaProbeInFlight) return schemaProbeInFlight;
+  const promise = probeSchemaUncached();
+  if (!force) {
+    schemaProbeInFlight = promise;
+    promise
+      .catch(() => {})
+      .finally(() => {
+        if (schemaProbeInFlight === promise) schemaProbeInFlight = null;
+      });
+  }
+  return promise;
+}
+
+async function probeSchemaUncached(): Promise<MediaSchema> {
   const probeTables = [
     'media_files', 'media_folders', 'media_variants', 'products', 'brands', 'categories',
     ...REF_CANDIDATES.map((c) => c.table),
@@ -413,13 +430,26 @@ export interface FolderRow {
   [k: string]: any;
 }
 
-export async function allFolders(schema: MediaSchema): Promise<FolderRow[]> {
-  if (!schema.tables.has('media_folders')) return [];
-  const rows = await queryOrThrow<any[]>(
-    `SELECT id, name, slug, parent_id${schema.folderCols.has('is_system') ? ', is_system' : ''}
-     FROM media_folders ORDER BY name ASC`
-  );
-  return rows || [];
+let foldersInFlight: { key: string; promise: Promise<FolderRow[]> } | null = null;
+
+export function allFolders(schema: MediaSchema): Promise<FolderRow[]> {
+  if (!schema.tables.has('media_folders')) return Promise.resolve([]);
+  const key = schema.folderCols.has('is_system') ? 'sys' : 'plain';
+  if (foldersInFlight?.key === key) return foldersInFlight.promise;
+  const promise = (async (): Promise<FolderRow[]> => {
+    const rows = await queryOrThrow<any[]>(
+      `SELECT id, name, slug, parent_id${schema.folderCols.has('is_system') ? ', is_system' : ''}
+       FROM media_folders ORDER BY name ASC`
+    );
+    return rows || [];
+  })();
+  foldersInFlight = { key, promise };
+  promise
+    .catch(() => {})
+    .finally(() => {
+      if (foldersInFlight?.promise === promise) foldersInFlight = null;
+    });
+  return promise;
 }
 
 export function folderPathMap(folders: FolderRow[]): Map<number, string> {
@@ -949,9 +979,11 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
   // One cached reference scan, only when the request needs it.
   const needsRefs = p.section === 'unused' || p.usage === 'used' || p.usage === 'unused' ||
     ['usage', 'most_used', 'unused'].includes(p.sort);
-  const refCounts = needsRefs ? await referencedMediaCounts(schema) : null;
+  const [refCounts, assoc] = await Promise.all([
+    needsRefs ? referencedMediaCounts(schema) : Promise.resolve(null),
+    p.section === 'product' || p.search ? productAssocMap(schema) : Promise.resolve(null),
+  ]);
   const referencedIds = refCounts ? new Set(refCounts.keys()) : undefined;
-  const assoc = p.section === 'product' || p.search ? await productAssocMap(schema) : null;
 
   const sectionSql = sectionCondition(
     schema, p.section, folders, pathMap, params, referencedIds,
@@ -1046,14 +1078,6 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
   if (p.categoryId !== null && schema.categoryCol) { where.push(`mf.${schema.categoryCol} = ?`); params.push(p.categoryId); }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const countRows = await queryOrThrow<any[]>(
-    `SELECT COUNT(*) AS c, COALESCE(SUM(mf.size_bytes),0) AS bytes FROM media_files mf ${whereSql}`,
-    params
-  );
-  const total = Number(countRows?.[0]?.c || 0);
-  const totalBytes = Number(countRows?.[0]?.bytes || 0);
-  const pages = Math.max(1, Math.ceil(total / p.perPage));
-  const page = Math.min(p.page, pages);
   let orderBy = SORTS[p.sort] || SORTS.newest;
   let usageJoin = '';
   if (refCounts && ['usage', 'most_used', 'unused'].includes(p.sort) && refCounts.size) {
@@ -1064,13 +1088,33 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
       ? 'COALESCE(uc.c, 0) ASC, mf.id DESC'
       : 'COALESCE(uc.c, 0) DESC, mf.id DESC';
   }
-  const rows = await queryOrThrow<any[]>(
-    `SELECT ${fileSelect(schema)} FROM media_files mf ${usageJoin} ${whereSql}
-     ORDER BY ${orderBy} LIMIT ${p.perPage} OFFSET ${(page - 1) * p.perPage}`,
-    params
-  );
-  await enrichFileRows(schema, rows || [], { usage: Boolean(refCounts) });
-  const variants = await fetchVariants(schema, (rows || []).map((r) => Number(r.id)));
+  const fetchPageRows = (pageNo: number) =>
+    queryOrThrow<any[]>(
+      `SELECT ${fileSelect(schema)} FROM media_files mf ${usageJoin} ${whereSql}
+       ORDER BY ${orderBy} LIMIT ${p.perPage} OFFSET ${(pageNo - 1) * p.perPage}`,
+      params
+    );
+  // Count and the requested page are independent — run together instead
+  // of waiting for the count first. Only an out-of-range page (clamped
+  // to the last page) pays a second rows query, as before.
+  const [countRows, requestedRows] = await Promise.all([
+    queryOrThrow<any[]>(
+      `SELECT COUNT(*) AS c, COALESCE(SUM(mf.size_bytes),0) AS bytes FROM media_files mf ${whereSql}`,
+      params
+    ),
+    fetchPageRows(p.page),
+  ]);
+  const total = Number(countRows?.[0]?.c || 0);
+  const totalBytes = Number(countRows?.[0]?.bytes || 0);
+  const pages = Math.max(1, Math.ceil(total / p.perPage));
+  const page = Math.min(p.page, pages);
+  const rows = page === p.page ? requestedRows : await fetchPageRows(page);
+  // Enrichment (assoc/usage) and variant lookup touch different tables
+  // and only read the page's ids — parallel, not sequential.
+  const [, variants] = await Promise.all([
+    enrichFileRows(schema, rows || [], { usage: Boolean(refCounts) }),
+    fetchVariants(schema, (rows || []).map((r) => Number(r.id))),
+  ]);
   const folderById = new Map(folders.map((f) => [Number(f.id), f]));
   const files = (rows || []).map((row) =>
     serializeFile(schema, row, {

@@ -105,32 +105,25 @@ function CardContent({
 }) {
   return (
     <>
-      {card.imageUrl &&
-        (/^https?:\/\//i.test(card.imageUrl) ? (
-          // Admin-pasted/category product images can live on hosts outside
-          // the next/image allowlist; a plain img cannot crash the homepage.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={card.imageUrl}
-            alt={card.imageAlt || card.title}
-            loading="lazy"
-            decoding="async"
-            className={`absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${IMAGE_POSITION_CLASSES[card.imagePosition]}`}
-          />
-        ) : (
-          <OptimizedImage
-            src={card.imageUrl}
-            alt={card.imageAlt || card.title}
-            fill
-            sizes={
-              imageSizes ||
-              (card.size === 'wide' || card.size === 'large'
-                ? '(max-width: 640px) 100vw, (max-width: 1024px) 66vw, 850px'
-                : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 430px')
-            }
-            className={`object-cover transition-transform duration-300 group-hover:scale-[1.03] ${IMAGE_POSITION_CLASSES[card.imagePosition]}`}
-          />
-        ))}
+      {card.imageUrl && (
+        // OptimizedImage already falls back to a plain <img> for hosts
+        // outside the next/image allowlist (canOptimizeImageSrc), so
+        // routing every URL through it keeps the crash-free behaviour
+        // while allowlisted catalogue hosts (the usual category-product
+        // image source) get resized WebP instead of the full original.
+        <OptimizedImage
+          src={card.imageUrl}
+          alt={card.imageAlt || card.title}
+          fill
+          sizes={
+            imageSizes ||
+            (card.size === 'wide' || card.size === 'large'
+              ? '(max-width: 640px) 100vw, (max-width: 1024px) 66vw, 850px'
+              : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 430px')
+          }
+          className={`object-cover transition-transform duration-300 group-hover:scale-[1.03] ${IMAGE_POSITION_CLASSES[card.imagePosition]}`}
+        />
+      )}
       {card.imageUrl && (
         <div
           aria-hidden="true"

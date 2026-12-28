@@ -15,10 +15,18 @@ async function staffAuthError(): Promise<NextResponse | null> {
   return null;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const authError = await staffAuthError();
     if (authError) return authError;
+    // ?slim=1: dropdown callers (admin topbar on every page) need only
+    // id/name/is_active — skip the staff/stock/active-order aggregates.
+    if (req.nextUrl.searchParams.get('slim') === '1') {
+      const branches = await query<any[]>(
+        `SELECT id, name, is_active FROM branches ORDER BY id ASC`
+      );
+      return NextResponse.json({ success: true, branches: branches || [] });
+    }
     const branches = await query<any[]>(
       `SELECT b.*,
               (SELECT COUNT(*) FROM users WHERE branch_id = b.id) as staff_count,

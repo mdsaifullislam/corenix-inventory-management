@@ -10,15 +10,13 @@ export interface Banner {
   subtitle?: string;
   description?: string;
   image_url: string;
-  link_url: string;
-  button_text?: string;
+  // Only collage cards link out; hero slides render no link wrapper.
+  // The home page passes just the fields each area renders, so the
+  // rest of the banners row never enters the client payload.
+  link_url?: string | null;
   cta2_text?: string;
   cta2_link?: string;
   badge_text?: string;
-  text_color?: string;
-  position: string;
-  order_index: number;
-  is_active: boolean;
 }
 
 interface HeroSliderProps {
@@ -39,6 +37,17 @@ export default function HeroSlider({
     initialCollageBanners.filter((b) => b.image_url)
   );
   const [current, setCurrent] = useState(0);
+  // Which slide's successor may mount. The successor sits in-viewport
+  // (opacity 0), so loading="lazy" does not defer it: mounting it at
+  // first paint makes slide 2 compete with the LCP slide for bandwidth.
+  // Warm it 1s into the 3s slide window instead — still ready well
+  // before rotation, after the LCP image has had the pipe to itself.
+  const [warmNextFor, setWarmNextFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const timer = setTimeout(() => setWarmNextFor(current), 1000);
+    return () => clearTimeout(timer);
+  }, [current, banners.length]);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [touchStart, setTouchStart] = useState<number | null>(null);
@@ -149,8 +158,11 @@ export default function HeroSlider({
               style={{ opacity: i === current ? 1 : 0, zIndex: i === current ? 2 : 1 }}
               aria-hidden={i !== current}
             >
-              {/* Only the current slide and its successor are mounted to avoid eager downloads. */}
-              {(i === current || i === (current + 1) % banners.length) && (
+              {/* Only the current slide and (after a 1s warm-up delay)
+                  its successor are mounted to avoid eager downloads. */}
+              {(i === current ||
+                (warmNextFor === current &&
+                  i === (current + 1) % banners.length)) && (
                 <div
                 className="absolute inset-[-2px] overflow-hidden bg-navy-950"
                 style={{

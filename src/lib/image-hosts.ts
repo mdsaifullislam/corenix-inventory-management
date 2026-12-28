@@ -43,7 +43,11 @@ export const DEFAULT_IMAGE_HOSTS: readonly string[] = [
  *   prefix `http://` to allow plain http for that one host only.
  *   A pasted URL is tolerated: path/port are dropped, host kept.
  */
+const parseCache = new Map<string, ImageHostEntry[]>();
 export function parseImageHosts(raw: string | undefined): ImageHostEntry[] {
+  const cacheKey = raw ?? '\0unset';
+  const hit = parseCache.get(cacheKey);
+  if (hit) return hit;
   const list =
     raw === undefined
       ? [...DEFAULT_IMAGE_HOSTS]
@@ -67,6 +71,7 @@ export function parseImageHosts(raw: string | undefined): ImageHostEntry[] {
     seen.add(key);
     entries.push({ protocol, hostname });
   }
+  parseCache.set(cacheKey, entries);
   return entries;
 }
 

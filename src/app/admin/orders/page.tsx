@@ -5,6 +5,7 @@ import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import EditRecordModal from '@/components/admin/EditRecordModal';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 import { formatMoney, formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { fetchSiteSettings } from '@/lib/site';
 import {
@@ -56,7 +57,7 @@ export default function AdminOrdersPage() {
   const [editOrderId, setEditOrderId] = useState<number | null>(null);
   const [canEdit, setCanEdit] = useState(false); // only admin can edit
   useEffect(() => {
-    fetch('/api/auth/me').then((r) => r.json()).then((d) => setCanEdit(isApprovalExemptAdmin(d.user))).catch(() => {});
+    fetchAuthSession().then((d) => setCanEdit(isApprovalExemptAdmin(d.user))).catch(() => {});
   }, []);
 
   useEffect(() => {

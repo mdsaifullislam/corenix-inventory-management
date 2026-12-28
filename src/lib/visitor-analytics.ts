@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import pool, { queryOrThrow, withTransaction } from './db';
+import pool, { queryOrThrow } from './db';
 import {
   isValidAnalyticsId,
   normalizePagePath,
@@ -137,41 +137,42 @@ export async function recordPageView(input: {
   const sessionKey = hashId(input.sessionId);
 
   await ensureVisitorAnalyticsTables();
-  return withTransaction(async (conn) => {
-    // Session first: xmax = 0 on the returned row means this page view
-    // started the session today, so the visitor's session count +1.
-    // The db layer maps INSERT ... RETURNING to { insertId } from the
-    // returned `id` column only, hence the CASE ... AS id.
-    const [sessionResult] = await conn.query<any>(
-      `INSERT INTO site_sessions_daily (visit_date, session_key, visitor_key, pageviews)
+  // One statement instead of BEGIN + 3 upserts + COMMIT (5 round trips
+  // on every storefront page view). The session upsert's xmax tells
+  // whether this view started the session today; the visitor upsert
+  // reads that flag from the CTE, so sessions/pageviews count exactly
+  // as the old sequential transaction did. A single statement is also
+  // atomic, so no explicit transaction is needed.
+  await queryOrThrow(
+    `WITH session_upsert AS (
+       INSERT INTO site_sessions_daily (visit_date, session_key, visitor_key, pageviews)
        VALUES (CURRENT_DATE, ?, ?, 1)
        ON CONFLICT (visit_date, session_key)
        DO UPDATE SET pageviews = site_sessions_daily.pageviews + 1,
                      last_seen_at = NOW()
-       RETURNING CASE WHEN xmax = 0 THEN 1 ELSE 0 END AS id`,
-      [sessionKey, visitorKey]
-    );
-    const isNewSession = Number(sessionResult?.insertId || 0) === 1;
-
-    await conn.query(
-      `INSERT INTO site_visitors_daily (visit_date, visitor_key, sessions, pageviews)
-       VALUES (CURRENT_DATE, ?, ?, 1)
+       RETURNING CASE WHEN xmax = 0 THEN 1 ELSE 0 END AS is_new_session
+     ),
+     visitor_upsert AS (
+       INSERT INTO site_visitors_daily (visit_date, visitor_key, sessions, pageviews)
+       SELECT CURRENT_DATE, ?, is_new_session, 1 FROM session_upsert
        ON CONFLICT (visit_date, visitor_key)
-       DO UPDATE SET sessions = site_visitors_daily.sessions + ?,
+       DO UPDATE SET sessions = site_visitors_daily.sessions + EXCLUDED.sessions,
                      pageviews = site_visitors_daily.pageviews + 1,
-                     last_seen_at = NOW()`,
-      [visitorKey, isNewSession ? 1 : 0, isNewSession ? 1 : 0]
-    );
-
-    await conn.query(
-      `INSERT INTO site_page_views_daily (view_date, path, views)
+                     last_seen_at = NOW()
+       RETURNING visitor_key
+     ),
+     page_upsert AS (
+       INSERT INTO site_page_views_daily (view_date, path, views)
        VALUES (CURRENT_DATE, ?, 1)
        ON CONFLICT (view_date, path)
-       DO UPDATE SET views = site_page_views_daily.views + 1`,
-      [path]
-    );
-    return true;
-  });
+       DO UPDATE SET views = site_page_views_daily.views + 1
+       RETURNING path
+     )
+     SELECT (SELECT COUNT(*) FROM visitor_upsert)
+          + (SELECT COUNT(*) FROM page_upsert) AS done`,
+    [sessionKey, visitorKey, visitorKey, path]
+  );
+  return true;
 }
 
 export interface VisitorSummary {

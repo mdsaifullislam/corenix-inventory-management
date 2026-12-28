@@ -7,6 +7,7 @@ import { ADMIN_THEME_SCRIPT } from '@/components/layout/theme-script';
 import '@/styles/themes/tokens.css';
 import '@/styles/themes/skins.css';
 import { ShieldAlert, RefreshCw } from 'lucide-react';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 
 export default function AdminLayout({
   children,
@@ -35,8 +36,7 @@ export default function AdminLayout({
     } catch {}
     async function verifyAdminAccess() {
       try {
-        const res = await fetch('/api/auth/me');
-        const data = await res.json();
+        const data = await fetchAuthSession();
 
         if (!isMounted) return;
 

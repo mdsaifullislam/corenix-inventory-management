@@ -9,6 +9,7 @@ import { effectivePrice } from '@/lib/pricing';
 import { formatMoney, formatDate, currencySymbol, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { sortSerials } from '@/lib/serial-sort-shared';
+import { fetchAuthSession } from '@/lib/auth-session-client';
 import Link from 'next/link';
 import {
   Receipt,
@@ -203,8 +204,7 @@ export default function PosPage() {
 
   // 1. Fetch Staff Session & Set Branch Default
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
+    fetchAuthSession()
       .then((data) => {
         if (data.authenticated && data.user) {
           setCurrentUser(data.user);
