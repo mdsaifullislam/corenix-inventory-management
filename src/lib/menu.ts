@@ -8,10 +8,15 @@ import type { TopCategory, ChildCategory } from '@/lib/categories-data';
 // published products in each subcategory (the Star Tech pattern).
 let cache: { tree: TopCategory[]; at: number } | null = null;
 let inFlight: Promise<TopCategory[]> | null = null;
+// Bumped on invalidate (see site-settings): a pre-edit refresh must
+// not repopulate the cache or be handed to post-edit callers.
+let generation = 0;
 const TTL_MS = 60_000;
 
 export function invalidateMenuCache() {
   cache = null;
+  inFlight = null;
+  generation++;
 }
 
 // Child categories are often split by platform, e.g. "MSI (Intel)" and
@@ -22,7 +27,9 @@ const stripPlatformSuffix = (name: string) =>
 export async function getMenuTree(): Promise<TopCategory[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.tree;
   if (inFlight) return inFlight; // one refresh, not one per render
-  inFlight = (async () => {
+  const gen = generation;
+  let promise!: Promise<any>;
+  promise = (async () => {
   try {
     const [rows, brandRows, countRows] = await Promise.all([
       query<any[]>(
@@ -115,13 +122,14 @@ export async function getMenuTree(): Promise<TopCategory[]> {
       }
       return result;
     });
-    cache = { tree, at: Date.now() };
+    if (gen === generation) cache = { tree, at: Date.now() };
     return tree;
   } catch {
     return cache?.tree || [];
   } finally {
-    inFlight = null;
+    if (inFlight === promise) inFlight = null;
   }
   })();
+  inFlight = promise;
   return inFlight;
 }

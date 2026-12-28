@@ -13,7 +13,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const productId = Number(id);
   if (!productId) return NextResponse.json({ success: false, error: 'Invalid product' }, { status: 400 });
   const [reviews, summary] = await Promise.all([getApprovedReviews(productId), getReviewSummary(productId)]);
-  return NextResponse.json({ success: true, reviews, summary });
+  return NextResponse.json(
+    { success: true, reviews, summary },
+    // Approved reviews only; moderation changes show within ~30s.
+    { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } }
+  );
 }
 
 // Public: submit a review. Stored as 'pending' until a staff member approves

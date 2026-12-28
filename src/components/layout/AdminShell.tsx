@@ -14,9 +14,15 @@ import { firstAllowedHref, isAdminPathAllowed } from '@/lib/menu-access-shared';
 import { useFeatures } from '@/components/FeatureProvider';
 import { featureForPath, FEATURE_LABELS } from '@/lib/feature-routes';
 import { fetchAuthSession } from '@/lib/auth-session-client';
+import { Settings2 } from 'lucide-react';
 
-// Lazy-load the customizer so it never bloats the initial admin bundle.
+// Lazy-load the customizer panel so it never bloats the initial admin
+// bundle. It is only mounted once first opened (gear button below), so
+// its chunk is not even fetched on a normal admin page load.
 const ThemeCustomizer = dynamic(() => import('./ThemeCustomizer'), { ssr: false });
+const preloadThemeCustomizer = () => {
+  void import('./ThemeCustomizer');
+};
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SidebarUser & { email?: string } | null>(null);
@@ -27,6 +33,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const scheme = useAdminTheme((s) => s.scheme);
   const setTheme = useAdminTheme((s) => s.set);
   const pathname = usePathname() || '/admin';
+  const customizerOpen = useAdminTheme((s) => s.customizerOpen);
+  const setCustomizerOpen = useAdminTheme((s) => s.setCustomizerOpen);
+  const [customizerMounted, setCustomizerMounted] = useState(false);
+  useEffect(() => {
+    if (customizerOpen) setCustomizerMounted(true);
+  }, [customizerOpen]);
   const features = useFeatures();
   const pathFeature = featureForPath(pathname);
   const featureDisabled = pathFeature && !features[pathFeature] ? pathFeature : null;
@@ -142,7 +154,19 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <AdminFooter />
         </div>
       </div>
-      <ThemeCustomizer />
+      <button
+        type="button"
+        onClick={() => setCustomizerOpen(true)}
+        onMouseEnter={preloadThemeCustomizer}
+        onFocus={preloadThemeCustomizer}
+        aria-label="Open theme customizer"
+        title="Theme customizer"
+        className="paces-focus fixed end-5 top-1/2 z-40 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-white shadow-sm print:hidden"
+        style={{ background: 'var(--pa-primary)' }}
+      >
+        <Settings2 className="h-5 w-5" aria-hidden="true" />
+      </button>
+      {customizerMounted && <ThemeCustomizer />}
       <span className="sr-only" aria-live="polite">
         Colour scheme {scheme}
       </span>

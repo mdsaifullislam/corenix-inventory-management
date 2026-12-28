@@ -9,8 +9,8 @@
  * deliberately never cached there so RBAC edits apply immediately).
  * Concurrent callers now share one in-flight request, and the result
  * is memoised for 2s so the layout -> shell -> page mount sequence
- * reuses it too. That is strictly fresher than the endpoint's own
- * `private, max-age=5` HTTP cache, and any later mount re-verifies
+ * reuses it too. The endpoint itself is `private, no-store` (auth
+ * state is never HTTP-cached), and any later mount re-verifies
  * against the server exactly as before.
  */
 

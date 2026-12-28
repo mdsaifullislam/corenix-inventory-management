@@ -84,14 +84,15 @@ export function ensureSettingsTable(): Promise<void> {
          )`,
       ]);
       if (!ready) return;
-      // Seed every known key once; existing rows (including deliberate
-      // blanks) are never overwritten.
-      for (const key of SITE_SETTING_KEYS) {
-        await query(
-          `INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
-          [key, DEFAULT_SITE_SETTINGS[key]]
-        ).catch(() => undefined);
-      }
+      // Seed every known key once in ONE multi-row insert (was one
+      // round-trip per key on the first render after startup);
+      // existing rows (including deliberate blanks) are never
+      // overwritten.
+      const values = SITE_SETTING_KEYS.map(() => '(?, ?)').join(', ');
+      await query(
+        `INSERT INTO site_settings (key, value) VALUES ${values} ON CONFLICT (key) DO NOTHING`,
+        SITE_SETTING_KEYS.flatMap((key) => [key, DEFAULT_SITE_SETTINGS[key]])
+      ).catch(() => undefined);
     })();
   }
   return ensurePromise;
@@ -101,13 +102,19 @@ export function ensureSettingsTable(): Promise<void> {
 // everywhere without a database hit on every render.
 let cache: { settings: SiteSettings; at: number } | null = null;
 let inFlight: Promise<SiteSettings> | null = null;
+// Bumped on invalidate: a refresh that started before an admin save
+// must neither be handed to post-save callers nor repopulate the
+// cache with pre-save values when it lands.
+let generation = 0;
 const TTL_MS = 30_000;
 
 export async function getSiteSettings(): Promise<SiteSettings> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.settings;
   // TTL expiry must not stampede: concurrent renders share one refresh.
   if (inFlight) return inFlight;
-  inFlight = (async () => {
+  const gen = generation;
+  let promise!: Promise<any>;
+  promise = (async () => {
     try {
       await ensureSettingsTable();
       const placeholders = SITE_SETTING_KEYS.map(() => '?').join(', ');
@@ -124,14 +131,15 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         }
       }
       if (!settings.site_name.trim()) settings.site_name = DEFAULT_SITE_NAME;
-      cache = { settings, at: Date.now() };
+      if (gen === generation) cache = { settings, at: Date.now() };
       return settings;
     } catch {
       return cache?.settings || { ...DEFAULT_SITE_SETTINGS };
     } finally {
-      inFlight = null;
+      if (inFlight === promise) inFlight = null;
     }
   })();
+  inFlight = promise;
   return inFlight;
 }
 
@@ -142,6 +150,8 @@ export async function getSiteName(): Promise<string> {
 
 export function invalidateSiteSettingsCache() {
   cache = null;
+  inFlight = null;
+  generation++;
 }
 
 export function invalidateSiteNameCache() {

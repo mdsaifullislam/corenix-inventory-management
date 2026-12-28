@@ -50,19 +50,56 @@ export function ensurePcBuilderConfigTable(): Promise<boolean> {
   ]);
 }
 
+// Selections/slots change only via Admin -> PC Builder (which calls
+// invalidatePcBuilderConfigCache) or a category rename/delete, so a
+// 30s cache with in-flight dedupe (site-settings pattern) is safe.
+// This also removes the duplicate selections query when the public
+// API asked for selections + slots in parallel, and the two config
+// queries behind every PC Builder product fetch.
+let selectionsCache: { rows: PcBuilderSelection[]; at: number } | null = null;
+let selectionsInFlight: Promise<PcBuilderSelection[]> | null = null;
+let slotsCache: { rows: PcBuilderSlotConfig[]; at: number } | null = null;
+let slotsInFlight: Promise<PcBuilderSlotConfig[]> | null = null;
+let generation = 0;
+const TTL_MS = 30_000;
+
+export function invalidatePcBuilderConfigCache() {
+  selectionsCache = null;
+  selectionsInFlight = null;
+  slotsCache = null;
+  slotsInFlight = null;
+  generation++;
+}
+
 export async function getPcBuilderSelections(): Promise<PcBuilderSelection[]> {
-  await ensurePcBuilderConfigTable();
-  const rows = await query<any[]>(
-    `SELECT category_id, subcategory_id, image_url, display_order
-     FROM pc_builder_category_selections
-     ORDER BY display_order ASC, id ASC`
-  );
-  return (rows || []).map((r: any, index: number) => ({
-    category_id: Number(r.category_id),
-    subcategory_id: r.subcategory_id === null || r.subcategory_id === undefined ? null : Number(r.subcategory_id),
-    image_url: r.image_url ? String(r.image_url) : null,
-    display_order: r.display_order === null || r.display_order === undefined ? index : Number(r.display_order),
-  }));
+  if (selectionsCache && Date.now() - selectionsCache.at < TTL_MS) {
+    return selectionsCache.rows;
+  }
+  if (selectionsInFlight) return selectionsInFlight;
+  const gen = generation;
+  let promise!: Promise<any>;
+  promise = (async (): Promise<PcBuilderSelection[]> => {
+    try {
+      await ensurePcBuilderConfigTable();
+      const rows = await query<any[]>(
+        `SELECT category_id, subcategory_id, image_url, display_order
+         FROM pc_builder_category_selections
+         ORDER BY display_order ASC, id ASC`
+      );
+      const selections = (rows || []).map((r: any, index: number) => ({
+        category_id: Number(r.category_id),
+        subcategory_id: r.subcategory_id === null || r.subcategory_id === undefined ? null : Number(r.subcategory_id),
+        image_url: r.image_url ? String(r.image_url) : null,
+        display_order: r.display_order === null || r.display_order === undefined ? index : Number(r.display_order),
+      }));
+      if (gen === generation) selectionsCache = { rows: selections, at: Date.now() };
+      return selections;
+    } finally {
+      if (selectionsInFlight === promise) selectionsInFlight = null;
+    }
+  })();
+  selectionsInFlight = promise;
+  return promise;
 }
 
 /** Distinct category ids that act as slot roots (subcategory when set, else the category itself). */
@@ -116,6 +153,24 @@ export async function expandCategoryIds(rootIds: number[]): Promise<number[]> {
  * the category itself.
  */
 export async function getPcBuilderSlots(): Promise<PcBuilderSlotConfig[]> {
+  if (slotsCache && Date.now() - slotsCache.at < TTL_MS) return slotsCache.rows;
+  if (slotsInFlight) return slotsInFlight;
+  const gen = generation;
+  let promise!: Promise<any>;
+  promise = (async (): Promise<PcBuilderSlotConfig[]> => {
+    try {
+      const slots = await loadPcBuilderSlots();
+      if (gen === generation) slotsCache = { rows: slots, at: Date.now() };
+      return slots;
+    } finally {
+      if (slotsInFlight === promise) slotsInFlight = null;
+    }
+  })();
+  slotsInFlight = promise;
+  return promise;
+}
+
+async function loadPcBuilderSlots(): Promise<PcBuilderSlotConfig[]> {
   const selections = await getPcBuilderSelections();
   if (!selections.length) return [];
 

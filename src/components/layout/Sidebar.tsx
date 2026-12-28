@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ChevronRight, ExternalLink, Search, X } from 'lucide-react';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { useAdminTheme } from '@/lib/theme-store';
@@ -35,6 +35,7 @@ function itemContainsPath(item: AdminMenuItem, pathname: string): boolean {
 }
 
 export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProps) {
+  const router = useRouter();
   const siteName = useSiteName();
   const pathname = usePathname() || '';
   const sidebarSize = useAdminTheme((s) => s.sidebarSize);
@@ -168,12 +169,17 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
         ) : (
           <Link
             href={item.href || '#'}
+            prefetch={false}
             className={rowClass}
             style={rowStyle}
             aria-current={isActive ? 'page' : undefined}
             title={!showLabels ? item.label : undefined}
             onClick={onCloseMobile}
+            onFocus={() => {
+              if (item.href) router.prefetch(item.href);
+            }}
             onMouseEnter={(e) => {
+              if (item.href) router.prefetch(item.href);
               if (!isActive) e.currentTarget.style.background = 'var(--pa-sidebar-hover)';
             }}
             onMouseLeave={(e) => {
@@ -235,7 +241,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
           className="flex h-16 shrink-0 items-center justify-between gap-2 px-5"
           style={{ borderBottom: 'var(--pa-border-width) solid var(--pa-border)' }}
         >
-          <Link href="/admin" onClick={onCloseMobile} className="flex min-w-0 items-center gap-2 paces-focus rounded-lg">
+          <Link href="/admin" prefetch={false} onMouseEnter={() => router.prefetch('/admin')} onFocus={() => router.prefetch('/admin')} onClick={onCloseMobile} className="flex min-w-0 items-center gap-2 paces-focus rounded-lg">
             <span
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-bold text-white"
               style={{ background: 'var(--pa-primary)' }}
@@ -258,6 +264,7 @@ export default function Sidebar({ user, mobileOpen, onCloseMobile }: SidebarProp
             {showLabels && (
               <Link
                 href="/"
+                prefetch={false}
                 target="_blank"
                 className="paces-focus rounded-lg p-1.5 transition-colors"
                 style={{ color: 'var(--pa-sidebar-muted)' }}

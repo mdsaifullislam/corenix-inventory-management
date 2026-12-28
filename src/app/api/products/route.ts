@@ -341,16 +341,15 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       { products: stripProductCosts(products || []) },
-      // PC Builder slot lists are public and identical for everyone: let
-      // the browser reuse each slot for 5 minutes (was 60s for the whole
-      // pool) instead of re-downloading on every visit/modal open. Prices
-      // and stock in a slot can therefore be up to ~5 minutes stale; the
-      // cart/checkout re-price server-side. Admin picker modes stay
-      // uncached (no-store fetch). Response compression is Next's
-      // `compress: true` (already on since round 1).
+      // PC Builder slot lists are public and identical for everyone,
+      // but they carry selling/discount/special prices and stock, so
+      // the browser cache is capped at 30s with no SWR tail (was
+      // 300s + 600s SWR = up to ~15 minutes stale). Every other mode
+      // (admin pickers, cart re-price by ids) is explicitly no-store
+      // so a price/stock response is never heuristically cached.
       isPcBuilder === '1'
-        ? { headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=600' } }
-        : undefined
+        ? { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30' } }
+        : { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error' }, { status: 500 });

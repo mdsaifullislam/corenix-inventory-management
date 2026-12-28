@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Pencil, RefreshCw, Search } from 'lucide-react';
-import EditRecordModal, { type EditKind } from '@/components/admin/EditRecordModal';
+import { EditRecordModal } from '@/components/admin/lazy-admin';
+import type { EditKind } from '@/components/admin/EditRecordModal';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import { fetchAuthSession } from '@/lib/auth-session-client';
 

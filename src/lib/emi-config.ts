@@ -22,11 +22,16 @@ const SETTINGS_KEY = 'emi_calculator_config';
 // EMI gate on every render; an admin save invalidates it immediately.
 let cache: { config: EmiConfig; at: number } | null = null;
 let inFlight: Promise<EmiConfig> | null = null;
+// Bumped on invalidate/save (see site-settings): a pre-save refresh
+// must not overwrite the just-saved config when it lands.
+let generation = 0;
 let seedPromise: Promise<void> | null = null;
 const TTL_MS = 30_000;
 
 export function invalidateEmiConfigCache() {
   cache = null;
+  inFlight = null;
+  generation++;
 }
 
 function ensureEmiConfigRow(): Promise<void> {
@@ -71,7 +76,9 @@ export async function getEmiConfig(): Promise<EmiConfig> {
   }
   if (cache && Date.now() - cache.at < TTL_MS) return cache.config;
   if (inFlight) return inFlight; // one refresh, not one per render
-  inFlight = (async () => {
+  const gen = generation;
+  let promise!: Promise<any>;
+  promise = (async () => {
   try {
     await ensureEmiConfigRow();
     const row = await queryOne<{ value: string }>(
@@ -81,15 +88,16 @@ export async function getEmiConfig(): Promise<EmiConfig> {
     const config = row?.value
       ? validateEmiConfig(JSON.parse(row.value))
       : cloneDefaultEmiConfig();
-    cache = { config, at: Date.now() };
+    if (gen === generation) cache = { config, at: Date.now() };
     return config;
   } catch (error) {
     console.error('EMI config load failed, using defaults:', (error as Error)?.message || error);
     return cache?.config || cloneDefaultEmiConfig();
   } finally {
-    inFlight = null;
+    if (inFlight === promise) inFlight = null;
   }
   })();
+  inFlight = promise;
   return inFlight;
 }
 
@@ -107,6 +115,8 @@ export async function saveEmiConfig(input: unknown): Promise<EmiConfig> {
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
     [SETTINGS_KEY, JSON.stringify(config)]
   );
+  generation++;
+  inFlight = null;
   cache = { config, at: Date.now() };
   return config;
 }

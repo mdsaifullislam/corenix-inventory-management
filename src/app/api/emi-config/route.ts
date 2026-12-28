@@ -11,6 +11,9 @@ export async function GET() {
   const config = await getPublicEmiConfig();
   return NextResponse.json(
     { success: true, config },
-    { headers: { 'Cache-Control': 'no-store' } }
+    // Bank/EMI config only — no price, stock or auth data. Short
+    // public cache; an admin save is visible within ~30s (same bound
+    // as site settings).
+    { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=60' } }
   );
 }

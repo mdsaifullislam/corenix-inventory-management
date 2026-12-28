@@ -1,11 +1,31 @@
 import { ensureSchema, query } from '@/lib/db';
 import { ensureOfferTables } from '@/lib/offer-sections';
-import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
+import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { LANDING_PRODUCT_POSITIONS } from '@/lib/landing-product-config';
-import { stripProductCosts, CARD_COLUMNS } from '@/lib/public-product';
+import { stripProductCosts } from '@/lib/public-product';
 
 export { LANDING_PRODUCT_POSITIONS };
+
+/**
+ * Exactly the fields ProductCard renders (checked against the component,
+ * incl. effectiveStockStatus and the cart item it builds). The shared
+ * CARD_COLUMNS also carries brand_id/category_id/status/created_at, and
+ * the old query added brand_slug/category_name/category_slug/
+ * special_starts_at — none of which a home card reads, but all of which
+ * were serialised into the flight payload for every card in all three
+ * home grids. (warranty_period is read for the cart item but was never
+ * selected here; adding it is a behaviour change, not a perf one.)
+ */
+const LANDING_CARD_COLUMNS = `p.id, p.name, p.slug, p.sku,
+              p.selling_price, p.discount_price, p.stock_status,
+              p.sync_with_inventory, p.custom_stock_qty`;
+const LANDING_SPECIAL_COLUMNS = `sp.special_price, sp.special_ends_at,
+              oc.offer_title, oc.offer_starts_at, oc.offer_ends_at`;
+const LANDING_CARD_SELECT = `${LANDING_CARD_COLUMNS}, ${LANDING_SPECIAL_COLUMNS},
+              b.name as brand_name,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
+              (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock`;
 
 export function ensureLandingProductTable(): Promise<boolean> {
   return ensureSchema('landing-products', [
@@ -34,15 +54,10 @@ export async function getLandingProducts(position: string, limit?: number) {
     // No cap by default: every saved placement for the position is returned.
     const limitClause = typeof limit === 'number' && limit > 0 ? `LIMIT ${Math.floor(limit)}` : '';
     const products = await query<any[]>(
-      `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
-              b.name as brand_name, b.slug as brand_slug,
-              c.name as category_name, c.slug as category_slug,
-              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-              (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
+      `SELECT ${LANDING_CARD_SELECT}
        FROM landing_product_placements lp
        JOIN products p ON p.id = lp.product_id
        LEFT JOIN brands b ON p.brand_id = b.id
-       LEFT JOIN categories c ON p.category_id = c.id
        ${LIVE_SPECIAL_JOIN}
        WHERE lp.position = ? AND lp.is_active = 1 AND p.status = 'published'
        ORDER BY lp.order_index ASC, lp.id ASC
@@ -76,15 +91,10 @@ export async function getLandingProductsForPositions(
       ensureInventorySyncColumn(),
     ]);
     const rows = await query<any[]>(
-      `SELECT lp.position AS landing_position, ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
-              b.name as brand_name, b.slug as brand_slug,
-              c.name as category_name, c.slug as category_slug,
-              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image,
-              (SELECT COALESCE(SUM(quantity - COALESCE(reserved_qty, 0)), 0) FROM inventory WHERE product_id = p.id AND branch_id <> 4) as total_stock
+      `SELECT lp.position AS landing_position, ${LANDING_CARD_SELECT}
        FROM landing_product_placements lp
        JOIN products p ON p.id = lp.product_id
        LEFT JOIN brands b ON p.brand_id = b.id
-       LEFT JOIN categories c ON p.category_id = c.id
        ${LIVE_SPECIAL_JOIN}
        WHERE lp.position IN (${positions.map(() => '?').join(', ')})
          AND lp.is_active = 1 AND p.status = 'published'

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { ADMIN_MENU, ALL_MENU_HREFS, menuSubtreeHrefs, type AdminMenuItem } from '@/components/layout/menu';
 import { expandMenuAccess, parseMenuAccess, subtreeCheckState, toggleMenuSubtree } from '@/lib/menu-access-shared';
-import EditRecordModal from '@/components/admin/EditRecordModal';
+import { EditRecordModal } from '@/components/admin/lazy-admin';
 import { showToast } from '@/components/Toast';
 
 export default function AdminUsersPage() {

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { Check, RotateCcw, Settings2, X } from 'lucide-react';
+import { Check, RotateCcw, X } from 'lucide-react';
 import {
   SKINS,
   useAdminTheme,
@@ -210,19 +210,10 @@ export default function ThemeCustomizer() {
 
   const patch = (p: Partial<AdminThemeSettings>) => set(p);
 
+  // The floating gear trigger lives in AdminShell: this panel chunk is
+  // only downloaded when the customizer is first opened (perf round 5).
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Open theme customizer"
-        title="Theme customizer"
-        className="paces-focus fixed end-5 top-1/2 z-40 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-white shadow-sm print:hidden"
-        style={{ background: 'var(--pa-primary)' }}
-      >
-        <Settings2 className="h-5 w-5" aria-hidden="true" />
-      </button>
-
       {open && (
         <div
           className="fixed inset-0 z-[60] bg-slate-900/45"

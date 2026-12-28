@@ -50,9 +50,10 @@ export async function GET(req: NextRequest) {
       },
       {
         headers: {
-          // Short shared cache: suggestions are near-static per query, but
-          // prices/stock must not go stale for long.
-          'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120',
+          // Short shared cache: suggestions are near-static per query,
+          // but they carry prices, so no stale-while-revalidate tail —
+          // 30s is the hard staleness bound.
+          'Cache-Control': 'public, max-age=30, s-maxage=30',
         },
       }
     );

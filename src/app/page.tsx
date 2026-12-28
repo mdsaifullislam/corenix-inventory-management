@@ -57,11 +57,34 @@ type HomeBanner = {
 };
 
 /**
+ * Below-the-fold sections: content-visibility defers their layout/paint
+ * until they near the viewport, while SSR HTML, SEO content and hydration
+ * stay exactly as before (unlike lazy-mounting, which would drop product
+ * names/prices from the initial HTML for a JS chunk the first grid already
+ * loads). `auto` in contain-intrinsic-size makes the browser remember each
+ * section's real height after first render; the estimate only sizes the
+ * scrollbar before that.
+ */
+const belowFold = (estimatePx: number): React.CSSProperties => ({
+  contentVisibility: 'auto',
+  containIntrinsicSize: `auto ${estimatePx}px`,
+});
+
+/**
  * One DB banner card. Rendered only for banners that exist in the DB with
  * an image; a banner without a link is a plain image (no invented
  * destination or fallback image path).
  */
-function BannerCard({ banner, wide = false }: { banner: HomeBanner; wide?: boolean }) {
+function BannerCard({
+  banner,
+  wide = false,
+  fullWidth = false,
+}: {
+  banner: HomeBanner;
+  wide?: boolean;
+  /** Single banner in a pair row spans the whole container, not half. */
+  fullWidth?: boolean;
+}) {
   const className =
     'block overflow-hidden rounded-lg transition-colors hover:border-brand-400 dark:hover:border-brand-500/60 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900';
   const image = (
@@ -70,7 +93,11 @@ function BannerCard({ banner, wide = false }: { banner: HomeBanner; wide?: boole
       alt={banner.title || 'Promotional banner'}
       width={wide ? 1600 : 1200}
       height={wide ? 500 : 400}
-      sizes={wide ? '(max-width: 1280px) 100vw, 1280px' : '(max-width: 768px) 50vw, 640px'}
+      sizes={
+        wide || fullWidth
+          ? '(max-width: 1280px) calc(100vw - 2rem), 1232px'
+          : '(max-width: 768px) calc(50vw - 1.5rem), 600px'
+      }
       className={
         wide
           ? 'w-full h-auto max-h-[300px] object-cover'
@@ -92,10 +119,13 @@ function BannerPair({ banners }: { banners: HomeBanner[] }) {
   const shown = banners.filter((b) => b.image_url).slice(0, 2);
   if (shown.length === 0) return null;
   return (
-    <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+    <section
+      style={belowFold(300)}
+      className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6"
+    >
       <div className={`grid gap-2.5 sm:gap-4 md:gap-6 ${shown.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
         {shown.map((banner, idx) => (
-          <BannerCard key={banner.id ?? idx} banner={banner} />
+          <BannerCard key={banner.id ?? idx} banner={banner} fullWidth={shown.length === 1} />
         ))}
       </div>
     </section>
@@ -287,9 +317,9 @@ export default async function HomePage() {
                     <OptimizedImage
                       src={cat.image}
                       alt=""
-                      width={96}
-                      height={96}
-                      sizes="96px"
+                      width={160}
+                      height={80}
+                      sizes="160px"
                       className="h-full w-full object-contain"
                     />
                   ) : (
@@ -336,7 +366,7 @@ export default async function HomePage() {
         <BannerPair banners={beforeLaptopBanners} />
 
         {/* 3. GAMING LAPTOPS SECTION */}
-        <section className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
+        <section style={belowFold(1000)} className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
@@ -361,7 +391,7 @@ export default async function HomePage() {
         <BannerPair banners={afterLaptopBanners} />
 
         {/* 5. GAMING PERIPHERALS & ACCESSORIES SECTION */}
-        <section className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
+        <section style={belowFold(1000)} className="py-16 lg:py-10 xl:py-12 bg-white/70 dark:bg-navy-900/40 border-y border-slate-200/80 dark:border-slate-800/80">
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="flex items-end justify-between mb-8 lg:mb-6">
               <div>
@@ -384,16 +414,20 @@ export default async function HomePage() {
 
         {/* 6. ONE WIDE BANNER (AFTER ACCESSORIES) — DB only */}
         {afterAccessoriesBanners[0]?.image_url && (
-          <section className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+          <section style={belowFold(360)} className="py-8 lg:py-6 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <BannerCard banner={afterAccessoriesBanners[0]} wide />
           </section>
         )}
 
-        {/* QUICK EXPLORE — fully controlled from Admin > Quick Explore */}
-        <QuickExplore section={quickExplore.section} cards={quickExplore.cards} />
+        {/* QUICK EXPLORE — fully controlled from Admin > Quick Explore.
+            Server component (no client JS to split); the wrapper only
+            defers offscreen rendering. */}
+        <div style={belowFold(700)}>
+          <QuickExplore section={quickExplore.section} cards={quickExplore.cards} />
+        </div>
 
         {/* OFFICIAL BRANDS DIRECTORY */}
-        <section className="py-12 bg-slate-50 dark:bg-navy-900/30 border-t border-slate-200/80 dark:border-slate-800/80">
+        <section style={belowFold(360)} className="py-12 bg-slate-50 dark:bg-navy-900/30 border-t border-slate-200/80 dark:border-slate-800/80">
           <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
             <div className="text-center max-w-xl mx-auto mb-8">
               <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">Official Brand Ecosystem</h2>
@@ -441,7 +475,7 @@ export default async function HomePage() {
 
         {/* PHYSICAL BRANCHES LOCATOR HIGHLIGHTS — from the branches table */}
         {(branches?.length ?? 0) > 0 && (
-        <section className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
+        <section style={belowFold(450)} className="py-16 lg:py-10 xl:py-12 max-w-7xl mx-auto px-4 lg:px-5 xl:px-6">
           <div className="text-center max-w-xl mx-auto mb-10">
             <h2 className="text-2xl sm:text-3xl lg:text-[26px] xl:text-3xl font-extrabold text-slate-900 dark:text-white">Showrooms & Service Centers</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Pick up orders instantly, test components live, or drop off hardware for warranty diagnosis.</p>
@@ -489,7 +523,12 @@ export default async function HomePage() {
         )}
       </main>
 
-      <Footer />
+      {/* Footer chunk is already dynamic(); this defers its offscreen
+          rendering too. Its settings fetch is IntersectionObserver-gated
+          inside Footer and still fires from the reserved box. */}
+      <div style={belowFold(600)}>
+        <Footer />
+      </div>
     </div>
   );
 }

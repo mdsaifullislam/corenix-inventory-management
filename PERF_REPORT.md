@@ -147,3 +147,36 @@ Reminder: dev mode compiles each route on first click — browse with
 - Image optimizer cache 1d -> 30d, image-host parse memoized.
 - `npm run warm` after production start warms /, /products, /offer, /stores, /brands.
 - Local guidance: browse production (`npm run build` + `npm run start` + `npm run warm`), not dev; exclude repo/.next/node_modules from Defender real-time scan. public/uploads still ~78 MB; WebP conversion script exists, DB repoint needs approval.
+
+## Round 5 (worker B) — 2026-12-28 homepage payload/images
+- Below-fold home sections (laptop/accessory grids, banner pairs, wide
+  banner, Quick Explore, brands, branches, footer) use
+  content-visibility:auto + contain-intrinsic-size: offscreen layout/paint
+  deferred, SSR HTML/SEO/hydration unchanged. Lazy-mounting those grids was
+  rejected: ProductCard's chunk is already loaded by the first grid, so it
+  would only drop product names/prices from initial HTML. Popup/ProductCard/
+  Footer/marquee were already next/dynamic; Quick Explore is a server
+  component (no client JS to split). Hero slide 0 keeps sole priority;
+  collage stays lazy so it does not compete with LCP.
+- Landing-card payload slimmed to fields ProductCard actually renders
+  (dropped brand_id/category_id/status/created_at/brand_slug/category_*/
+  special_starts_at + the categories join) in src/lib/landing-products.ts.
+- Image sizes: single banner in a pair row now full-width sizes (was
+  half-width = blurry), pair sizes tightened to container, category tiles
+  96px -> 160px (box is ~155x80), Quick Explore sizes computed from Admin
+  layout/columns/mobileColumns instead of assuming 3-col/1-col.
+- scripts/convert-uploads-webp.mjs hardened: unknown-flag rejection,
+  --write/--dry-run conflict, validated quality/limit, EXIF rotate baked
+  in, deterministic same-stem targets (foo.png.webp/foo.jpg.webp),
+  case-insensitive target claiming (NTFS), streamed same-size-only
+  duplicate hashing, verified-existing siblings, --manifest output
+  (sha256/dimensions/sizes). Dry run on real uploads: 33 files,
+  77.25 MB -> 7.57 MB. Nothing written.
+- NEW scripts/repoint-uploads-webp.mjs (approval-gated, NOT run): dry-run
+  by default; write needs --write --confirm-repoint + manifest; verifies
+  every .webp on disk by hash/dimensions first; exact-match updates only
+  in allowlisted public columns (og_image/favicon/avatar/receipt excluded);
+  one transaction, JSON backup before commit, --rollback restores.
+- DB/API: 23 verified startup indexes, Quick Explore/PC Builder 30s cache+dedupe, settings seed batched, stale-cache race guards, price/stock/auth Cache-Control tightened, product/account APIs parallel.
+- Admin bundle: EditRecordModal/MediaPicker/RichTextEditor/special-prices/DbTablesViewer/ThemeCustomizer lazy on first open, ProductForm options tab first-visit mount, sidebar prefetch intent-only.
+- Smoke: homepage scroll, search, Quick Explore; admin edit modal, product tabs/media picker, theme gear, sidebar nav, POS serial lookup, reports.

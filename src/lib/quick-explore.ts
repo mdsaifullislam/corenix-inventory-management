@@ -186,37 +186,45 @@ export async function defaultQuickExploreCards(): Promise<QuickExploreCard[]> {
 }
 
 async function insertCards(cards: QuickExploreCard[], connection?: any) {
-  for (const [index, card] of cards.entries()) {
-    const sql = `INSERT INTO quick_explore_cards (
-        title, subtitle, image_url, image_alt, link_url, button_text,
-        size, order_index, is_active, background_color, text_color,
-        overlay_opacity, image_position
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-    const params = [
-      card.title,
-      card.subtitle,
-      card.imageUrl,
-      card.imageAlt,
-      card.linkUrl,
-      card.buttonText,
-      card.size,
-      index,
-      card.isActive ? 1 : 0,
-      card.backgroundColor,
-      card.textColor,
-      card.overlayOpacity,
-      card.imagePosition,
-    ];
-    if (connection) await connection.query(sql, params);
-    else await queryOrThrow(sql, params);
-  }
+  if (!cards.length) return;
+  // One multi-row INSERT instead of one round-trip per card.
+  const values = cards.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+  const sql = `INSERT INTO quick_explore_cards (
+      title, subtitle, image_url, image_alt, link_url, button_text,
+      size, order_index, is_active, background_color, text_color,
+      overlay_opacity, image_position
+    ) VALUES ${values}`;
+  const params = cards.flatMap((card, index) => [
+    card.title,
+    card.subtitle,
+    card.imageUrl,
+    card.imageAlt,
+    card.linkUrl,
+    card.buttonText,
+    card.size,
+    index,
+    card.isActive ? 1 : 0,
+    card.backgroundColor,
+    card.textColor,
+    card.overlayOpacity,
+    card.imagePosition,
+  ]);
+  if (connection) await connection.query(sql, params);
+  else await queryOrThrow(sql, params);
 }
 
+let seedChecked = false;
 async function seedIfNeeded(): Promise<void> {
+  // Once the section row is known to exist (or has been seeded), the
+  // existence probe is pure overhead on every homepage regeneration.
+  if (seedChecked) return;
   const existing = await queryOrThrow<any[]>(
     `SELECT id FROM quick_explore_section WHERE id = 1`
   );
-  if (existing.length) return;
+  if (existing.length) {
+    seedChecked = true;
+    return;
+  }
 
   const cards = await defaultQuickExploreCards();
   await withTransaction(async (connection) => {
@@ -243,6 +251,7 @@ async function seedIfNeeded(): Promise<void> {
     if (!inserted?.affectedRows) return;
     await insertCards(cards, connection);
   });
+  seedChecked = true;
 }
 
 export interface QuickExploreData {
@@ -251,30 +260,73 @@ export interface QuickExploreData {
   persisted: boolean;
 }
 
+// Homepage reads share a 30s cache with in-flight dedupe (same
+// pattern/TTL as site settings): the section only changes via
+// saveQuickExplore, which invalidates. The admin editor
+// (throwOnError) always reads fresh and refreshes the cache. The
+// DB-unavailable fallback is never cached, so recovery is immediate.
+let cache: { data: QuickExploreData; at: number } | null = null;
+let inFlight: Promise<QuickExploreData> | null = null;
+let generation = 0;
+const TTL_MS = 30_000;
+
+export function invalidateQuickExploreCache() {
+  cache = null;
+  inFlight = null;
+  generation++;
+}
+
+async function loadQuickExplore(): Promise<QuickExploreData> {
+  const ready = await ensureQuickExploreTables();
+  if (!ready) throw new Error('Quick Explore tables are not available.');
+  await seedIfNeeded();
+  const [sectionRows, cardRows] = await Promise.all([
+    queryOrThrow<any[]>(
+      `SELECT is_enabled, heading, subheading, layout, columns,
+              mobile_columns, gap, card_height, rounded, show_button
+       FROM quick_explore_section WHERE id = 1`
+    ),
+    queryOrThrow<any[]>(
+      `SELECT id, title, subtitle, image_url, image_alt, link_url,
+              button_text, size, order_index, is_active,
+              background_color, text_color, overlay_opacity, image_position
+       FROM quick_explore_cards ORDER BY order_index ASC, id ASC`
+    ),
+  ]);
+  return {
+    section: normalizeQuickExploreSection(sectionRows[0] || DEFAULT_QUICK_EXPLORE_SECTION),
+    cards: cardRows.map((row, index) => normalizeQuickExploreCard(row, index)),
+    persisted: true,
+  };
+}
+
 export async function getQuickExplore(options: { throwOnError?: boolean } = {}): Promise<QuickExploreData> {
-  try {
-    const ready = await ensureQuickExploreTables();
-    if (!ready) throw new Error('Quick Explore tables are not available.');
-    await seedIfNeeded();
-    const [sectionRows, cardRows] = await Promise.all([
-      queryOrThrow<any[]>(`SELECT * FROM quick_explore_section WHERE id = 1`),
-      queryOrThrow<any[]>(
-        `SELECT * FROM quick_explore_cards ORDER BY order_index ASC, id ASC`
-      ),
-    ]);
-    return {
-      section: normalizeQuickExploreSection(sectionRows[0] || DEFAULT_QUICK_EXPLORE_SECTION),
-      cards: cardRows.map((row, index) => normalizeQuickExploreCard(row, index)),
-      persisted: true,
-    };
-  } catch (error) {
-    if (options.throwOnError) throw error;
-    return {
-      section: { ...DEFAULT_QUICK_EXPLORE_SECTION },
-      cards: await defaultQuickExploreCards().catch(() => []),
-      persisted: false,
-    };
+  if (!options.throwOnError) {
+    if (cache && Date.now() - cache.at < TTL_MS) return cache.data;
+    if (inFlight) return inFlight;
   }
+  const gen = generation;
+  let promise!: Promise<any>;
+  promise = (async (): Promise<QuickExploreData> => {
+    try {
+      const data = await loadQuickExplore();
+      if (gen === generation) cache = { data, at: Date.now() };
+      return data;
+    } catch (error) {
+      if (options.throwOnError) throw error;
+      return {
+        section: { ...DEFAULT_QUICK_EXPLORE_SECTION },
+        cards: await defaultQuickExploreCards().catch(() => []),
+        persisted: false,
+      };
+    } finally {
+      if (inFlight === promise) inFlight = null;
+    }
+  })();
+  // Only the homepage path dedupes; a fresh admin read must not be
+  // handed to homepage callers as their in-flight (or vice versa).
+  if (!options.throwOnError) inFlight = promise;
+  return promise;
 }
 
 export async function saveQuickExplore(
@@ -323,5 +375,7 @@ export async function saveQuickExplore(
     await insertCards(cards, connection);
   });
 
+  seedChecked = true;
+  invalidateQuickExploreCache();
   return getQuickExplore({ throwOnError: true });
 }

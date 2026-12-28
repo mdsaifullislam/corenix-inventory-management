@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
 import { ArrowLeft, BadgePercent, CalendarDays, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, MapPin, Package, Pencil, Plus, Save, Search, Trash2 } from 'lucide-react';
-import MediaPicker from '@/components/admin/MediaPicker';
+import { MediaPicker } from '@/components/admin/lazy-admin';
 import { useProductSearch } from '@/components/admin/useProductSearch';
 
 interface SectionProduct {

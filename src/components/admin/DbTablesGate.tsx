@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Lock, Loader2, LockOpen } from 'lucide-react';
-import DbTablesViewer from './DbTablesViewer';
+import { DbTablesViewer } from './lazy-admin';
 
 /**
  * Password gate in front of the Database Tables viewer. Checks unlock

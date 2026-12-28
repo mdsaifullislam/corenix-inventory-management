@@ -7,6 +7,7 @@ import { logAudit } from '@/lib/audit';
 import {
   ensurePcBuilderConfigTable,
   getPcBuilderSelections,
+  invalidatePcBuilderConfigCache,
   type PcBuilderSelection,
 } from '@/lib/pc-builder-config';
 
@@ -222,6 +223,7 @@ export async function PUT(req: NextRequest) {
       throw new Error('The selected categories could not be verified after saving.');
     }
 
+    invalidatePcBuilderConfigCache();
     await logAudit({
       module: 'pc_builder',
       action: 'update_category_configuration',

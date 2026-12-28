@@ -94,6 +94,28 @@ function sizeClasses(card: QuickExploreCard, section: QuickExploreSectionConfig)
   }
 }
 
+/**
+ * `sizes` matched to the card's real rendered width per layout, so the
+ * optimizer variant is not a step too large. The old fixed values assumed
+ * a 3-column desktop grid and a 1-column phone: with Admin columns=5 (or
+ * mobileColumns=2, or a carousel card) every image over-fetched.
+ * Container is max-w-7xl with px-4/lg:px-5/xl:px-6, so content caps at
+ * ~1232px; grid is mobileColumns -> sm:2 -> lg:columns, wide/large cards
+ * span 2 from sm up; carousel cards are 88%/46%/32% (wide 62%/48%).
+ */
+function cardImageSizes(card: QuickExploreCard, section: QuickExploreSectionConfig): string {
+  const wide = card.size === 'wide' || card.size === 'large';
+  if (section.layout === 'carousel') {
+    return wide
+      ? '(max-width: 640px) 88vw, (max-width: 1024px) 62vw, 600px'
+      : '(max-width: 640px) 88vw, (max-width: 1024px) 46vw, 400px';
+  }
+  const mobile = section.mobileColumns === 2 ? '50vw' : '100vw';
+  const tablet = wide ? '100vw' : '50vw';
+  const desktopPx = Math.min(1232, Math.ceil((1232 / section.columns) * (wide ? 2 : 1)) + 16);
+  return `(max-width: 640px) ${mobile}, (max-width: 1024px) ${tablet}, ${desktopPx}px`;
+}
+
 function CardContent({
   card,
   section,
@@ -115,12 +137,7 @@ function CardContent({
           src={card.imageUrl}
           alt={card.imageAlt || card.title}
           fill
-          sizes={
-            imageSizes ||
-            (card.size === 'wide' || card.size === 'large'
-              ? '(max-width: 640px) 100vw, (max-width: 1024px) 66vw, 850px'
-              : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 430px')
-          }
+          sizes={imageSizes || cardImageSizes(card, section)}
           className={`object-cover transition-transform duration-300 group-hover:scale-[1.03] ${IMAGE_POSITION_CLASSES[card.imagePosition]}`}
         />
       )}
@@ -262,8 +279,8 @@ export default function QuickExplore({
                     ? MOSAIC_MIDDLE_HEIGHT_CLASSES[section.cardHeight]
                     : MOSAIC_SIDE_HEIGHT_CLASSES[section.cardHeight],
                   isMiddle
-                    ? '(max-width: 1024px) 100vw, 430px'
-                    : '(max-width: 1024px) 50vw, 430px'
+                    ? '(max-width: 1024px) 100vw, 410px'
+                    : '(max-width: 1024px) 50vw, 410px'
                 );
               })}
             </div>

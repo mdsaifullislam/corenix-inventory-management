@@ -37,14 +37,21 @@ import {
 import { buildCategoryGroups } from '@/lib/categories-data';
 import { useSiteName } from '@/components/SiteNameProvider';
 import { SITE_URL } from '@/lib/site';
-import MediaPicker, { MediaSelection } from '@/components/admin/MediaPicker';
+import type { MediaSelection } from '@/components/admin/MediaPicker';
+import {
+  MediaPicker,
+  ProductOptionsManager,
+  ProductSpecialPrices,
+  RichTextEditor,
+  preloadMediaPicker,
+  preloadProductOptionsManager,
+  preloadProductSpecialPrices,
+  preloadRichTextEditor,
+} from '@/components/admin/lazy-admin';
 import { adminAlert } from '@/lib/admin-events';
-import ProductOptionsManager, { ProductOptionsPayloadGroup } from '@/components/admin/ProductOptionsManager';
-import ProductSpecialPrices from '@/components/admin/ProductSpecialPrices';
+import type { ProductOptionsPayloadGroup } from '@/components/admin/ProductOptionsManager';
 import { buildSpecPayload, buildSpecFieldMap, normalizeSpecKey } from '@/lib/product-specs-shared';
 
-
-import RichTextEditor from './RichTextEditor';
 
 const TABS = [
   { id: 1, name: '1. Basic Info' },
@@ -154,6 +161,13 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   const isEdit = mode === 'edit';
   const router = useRouter();
   const [activeTab, setActiveTab] = useState(1);
+  // Tab 7 stays mounted (hidden) once visited so ticked options survive
+  // tab switches — but mounting it up front also downloaded its chunk
+  // and fetched the options library on every form open (perf round 5).
+  const [optionsVisited, setOptionsVisited] = useState(false);
+  useEffect(() => {
+    if (activeTab === 7) setOptionsVisited(true);
+  }, [activeTab]);
   const [draftOptions, setDraftOptions] = useState<ProductOptionsPayloadGroup[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [slugError, setSlugError] = useState('');
@@ -871,6 +885,18 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
+            onMouseEnter={() => {
+              if (tab.id === 4) preloadProductSpecialPrices();
+              else if (tab.id === 6) preloadMediaPicker();
+              else if (tab.id === 7) preloadProductOptionsManager();
+              else if (tab.id === 10) preloadRichTextEditor();
+            }}
+            onFocus={() => {
+              if (tab.id === 4) preloadProductSpecialPrices();
+              else if (tab.id === 6) preloadMediaPicker();
+              else if (tab.id === 7) preloadProductOptionsManager();
+              else if (tab.id === 10) preloadRichTextEditor();
+            }}
             className={`px-3 py-2 rounded-xl whitespace-nowrap font-bold transition-colors ${
               activeTab === tab.id
                 ? 'bg-brand-500 text-navy-950 shadow'
@@ -1932,11 +1958,12 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
             <Sliders className="w-4 h-4 text-sky-400" />
             7. Product Options &amp; Price Variations (Color / Switch / Type)
           </h3>
-          {isEdit ? (
-            <ProductOptionsManager productId={productId} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
-          ) : (
-            <ProductOptionsManager onPayloadChange={setDraftOptions} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
-          )}
+          {optionsVisited &&
+            (isEdit ? (
+              <ProductOptionsManager productId={productId} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+            ) : (
+              <ProductOptionsManager onPayloadChange={setDraftOptions} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+            ))}
         </div>
 
         {/* TAB 8: DYNAMIC OFFICIAL SPECIFICATIONS */}

@@ -15,7 +15,7 @@ import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import { fetchAuthSession } from '@/lib/auth-session-client';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { useProductSearch } from '@/components/admin/useProductSearch';
-import EditRecordModal from '@/components/admin/EditRecordModal';
+import { EditRecordModal } from '@/components/admin/lazy-admin';
 
 // ---------------------------------------------------------------------------
 // Purchases & Procurement — rebuilt on the invoice-header model.

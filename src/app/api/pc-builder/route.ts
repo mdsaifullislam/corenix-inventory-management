@@ -21,7 +21,9 @@ export async function GET() {
         selections,
         slots,
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      // Slot configuration only — products/prices are fetched
+      // separately. Short public cache, admin save visible in ~30s.
+      { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=60' } }
     );
   } catch (error: any) {
     console.error('Fetch public PC Builder config error:', error);

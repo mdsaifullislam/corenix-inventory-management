@@ -14,7 +14,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
-import MediaPicker from '@/components/admin/MediaPicker';
+import { MediaPicker } from '@/components/admin/lazy-admin';
 import QuickExplore from '@/components/home/QuickExplore';
 import { adminAlert } from '@/lib/admin-events';
 import {

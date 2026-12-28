@@ -41,6 +41,11 @@ for (const file of walk(root)) {
   const re = /INSERT INTO (\w+)\s*\(([\s\S]*?)\)\s*VALUES\s*\(/g;
   let m;
   while ((m = re.exec(txt))) {
+    // Dynamic multi-row inserts (VALUES ${values}) and INSERT ... SELECT
+    // have no literal VALUES (...) list; the regex then spans into a
+    // later statement. A real column list never contains a backtick or
+    // semicolon, so skip those false matches.
+    if (m[2].includes('`') || m[2].includes(';') || /\b(SELECT|VALUES|INSERT)\b/.test(m[2])) continue;
     // Find the matching close paren of the VALUES list.
     let i = re.lastIndex, depth = 1, j = i;
     while (j < txt.length && depth > 0) {

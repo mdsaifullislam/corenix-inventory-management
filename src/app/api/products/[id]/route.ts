@@ -157,87 +157,97 @@ interface RouteContext {
 }
 
 export async function GET(req: NextRequest, { params }: RouteContext) {
+  // Auth-dependent payload (staff see draft/archived + cost fields,
+  // public only published, costs stripped) with live price/stock:
+  // never HTTP-cache it.
+  const noStore = { headers: { 'Cache-Control': 'private, no-store' } };
   try {
     const { id } = await params;
     const productId = parseInt(id, 10);
     if (isNaN(productId)) {
-      return NextResponse.json({ error: 'Invalid product ID' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid product ID' }, { status: 400, ...noStore });
     }
     await ensureInventorySyncColumn();
 
-    const product = await queryOne<any>(
-      `SELECT p.*,
-              b.name as brand_name, b.slug as brand_slug,
-              c.name as category_name, c.slug as category_slug
-       FROM products p
-       LEFT JOIN brands b ON p.brand_id = b.id
-       LEFT JOIN categories c ON p.category_id = c.id
-       WHERE p.id = ?`,
-      [productId]
-    );
+    // Product row and staff check are independent: one parallel round
+    // (was sequential), then the five detail queries in a second
+    // round (was five sequential awaits).
+    const [product, staffUser] = await Promise.all([
+      queryOne<any>(
+        `SELECT p.*,
+                b.name as brand_name, b.slug as brand_slug,
+                c.name as category_name, c.slug as category_slug
+         FROM products p
+         LEFT JOIN brands b ON p.brand_id = b.id
+         LEFT JOIN categories c ON p.category_id = c.id
+         WHERE p.id = ?`,
+        [productId]
+      ),
+      getCurrentUser(),
+    ]);
 
     if (!product) {
-      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Product not found' }, { status: 404, ...noStore });
     }
 
     // Staff may fetch any product (incl. draft/archived, with cost fields)
     // for the admin editor. The public only ever sees published products
     // and never the cost fields p.* carries — draft/archived ids answer
     // 404 so their existence is not leaked either.
-    const staffUser = await getCurrentUser();
     if (!staffUser && product.status !== 'published') {
-      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Product not found' }, { status: 404, ...noStore });
     }
     const safeProduct = staffUser ? product : stripProductCost(product);
 
-    const images = await query<any[]>(
-      `SELECT id, image_url, alt_text, is_primary, order_index FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, order_index ASC, id ASC`,
-      [productId]
-    );
+    const [images, description, seo, specs, inventory] = await Promise.all([
+      query<any[]>(
+        `SELECT id, image_url, alt_text, is_primary, order_index FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, order_index ASC, id ASC`,
+        [productId]
+      ),
+      queryOne<any>(
+        `SELECT * FROM product_descriptions WHERE product_id = ? LIMIT 1`,
+        [productId]
+      ),
+      queryOne<any>(
+        `SELECT * FROM product_seo WHERE product_id = ? LIMIT 1`,
+        [productId]
+      ),
+      query<any[]>(
+        `SELECT ps.id, ps.attribute_id, ps.attribute_value, ps.custom_label, a.name as attr_name, a.code as attr_code
+         FROM product_specifications ps
+         LEFT JOIN attributes a ON ps.attribute_id = a.id
+         WHERE ps.product_id = ?
+         ORDER BY ps.id ASC`,
+        [productId]
+      ),
+      query<any[]>(
+        `SELECT b.id as branch_id, b.name as branch_name, b.code as branch_code, b.type as branch_type,
+                COALESCE(inv.quantity, 0) as quantity,
+                COALESCE(inv.reserved_qty, 0) as reserved_qty,
+                COALESCE(inv.shelf_location, CONCAT('SHELF-', b.id, '-01')) as shelf_location
+         FROM branches b
+         LEFT JOIN inventory inv ON inv.branch_id = b.id AND inv.product_id = ?
+         ORDER BY b.id ASC`,
+        [productId]
+      ),
+    ]);
 
-    const description = await queryOne<any>(
-      `SELECT * FROM product_descriptions WHERE product_id = ? LIMIT 1`,
-      [productId]
-    );
-
-    const seo = await queryOne<any>(
-      `SELECT * FROM product_seo WHERE product_id = ? LIMIT 1`,
-      [productId]
-    );
-
-    const specs = await query<any[]>(
-      `SELECT ps.id, ps.attribute_id, ps.attribute_value, ps.custom_label, a.name as attr_name, a.code as attr_code
-       FROM product_specifications ps
-       LEFT JOIN attributes a ON ps.attribute_id = a.id
-       WHERE ps.product_id = ?
-       ORDER BY ps.id ASC`,
-      [productId]
-    );
-
-    const inventory = await query<any[]>(
-      `SELECT b.id as branch_id, b.name as branch_name, b.code as branch_code, b.type as branch_type,
-              COALESCE(inv.quantity, 0) as quantity,
-              COALESCE(inv.reserved_qty, 0) as reserved_qty,
-              COALESCE(inv.shelf_location, CONCAT('SHELF-', b.id, '-01')) as shelf_location
-       FROM branches b
-       LEFT JOIN inventory inv ON inv.branch_id = b.id AND inv.product_id = ?
-       ORDER BY b.id ASC`,
-      [productId]
-    );
-
-    return NextResponse.json({
-      product: {
-        ...safeProduct,
-        images,
-        description,
-        seo,
-        specs,
-        inventory,
+    return NextResponse.json(
+      {
+        product: {
+          ...safeProduct,
+          images,
+          description,
+          seo,
+          specs,
+          inventory,
+        },
       },
-    });
+      noStore
+    );
   } catch (error: any) {
     console.error('Fetch product error:', error);
-    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500, ...noStore });
   }
 }
 

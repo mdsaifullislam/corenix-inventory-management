@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { showToast } from '@/components/Toast';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
-import EditRecordModal from '@/components/admin/EditRecordModal';
+import { EditRecordModal } from '@/components/admin/lazy-admin';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import { fetchAuthSession } from '@/lib/auth-session-client';
 import { formatMoney, formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';

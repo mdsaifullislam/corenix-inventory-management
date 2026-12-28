@@ -247,9 +247,38 @@ export function ensurePerfIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_users_lower_email ON users (LOWER(email))',
     'CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone)',
     'CREATE INDEX IF NOT EXISTS idx_customers_lower_email ON customers (LOWER(email))',
+    // Round 5 (2026-12-28), columns verified against scripts/schema.pg.sql:
+    // FK / invoice-line probes that were seq scans (partner ledger lines,
+    // PO/transfer items, payments, addresses, RMA history), the hot
+    // lower(serial_number) POS/partner lookups (the plain UNIQUE index
+    // cannot serve lower()), reference deletes, report date sums, and
+    // the homepage featured-category / brand-wall / banner ordering.
+    'CREATE INDEX IF NOT EXISTS idx_other_house_purchases_invoice ON other_house_purchases (invoice_id, id)',
+    'CREATE INDEX IF NOT EXISTS idx_other_house_sales_invoice ON other_house_sales (invoice_id, id)',
+    'CREATE INDEX IF NOT EXISTS idx_partner_house_payments_invoice ON partner_house_payments (invoice_id, created_at, id)',
+    'CREATE INDEX IF NOT EXISTS idx_partner_invoices_type_created ON partner_invoices (type, created_at DESC, id DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_purchase_order_items_po ON purchase_order_items (purchase_order_id, id)',
+    'CREATE INDEX IF NOT EXISTS idx_purchase_order_items_product ON purchase_order_items (product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_stock_transfer_items_transfer ON stock_transfer_items (transfer_id, id)',
+    'CREATE INDEX IF NOT EXISTS idx_stock_transfer_items_product ON stock_transfer_items (product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_payments_order ON payments (order_id, created_at, id)',
+    'CREATE INDEX IF NOT EXISTS idx_customer_addresses_customer ON customer_addresses (customer_id, is_default DESC, id DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_rma_status_history_rma ON rma_status_history (rma_id, created_at, id)',
+    'CREATE INDEX IF NOT EXISTS idx_rma_cases_customer_created ON rma_cases (customer_id, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_rma_cases_order_product ON rma_cases (order_id, product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_rma_cases_serial ON rma_cases (serial_number)',
+    'CREATE INDEX IF NOT EXISTS idx_rma_cases_upper_number ON rma_cases (upper(rma_number))',
+    'CREATE INDEX IF NOT EXISTS idx_serials_lower_serial ON product_serials (lower(serial_number))',
+    'CREATE INDEX IF NOT EXISTS idx_serials_order_status ON product_serials (order_id, status)',
+    'CREATE INDEX IF NOT EXISTS idx_inv_tx_reference ON inventory_transactions (reference_type, reference_id)',
+    'CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses (expense_date DESC, created_at DESC) INCLUDE (amount, branch_id)',
+    'CREATE INDEX IF NOT EXISTS idx_stock_notifications_status_created ON stock_notification_requests (status, created_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_categories_featured_order ON categories (order_index, name) WHERE is_active = 1 AND is_featured = 1',
+    'CREATE INDEX IF NOT EXISTS idx_brands_active_featured ON brands (is_active, is_featured DESC, name)',
+    'CREATE INDEX IF NOT EXISTS idx_banners_active_order ON banners (is_active, order_index, id)',
   ];
   (async () => {
-    // One catalog lookup instead of ~33 CREATE INDEX IF NOT EXISTS
+    // One catalog lookup instead of ~59 CREATE INDEX IF NOT EXISTS
     // round-trips on every restart: only missing indexes are created.
     // If the lookup fails (DB not up yet), fall back to trying them all.
     let existing: Set<string> | null = null;
@@ -342,16 +371,30 @@ function sanitizeParams(params: any[]): any[] {
 }
 
 // Cache of tables that have an `id` column, for INSERT ... RETURNING id.
+// The catalog load is promise-memoized: concurrent first INSERTs share
+// one lookup instead of each firing the same information_schema query.
+// A failed load clears the memo so the next INSERT retries.
 let idTablesCache: Set<string> | null = null;
+let idTablesInFlight: Promise<Set<string>> | null = null;
 async function tableHasId(table: string): Promise<boolean> {
   if (!idTablesCache) {
-    const res = await pool.query(
-      `SELECT table_name FROM information_schema.columns
-       WHERE table_schema = 'public' AND column_name = 'id'`
-    );
-    idTablesCache = new Set(res.rows.map((r: any) => r.table_name));
+    if (!idTablesInFlight) {
+      idTablesInFlight = pool
+        .query(
+          `SELECT table_name FROM information_schema.columns
+           WHERE table_schema = 'public' AND column_name = 'id'`
+        )
+        .then((res) => {
+          idTablesCache = new Set(res.rows.map((r: any) => r.table_name));
+          return idTablesCache;
+        })
+        .finally(() => {
+          idTablesInFlight = null;
+        });
+    }
+    await idTablesInFlight;
   }
-  return idTablesCache.has(table);
+  return idTablesCache!.has(table);
 }
 
 type Runner = Pick<Pool, 'query'> | PoolClient;
