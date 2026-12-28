@@ -323,7 +323,7 @@ export default async function ProductDetailPage({ params }: Props) {
               <div className="flex items-center gap-x-4 gap-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:gap-x-3 flex-wrap">
                 <Link
                   href={`/brand/${product.brand_slug}`}
-                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5 hover:text-[#047857] dark:hover:text-[#34D399] hover:underline underline-offset-2 transition-colors"
+                  className="flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-semibold leading-5 hover:text-[#047857] dark:hover:text-[#34D399] hover:underline underline-offset-2 transition-colors"
                 >
 <span>{product.brand_name} Store</span>
                 </Link>
@@ -333,7 +333,7 @@ export default async function ProductDetailPage({ params }: Props) {
                     below, so it is never repeated here. */}
                 {displayStatus !== 'Out of Stock' && (
                 <span
-                  className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-bold leading-5 ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-bold leading-5 ${
                     displayStatus === 'In Stock'
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : displayStatus === 'Call for Price'
@@ -349,11 +349,11 @@ export default async function ProductDetailPage({ params }: Props) {
                   Status: {displayStatus}
                 </span>
                 )}
-                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5">
+                <span title={`SKU: ${product.sku}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-semibold leading-5">
                   <span className="shrink-0">SKU:</span> <span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100">{product.sku}</span>
                 </span>
                 {product.model ? (
-                  <span title={`Model: ${product.model}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-semibold leading-5">
+                  <span title={`Model: ${product.model}`} className="flex items-center gap-1 whitespace-nowrap min-w-0 max-w-full text-slate-600 dark:text-slate-300 text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-xs font-semibold leading-5">
                     <span className="shrink-0">Model:</span> <span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100">{product.model}</span>
                   </span>
                 ) : null}
