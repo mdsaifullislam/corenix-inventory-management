@@ -97,7 +97,7 @@ export default function ProductDetailActions({ product, allImages = [], optionIm
         {images.length > 1 && (
           <div
             aria-label="Product photos"
-            className="flex w-14 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 sm:w-16 lg:w-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:w-14 max-h-[calc(100vw-7rem)] sm:max-h-[520px] lg:max-h-[380px] xl:max-h-[400px] 2xl:max-h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:max-h-[320px] [scrollbar-width:thin]"
+            className="flex w-14 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 sm:w-16 lg:w-[68px] [@media(min-width:1024px)_and_(max-height:920px)]:w-14 max-h-[calc(100vw-7rem)] sm:max-h-[520px] lg:max-h-[380px] xl:max-h-[400px] 2xl:max-h-[420px] [@media(min-width:1024px)_and_(max-height:920px)]:max-h-[320px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {images.map((img, i) => (
               <button
