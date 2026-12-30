@@ -9,6 +9,8 @@ import {
   serializeFile,
   updateFileFields,
   ensureFolderChain,
+  allFolders,
+  folderPathMap,
   associationContext,
   resolveFolderPath,
   duplicateFile,
@@ -70,16 +72,30 @@ export async function runBulk(req: NextRequest, bodyIn?: any): Promise<NextRespo
     let moveFolderPath: string | null = null;
     if (action === 'move') {
       if (body.folder_path !== undefined || body.folderPath !== undefined) {
-        moveFolderPath = String(body.folder_path ?? body.folderPath ?? '').replace(/^\/+|\/+$/g, '');
-        moveFolderId = moveFolderPath ? await ensureFolderChain(moveFolderPath) : null;
-      } else if (body.folder_id !== undefined || body.folderId !== undefined) {
-        const folderId = body.folder_id ?? body.folderId;
-        if (folderId !== null) {
+        const path = String(body.folder_path ?? body.folderPath ?? '').replace(/^\/+|\/+$/g, '');
+        moveFolderId = path ? await ensureFolderChain(path) : null;
+        moveFolderPath = path ? `/${path}` : null;
+      } else if (
+        body.folder_id !== undefined || body.folderId !== undefined ||
+        body.destination_folder_id !== undefined || body.destinationFolderId !== undefined
+      ) {
+        const folderId =
+          body.folder_id ?? body.folderId ?? body.destination_folder_id ?? body.destinationFolderId;
+        if (folderId !== null && folderId !== '') {
+          if (!Number.isInteger(Number(folderId)) || Number(folderId) <= 0) {
+            return badRequest(`Folder ${folderId} not found`);
+          }
           const rows = await query<any[]>(`SELECT id FROM media_folders WHERE id = ?`, [Number(folderId)]);
           if (!rows?.length) return badRequest(`Folder ${folderId} not found`);
           moveFolderId = Number(folderId);
+          // folder_path must follow folder_id (PATCH single-file move does
+          // this); leaving it null made the moved file lose its path for
+          // section/search/serialize heuristics.
+          const path = folderPathMap(await allFolders(schema)).get(moveFolderId);
+          moveFolderPath = path ? `/${path}` : null;
         } else {
           moveFolderId = null;
+          moveFolderPath = null;
         }
       } else {
         return badRequest('move requires folder_id or folder_path');

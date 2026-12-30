@@ -906,8 +906,9 @@ export async function fetchFileDetails(schema: MediaSchema, id: number) {
 
 export interface ListParams {
   section: string;
-  /** True when ?section= was sent: section=all then means the whole
-   * library, while a bare legacy browse (picker) means the root folder. */
+  /** True when ?section= was sent. Plain browse (section=all, no folder,
+   * no search/filter) is the root folder either way; search, filters and
+   * the recent/section views span the library. */
   sectionExplicit: boolean;
   search: string;
   folderId: number | null;
@@ -1032,14 +1033,15 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
         where.push('FALSE');
       }
     } else if (p.section === 'all' && !p.search) {
-      // Legacy root view: files with no folder. (section=all + folder_id
-      // unset + no other filter would otherwise dump the whole library
-      // into the root grid and break the folder UI.)
+      // Root view: files with no folder. The UI always sends section=all
+      // explicitly, so gating this on !sectionExplicit dumped the whole
+      // library into the root grid — a moved image still showed at root
+      // and the move looked broken. Search/filters still span the library.
       const hasFilters = Boolean(
         p.format || p.status || p.usage || p.minSize || p.maxSize || p.dateFrom || p.dateTo ||
         p.productId || p.brandId || p.categoryId
       );
-      if (!hasFilters && !p.sectionExplicit) where.push('mf.folder_id IS NULL');
+      if (!hasFilters) where.push('mf.folder_id IS NULL');
     }
   } else if (p.folderId !== null) {
     where.push('mf.folder_id = ?');
