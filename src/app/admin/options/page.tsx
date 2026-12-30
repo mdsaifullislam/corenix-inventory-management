@@ -5,6 +5,7 @@ import { adminAlert } from '@/lib/admin-events';
 import { Plus, Trash2, Save, Loader2, CheckCircle2, AlertCircle, Eye, EyeOff, Upload, X } from 'lucide-react';
 import { fileToImageDataUrl } from '@/components/admin/imageDataUrl';
 import { cleanColorHex, isColorGroup, swatchColor } from '@/lib/color-swatches';
+import { normalizeImageUrl } from '@/lib/image-url';
 
 interface ValueState {
   key: string;
@@ -128,6 +129,12 @@ export default function AdminOptionsPage() {
     setMessage(null);
     for (const g of groups) {
       if (!g.name.trim()) { setMessage({ type: 'error', text: 'Every option group needs a name.' }); return; }
+      for (const v of g.values) {
+        if (normalizeImageUrl(v.image_url) === undefined) {
+          setMessage({ type: 'error', text: `Invalid image URL for "${v.label}" in ${g.name} — paste a full image link (https://…)` });
+          return;
+        }
+      }
     }
     setSaving(true);
     try {
@@ -139,7 +146,7 @@ export default function AdminOptionsPage() {
             name: g.name.trim(),
             values: g.values.map((v) => ({
               label: v.label,
-              image_url: v.image_url.trim() || null,
+              image_url: normalizeImageUrl(v.image_url),
               color_hex: cleanColorHex(v.color_hex),
               is_visible: v.is_visible,
             })),
@@ -218,7 +225,7 @@ export default function AdminOptionsPage() {
                     )}
                     {v.image_url && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={v.image_url} alt={v.label} className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0" />
+                      <img src={normalizeImageUrl(v.image_url) || v.image_url} alt={v.label} referrerPolicy="no-referrer" className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0" />
                     )}
                     <input
                       value={v.image_url.startsWith('data:') ? '' : v.image_url}

@@ -169,6 +169,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
     if (activeTab === 7) setOptionsVisited(true);
   }, [activeTab]);
   const [draftOptions, setDraftOptions] = useState<ProductOptionsPayloadGroup[]>([]);
+  const [optionsReady, setOptionsReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [slugError, setSlugError] = useState('');
   const [skuError, setSkuError] = useState('');
@@ -780,6 +781,20 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
         });
         const data = await res.json();
         if (res.ok && data.success !== false) {
+          // Options tab visited → its rows (incl. pasted variation image
+          // links) save with the main Update, not only via Save Options.
+          if (optionsVisited && optionsReady) {
+            const optRes = await fetch(`/api/products/${productId}/options`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ options: draftOptions }),
+            });
+            const optData = await optRes.json().catch(() => ({}));
+            if (!optRes.ok || !optData.success) {
+              adminAlert({ type: 'error', title: optData.error || 'Product updated, but options could not be saved.' });
+              return;
+            }
+          }
           adminAlert({ type: 'success', title: 'Product updated', message: 'All changes are saved.' });
           setTimeout(() => {
             router.push('/admin/products');
@@ -1960,9 +1975,9 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
           </h3>
           {optionsVisited &&
             (isEdit ? (
-              <ProductOptionsManager productId={productId} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+              <ProductOptionsManager productId={productId} onPayloadChange={(p) => { setDraftOptions(p); setOptionsReady(true); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
             ) : (
-              <ProductOptionsManager onPayloadChange={setDraftOptions} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+              <ProductOptionsManager onPayloadChange={(p) => { setDraftOptions(p); setOptionsReady(true); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
             ))}
         </div>
 

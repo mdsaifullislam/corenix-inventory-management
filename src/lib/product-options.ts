@@ -1,5 +1,6 @@
 import { ensureSchema, query, withTransaction } from './db';
 import { cleanColorHex } from './color-swatches';
+import { normalizeImageUrl } from './image-url';
 
 export interface ProductOptionValueInput {
   label: string;
@@ -121,17 +122,10 @@ function cleanText(v: unknown, max: number): string {
   return String(v ?? '').trim().slice(0, max);
 }
 
-function cleanImageUrl(v: unknown): string | null {
-  const raw = String(v ?? '').trim();
-  if (!raw) return null;
-  // Uploaded images are stored as compact data URLs (the hosted filesystem
-  // is read-only, so files cannot be saved server-side) — allow them larger.
-  if (raw.startsWith('data:image/')) {
-    return raw.length <= 1000000 ? raw : null;
-  }
-  const s = raw.slice(0, 500);
-  if (s.startsWith('https://') || s.startsWith('http://') || s.startsWith('/')) return s;
-  return null;
+// undefined = non-empty but unusable; callers turn that into a loud error
+// instead of silently saving the variation without its image.
+function cleanImageUrl(v: unknown): string | null | undefined {
+  return normalizeImageUrl(v);
 }
 
 export function validateProductOptions(input: unknown): { ok: true; groups: ProductOptionGroupInput[] } | { ok: false; error: string } {
@@ -160,12 +154,16 @@ export function validateProductOptions(input: unknown): { ok: true; groups: Prod
         }
         quantity = q;
       }
+      const imageUrl = cleanImageUrl(v?.image_url);
+      if (imageUrl === undefined) {
+        return { ok: false, error: `Invalid image URL for "${label}" in option "${name}" — paste a full image link (https://…)` };
+      }
       values.push({
         label,
         price_adjustment: Math.round(adj * 100) / 100,
         quantity,
         sku_suffix: cleanText(v?.sku_suffix, 50) || null,
-        image_url: cleanImageUrl(v?.image_url),
+        image_url: imageUrl,
         color_hex: cleanColorHex(v?.color_hex),
       });
     }
@@ -280,9 +278,13 @@ export function validateOptionLibrary(input: unknown): { ok: true; groups: Optio
       const lKey = label.toLowerCase();
       if (seenLabels.has(lKey)) return { ok: false, error: `Duplicate value "${label}" in option "${name}"` };
       seenLabels.add(lKey);
+      const imageUrl = cleanImageUrl(v?.image_url);
+      if (imageUrl === undefined) {
+        return { ok: false, error: `Invalid image URL for "${label}" in option "${name}" — paste a full image link (https://…)` };
+      }
       values.push({
         label,
-        image_url: cleanImageUrl(v?.image_url),
+        image_url: imageUrl,
         color_hex: cleanColorHex(v?.color_hex),
         is_visible: v?.is_visible === false ? false : true,
       });

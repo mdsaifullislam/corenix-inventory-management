@@ -79,6 +79,7 @@ export default function OptimizedImage({
             : undefined
         }
         loading={priority ? 'eager' : loading}
+        referrerPolicy="no-referrer"
         fetchPriority={priority ? 'high' : undefined}
         decoding="async"
       />

@@ -5,6 +5,7 @@ import { adminAlert } from '@/lib/admin-events';
 import { Plus, Trash2, Save, Loader2, CheckCircle2, AlertCircle, Upload, X } from 'lucide-react';
 import { fileToImageDataUrl } from './imageDataUrl';
 import { cleanColorHex, isColorGroup, swatchColor } from '@/lib/color-swatches';
+import { normalizeImageUrl } from '@/lib/image-url';
 
 // Product Options editor (Edit Product page).
 // Values come from the global library (Admin → Product Options): tick the
@@ -274,12 +275,14 @@ export default function ProductOptionsManager({
           if (isNaN(q) || q < 0 || Math.floor(q) !== q) return { error: `Invalid quantity for "${r.label}" in ${g.name}.` };
           quantity = q;
         }
+        const imageUrl = normalizeImageUrl(r.image_url);
+        if (imageUrl === undefined) return { error: `Invalid image URL for "${r.label}" in ${g.name} — paste a full image link (https://…)` };
         values.push({
           label: r.label,
           price_adjustment: (r.sign === '-' ? -1 : 1) * Math.abs(amount),
           quantity,
           sku_suffix: r.sku_suffix.trim() || null,
-          image_url: r.image_url.trim() || null,
+          image_url: imageUrl,
           color_hex: cleanColorHex(r.color_hex),
         });
       }
@@ -288,12 +291,14 @@ export default function ProductOptionsManager({
     return { payload: payloadGroups };
   }, [groups]);
 
-  // Draft mode (Add Product): keep the parent in sync with the ticked options
+  // Keep the parent in sync in BOTH modes: Add Product saves after create,
+  // Edit Product's main Update button saves options too (previously a pasted
+  // variation image was lost unless the separate Save Options was clicked).
   useEffect(() => {
-    if (!draftMode || loading || !onPayloadChange) return;
+    if (loading || !onPayloadChange) return;
     const built = buildPayload();
     onPayloadChange('payload' in built ? built.payload : []);
-  }, [draftMode, loading, groups, buildPayload, onPayloadChange]);
+  }, [loading, groups, buildPayload, onPayloadChange]);
 
   const handleSave = async () => {
     if (draftMode) return;
@@ -432,7 +437,7 @@ export default function ProductOptionsManager({
                             <div className="flex items-center gap-1.5 col-span-2 md:col-span-1">
                               {r.image_url && (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={r.image_url} alt={av.label} className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0" />
+                                <img src={normalizeImageUrl(r.image_url) || r.image_url} alt={av.label} referrerPolicy="no-referrer" className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0" />
                               )}
                               <input
                                 value={r.image_url.startsWith('data:') ? '' : r.image_url}
