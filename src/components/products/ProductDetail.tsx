@@ -298,8 +298,10 @@ export default async function ProductDetailPage({ params }: Props) {
             <div className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 sm:p-5 lg:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-4">
               {/* Sticky on laptop so the gallery stays in view while the
                   (taller) details column scrolls; panel uses overflow-clip
-                  at lg, which unlike overflow-hidden allows sticky. */}
-              <div className="lg:sticky lg:top-[118px]">
+                  at lg, which unlike overflow-hidden allows sticky. Top
+                  offset clears only the stuck categories bar (~46px),
+                  since the main header row scrolls away. */}
+              <div className="lg:sticky lg:top-[58px]">
               <ProductDetailActions
                 product={product}
                 allImages={allImages}

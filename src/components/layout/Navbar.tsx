@@ -334,10 +334,17 @@ export default function Navbar() {
       .catch(() => undefined);
   };
 
+  // Scroll behaviour (lg+): the header sticks at -60px, exactly the
+  // main row's height, so scrolling down slides the logo/search/
+  // actions row off the top and only the product categories bar
+  // stays stuck to the top of the screen. Scrolling back to the top
+  // brings the main row back. Mobile keeps the full header stuck
+  // (the categories bar is desktop-only; the hamburger lives in the
+  // main row). The main row height below must stay 60px at lg+.
   return (
-    <header className="sticky top-0 z-50 bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
+    <header className="sticky top-0 z-50 bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors lg:-top-[60px]">
       {/* Main navigation row */}
-      <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 lg:py-2.5 flex items-center justify-between gap-4 lg:gap-3 xl:gap-4">
+      <div className="max-w-7xl mx-auto px-4 lg:px-5 xl:px-6 py-3 lg:h-[60px] lg:py-0 flex items-center justify-between gap-4 lg:gap-3 xl:gap-4">
         {/* Brand Name */}
         <Link href="/" className="flex items-center group flex-shrink-0">
           <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-[28px] 2xl:text-3xl font-black tracking-tight text-slate-950 dark:text-white transition-colors">

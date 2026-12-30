@@ -184,7 +184,7 @@ function CategoryNav() {
 
   return (
     <nav
-      className="relative z-40 hidden border-b border-t border-slate-200/90 bg-white select-none dark:border-slate-800/90 dark:bg-navy-950 lg:block"
+      className="relative z-40 hidden border-b border-t border-slate-200/90 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.06)] select-none dark:border-slate-800/90 dark:bg-navy-950 lg:block"
       aria-label="Product categories"
     >
       <div className="relative mx-auto max-w-[1440px] px-4">
