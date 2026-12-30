@@ -204,7 +204,7 @@ function CategoryNav() {
               onClick={handleButtonClick}
               aria-expanded={open}
               aria-haspopup="true"
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-[13.5px] font-bold text-white transition-colors ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-[13.5px] font-bold text-white transition-colors min-[1600px]:hidden ${
                 open ? 'bg-brand-700' : 'bg-brand-600 hover:bg-brand-700'
               }`}
             >
@@ -257,7 +257,7 @@ function CategoryNav() {
           </div>
 
           {open && active && (
-            <div className="absolute left-0 top-full z-50 w-[min(1180px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950 min-[1600px]:w-[min(1408px,calc(100vw-2rem))]">
+            <div className="absolute left-0 top-full z-50 w-[min(1180px,calc(100vw-2rem))] border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-navy-950 min-[1600px]:w-full">
               <div className="flex h-[min(620px,calc(100dvh-168px))] min-h-[min(440px,calc(100dvh-168px))]">
                 {/* Left: root categories (laptop mega menu; on larger PC
                     widths the roots are in the bar, so the rail hides and
