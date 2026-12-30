@@ -12,6 +12,7 @@ import {
   type HistorySummary,
 } from '@/lib/product-history-shared';
 import { serialStatusRankSql } from '@/lib/serial-sort-shared';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 /**
  * Product History aggregation (staff only — the API route enforces it).
@@ -164,7 +165,7 @@ export async function getProductHistory(
     'product',
     warnings,
     `SELECT p.id, p.name, p.sku, p.model, p.slug, p.status, p.stock_status, ${syncCols}
-            p.selling_price, p.purchase_cost, p.views_count, p.sales_count, p.created_at,
+            p.category_id, p.selling_price, p.purchase_cost, p.views_count, p.sales_count, p.created_at,
             b.name AS brand_name, c.name AS category_name,
             (SELECT pi.image_url FROM product_images pi
               WHERE pi.product_id = p.id AND length(trim(pi.image_url)) > 0
@@ -175,7 +176,8 @@ export async function getProductHistory(
       WHERE p.id = ?`,
     [productId]
   );
-  const p = rows[0];
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const p = withTrueCategory(sep, rows)[0];
   if (!p) return null;
 
   const hasApprovalColumns =

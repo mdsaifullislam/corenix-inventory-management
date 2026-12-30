@@ -215,7 +215,7 @@ export function groupStockReportRows<T extends GroupableStockRow>(
  * The catalogue tree is largely Root -> Item -> Brand (e.g.
  * Accessories > Mouse > AJAZZ, Monitor > Xiaomi): in the Dec-2026
  * catalogue 667 of 1,170 category rows are named after a brand in the
- * brands table, plus ~142 more brand rows whose brand is missing from
+ * brands table, plus 162 more brand rows whose brand is missing from
  * that table (ZOTAC, MCHOSE, INNO3D...). Brands are not categories
  * (Saiful), so the Stock Report category dropdown must not offer them
  * and grouping must roll products in them up to the real category
@@ -287,29 +287,43 @@ export function findBrandCategoryIds(
     const list = siblings.get(c.parentId) || [];
     list.push(c); siblings.set(c.parentId, list);
   }
-  const named = new Set<number>();
-  for (const c of categories) {
-    if (c.parentId != null && brandKeys.has(brandKey(c.name))) named.add(c.id);
-  }
-  const result = new Set(named);
-  for (const c of categories) {
-    if (c.parentId == null || result.has(c.id)) continue;
-    const sibs = siblings.get(c.parentId) || [];
-    if (sibs.length < 3) continue;
-    const matched = sibs.filter((s) => named.has(s.id)).length;
-    if (matched < 2 || matched / sibs.length < 0.3) continue;
-    const lower = c.name.toLowerCase();
-    const words = categoryWords(c.name);
-    const parentName = (byId.get(c.parentId)?.name || '').toLowerCase();
-    if (words.some((w) => GENERIC_CATEGORY_WORDS.has(w))) continue;
-    if (parentName && lower.includes(parentName)) continue;
-    // Any parent word in the child name ("Portable Speaker" under
-    // Bluetooth Speakers) marks a real subcategory, not a brand.
-    const parentWords = categoryWords(parentName).filter((w) => w.length > 2);
-    if (words.some((w) => parentWords.includes(w))) continue;
-    const rootName = rootNameOf(c);
-    if (rootName && lower.includes(rootName)) continue;
-    result.add(c.id);
+  // Fixed point: heuristic brand leaves teach the detector their brand
+  // name, which can reveal the same brand as a leaf elsewhere
+  // (Security > DVR > Jovision, whose brand was missing from `brands`
+  // but present as a heuristic leaf under another parent). Iterate
+  // until stable so the app and the separation SQL agree exactly and
+  // re-running the SQL changes nothing. Validated on the Dec-2026
+  // tree: one extra leaf (Jovision), no true category swallowed.
+  let result = new Set<number>();
+  for (;;) {
+    const named = new Set<number>();
+    for (const c of categories) {
+      if (c.parentId != null && brandKeys.has(brandKey(c.name))) named.add(c.id);
+    }
+    result = new Set(named);
+    for (const c of categories) {
+      if (c.parentId == null || result.has(c.id)) continue;
+      const sibs = siblings.get(c.parentId) || [];
+      if (sibs.length < 3) continue;
+      const matched = sibs.filter((s) => named.has(s.id)).length;
+      if (matched < 2 || matched / sibs.length < 0.3) continue;
+      const lower = c.name.toLowerCase();
+      const words = categoryWords(c.name);
+      const parentName = (byId.get(c.parentId)?.name || '').toLowerCase();
+      if (words.some((w) => GENERIC_CATEGORY_WORDS.has(w))) continue;
+      if (parentName && lower.includes(parentName)) continue;
+      const parentWords = categoryWords(parentName).filter((w) => w.length > 2);
+      if (words.some((w) => parentWords.includes(w))) continue;
+      const rootName = rootNameOf(c);
+      if (rootName && lower.includes(rootName)) continue;
+      result.add(c.id);
+    }
+    let grew = false;
+    for (const id of result) {
+      const key = brandKey(byId.get(id)?.name || '');
+      if (key && !brandKeys.has(key)) { brandKeys.add(key); grew = true; }
+    }
+    if (!grew) break;
   }
   return result;
 }

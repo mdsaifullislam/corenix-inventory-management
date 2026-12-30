@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { SITE_URL } from '@/lib/site';
 import { getFeatures } from '@/lib/feature-guard';
+import { filterTrueCategories, getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 
 // Regenerate at most hourly instead of 5 DB queries per crawler hit.
 export const revalidate = 3600;
@@ -48,7 +49,7 @@ export async function GET() {
   try {
     const [products, categories, brands, seoPages] = await Promise.all([
       query<any[]>(`SELECT slug, updated_at FROM products WHERE status = 'published'`),
-      query<any[]>(`SELECT slug, updated_at FROM categories WHERE is_active = 1`),
+      query<any[]>(`SELECT id, slug, updated_at FROM categories WHERE is_active = 1`),
       query<any[]>(`SELECT slug, updated_at FROM brands WHERE is_active = 1`),
       query<any[]>(`SELECT slug, created_at FROM seo_landing_pages WHERE is_published = 1`),
     ]);
@@ -83,7 +84,8 @@ export async function GET() {
       // No image entries this generation; page URLs below are unaffected.
     }
 
-    for (const c of categories || []) {
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    for (const c of sep ? filterTrueCategories(sep, categories || []) : categories || []) {
       urls.push(`<url><loc>${escapeXml(`${baseUrl}/${c.slug}`)}</loc>${c.updated_at ? `<lastmod>${new Date(c.updated_at).toISOString()}</lastmod>` : ''}<priority>0.85</priority><changefreq>daily</changefreq></url>`);
     }
 

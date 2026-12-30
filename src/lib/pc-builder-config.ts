@@ -1,4 +1,5 @@
 import { ensureSchema, query } from '@/lib/db';
+import { getCategoryBrandSeparation, trueCategoryOf } from '@/lib/category-brand-separation';
 
 // PC Builder category configuration.
 // Admin selects categories (and optionally subcategories under them) in
@@ -86,12 +87,24 @@ export async function getPcBuilderSelections(): Promise<PcBuilderSelection[]> {
          FROM pc_builder_category_selections
          ORDER BY display_order ASC, id ASC`
       );
-      const selections = (rows || []).map((r: any, index: number) => ({
-        category_id: Number(r.category_id),
-        subcategory_id: r.subcategory_id === null || r.subcategory_id === undefined ? null : Number(r.subcategory_id),
+      const sep = await getCategoryBrandSeparation().catch(() => null);
+      const selections = (rows || []).map((r: any, index: number) => {
+        let categoryId = Number(r.category_id);
+        let subcategoryId = r.subcategory_id === null || r.subcategory_id === undefined ? null : Number(r.subcategory_id);
+        if (sep && subcategoryId && sep.brandCategoryIds.has(subcategoryId)) {
+          categoryId = trueCategoryOf(sep, subcategoryId)?.id ?? categoryId;
+          subcategoryId = null;
+        } else if (sep && sep.brandCategoryIds.has(categoryId)) {
+          categoryId = trueCategoryOf(sep, categoryId)?.id ?? categoryId;
+          subcategoryId = null;
+        }
+        return {
+        category_id: categoryId,
+        subcategory_id: subcategoryId,
         image_url: r.image_url ? String(r.image_url) : null,
         display_order: r.display_order === null || r.display_order === undefined ? index : Number(r.display_order),
-      }));
+        };
+      });
       if (gen === generation) selectionsCache = { rows: selections, at: Date.now() };
       return selections;
     } finally {
@@ -111,8 +124,10 @@ export function selectionRootIds(selections: PcBuilderSelection[]): number[] {
  * Expand root category ids to themselves + all descendant category ids,
  * using a recursive walk over the categories table.
  */
-export async function expandCategoryIds(rootIds: number[]): Promise<number[]> {
-  if (!rootIds.length) return [];
+export async function expandCategoryIds(inputRootIds: number[]): Promise<number[]> {
+  if (!inputRootIds.length) return [];
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const rootIds = [...new Set(inputRootIds.map((id) => (sep ? trueCategoryOf(sep, id)?.id ?? id : id)))];
   const rows = await query<any[]>(
     `WITH RECURSIVE cat_tree AS (
        SELECT id FROM categories WHERE id = ANY(?::int[])

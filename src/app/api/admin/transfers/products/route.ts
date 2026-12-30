@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { availableQtySql, isRmaBranch } from '@/lib/branch-stock';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
     // split their available stock across rows. Available = quantity -
     // reserved_qty (shared definition in src/lib/branch-stock.ts).
     let sql = `
-      SELECT p.id, p.name, p.sku, p.barcode, p.model, p.selling_price, p.purchase_cost,
+      SELECT p.id, p.name, p.sku, p.barcode, p.model, p.category_id, p.selling_price, p.purchase_cost,
              c.name as category_name, b.name as brand_name,
              inv.branch_stock,
              inv.reserved_qty,
@@ -78,7 +79,7 @@ export async function GET(req: NextRequest) {
 
     sql += ` ORDER BY p.name ASC LIMIT 50`;
 
-    const products = await query<any[]>(sql, params);
+    const products = withTrueCategory(await getCategoryBrandSeparation().catch(() => null), await query<any[]>(sql, params));
 
     // Fetch available serial numbers for these products at this branch
     const productIds = products.map((p) => p.id);

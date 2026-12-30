@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { getCategoryBrandSeparation, trueCategoryOf } from '@/lib/category-brand-separation';
 import type { TopCategory, ChildCategory } from '@/lib/categories-data';
 
 // The storefront mega menu is built from the categories managed in
@@ -19,11 +20,6 @@ export function invalidateMenuCache() {
   generation++;
 }
 
-// Child categories are often split by platform, e.g. "MSI (Intel)" and
-// "MSI (AMD)" under Motherboard. The flyout shows just the brand, once.
-const stripPlatformSuffix = (name: string) =>
-  name.replace(/\s*\([^)]*\)\s*$/, '').trim();
-
 export async function getMenuTree(): Promise<TopCategory[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.tree;
   if (inFlight) return inFlight; // one refresh, not one per render
@@ -31,87 +27,73 @@ export async function getMenuTree(): Promise<TopCategory[]> {
   let promise!: Promise<any>;
   promise = (async () => {
   try {
-    const [rows, brandRows, countRows] = await Promise.all([
-      query<any[]>(
-        `SELECT id, name, slug, parent_id, is_featured FROM categories
-         WHERE is_active = 1 ORDER BY order_index ASC, name ASC`
-      ),
-      query<any[]>(`SELECT id, name, slug FROM brands`),
+    const [sep, countRows] = await Promise.all([
+      getCategoryBrandSeparation(),
       query<any[]>(
         `SELECT category_id, brand_id, COUNT(*) AS n FROM products
          WHERE status = 'published' GROUP BY category_id, brand_id`
       ),
     ]);
-    const cats = rows || [];
-    const byId = new Map(cats.map((c) => [c.id, c]));
-    const brandByName = new Map(
-      (brandRows || []).map((b) => [String(b.name).toLowerCase(), b])
-    );
-    const brandById = new Map((brandRows || []).map((b) => [b.id, b]));
-
-    // Published-product counts rolled up the category tree, overall and
-    // per brand, so a flyout entry is only shown when its link actually
-    // leads to products. (Most level-3 brand categories hold no products
-    // directly — the products sit in the parent subcategory — so linking
-    // to the leaf category showed "Showing 0-0".)
+    // Only true categories form the menu tree. Legacy brand leaves are
+    // excluded even before the separation SQL runs; brands below come
+    // solely from products.brand_id and link as brand filters.
+    const cats = sep.trueCategories.filter((c: any) => Number(c.is_active ?? 1) === 1);
+    const byId = new Map(cats.map((c: any) => [c.id, c]));
     const subtreeCount = new Map<number, number>();
-    const brandInTree = new Map<string, number>(); // `${catId}:${brandId}`
+    const brandInTree = new Map<string, number>();
     for (const r of countRows || []) {
       const n = Number(r.n) || 0;
-      let cur = byId.get(r.category_id);
+      const trueCat = trueCategoryOf(sep, Number(r.category_id));
+      let cur: any = trueCat ? byId.get(trueCat.id) : undefined;
       const seen = new Set<number>();
       while (cur && !seen.has(cur.id)) {
         seen.add(cur.id);
         subtreeCount.set(cur.id, (subtreeCount.get(cur.id) || 0) + n);
-        const key = `${cur.id}:${r.brand_id}`;
-        brandInTree.set(key, (brandInTree.get(key) || 0) + n);
+        if (r.brand_id) {
+          const key = `${cur.id}:${Number(r.brand_id)}`;
+          brandInTree.set(key, (brandInTree.get(key) || 0) + n);
+        }
         cur = cur.parent_id ? byId.get(cur.parent_id) : undefined;
       }
     }
-
-    const flyoutChildren = (sub: any): ChildCategory[] => {
-      const out: ChildCategory[] = [];
-      const seenBrands = new Set<number>();
-      for (const ch of cats.filter((c) => c.parent_id === sub.id)) {
-        const brand = brandByName.get(stripPlatformSuffix(ch.name).toLowerCase());
-        if (brand) {
-          // Just the brand, once — "MSI (Intel)"/"MSI (AMD)" collapse to
-          // "MSI", linking to the subcategory filtered by that brand.
-          if (seenBrands.has(brand.id)) continue;
-          seenBrands.add(brand.id);
-          if ((brandInTree.get(`${sub.id}:${brand.id}`) || 0) === 0) continue;
-          out.push({
-            name: brand.name,
-            slug: `${sub.slug}-${brand.slug}`,
-            href: `/${sub.slug}?brand=${brand.slug}`,
-          });
-        } else if ((subtreeCount.get(ch.id) || 0) > 0) {
-          out.push({ name: ch.name, slug: ch.slug, href: `/${ch.slug}` });
-        }
-        // Empty non-brand children are dropped: no dead flyout links.
-      }
-      // Brands with products here but no child category at all (303 such
-      // pairs in the Dec-3 data) were missing from the flyout entirely.
-      const missing = [...brandInTree.entries()]
-        .filter(([key]) => key.startsWith(`${sub.id}:`))
-        .map(([key, n]) => ({ brand: brandById.get(Number(key.split(':')[1])), n }))
-        .filter((x) => x.brand && !seenBrands.has(x.brand.id))
-        .sort((a, b) => b.n - a.n || a.brand.name.localeCompare(b.brand.name));
-      for (const { brand } of missing) {
-        out.push({
+    const brandChildren = (cat: any): ChildCategory[] =>
+      [...brandInTree.entries()]
+        .filter(([key]) => key.startsWith(`${cat.id}:`))
+        .map(([key, n]) => ({ brand: sep.brandById.get(Number(key.split(':')[1])), n }))
+        .filter((x) => x.brand && Number(x.brand.is_active ?? 1) === 1)
+        .sort((a, b) => b.n - a.n || a.brand.name.localeCompare(b.brand.name))
+        .map(({ brand }) => ({
           name: brand.name,
-          slug: `${sub.slug}-${brand.slug}`,
-          href: `/${sub.slug}?brand=${brand.slug}`,
-        });
+          slug: `${cat.slug}-${brand.slug}`,
+          href: `/${cat.slug}?brand=${brand.slug}`,
+          kind: 'brand' as const,
+        }));
+    const flyoutChildren = (sub: any): ChildCategory[] => [
+      ...cats
+        .filter((c: any) => c.parent_id === sub.id && (subtreeCount.get(c.id) || 0) > 0)
+        .map((ch: any) => ({ name: ch.name, slug: ch.slug, href: `/${ch.slug}`, kind: 'category' as const })),
+      ...brandChildren(sub),
+    ];
+    const tops = cats.filter((c: any) => !c.parent_id && Number(c.is_featured ?? 1) === 1);
+    const tree: TopCategory[] = tops.map((top: any) => {
+      const subs: any[] = cats
+        .filter((c: any) => c.parent_id === top.id)
+        .map((s: any) => ({ name: s.name, slug: s.slug, kind: 'category', children: flyoutChildren(s) }));
+      // Brands whose products sit directly in the root (Phone > Samsung
+      // after separation) get one clearly-labelled Brands group, never
+      // fake subcategories named after each brand.
+      const directBrandIds = new Set<number>();
+      for (const r of countRows || []) {
+        const tc = trueCategoryOf(sep, Number(r.category_id));
+        if (tc?.id === top.id && r.brand_id) directBrandIds.add(Number(r.brand_id));
       }
-      return out;
-    };
-
-    const tops = cats.filter((c) => !c.parent_id && Number(c.is_featured ?? 1) === 1);
-    const tree: TopCategory[] = tops.map((top) => {
-      const subs = cats
-        .filter((c) => c.parent_id === top.id)
-        .map((s) => ({ name: s.name, slug: s.slug, children: flyoutChildren(s) }));
+      const directBrands = brandChildren(top).filter((b) => {
+        const brand = sep.brands.find((x: any) => b.slug === `${top.slug}-${x.slug}`);
+        return brand && directBrandIds.has(brand.id);
+      });
+      if (directBrands.length) {
+        subs.push({ name: 'Brands', slug: `${top.slug}-brands`, href: `/${top.slug}`, kind: 'brands', children: directBrands });
+      }
       const result: TopCategory = { name: top.name, slug: top.slug, items: subs };
       if (subs.length > 8) {
         const cols = subs.length > 14 ? 3 : 2;

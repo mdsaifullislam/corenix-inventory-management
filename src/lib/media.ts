@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { query, queryOrThrow } from './db';
 import { ensureMediaSchema } from './media-db';
+import { getCategoryBrandSeparation } from './category-brand-separation';
 import {
   buildFolderPath,
   parseFolderPath,
@@ -576,10 +577,12 @@ export async function autoFolderForProduct(
          UNION ALL
          SELECT c.id, c.name, c.slug, c.parent_id, chain.depth + 1
            FROM categories c JOIN chain ON c.id = chain.parent_id
-       ) SELECT name, slug FROM chain ORDER BY depth DESC`,
+       ) SELECT id, name, slug FROM chain ORDER BY depth DESC`,
       [product.category_id]
     );
+    const sep = await getCategoryBrandSeparation().catch(() => null);
     for (const c of chain || []) {
+      if (sep?.brandCategoryIds.has(Number(c.id))) continue;
       categoryNames.push(c.name);
       categorySlugs.push(c.slug);
     }

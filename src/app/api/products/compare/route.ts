@@ -5,6 +5,7 @@ import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
 import { effectiveStockStatus, SELLABLE_STOCK_SQL } from '@/lib/inventory-sync-shared';
 import { effectivePrice } from '@/lib/pricing';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
   const placeholders = ids.map(() => '?').join(',');
   const [rows, specRows] = await Promise.all([
     query<any[]>(
-      `SELECT p.id, p.name, p.slug, p.sku, p.model, p.selling_price, p.discount_price,
+      `SELECT p.id, p.name, p.slug, p.sku, p.model, p.category_id, p.selling_price, p.discount_price,
               p.stock_status, p.sync_with_inventory, p.custom_stock_qty, p.warranty_period,
               sp.special_price,
               b.name AS brand_name, c.name AS category_name,
@@ -67,7 +68,8 @@ export async function GET(request: NextRequest) {
     specsByProduct.set(Number(s.product_id), list);
   }
 
-  const byId = new Map((rows || []).map((r) => [Number(r.id), r]));
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const byId = new Map(withTrueCategory(sep, rows || []).map((r) => [Number(r.id), r]));
   const products = ids
     .map((id) => byId.get(id))
     .filter(Boolean)

@@ -3,6 +3,7 @@ import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { invalidateMenuCache } from '@/lib/menu';
+import { categoryNameIsBrand, filterTrueCategories, getCategoryBrandSeparation, invalidateCategoryBrandSeparation } from '@/lib/category-brand-separation';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -28,8 +29,9 @@ export async function GET() {
     // Short browser/shared cache: catalogue structure changes rarely.
     // Admin also reads this — 30s max-age bounds staleness after edits made
     // elsewhere (same-URL writes invalidate the cached GET in browsers).
+    const sep = await getCategoryBrandSeparation().catch(() => null);
     return NextResponse.json(
-      { categories },
+      { categories: sep ? filterTrueCategories(sep, categories || []) : categories },
       { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } }
     );
   } catch (error: any) {
@@ -40,7 +42,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const authError = await staffAuthError();
   if (authError) return authError;
-  invalidateMenuCache();
+  invalidateMenuCache(); invalidateCategoryBrandSeparation();
   try {
     const body = await req.json();
     const {
@@ -63,6 +65,12 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanName = name.trim();
+    {
+      const sep = await getCategoryBrandSeparation();
+      const brand = categoryNameIsBrand(sep, cleanName);
+      if (brand) return NextResponse.json({ error: `'${brand.name}' is a brand, not a category. Manage it in Admin > Brands and assign it with Brand on products.` }, { status: 400 });
+      if (parent_id && sep.brandCategoryIds.has(Number(parent_id))) return NextResponse.json({ error: 'Parent is a brand, not a category. Choose a true category.' }, { status: 400 });
+    }
     const finalSlug = (slug?.trim() || cleanName)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -129,7 +137,7 @@ export async function POST(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const authError = await staffAuthError();
   if (authError) return authError;
-  invalidateMenuCache();
+  invalidateMenuCache(); invalidateCategoryBrandSeparation();
   try {
     const body = await req.json();
     const {
@@ -158,6 +166,14 @@ export async function PUT(req: NextRequest) {
     }
 
     const cleanName = (name !== undefined ? name : existing.name).trim();
+    {
+      const sep = await getCategoryBrandSeparation();
+      if (sep.brandCategoryIds.has(Number(id))) return NextResponse.json({ error: 'This is a brand, not a category. Manage it in Admin > Brands.' }, { status: 400 });
+      const brand = categoryNameIsBrand(sep, cleanName);
+      if (brand) return NextResponse.json({ error: `'${brand.name}' is a brand, not a category. Manage it in Admin > Brands.` }, { status: 400 });
+      const nextParent = parent_id !== undefined ? parent_id : existing.parent_id;
+      if (nextParent && sep.brandCategoryIds.has(Number(nextParent))) return NextResponse.json({ error: 'Parent is a brand, not a category. Choose a true category.' }, { status: 400 });
+    }
     const finalSlug = (slug !== undefined ? slug : existing.slug)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -230,7 +246,7 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const authError = await staffAuthError();
   if (authError) return authError;
-  invalidateMenuCache();
+  invalidateMenuCache(); invalidateCategoryBrandSeparation();
   try {
     const { searchParams } = new URL(req.url);
     const idParam = searchParams.get('id');
@@ -243,6 +259,13 @@ export async function DELETE(req: NextRequest) {
     const existing = await queryOne<any>(`SELECT * FROM categories WHERE id = ?`, [id]);
     if (!existing) {
       return NextResponse.json({ error: 'Category not found.' }, { status: 404 });
+    }
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    if (sep?.brandCategoryIds.has(id)) {
+      return NextResponse.json(
+        { error: `'${existing.name}' is a brand, not a category. Its row is kept only so the old URL redirects to the true category filtered by brand; manage it under Brands.` },
+        { status: 400 }
+      );
     }
 
     // Check if products exist in category

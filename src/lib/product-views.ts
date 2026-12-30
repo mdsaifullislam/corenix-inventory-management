@@ -6,6 +6,7 @@ import {
   productViewSortAlias,
   type ProductViewPeriod,
 } from './product-views-shared';
+import { getCategoryBrandSeparation, withTrueCategory } from './category-brand-separation';
 
 
 /**
@@ -287,7 +288,7 @@ export async function listProductViews(params: {
       values
     ),
     queryOrThrow<any[]>(
-      `SELECT p.id, p.name, p.slug, p.sku, p.status,
+      `SELECT p.id, p.name, p.slug, p.sku, p.status, p.category_id,
               b.name AS brand_name, c.name AS category_name,
               (SELECT pi.image_url FROM product_images pi
                 WHERE pi.product_id = p.id AND length(trim(pi.image_url)) > 0
@@ -305,7 +306,7 @@ export async function listProductViews(params: {
 
   const total = Number(countRows?.[0]?.total || 0);
   return {
-    rows: (rows || []).map((r: any) => ({
+    rows: withTrueCategory(await getCategoryBrandSeparation().catch(() => null), rows || []).map((r: any) => ({
       id: Number(r.id),
       name: r.name,
       slug: r.slug,

@@ -4,6 +4,7 @@ import { query } from '@/lib/db';
 import { ArrowRightLeft, Building2, Package, Layers, QrCode } from 'lucide-react';
 import InventoryClientView from './InventoryClientView';
 import { availableQtySql, minStockLevelSql, sellableAvailableSumSql, RMA_BRANCH_ID } from '@/lib/branch-stock';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +15,8 @@ export default async function AdminInventoryPage() {
   // Shared definitions: src/lib/branch-stock.ts.
   const branchAvail = (branchId: number) =>
     `(SELECT COALESCE(SUM(${availableQtySql('inventory')}), 0) FROM inventory WHERE product_id = p.id AND branch_id = ${branchId})`;
-  const products = await query<any[]>(
-    `SELECT p.id, p.name, p.sku, p.selling_price, p.purchase_cost, p.barcode,
+  const rawProducts = await query<any[]>(
+    `SELECT p.id, p.name, p.sku, p.category_id, p.selling_price, p.purchase_cost, p.barcode,
             c.name as category_name, b.name as brand_name,
             ${branchAvail(1)} as wh_qty,
             ${branchAvail(2)} as shop1_qty,
@@ -33,6 +34,7 @@ export default async function AdminInventoryPage() {
      ORDER BY p.name ASC`
   );
 
+  const products = withTrueCategory(await getCategoryBrandSeparation().catch(() => null), rawProducts || []);
   const branches = await query<any[]>('SELECT id, name, code, address FROM branches ORDER BY id ASC');
 
   // Summary counts (sellable branches only; RMA units excluded)

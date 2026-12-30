@@ -6,6 +6,7 @@ import {
   type QuickExploreCard,
   type QuickExploreSectionConfig,
 } from '@/lib/quick-explore-shared';
+import { filterTrueCategories, getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 
 export const QUICK_EXPLORE_SCRIPT_COMMAND =
   '.\\scripts\\run-sql.ps1 scripts\\add-quick-explore.sql';
@@ -81,7 +82,7 @@ const DEFAULT_CATEGORY_GROUPS: Array<{
 ];
 
 async function categoryCandidates(): Promise<CategoryCandidate[]> {
-  return query<CategoryCandidate[]>(
+  const rows = await query<CategoryCandidate[]>(
     `SELECT c.id, c.name, c.slug, c.link_url, c.is_featured, c.order_index,
             COALESCE(
               NULLIF(c.image, ''),
@@ -111,6 +112,8 @@ async function categoryCandidates(): Promise<CategoryCandidate[]> {
      ORDER BY c.is_featured DESC, c.order_index ASC, c.name ASC
      LIMIT 80`
   );
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  return sep ? filterTrueCategories(sep, rows || []) : rows;
 }
 
 function categoryScore(category: CategoryCandidate, patterns: string[]): number {

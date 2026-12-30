@@ -17,6 +17,7 @@ import FilterDrawer from '@/components/categories/FilterDrawer';
 import { FilterCard, FilterHeader, FilterGroup, FilterOption, FilterChips, FilterClearAllButton, SortBar, type FilterChip } from '@/components/categories/FilterUI';
 import PriceFilterForm from '@/components/categories/PriceFilterForm';
 import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
+import { getCategoryBrandSeparation, trueCategoryOf, withTrueCategory } from '@/lib/category-brand-separation';
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteName = await getSiteName();
@@ -44,8 +45,18 @@ interface Props {
 
 export default async function ProductsCataloguePage({ searchParams }: Props) {
   const sParams = await searchParams;
-  const categoryFilter = sParams.category;
-  const brandFilter = sParams.brand;
+  let categoryFilter = sParams.category;
+  let brandFilter = sParams.brand;
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  if (sep && categoryFilter) {
+    const row = sep.categories.find((c: any) => c.slug === categoryFilter);
+    if (row && sep.brandCategoryIds.has(row.id)) {
+      const parent = trueCategoryOf(sep, row.id);
+      const leafBrand = sep.brandByCategoryId.get(row.id);
+      if (parent) categoryFilter = parent.slug;
+      if (!brandFilter && leafBrand) brandFilter = leafBrand.slug;
+    }
+  }
   const sortBy = sParams.sort || 'featured';
   const searchQuery = (sParams.q || '').trim();
   const minParam = Number(sParams.min) > 0 ? Number(sParams.min) : null;
@@ -154,9 +165,7 @@ export default async function ProductsCataloguePage({ searchParams }: Props) {
   const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
   const currentPage = Math.min(pageParam, totalPages);
   // Only an out-of-range page number needs a second (clamped) fetch.
-  const products = stripProductCosts(
-    currentPage === pageParam ? requestedProducts : await fetchProducts(currentPage)
-  );
+  const products = stripProductCosts(withTrueCategory(sep, currentPage === pageParam ? requestedProducts : await fetchProducts(currentPage)));
 
   const buildHref = (overrides: Record<string, string | null>) => {
     const merged: Record<string, string | undefined> = {

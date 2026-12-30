@@ -14,6 +14,7 @@ import {
 } from './correct';
 import { FIELD_WEIGHTS, BUSINESS_BOOSTS, MATCH_BONUSES } from './rank';
 import { stripProductCosts, CARD_COLUMNS } from '../public-product';
+import { getCategoryBrandSeparation, trueCategoryOf, withTrueCategory } from '../category-brand-separation';
 
 /**
  * Typo-tolerant product search on PostgreSQL: pg_trgm (fuzzy/typo +
@@ -171,13 +172,14 @@ async function loadSearchVocabulary(): Promise<Vocabulary> {
     };
     const [brands, categories, products] = await Promise.all([
       query<any[]>(`SELECT name FROM brands WHERE is_active = 1`),
-      query<any[]>(`SELECT name FROM categories WHERE is_active = 1`),
+      query<any[]>(`SELECT id, name FROM categories WHERE is_active = 1`),
       query<any[]>(
         `SELECT name, model FROM products WHERE status = 'published' LIMIT 5000`
       ),
     ]);
     for (const b of Array.isArray(brands) ? brands : []) addWords(b.name, 10);
-    for (const c of Array.isArray(categories) ? categories : []) addWords(c.name, 8);
+    const vocabSep = await getCategoryBrandSeparation().catch(() => null);
+    for (const c of Array.isArray(categories) ? categories : []) if (!vocabSep?.brandCategoryIds.has(Number(c.id))) addWords(c.name, 8);
     const counts = new Map<string, number>();
     for (const prod of Array.isArray(products) ? products : []) {
       for (const word of `${prod.name || ''} ${prod.model || ''}`.toLowerCase().split(/[^a-z]+/)) {
@@ -462,12 +464,24 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
   const facetWhere = conditions.join(' AND ');
   const facetParams = [...params];
 
-  if (category) {
-    conditions.push('(c.slug = ? OR c.parent_id IN (SELECT id FROM categories WHERE slug = ?))');
-    params.push(category, category);
+  let effectiveCategory = category;
+  let effectiveBrand = brand;
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  if (sep && category) {
+    const row = sep.categories.find((c: any) => c.slug === category);
+    if (row && sep.brandCategoryIds.has(row.id)) {
+      const parent = trueCategoryOf(sep, row.id);
+      const leafBrand = sep.brandByCategoryId.get(row.id);
+      if (parent) effectiveCategory = parent.slug;
+      if (!effectiveBrand && leafBrand) effectiveBrand = leafBrand.slug;
+    }
   }
-  if (brand) {
-    const brandSlugs = brand.split(',').filter(Boolean);
+  if (effectiveCategory) {
+    conditions.push('(c.slug = ? OR c.parent_id IN (SELECT id FROM categories WHERE slug = ?))');
+    params.push(effectiveCategory, effectiveCategory);
+  }
+  if (effectiveBrand) {
+    const brandSlugs = effectiveBrand.split(',').filter(Boolean);
     if (brandSlugs.length) {
       conditions.push(`b.slug IN (${brandSlugs.map(() => '?').join(',')})`);
       params.push(...brandSlugs);
@@ -570,13 +584,22 @@ export async function searchProducts(options: SearchOptions): Promise<SearchResu
 
   return {
     // Public search results: never ship cost fields to the client.
-    products: Array.isArray(products) ? stripProductCosts(products) : [],
+    products: Array.isArray(products) ? stripProductCosts(withTrueCategory(sep, products)) : [],
     total,
     didYouMean,
     correctedQuery: cleanQ,
     correction: options.debug ? correction : undefined,
     facets: {
-      categories: Array.isArray(categoryFacets) ? categoryFacets : [],
+      categories: Array.isArray(categoryFacets)
+        ? [...categoryFacets.reduce((map: Map<number, any>, f: any) => {
+            const parent = sep ? trueCategoryOf(sep, Number(f.id)) : null;
+            const key = parent?.id ?? Number(f.id);
+            const existing = map.get(key);
+            if (existing) existing.count = Number(existing.count) + Number(f.count);
+            else map.set(key, parent ? { ...f, id: parent.id, name: parent.name, slug: parent.slug, count: Number(f.count) } : f);
+            return map;
+          }, new Map()).values()].sort((a: any, b: any) => Number(b.count) - Number(a.count)).slice(0, 10)
+        : [],
       brands: Array.isArray(brandFacets) ? brandFacets : [],
     },
   };
@@ -625,7 +648,7 @@ export async function getAutocompleteSuggestions(
   // below is unchanged: products, then categories, then brands, cap 8.
   const [products, categories, brands] = await Promise.all([
     query<any[]>(
-    `SELECT p.id, p.name, p.slug, p.sku, p.selling_price, p.discount_price,
+    `SELECT p.id, p.name, p.slug, p.sku, p.category_id, p.selling_price, p.discount_price,
             ${specialColumns},
             b.name as brand_name, c.name as category_name,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) as primary_image
@@ -639,7 +662,7 @@ export async function getAutocompleteSuggestions(
     [...built.matchParams, ...built.scoreParams]
     ),
     query<any[]>(
-      `SELECT name, slug FROM categories WHERE is_active = 1 AND lower(name) LIKE lower(?) LIMIT 2`,
+      `SELECT id, name, slug FROM categories WHERE is_active = 1 AND lower(name) LIKE lower(?) LIMIT 10`,
       [like]
     ),
     query<any[]>(
@@ -648,7 +671,8 @@ export async function getAutocompleteSuggestions(
     ),
   ]);
 
-  const suggestions: Suggestion[] = (Array.isArray(products) ? products : []).map((p) => {
+  const suggestionSepEarly = await getCategoryBrandSeparation().catch(() => null);
+  const suggestions: Suggestion[] = withTrueCategory(suggestionSepEarly, Array.isArray(products) ? products : []).map((p) => {
     const selling = Number(p.selling_price || 0);
     const eff = effectivePrice(selling, p.discount_price, p.special_price);
     return {
@@ -667,7 +691,8 @@ export async function getAutocompleteSuggestions(
     };
   });
 
-  for (const c of Array.isArray(categories) ? categories : []) {
+  const suggestionSep = suggestionSepEarly;
+  for (const c of (Array.isArray(categories) ? categories : []).filter((c: any) => !suggestionSep?.brandCategoryIds.has(Number(c.id))).slice(0, 2)) {
     if (suggestions.length >= 8) break;
     suggestions.push({ text: c.name, type: 'category', slug: `/${c.slug}` });
   }

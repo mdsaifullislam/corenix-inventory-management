@@ -3,6 +3,7 @@ import pool, { ensureSchema, query } from '@/lib/db';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from './special-prices';
 import { ensureInventorySyncColumn } from './inventory-sync';
 import { stripProductCosts, CARD_COLUMNS } from './public-product';
+import { getCategoryBrandSeparation, withTrueCategory } from './category-brand-separation';
 
 export interface OfferSection {
   id: number;
@@ -119,7 +120,7 @@ async function getSectionRows(): Promise<any[]> {
 async function getSectionProducts(sectionIds: number[]): Promise<any[]> {
   if (!sectionIds.length) return [];
   await Promise.all([ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
-  return query<any[]>(
+  const rows = await query<any[]>(
     `SELECT osp.section_id, osp.order_index AS placement_order, ${LIVE_SPECIAL_COLUMNS}, ${CARD_COLUMNS},
             b.name as brand_name, b.slug as brand_slug,
             c.name as category_name, c.slug as category_slug,
@@ -134,6 +135,7 @@ async function getSectionProducts(sectionIds: number[]): Promise<any[]> {
      ORDER BY osp.section_id ASC, osp.order_index ASC, osp.id ASC`,
     sectionIds
   );
+  return withTrueCategory(await getCategoryBrandSeparation().catch(() => null), rows || []);
 }
 
 function attachProducts(sections: any[], products: any[]): OfferSection[] {

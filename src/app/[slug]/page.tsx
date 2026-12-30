@@ -18,6 +18,7 @@ import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import CategoryDetailPage, { categoryMetadata } from '@/components/categories/CategoryDetail';
+import { brandCategoryRedirect, getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 // This route renders per-request by design: category pages read
 // searchParams for their filters. The heavy database work underneath is
@@ -41,7 +42,7 @@ const lookupSlugKind = cache(async (slug: string) =>
         WHERE slug = ? AND status = 'published'
        UNION ALL
        SELECT 'category' AS kind, id, 1 AS prio FROM categories
-        WHERE slug = ? AND is_active = 1
+        WHERE slug = ?
      ) hits ORDER BY prio ASC LIMIT 1`,
     [slug, slug]
   )
@@ -105,22 +106,25 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
   // 0b. Category page (categories are served from the root: /<slug>)
   const category = hit?.kind === 'category' ? hit : null;
   if (category) {
-    // Clean-URL rule: a lone ?brand=<one> (nothing else in the query) goes to
-    // the brand's own clean page (/<brand>-<category>) when one exists.
-    const sp = (await searchParams) || {};
-    const activeKeys = Object.keys(sp).filter((k) => sp[k] !== undefined && sp[k] !== '');
-    if (activeKeys.length === 1 && activeKeys[0] === 'brand' && sp.brand && !sp.brand.includes(',')) {
-      const child = await queryOne<any>(
-        `SELECT c.slug FROM categories c
-         JOIN brands b ON LOWER(c.name) = LOWER(b.name)
-         WHERE c.parent_id = ? AND b.slug = ? AND c.is_active = 1`,
-        [category.id, sp.brand]
-      );
-      if (child) {
-        permanentRedirect(`/${child.slug}`);
+    // Legacy brand-category URLs (Phone > Samsung) permanently move to
+    // the true category filtered by brand: /phone?brand=samsung.
+    // A ?brand= filter on a true category stays exactly as-is.
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    const row = sep?.categoryById.get(Number(category.id));
+    const target = sep && row ? brandCategoryRedirect(sep, row) : null;
+    if (target) {
+      const sp = (await searchParams) || {};
+      const url = new URL(target, 'http://local');
+      for (const [k, v] of Object.entries(sp)) {
+        if (v !== undefined && v !== '' && !url.searchParams.has(k)) url.searchParams.set(k, v);
       }
+      permanentRedirect(`${url.pathname}${url.search}`);
     }
-    return <CategoryDetailPage params={params} searchParams={searchParams} />;
+    if (row && Number(row.is_active ?? 1) !== 1) {
+      // Inactive true category: fall through to SEO/CMS/404 handling.
+    } else {
+      return <CategoryDetailPage params={params} searchParams={searchParams} />;
+    }
   }
 
   // 1. Try SEO Landing Page
@@ -131,7 +135,8 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
     const cleanWord = `%${seoPage.focus_keyword || slug}%`;
     await Promise.all([ensureOfferTables(), ensureSpecialPriceTable(), ensureInventorySyncColumn()]);
     // Public ProductCards: strip cost fields p.* carries.
-    const products = stripProductCosts(await query<Product[]>(
+    const sepSeo = await getCategoryBrandSeparation().catch(() => null);
+    const products = withTrueCategory(sepSeo, stripProductCosts(await query<Product[]>(
       `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
               b.name as brand_name, b.slug as brand_slug,
               c.name as category_name, c.slug as category_slug,
@@ -146,7 +151,7 @@ export default async function DynamicSlugPage({ params, searchParams }: Props) {
        ORDER BY p.is_featured DESC
        LIMIT 12`,
       [cleanWord, cleanWord, cleanWord, cleanWord]
-    ));
+    )));
 
     return (
       <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-navy-950 dark:text-slate-100 font-sans transition-colors duration-200">

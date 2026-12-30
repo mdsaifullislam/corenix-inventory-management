@@ -5,6 +5,7 @@ import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from '@/lib/special-prices';
 import { CARD_COLUMNS, stripProductCosts } from '@/lib/public-product';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +45,8 @@ export async function GET(request: NextRequest) {
     ids
   );
 
-  const byId = new Map((rows || []).map((r) => [Number(r.id), r]));
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const byId = new Map(withTrueCategory(sep, rows || []).map((r) => [Number(r.id), r]));
   const products = stripProductCosts(
     ids.map((id) => byId.get(id)).filter(Boolean)
   );

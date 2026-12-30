@@ -1,5 +1,5 @@
 import React, { cache } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -23,6 +23,7 @@ import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { buildCategoryFacets } from '@/lib/category-facets-shared';
 import { safeJsonLdStringify } from '@/lib/json-ld';
+import { brandCategoryRedirect, getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -46,7 +47,9 @@ export async function categoryMetadata({ params }: { params: Promise<{ slug: str
 
   const title = category.meta_title || `${category.name} Price in Bangladesh 2026 | ${siteName}`;
   const description = category.meta_desc || `Buy ${category.name} in Bangladesh with official manufacturer warranty at ${siteName}. Check price, specs & availability.`;
-  const pageUrl = `${SITE_URL}/${category.slug}`;
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const redirectTarget = sep ? brandCategoryRedirect(sep, category) : null;
+  const pageUrl = redirectTarget ? `${SITE_URL}${redirectTarget}` : `${SITE_URL}/${category.slug}`;
   const ogImage = (category as any).og_image || (category as any).banner || (category as any).image || DEFAULT_OG_IMAGE;
 
   return {
@@ -86,35 +89,15 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     notFound();
   }
 
-  // Brand pages: a level-3 category named after a brand (e.g. "ASUS" under
-  // Workstation Motherboard -> /asus-workstation-motherboard) is that brand's
-  // clean page inside the parent category. Products come from the parent's
-  // tree, forced to the brand — no ?brand= in the address. Platform-split
-  // names ("MSI (Intel)" / "MSI (AMD)" under Motherboard) match on the brand
-  // part only; the leaf categories hold no products directly, so without
-  // this they showed "Showing 0-0".
-  let treeRootId = category.id;
+  // Brands are not categories: a legacy brand leaf URL permanently
+  // redirects to its true category filtered by brand (also handled in
+  // app/[slug], kept here so direct renders cannot resurrect it).
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const redirectTarget = sep ? brandCategoryRedirect(sep, category) : null;
+  if (redirectTarget) permanentRedirect(redirectTarget);
+  const treeRootId = category.id;
   let forcedBrandSlug: string | null = null;
   let parentCategory: Category | null = null;
-  if (category.parent_id) {
-    const brandName = category.name.replace(/\s*\([^)]*\)\s*$/, '').trim();
-    // Parent + possible brand match in one query (was two sequential).
-    const parent = await queryOne<any>(
-      `SELECT p.*, b.slug AS matched_brand_slug, b.name AS matched_brand_name
-       FROM categories p
-       LEFT JOIN brands b ON LOWER(b.name) = LOWER(?)
-       WHERE p.id = ?`,
-      [brandName, category.parent_id]
-    );
-    if (parent && parent.parent_id && parent.matched_brand_slug) {
-      parentCategory = parent;
-      treeRootId = parent.id;
-      forcedBrandSlug = parent.matched_brand_slug;
-      // Just the brand + parent ("MSI Motherboard"), never "MSI (Intel)".
-      category.name = `${parent.matched_brand_name} ${parent.name}`;
-    }
-  }
-
 
   // ---- Specification facets + availability + sidebar (real data, this
   // tree; all data-cached 120s). Sidebar used to wait for the count
@@ -268,27 +251,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   const { availableBrands, priceBounds, subcategories } = sidebar;
 
-  // Subcategory pills follow the menu rule: platform-split brand children
-  // ("MSI (Intel)" / "MSI (AMD)") collapse to just the brand, once, linking
-  // to this category filtered by that brand — and only when the brand has
-  // products here. Empty non-brand children are dropped, no dead pills.
-  const pillItems = (() => {
-    const brandByName = new Map(availableBrands.map((b: any) => [String(b.name).toLowerCase(), b]));
-    const seenBrands = new Set<string>();
-    const items: Array<{ id: number | string; name: string; slug: string; href?: string }> = [];
-    for (const sub of subcategories) {
-      const base = String(sub.name).replace(/\s*\([^)]*\)\s*$/, '').trim();
-      const brand = brandByName.get(base.toLowerCase());
-      if (brand) {
-        if (seenBrands.has(brand.slug)) continue;
-        seenBrands.add(brand.slug);
-        items.push({ id: `brand-${brand.slug}`, name: brand.name, slug: sub.slug, href: `/${slug}?brand=${brand.slug}` });
-      } else if (Number(sub.product_count) > 0) {
-        items.push({ id: sub.id, name: sub.name, slug: sub.slug });
-      }
-    }
-    return items;
-  })();
+  // Subcategory pills are true categories only. Brands live in the
+  // Brands filter (products.brand_id), never as subcategory pills.
+  const pillItems = (subcategories || [])
+    .filter((sub: any) => Number(sub.product_count) > 0)
+    .map((sub: any) => ({ id: sub.id, name: sub.name, slug: sub.slug }));
 
   // Active filter chips (removable) — built from the same toggle hrefs.
   const activeChips: FilterChip[] = [];
@@ -431,22 +398,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           <FilterDrawer activeCount={activeChips.length} clearHref={hasActiveFilters ? `/${category.slug}` : null}>
             <FilterCard>
               <FilterHeader clearHref={`/${category.slug}`} />
-
-              {/* Brand page notice — this page IS one brand inside the parent category */}
-              {forcedBrandSlug && parentCategory && (
-                <div className="px-4 py-3 space-y-2">
-                  <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">Brand</h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Showing <strong className="text-slate-700 dark:text-slate-200">{category.name}</strong> only.
-                  </p>
-                  <Link
-                    href={`/${parentCategory.slug}`}
-                    className="inline-flex px-3 py-2 rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    View all brands in {parentCategory.name}
-                  </Link>
-                </div>
-              )}
 
               {/* Availability Filter */}
               <FilterGroup title="Availability" selectedCount={availabilitySel.length} alwaysOpen>

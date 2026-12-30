@@ -16,6 +16,7 @@ import { ensureOfferTables } from '@/lib/offer-sections';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS, EFFECTIVE_PRICE_SQL } from '@/lib/special-prices';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { safeJsonLdStringify } from '@/lib/json-ld';
+import { getCategoryBrandSeparation, trueCategoryOf, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Brand pages render per-request (sort/pagination read searchParams).
 
@@ -91,7 +92,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
   // 3+4. Brand products and their categories in one parallel round.
   // Public ProductCards: card columns only, no cost fields.
-  const [products, categories] = await Promise.all([
+  const [rawProducts, rawCategories, sep] = await Promise.all([
     query<Product[]>(
     `SELECT ${CARD_COLUMNS}, ${LIVE_SPECIAL_COLUMNS},
             b.name as brand_name, b.slug as brand_slug,
@@ -107,14 +108,20 @@ export default async function BrandPage({ params, searchParams }: Props) {
     [brand.id]
     ).then((rows) => stripProductCosts(rows)),
     query<any[]>(
-    `SELECT DISTINCT c.id, c.name, c.slug,
-            (SELECT bc.slug FROM categories bc WHERE bc.parent_id = c.id AND LOWER(bc.name) = LOWER(?) AND bc.is_active = 1 LIMIT 1) as brand_page_slug
+    `SELECT DISTINCT c.id, c.name, c.slug
      FROM products p
      JOIN categories c ON p.category_id = c.id
      WHERE p.brand_id = ? AND p.status = 'published'`,
-    [brand.name, brand.id]
+    [brand.id]
     ),
+    getCategoryBrandSeparation().catch(() => null),
   ]);
+  const products = withTrueCategory(sep, rawProducts || []);
+  const categories = [...new Map((rawCategories || []).map((c: any) => {
+    const parent = sep ? trueCategoryOf(sep, Number(c.id)) : null;
+    const row = parent ? { id: parent.id, name: parent.name, slug: parent.slug } : c;
+    return [row.id, row];
+  })).values()];
 
   const brandJsonLd = {
     '@context': 'https://schema.org/',
@@ -185,7 +192,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
             {categories.map((c) => (
               <Link
                 key={c.id}
-                href={c.brand_page_slug ? `/${c.brand_page_slug}` : `/${c.slug}`}
+                href={`/${c.slug}?brand=${brand.slug}`}
                 className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap transition-colors font-medium"
               >
                 {c.name}

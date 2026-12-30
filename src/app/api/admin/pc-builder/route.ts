@@ -11,6 +11,7 @@ import {
   invalidatePcBuilderConfigCache,
   type PcBuilderSelection,
 } from '@/lib/pc-builder-config';
+import { filterTrueCategories, getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -45,13 +46,15 @@ export async function GET() {
       getPcBuilderSelections(),
     ]);
 
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    const trueCategories = sep ? filterTrueCategories(sep, categories || []) : categories;
     const categoryIds = [...new Set(selections.map((s) => s.category_id))];
     const subcategoryIds = [
       ...new Set(selections.map((s) => s.subcategory_id).filter((id): id is number => id !== null)),
     ];
 
     return NextResponse.json(
-      { success: true, categories, selections, categoryIds, subcategoryIds },
+      { success: true, categories: trueCategories, selections, categoryIds, subcategoryIds },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error: any) {
@@ -174,7 +177,9 @@ export async function PUT(req: NextRequest) {
           r.parent_id === null || r.parent_id === undefined ? null : Number(r.parent_id),
         ])
       );
+      const sep = await getCategoryBrandSeparation().catch(() => null);
       selections = selections.filter((s) => {
+        if (sep && (sep.brandCategoryIds.has(s.category_id) || (s.subcategory_id && sep.brandCategoryIds.has(s.subcategory_id)))) return false;
         if (!parentById.has(s.category_id)) return false;
         if (s.subcategory_id === null) return true;
         return parentById.get(s.subcategory_id) === s.category_id;

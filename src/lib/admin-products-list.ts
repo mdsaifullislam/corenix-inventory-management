@@ -3,6 +3,7 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { EFFECTIVE_STOCK_STATUS_SQL } from '@/lib/inventory-sync-shared';
 import { availableQtySql } from '@/lib/branch-stock';
+import { getCategoryBrandSeparation, trueCategoryOf, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Server-side Admin → Products list (perf round 3).
 //
@@ -258,7 +259,19 @@ export async function fetchAdminProductList(
   const limit = Math.min(Math.max(1, Math.floor(params.limit) || 48), 5000);
   const offset = (page - 1) * limit;
   const branchStockId = normalizedBranchStockId(params.branchStockId);
-  const { where, values, needsDetailJoins } = buildWhere(params);
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const effectiveParams = { ...params };
+  if (sep && params.category && params.category !== 'all') {
+    const wanted = params.category.trim().toLowerCase();
+    const leaf = sep.categories.find((c: any) => sep.brandCategoryIds.has(c.id) && (String(c.id) === wanted || c.name.toLowerCase() === wanted || c.slug === wanted));
+    if (leaf) {
+      const parent = trueCategoryOf(sep, leaf.id);
+      const brand = sep.brandByCategoryId.get(leaf.id);
+      if (parent) effectiveParams.category = parent.name;
+      if (!effectiveParams.brand && brand) effectiveParams.brand = brand.name;
+    }
+  }
+  const { where, values, needsDetailJoins } = buildWhere(effectiveParams);
 
   const rowsPromise = query<any[]>(
     `SELECT ${listColumns(branchStockId)}
@@ -274,7 +287,7 @@ export async function fetchAdminProductList(
   );
 
   if (!options.withMeta) {
-    const products = (await rowsPromise) || [];
+    const products = withTrueCategory(sep, (await rowsPromise) || []);
     return {
       products,
       total: products.length,
@@ -314,7 +327,7 @@ export async function fetchAdminProductList(
        WHERE p.status != 'archived'`
     ),
     query<any[]>(
-      `SELECT DISTINCT c.name AS name
+      `SELECT DISTINCT c.id AS id, c.name AS name
        FROM products p JOIN categories c ON p.category_id = c.id
        WHERE p.status != 'archived'
        ORDER BY c.name ASC`
@@ -327,7 +340,7 @@ export async function fetchAdminProductList(
     ),
   ]);
 
-  const rows = products || [];
+  const rows = withTrueCategory(sep, products || []);
   // query() returns [] on SELECT error; fall back to the page size so the
   // pager degrades instead of claiming an empty catalogue.
   const total = Number(totalRows?.[0]?.total ?? rows.length) || 0;
@@ -345,7 +358,7 @@ export async function fetchAdminProductList(
       pcBuilder: Number(countsRow.pc_builder ?? 0) || 0,
       missingDetails: Number(countsRow.missing_details ?? 0) || 0,
     },
-    categories: (categoryRows || []).map((r: any) => r.name).filter(Boolean),
+    categories: [...new Set((categoryRows || []).map((r: any) => (sep ? trueCategoryOf(sep, Number(r.id))?.name : r.name)).filter(Boolean))].sort(),
     brands: (brandRows || []).map((r: any) => r.name).filter(Boolean),
   };
 }

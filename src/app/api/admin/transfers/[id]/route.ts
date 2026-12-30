@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db';
 import { requireStaff } from '@/lib/auth';
 import { settleStockTransfer, TransferError } from '@/lib/stock-transfer';
 import { logAudit } from '@/lib/audit';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const items = await query<any[]>(
-      `SELECT sti.*, p.name as product_name, p.sku, p.barcode, p.model, p.selling_price, p.purchase_cost,
+      `SELECT sti.*, p.category_id, p.name as product_name, p.sku, p.barcode, p.model, p.selling_price, p.purchase_cost,
               c.name as category_name, b.name as brand_name,
               (SELECT image_url FROM product_images WHERE product_id = p.id LIMIT 1) as image
        FROM stock_transfer_items sti
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       [transferId]
     );
 
-    const enhancedItems = items.map((item) => {
+    const enhancedItems = withTrueCategory(await getCategoryBrandSeparation().catch(() => null), items || []).map((item) => {
       let parsedSerials: string[] = [];
       if (item.serials_json) {
         try {

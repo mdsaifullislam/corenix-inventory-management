@@ -321,7 +321,7 @@ function CategoryNav() {
                     <span className="flex shrink-0 items-center gap-3">
                       {activeSubs.length > 0 && (
                         <span className="text-[12px] font-medium text-slate-400 dark:text-slate-500">
-                          {activeSubs.length} subcategories
+                          {activeSubs.filter((s) => s.kind !== 'brands').length} subcategories
                         </span>
                       )}
                       <Link
@@ -386,7 +386,7 @@ function CategoryNav() {
                                       </span>
                                     )}
                                     <Link
-                                      href={`/${sub.slug}`}
+                                      href={sub.href || `/${sub.slug}`}
                                       prefetch={false}
                                       onClick={closeMenu}
                                       className="min-w-0 text-[14px] font-bold leading-snug text-slate-800 transition-colors hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-400"

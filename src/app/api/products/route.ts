@@ -15,6 +15,7 @@ import { stripProductCosts } from '@/lib/public-product';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
 import { saveProductSpecs } from '@/lib/product-specs';
+import { getCategoryBrandSeparation, normalizeProductCategoryBrand, trueCategoryOf, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -220,7 +221,17 @@ export async function GET(req: NextRequest) {
     const conditions: string[] = ["p.status = 'published'"];
     const params: any[] = [];
 
+    let effectiveCategory = category;
+    let effectiveBrand = brand;
     if (category) {
+      const sep = await getCategoryBrandSeparation().catch(() => null);
+      const row = sep?.categories.find((c: any) => c.slug === category);
+      if (sep && row && sep.brandCategoryIds.has(row.id)) {
+        const parent = trueCategoryOf(sep, row.id);
+        const leafBrand = sep.brandByCategoryId.get(row.id);
+        if (parent) effectiveCategory = parent.slug;
+        if (!effectiveBrand && leafBrand) effectiveBrand = leafBrand.slug;
+      }
       conditions.push(`p.category_id IN (
         WITH RECURSIVE cat_tree AS (
           SELECT id FROM categories WHERE slug = ?
@@ -229,11 +240,11 @@ export async function GET(req: NextRequest) {
         )
         SELECT id FROM cat_tree
       )`);
-      params.push(category);
+      params.push(effectiveCategory);
     }
-    if (brand) {
+    if (effectiveBrand) {
       conditions.push('b.slug = ?');
-      params.push(brand);
+      params.push(effectiveBrand);
     }
     if (isPcBuilder === '1') {
       // When the admin has configured PC Builder categories
@@ -340,7 +351,7 @@ export async function GET(req: NextRequest) {
     );
 
     return NextResponse.json(
-      { products: stripProductCosts(products || []) },
+      { products: stripProductCosts(withTrueCategory(await getCategoryBrandSeparation().catch(() => null), products || [])) },
       // PC Builder slot lists are public and identical for everyone,
       // but they carry selling/discount/special prices and stock, so
       // the browser cache is capped at 30s with no SWR tail (was
@@ -441,6 +452,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const normalizedAssignment = await normalizeProductCategoryBrand(category_id, brand_id);
+    const finalCategoryId = normalizedAssignment.categoryId;
+    const finalBrandId = normalizedAssignment.brandId;
     const discountAmount = discount_price && discount_price < selling_price ? selling_price - discount_price : 0;
     const discountPercent = discount_price ? Math.round((discountAmount / selling_price) * 100) : 0;
 
@@ -451,8 +465,8 @@ export async function POST(req: NextRequest) {
     if (finalIsPcBuilder) {
       if (pc_builder_component) {
         finalPcComponent = pc_builder_component;
-      } else if (category_id) {
-        const cat = await queryOne<any>(`SELECT slug, name FROM categories WHERE id = ?`, [category_id]);
+      } else if (finalCategoryId) {
+        const cat = await queryOne<any>(`SELECT slug, name FROM categories WHERE id = ?`, [finalCategoryId]);
         if (cat) {
           const cSlug = (cat.slug || '').toLowerCase();
           const cName = (cat.name || '').toLowerCase();
@@ -493,8 +507,8 @@ export async function POST(req: NextRequest) {
         model || null,
         barcode || null,
         mpn || null,
-        brand_id,
-        category_id,
+        finalBrandId,
+        finalCategoryId,
         warranty_period || '1 Year Official Warranty',
         status || 'published',
         stock_status || 'In Stock',

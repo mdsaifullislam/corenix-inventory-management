@@ -3,6 +3,7 @@ import { requireStaff } from '@/lib/auth';
 import { ensureFolderPath, getFolderBySlug, autoFolderForProduct } from '@/lib/media';
 import { ensureSchema, probeSchema, uploadOne } from '../media/_shared';
 import { query } from '@/lib/db';
+import { getCategoryBrandSeparation, normalizeProductCategoryBrand } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -87,8 +88,11 @@ export async function POST(req: NextRequest) {
       return Number.isFinite(n) && n > 0 ? n : null;
     };
     const productId = numField('product_id') ?? numField('productId');
-    const categoryId = numField('category_id') ?? numField('categoryId');
-    const brandId = numField('brand_id') ?? numField('brandId');
+    const rawCategoryId = numField('category_id') ?? numField('categoryId');
+    const rawBrandId = numField('brand_id') ?? numField('brandId');
+    const normalized = await normalizeProductCategoryBrand(rawCategoryId, rawBrandId).catch(() => ({ categoryId: rawCategoryId, brandId: rawBrandId }));
+    const categoryId = normalized.categoryId;
+    const brandId = normalized.brandId;
     let folder: { id: number; slug: string } | null = null;
     if (productId) {
       const auto = await autoFolderForProduct(productId).catch(() => null);
@@ -102,11 +106,12 @@ export async function POST(req: NextRequest) {
            UNION ALL
            SELECT c.id, c.name, c.parent_id, chain.depth + 1
              FROM categories c JOIN chain ON c.id = chain.parent_id
-         ) SELECT name FROM chain ORDER BY depth DESC`,
+         ) SELECT id, name FROM chain ORDER BY depth DESC`,
         [categoryId ?? folderRaw]
       ).catch(() => []);
       if (chain?.length) {
-        const ensured = await ensureFolderPath([folderRaw === 'categories' ? 'Categories' : 'Products', ...chain.map((c: any) => c.name)]);
+        const sep = await getCategoryBrandSeparation().catch(() => null);
+        const ensured = await ensureFolderPath([folderRaw === 'categories' ? 'Categories' : 'Products', ...chain.filter((c: any) => !sep?.brandCategoryIds.has(Number(c.id))).map((c: any) => c.name)]);
         folder = { id: ensured.folderId, slug: ensured.path.replace(/^\/+/, '') };
       }
     }

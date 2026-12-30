@@ -12,6 +12,7 @@ import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-sha
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
 import { saveProductSpecs } from '@/lib/product-specs';
+import { getCategoryBrandSeparation, normalizeProductCategoryBrand, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -197,7 +198,9 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     if (!staffUser && product.status !== 'published') {
       return NextResponse.json({ error: 'Product not found' }, { status: 404, ...noStore });
     }
-    const safeProduct = staffUser ? product : stripProductCost(product);
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    const trueProduct = withTrueCategory(sep, [product])[0];
+    const safeProduct = staffUser ? trueProduct : stripProductCost(trueProduct);
 
     const [images, description, seo, specs, inventory] = await Promise.all([
       query<any[]>(
@@ -312,6 +315,9 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       );
     }
 
+    const normalizedAssignment = await normalizeProductCategoryBrand(category_id, brand_id);
+    const finalCategoryId = normalizedAssignment.categoryId;
+    const finalBrandId = normalizedAssignment.brandId;
     const discountAmount = discount_price && Number(discount_price) < Number(selling_price) ? Number(selling_price) - Number(discount_price) : 0;
     const discountPercent = discount_price && Number(selling_price) > 0 ? Math.round((discountAmount / Number(selling_price)) * 100) : 0;
 
@@ -357,8 +363,8 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
     if (finalIsPcBuilder) {
       if (pc_builder_component) {
         finalPcComponent = pc_builder_component;
-      } else if (category_id) {
-        const cat = await queryOne<any>(`SELECT slug, name FROM categories WHERE id = ?`, [category_id]);
+      } else if (finalCategoryId) {
+        const cat = await queryOne<any>(`SELECT slug, name FROM categories WHERE id = ?`, [finalCategoryId]);
         if (cat) {
           const cSlug = (cat.slug || '').toLowerCase();
           const cName = (cat.name || '').toLowerCase();
@@ -418,8 +424,8 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
         model || null,
         barcode || null,
         mpn || null,
-        brand_id,
-        category_id,
+        finalBrandId,
+        finalCategoryId,
         warranty_period || '1 Year Official Warranty',
         status || 'published',
         stock_status || 'In Stock',

@@ -519,12 +519,38 @@ async function ensureBrandOrCategory(
   const name = clipTo(rawName, 100) || fallback;
   await conn.query(`SELECT pg_advisory_xact_lock(hashtext(?))`, [`catalogue-${table}:${normalizeCatalogueName(name)}`]);
   const [found] = await conn.query<any[]>(
-    `SELECT id FROM ${table}
-     WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = ?
-     ORDER BY id LIMIT 1`,
+    table === 'categories'
+      ? `SELECT id, parent_id FROM categories
+         WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = ?
+         ORDER BY id LIMIT 1`
+      : `SELECT id FROM brands
+         WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = ?
+         ORDER BY id LIMIT 1`,
     [normalizeCatalogueName(name)]
   );
-  if (found?.length) return Number(found[0].id);
+  if (found?.length) {
+    if (table === 'categories') {
+      // A brand name is never a category: legacy brand leaf -> its true
+      // parent; a root named after a brand -> Uncategorized.
+      const [brandMatch] = await conn.query<any[]>(
+        `SELECT id FROM brands WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = ? LIMIT 1`,
+        [normalizeCatalogueName(name)]
+      );
+      if (brandMatch?.length) {
+        return found[0].parent_id
+          ? Number(found[0].parent_id)
+          : ensureBrandOrCategory(conn, 'categories', fallback, fallback);
+      }
+    }
+    return Number(found[0].id);
+  }
+  if (table === 'categories' && normalizeCatalogueName(name) !== normalizeCatalogueName(fallback)) {
+    const [brandMatch] = await conn.query<any[]>(
+      `SELECT id FROM brands WHERE lower(regexp_replace(name, '\\s+', ' ', 'g')) = ? LIMIT 1`,
+      [normalizeCatalogueName(name)]
+    );
+    if (brandMatch?.length) return ensureBrandOrCategory(conn, 'categories', fallback, fallback);
+  }
   const base = catalogueSlug(name);
   const [slugs] = await conn.query<any[]>(
     `SELECT slug FROM ${table} WHERE slug = ? OR slug LIKE ?`, [base, `${base}-%`]

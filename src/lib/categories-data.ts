@@ -5,11 +5,14 @@ export interface ChildCategory {
   // subcategory filtered by that brand; other entries link to their own
   // category page.
   href?: string;
+  kind?: 'category' | 'brand';
 }
 
 export interface SubCategory {
   name: string;
   slug: string;
+  href?: string;
+  kind?: 'category' | 'brands';
   children?: ChildCategory[];
 }
 

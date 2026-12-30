@@ -1,6 +1,7 @@
 import React from 'react';
 import { query } from '@/lib/db';
 import CategoriesManager from '@/components/admin/CategoriesManager';
+import { filterTrueCategories, getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,5 +14,6 @@ export default async function AdminCategoriesPage() {
      ORDER BY c.order_index ASC, c.name ASC`
   );
 
-  return <CategoriesManager initialCategories={categories} />;
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  return <CategoriesManager initialCategories={sep ? filterTrueCategories(sep, categories || []) : categories} />;
 }

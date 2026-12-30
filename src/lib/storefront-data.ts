@@ -7,6 +7,7 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LI
 import { ensureInventorySyncColumn } from './inventory-sync';
 import { stripProductCost, stripProductCosts, CARD_COLUMNS } from './public-product';
 import { EFFECTIVE_STOCK_STATUS_SQL } from './inventory-sync-shared';
+import { filterTrueCategories, getCategoryBrandSeparation, withTrueCategory } from './category-brand-separation';
 
 // Server-side data cache for the storefront's heaviest read queries.
 // Repeat visits within the TTL are served from the cache instead of
@@ -83,9 +84,12 @@ export const getProductPageData = unstable_cache(
 
     // Strip cost fields before caching/returning: this data is serialized
     // into the public product page (ProductDetail + related ProductCards).
-    return { product: stripProductCost(product), allImages, specs, inventory, productOptions, reviewSummary: reviewsWithSummary.summary, approvedReviews: reviewsWithSummary.reviews, rawRelated: stripProductCosts(rawRelated || []) };
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    const trueProduct = sep ? withTrueCategory(sep, [product])[0] : product;
+    const trueRelated = sep ? withTrueCategory(sep, rawRelated || []) : (rawRelated || []);
+    return { product: stripProductCost(trueProduct), allImages, specs, inventory, productOptions, reviewSummary: reviewsWithSummary.summary, approvedReviews: reviewsWithSummary.reviews, rawRelated: stripProductCosts(trueRelated) };
   },
-  ['product-page-data-v4'],
+  ['product-page-data-v5-category-brand-separation'],
   { revalidate: 120, tags: ['storefront-products'] }
 );
 
@@ -218,9 +222,10 @@ export const getCategorySidebar = unstable_cache(
         [categoryId]
       ),
     ]);
-    return { availableBrands, priceBounds, subcategories };
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    return { availableBrands, priceBounds, subcategories: sep ? filterTrueCategories(sep, subcategories || []) : subcategories };
   },
-  ['category-sidebar-v3'],
+  ['category-sidebar-v4-category-brand-separation'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );
 
@@ -246,8 +251,9 @@ export const getCatalogueSidebar = unstable_cache(
         `SELECT id, name, slug FROM brands WHERE is_active = 1 AND id IN (SELECT DISTINCT brand_id FROM products WHERE status = 'published') ORDER BY name ASC`
       ),
     ]);
-    return { categories, brands };
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    return { categories: sep ? filterTrueCategories(sep, categories || []) : categories, brands };
   },
-  ['catalogue-sidebar-v1'],
+  ['catalogue-sidebar-v2-category-brand-separation'],
   { revalidate: 120, tags: ['storefront-categories'] }
 );

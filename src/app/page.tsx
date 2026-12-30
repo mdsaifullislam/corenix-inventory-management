@@ -31,6 +31,7 @@ import { query } from '@/lib/db';
 import { getFeatures } from '@/lib/feature-guard';
 import { Category, Brand } from '@/lib/types';
 import { getLandingProductsForPositions } from '@/lib/landing-products';
+import { filterTrueCategories, getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 import {
   ShieldCheck,
   Cpu,
@@ -138,7 +139,7 @@ export default async function HomePage() {
   const [
     features,
     allBanners,
-    categories,
+    rawCategories,
     landingSections,
     brands,
     branches,
@@ -157,7 +158,7 @@ export default async function HomePage() {
       `SELECT id, name, slug, image, link_url
        FROM categories
        WHERE is_active = 1 AND is_featured = 1
-      ORDER BY order_index ASC, name ASC LIMIT 16`
+      ORDER BY order_index ASC, name ASC LIMIT 64`
     ),
     // All three landing sections in one query (was 3 identical shapes).
     getLandingProductsForPositions(['featured', 'gaming_laptops', 'accessories']),
@@ -180,6 +181,8 @@ export default async function HomePage() {
     getQuickExplore(),
   ]);
 
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const categories = (sep ? filterTrueCategories(sep, rawCategories || []) : rawCategories || []).slice(0, 16);
   const heroBanners = allBanners?.filter(b => b.position === 'hero') || [];
   const collageBanners = allBanners?.filter(b => b.position === 'hero_collage') || [];
   const beforeLaptopBanners = allBanners?.filter(b => b.position === 'before_laptops') || [];

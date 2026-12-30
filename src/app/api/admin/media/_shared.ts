@@ -5,6 +5,7 @@ import { requireStaff } from '@/lib/auth';
 import { query, queryOrThrow } from '@/lib/db';
 import * as mediaLib from '@/lib/media';
 import { generateMissingAltText } from '@/lib/media-seo';
+import { getCategoryBrandSeparation, normalizeProductCategoryBrand, trueCategoryOf, withTrueCategory } from '@/lib/category-brand-separation';
 import {
   canViewMedia,
   canUploadMedia,
@@ -628,7 +629,8 @@ export function productAssocMap(schema: MediaSchema): Promise<Map<number, AssocI
         WHERE pi.image_url LIKE '%/api/media/%'
         ORDER BY p.id ASC`
     );
-    for (const r of rows || []) {
+    const sep = await getCategoryBrandSeparation().catch(() => null);
+    for (const r of withTrueCategory(sep, rows || [])) {
       const m = String(r.image_url || '').match(/\/api\/media\/(\d+)(?:[^0-9]|$)/);
       if (!m) continue;
       const mediaId = Number(m[1]);
@@ -683,6 +685,7 @@ export async function enrichFileRows(
     }
   }
   const counts = opts.usage ? await referencedMediaCounts(schema) : null;
+  const sep = await getCategoryBrandSeparation().catch(() => null);
   for (const row of rows) {
     const id = Number(row.id);
     if (counts) row.usage_count = counts.get(id) || 0;
@@ -693,8 +696,9 @@ export async function enrichFileRows(
       row.assoc_product_sku = a.sku;
       row.assoc_brand_id = a.brandId;
       row.assoc_brand_name = a.brandName;
-      row.assoc_category_id = a.categoryId;
-      row.assoc_category_name = a.categoryName;
+      const trueCat = sep && a.categoryId ? trueCategoryOf(sep, a.categoryId) : null;
+      row.assoc_category_id = trueCat?.id ?? a.categoryId;
+      row.assoc_category_name = trueCat?.name ?? a.categoryName;
     }
   }
   return rows;
@@ -1370,6 +1374,10 @@ export async function associationContext(
       if (!ctx.brandId && rows[0].brand_id) ctx.brandId = Number(rows[0].brand_id);
       if (!ctx.categoryId && rows[0].category_id) ctx.categoryId = Number(rows[0].category_id);
     }
+  }
+  {
+    const normalized = await normalizeProductCategoryBrand(ctx.categoryId, ctx.brandId).catch(() => null);
+    if (normalized) { ctx.categoryId = normalized.categoryId; ctx.brandId = normalized.brandId; }
   }
   if (ctx.categoryId && schema.tables.has('categories')) {
     const rows = await query<any[]>(`SELECT id, name, slug FROM categories WHERE id = ?`, [ctx.categoryId]);
@@ -2110,10 +2118,11 @@ export async function categoryChainNames(categoryId: number | null): Promise<str
        UNION ALL
        SELECT c.id, c.name, c.parent_id, chain.depth + 1
          FROM categories c JOIN chain ON c.id = chain.parent_id
-     ) SELECT name FROM chain ORDER BY depth DESC`,
+     ) SELECT id, name FROM chain ORDER BY depth DESC`,
     [categoryId]
   );
-  return (rows || []).map((r) => String(r.name)).filter(Boolean);
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  return (rows || []).filter((r) => !sep?.brandCategoryIds.has(Number(r.id))).map((r) => String(r.name)).filter(Boolean);
 }
 
 interface Allocation {
@@ -2156,7 +2165,7 @@ async function productAllocation(productId: number): Promise<Allocation | null> 
   return {
     segments: ['Products', ...chain, ...(p.brand_name ? [String(p.brand_name)] : []), String(p.id)],
     productId: Number(p.id),
-    categoryId: p.category_id ? Number(p.category_id) : null,
+    categoryId: (await normalizeProductCategoryBrand(p.category_id, p.brand_id).catch(() => ({ categoryId: p.category_id ? Number(p.category_id) : null }))).categoryId,
     brandId: p.brand_id ? Number(p.brand_id) : null,
     section: 'product',
     priority: 100,

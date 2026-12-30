@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { invalidateMenuCache } from '@/lib/menu';
+import { invalidateCategoryBrandSeparation } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -98,6 +100,7 @@ export async function POST(req: NextRequest) {
 
     const brandId = (res as any).insertId;
 
+    invalidateMenuCache(); invalidateCategoryBrandSeparation();
     await logAudit({
       module: 'Brands',
       action: 'Create Brand',
@@ -193,6 +196,7 @@ export async function PUT(req: NextRequest) {
       ]
     );
 
+    invalidateMenuCache(); invalidateCategoryBrandSeparation();
     await logAudit({
       module: 'Brands',
       action: 'Update Brand',
@@ -249,6 +253,7 @@ export async function DELETE(req: NextRequest) {
 
     await query(`DELETE FROM brands WHERE id = ?`, [id]);
 
+    invalidateMenuCache(); invalidateCategoryBrandSeparation();
     await logAudit({
       module: 'Brands',
       action: 'Delete Brand',

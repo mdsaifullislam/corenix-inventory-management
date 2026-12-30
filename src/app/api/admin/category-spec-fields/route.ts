@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
+import { getCategoryBrandSeparation, trueCategoryOf } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -20,7 +21,9 @@ async function staffAuthError(): Promise<NextResponse | null> {
 export async function GET(req: NextRequest) {
   const authError = await staffAuthError();
   if (authError) return authError;
-  const categoryId = Number(req.nextUrl.searchParams.get('category_id'));
+  const rawCategoryId = Number(req.nextUrl.searchParams.get('category_id'));
+  const sep = await getCategoryBrandSeparation().catch(() => null);
+  const categoryId = sep ? trueCategoryOf(sep, rawCategoryId)?.id ?? rawCategoryId : rawCategoryId;
   if (!categoryId) return NextResponse.json({ fields: [] });
 
   const fromCats = async (ids: number[]) => {
@@ -43,7 +46,7 @@ export async function GET(req: NextRequest) {
     const cat = await queryOne<any>('SELECT parent_id FROM categories WHERE id = ?', [categoryId]);
     if (cat?.parent_id) {
       const sibs = await query<any[]>('SELECT id FROM categories WHERE parent_id = ?', [cat.parent_id]);
-      const ids = sibs.map((r: any) => Number(r.id));
+      const ids = sibs.map((r: any) => Number(r.id)).filter((id: number) => !sep?.brandCategoryIds.has(id));
       const more = await fromCats(ids);
       if (more.length > rows.length) rows = more;
     }

@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { validateNewPassword } from '@/lib/password';
+import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-brand-separation';
 import { query, queryOne, withTransaction, type DbConnection } from '@/lib/db';
 import { ensureApprovalSchema, logApprovalEvent, parseApprovalPayload, ApprovalError } from '@/lib/approvals';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
@@ -405,7 +406,7 @@ async function loadProducts(conn: DbConnection, productIds: (number | null)[]) {
   if (!ids.length) return byId;
   const found = await rows(
     conn,
-    `SELECT p.id, p.name, p.sku, p.barcode, p.model, p.warranty_period,
+    `SELECT p.id, p.name, p.sku, p.barcode, p.model, p.category_id, p.warranty_period,
             p.selling_price, p.purchase_cost, p.avg_cost,
             b.name AS brand_name, c.name AS category_name
      FROM products p
@@ -414,7 +415,7 @@ async function loadProducts(conn: DbConnection, productIds: (number | null)[]) {
      WHERE p.id IN (${ids.map(() => '?').join(',')})`,
     ids
   );
-  for (const p of found) byId.set(Number(p.id), p);
+  for (const p of withTrueCategory(await getCategoryBrandSeparation().catch(() => null), found)) byId.set(Number(p.id), p);
   for (const id of ids) {
     if (!byId.has(id)) {
       throw new ApprovalError(400, `Product #${id} no longer exists. Pick the product again.`);
