@@ -4,22 +4,21 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { CalendarDays, Lock, Store } from 'lucide-react';
 import ProductCard from '@/components/products/ProductCard';
 import { getOfferSectionBySlug, isOfferUpcoming } from '@/lib/offer-sections';
+import { parseOfferTime } from '@/lib/offer-time';
 import OfferCountdown, { OfferRevealRefresh } from '@/components/offers/OfferCountdown';
 import OptimizedImage from '@/components/OptimizedImage';
 
-export const revalidate = 30;
-
-// ISR on demand: first visit renders, then cached for 30s (countdown ticks
-// client-side). Empty params = nothing prerendered at build time.
-export async function generateStaticParams() {
-  return [];
-}
+// Always fresh: whether prices blur depends on the campaign start
+// time and the current clock, and an admin edit to starts_at must
+// show on the next refresh — a cached page kept showing unblurred
+// prices after the start was moved into the future.
+export const dynamic = 'force-dynamic';
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const time = parseOfferTime(value);
+  if (time === null) return null;
+  return new Date(time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' });
 }
 
 export async function generateMetadata({

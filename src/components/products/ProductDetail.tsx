@@ -22,6 +22,7 @@ import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
+import { parseOfferTime } from '@/lib/offer-time';
 import { effectiveStockStatus, isInventorySynced, websiteStockQty } from '@/lib/inventory-sync-shared';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 import { safeJsonLdStringify } from '@/lib/json-ld';
@@ -106,11 +107,7 @@ export default async function ProductDetailPage({ params }: Props) {
   // tighter gaps and one fewer key feature on desktop so the container
   // stays as close to its no-timer size as possible.
   const offersEnabled = parseFeatureToggles(siteSettings.feature_toggles).offers;
-  const timerTarget = (value: string | null | undefined) => {
-    if (!value) return null;
-    const t = new Date(value).getTime();
-    return Number.isNaN(t) ? null : t;
-  };
+  const timerTarget = (value: string | null | undefined) => parseOfferTime(value);
   const campaignStart = timerTarget(offerCampaign?.starts_at);
   const campaignEnd = timerTarget(offerCampaign?.ends_at);
   const specialEnd = timerTarget(liveSpecial?.special_ends_at);

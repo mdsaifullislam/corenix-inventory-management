@@ -5,6 +5,7 @@ import { useNow } from './useNow';
 import { useRouter } from 'next/navigation';
 import { Timer } from 'lucide-react';
 import { useFeatures } from '@/components/FeatureProvider';
+import { parseOfferTime } from '@/lib/offer-time';
 
 interface OfferCountdownProps {
   startsAt: string | null;
@@ -32,8 +33,8 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
 
   if (!startsAt && !endsAt) return null;
 
-  const start = startsAt ? new Date(startsAt).getTime() : null;
-  const end = endsAt ? new Date(endsAt).getTime() : null;
+  const start = parseOfferTime(startsAt);
+  const end = parseOfferTime(endsAt);
   // Before mount (SSR + first client render) show placeholder digits so the
   // server HTML matches hydration; real ticking starts in useEffect.
   const mounted = now !== null;
@@ -191,8 +192,8 @@ export function OfferRevealRefresh({ startsAt }: { startsAt: string | null }) {
 
   useEffect(() => {
     if (!features.offers || !startsAt) return;
-    const start = new Date(startsAt).getTime();
-    if (Number.isNaN(start) || start <= Date.now()) return;
+    const start = parseOfferTime(startsAt);
+    if (start === null || start <= Date.now()) return;
     const timer = setInterval(() => {
       if (!done.current && Date.now() >= start) {
         done.current = true;

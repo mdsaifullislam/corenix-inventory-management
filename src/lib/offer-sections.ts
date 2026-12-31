@@ -4,6 +4,7 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_COLUMNS } from
 import { ensureInventorySyncColumn } from './inventory-sync';
 import { stripProductCosts, CARD_COLUMNS } from './public-product';
 import { getCategoryBrandSeparation, withTrueCategory } from './category-brand-separation';
+import { isOfferStartUpcoming } from './offer-time';
 
 export interface OfferSection {
   id: number;
@@ -319,9 +320,9 @@ export const getOfferSectionBySlug = cache(
   }
 );
 
-/** True while a campaign has a start time still in the future (price teaser). */
+/** True while a campaign has a start time still in the future (price teaser).
+ *  starts_at is a naive Asia/Dhaka wall-clock string — parse it as Dhaka,
+ *  never in the Node process timezone (UTC on many hosts = 6h early). */
 export function isOfferUpcoming(startsAt: string | null | undefined): boolean {
-  if (!startsAt) return false;
-  const start = new Date(startsAt).getTime();
-  return !Number.isNaN(start) && start > Date.now();
+  return isOfferStartUpcoming(startsAt);
 }

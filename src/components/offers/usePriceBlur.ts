@@ -2,6 +2,7 @@
 
 import { useNow } from './useNow';
 import { useFeatures } from '@/components/FeatureProvider';
+import { parseOfferTime } from '@/lib/offer-time';
 
 /**
  * Price teaser blur inside an upcoming offer section only: prices stay
@@ -20,7 +21,7 @@ export function usePriceBlur(
   if (!features.offers) return false; // offers toggle off: no campaign teaser
   if (!blurPrice) return false;
   if (!revealAt) return true;
-  const start = new Date(revealAt).getTime();
-  if (Number.isNaN(start)) return true;
+  const start = parseOfferTime(revealAt);
+  if (start === null) return true;
   return now === null ? true : now < start;
 }

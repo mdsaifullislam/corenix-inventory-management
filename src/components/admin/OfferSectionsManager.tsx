@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminAlert } from '@/lib/admin-events';
 import { effectivePrice } from '@/lib/pricing';
+import { parseOfferTime } from '@/lib/offer-time';
 import { ArrowLeft, BadgePercent, CalendarDays, ExternalLink, Eye, EyeOff, GripVertical, Image as ImageIcon, MapPin, Package, Pencil, Plus, Save, Search, Trash2 } from 'lucide-react';
 import { MediaPicker } from '@/components/admin/lazy-admin';
 import { useProductSearch } from '@/components/admin/useProductSearch';
@@ -34,8 +35,8 @@ type OfferStatus = 'live' | 'upcoming' | 'ended' | 'hidden';
 function offerStatus(section: OfferSection): OfferStatus {
   if (Number(section.is_active) !== 1) return 'hidden';
   const now = Date.now();
-  if (section.starts_at && new Date(section.starts_at).getTime() > now) return 'upcoming';
-  if (section.ends_at && new Date(section.ends_at).getTime() <= now) return 'ended';
+  if ((parseOfferTime(section.starts_at) ?? 0) > now) return 'upcoming';
+  const end = parseOfferTime(section.ends_at); if (end !== null && end <= now) return 'ended';
   return 'live';
 }
 

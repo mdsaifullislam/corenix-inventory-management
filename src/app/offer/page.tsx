@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CalendarDays, Store } from 'lucide-react';
-import { getOfferSections } from '@/lib/offer-sections';
+import { getOfferSections, isOfferUpcoming } from '@/lib/offer-sections';
+import { parseOfferTime } from '@/lib/offer-time';
+import ProductCard from '@/components/products/ProductCard';
 import OfferCountdown from '@/components/offers/OfferCountdown';
 import OptimizedImage from '@/components/OptimizedImage';
 
-export const revalidate = 30;
+// Always fresh: upcoming-offer price blur depends on starts_at vs
+// the current clock; a cached page showed unblurred prices after an
+// admin moved the start into the future.
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Offers',
@@ -14,17 +19,19 @@ export const metadata: Metadata = {
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const time = parseOfferTime(value);
+  if (time === null) return null;
+  return new Date(time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' });
 }
 
 export default async function OfferPage() {
   const now = Date.now();
-  const sections = (await getOfferSections({ includeProducts: false })).filter(
+  // Products included: the offer section itself shows the products,
+  // with prices blurred while the campaign is still upcoming.
+  const sections = (await getOfferSections()).filter(
     (section) =>
       (section.product_count || 0) > 0 ||
-      (section.starts_at !== null && new Date(section.starts_at).getTime() > now)
+      (section.starts_at !== null && (parseOfferTime(section.starts_at) ?? 0) > now)
   );
 
   return (
@@ -130,6 +137,47 @@ export default async function OfferPage() {
               );
             })}
           </div>
+
+          {/* Products inside each offer section. Before the campaign
+              starts their prices show blurred here (and only here —
+              outside the offer section the price is normal). */}
+          {sections
+            .filter((section) => section.products.length > 0)
+            .map((section) => {
+              const upcoming = isOfferUpcoming(section.starts_at);
+              return (
+                <div key={`products-${section.id}`} className="mt-12">
+                  <div className="mb-4 flex flex-wrap items-center gap-3">
+                    <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                      {section.title}
+                    </h2>
+                    {(section.starts_at || section.ends_at) && (
+                      <OfferCountdown
+                        startsAt={section.starts_at}
+                        endsAt={section.ends_at}
+                        variant="compact"
+                      />
+                    )}
+                    {upcoming && (
+                      <span className="text-xs font-bold text-green-700 dark:text-green-300">
+                        Prices reveal when the offer starts
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
+                    {section.products.map((prod, idx) => (
+                      <ProductCard
+                        key={`offer-list-${section.id}-${prod.id}-${idx}`}
+                        product={prod}
+                        offerStartsAt={section.starts_at}
+                        offerEndsAt={section.ends_at}
+                        blurPrice={upcoming}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
         </section>
       )}
     </main>
