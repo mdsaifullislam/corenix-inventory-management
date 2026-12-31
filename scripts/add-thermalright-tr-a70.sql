@@ -2,14 +2,24 @@
 -- Source: https://www.thermalright.com/product-category/products/pc-cases/case-a70/
 -- Models: TR-A70, TR-A70 WHITE, TR-A70 ARGB, TR-A70 ARGB WHITE,
 --         TR-A70 VISION, TR-A70 VISION WHITE (official Thermalright pages).
--- Specifications: DB specification attributes ONLY (canonical Casing template
--- codes from src/lib/official-spec-templates.ts / fix-all-auto-specifications).
--- This script NEVER creates a specification attribute and never writes a
--- custom_label: each spec is looked up by attribute code, and if that code
--- does not exist in the DB the spec is skipped with a NOTICE instead.
--- Official facts with no Casing-template DB field (VISION 9.16" 1920x480
--- screen, net weight per model, RGB/LCD connectors) live in the description
--- and key features, not in custom specification rows.
+-- Specifications: DB specification attributes ONLY, never custom. The live
+-- DB's casing specifications use the legacy catalogue codes that existing
+-- casing products already carry (type, motherboard-support, material,
+-- dimensions, maximum-graphics-card-length, maximum-cpu-cooler-height,
+-- maximum-psu-length, drive-bays, expansion-slots, radiator-support,
+-- fan-support, pre-installed-fans, i-o-port, color-s,
+-- tempered-glass-panel, weight) — NOT the canonical template codes from
+-- src/lib/official-spec-templates.ts (case_type, mb_support, gpu_clearance,
+-- ...), which do not exist in the DB unless fix-all-auto-specifications.sql
+-- has been run. Each spec therefore lists candidate codes, legacy DB code
+-- first and canonical template code as fallback, and picks the candidate
+-- other casing products actually use, so it lands on the DB's own field
+-- either way. This script NEVER creates a specification attribute and never
+-- writes a custom_label: if no candidate exists in the DB the spec is
+-- skipped with a NOTICE instead. Re-running fills any specs a previous run
+-- skipped. Official facts with no DB casing field (VISION 9.16" 1920x480
+-- screen, RGB/LCD connectors) live in the description and key features, not
+-- in custom specification rows.
 -- Media library rows need stored file data (media_files.data_base64 NOT NULL),
 -- so official external URLs live in product_images / option image_url.
 -- Safe to re-run: existing product keeps price/stock; gallery, variations,
@@ -140,44 +150,76 @@ BEGIN
     '[{"q":"What models does the Thermalright TR-A70 come in?","a":"Six models: TR-A70, TR-A70 WHITE, TR-A70 ARGB, TR-A70 ARGB WHITE, TR-A70 VISION and TR-A70 VISION WHITE."},{"q":"What screen do the TR-A70 VISION models have?","a":"A 9.16-inch screen with 1920x480 resolution, connected via a 9-pin USB 2.0 LCD connector."},{"q":"What motherboard sizes fit the TR-A70?","a":"ATX, Micro-ATX and Mini-ITX, including back-connected motherboards (ASUS/MSI ATX)."},{"q":"What is the maximum GPU and CPU cooler size for the TR-A70?","a":"Graphics cards up to 420 mm long and CPU coolers up to 168.4 mm tall; power supply up to 200 mm ATX."},{"q":"Does the TR-A70 support 360 mm liquid cooling?","a":"Yes, 120/240/360 mm radiators fit on both the bottom and the side. No fans are pre-installed."},{"q":"What is the price of Thermalright TR-A70 in Bangladesh?","a":"Call for the latest Thermalright TR-A70 price in Bangladesh. The product page always shows the current price once set."}]'
   );
 
-  -- Specifications from the DB only: canonical Casing template attribute
-  -- codes, looked up in the attributes table. No attribute is created here
-  -- and custom_label stays NULL, so the storefront shows the DB attribute
-  -- name. A code missing from the DB is skipped with a NOTICE.
+  -- Specifications from the DB only, never custom. Candidate codes per spec:
+  -- the legacy catalogue code existing casing products use in this DB first,
+  -- then the canonical template code (only present if
+  -- fix-all-auto-specifications.sql has migrated the catalogue). The winner
+  -- is the candidate other casing products actually use most, so the value
+  -- lands on the DB's own specification field before or after that
+  -- migration. No attribute is created here and custom_label stays NULL, so
+  -- the storefront shows the DB attribute name (Type, Motherboard Support,
+  -- Material, Maximum Graphics Card Length, ...). A spec whose candidates
+  -- are all missing from the DB is skipped with a NOTICE. The DELETE +
+  -- re-insert makes a re-run fill specs an earlier run skipped.
   DELETE FROM product_specifications WHERE product_id = v_product_id;
   DECLARE
     spec RECORD;
     v_attr_id INTEGER;
+    v_attr_code TEXT;
+    v_attr_name TEXT;
     v_inserted INTEGER := 0;
     v_skipped TEXT := '';
   BEGIN
     FOR spec IN
       SELECT * FROM (VALUES
-        ('case_type',            'ATX PC Case (Standard / ARGB / VISION)', 1),
-        ('mb_support',           'ATX / Micro-ATX / Mini-ITX (Back-Connected MB Supported) (ASUS/MSI ATX)', 2),
-        ('materials',            'ABS + SPCC + Tempered Glass', 3),
-        ('dimensions',           '450.8 x 289.5 x 477 mm (LxWxH)', 4),
-        ('gpu_clearance',        '420 mm', 5),
-        ('cpu_cooler_clearance', '168.4 mm', 6),
-        ('psu_clearance',        '200 mm ATX', 7),
-        ('drive_bays',           '1 x 3.5" HDD + 2 x 2.5" SSD', 8),
-        ('expansion_slots',      '7 PCIe Slots', 9),
-        ('radiator_support',     'Bottom: 120 / 240 / 360 mm, Side: 120 / 240 / 360 mm', 10),
-        ('fan_support',          'Bottom: 120 mm x 3, Side: 120 mm x 3, Rear: 120 mm x 2', 11),
-        ('preinstalled_fans',    'No pre-installed fans', 12),
-        ('front_io',             'Power Button, Headset Audio Jack x 1, USB Type-A x 2, USB Type-C', 13)
-      ) AS t(code, val, ord)
+        ('Type',                        ARRAY['type', 'case_type'],                          'ATX PC Case (Standard / ARGB / VISION)', 1),
+        ('Motherboard Support',         ARRAY['motherboard-support', 'mb_support'],          'ATX / Micro-ATX / Mini-ITX (Back-Connected MB Supported) (ASUS/MSI ATX)', 2),
+        ('Material',                    ARRAY['material', 'materials'],                      'ABS + SPCC + Tempered Glass', 3),
+        ('Color(s)',                    ARRAY['color-s', 'color', 'colors'],                 'Black / White', 4),
+        ('Dimensions',                  ARRAY['dimensions', 'dimension'],                    '450.8 x 289.5 x 477 mm (LxWxH)', 5),
+        ('Maximum Graphics Card Length', ARRAY['maximum-graphics-card-length', 'gpu_clearance'], '420 mm', 6),
+        ('Maximum CPU Cooler Height',   ARRAY['maximum-cpu-cooler-height', 'cpu_cooler_clearance'], '168.4 mm', 7),
+        ('Maximum PSU Length',          ARRAY['maximum-psu-length', 'psu_clearance'],        '200 mm ATX', 8),
+        ('Drive Bays',                  ARRAY['drive-bays', 'drive_bays'],                   '1 x 3.5" HDD + 2 x 2.5" SSD', 9),
+        ('Expansion Slots',             ARRAY['expansion-slots', 'expansion_slots'],         '7', 10),
+        ('Radiator Support',            ARRAY['radiator-support', 'radiator_support'],       'Bottom: 120 / 240 / 360 mm, Side: 120 / 240 / 360 mm', 11),
+        ('Fan Support',                 ARRAY['fan-support', 'fan_support'],                 'Bottom: 120 mm x 3, Side: 120 mm x 3, Rear: 120 mm x 2', 12),
+        ('Pre-Installed Fans',          ARRAY['pre-installed-fans', 'preinstalled_fans'],    'No pre-installed fans', 13),
+        ('I/O Port',                    ARRAY['i-o-port', 'front_io', 'front-ports'],        'Power Button, Headset Audio Jack x 1, USB Type-A x 2, USB Type-C', 14),
+        ('Tempered Glass Panel',        ARRAY['tempered-glass-panel'],                       'Yes', 15),
+        ('Weight',                      ARRAY['weight'],                                     '11.03 kg (Standard/White), 11.17 kg (ARGB), 11.44 kg (VISION)', 16)
+      ) AS t(label, codes, val, ord)
     LOOP
-      SELECT id INTO v_attr_id FROM attributes WHERE code = spec.code LIMIT 1;
+      SELECT a.id, a.code, a.name INTO v_attr_id, v_attr_code, v_attr_name
+        FROM attributes a
+       WHERE a.code = ANY (spec.codes)
+       ORDER BY
+         (SELECT COUNT(*)
+            FROM product_specifications ps
+            JOIN products p ON p.id = ps.product_id
+            JOIN categories c ON c.id = p.category_id
+           WHERE ps.attribute_id = a.id
+             AND p.id <> v_product_id
+             AND (c.id = v_category_id
+                  OR c.slug = 'casing'
+                  OR c.slug LIKE '%-casing'
+                  OR c.slug IN ('pc-case', 'case', 'chassis'))
+             AND c.slug NOT LIKE '%cooler%') DESC,
+         array_position(spec.codes, a.code)
+       LIMIT 1;
       IF v_attr_id IS NULL THEN
-        v_skipped := v_skipped || ' ' || spec.code;
-        RAISE NOTICE 'TR-A70 spec skipped, DB attribute code not found: %', spec.code;
+        v_skipped := v_skipped || ' ' || spec.label;
+        RAISE NOTICE 'TR-A70 spec skipped, no DB attribute for % (tried %)',
+          spec.label, array_to_string(spec.codes, ', ');
       ELSE
         INSERT INTO product_specifications
           (product_id, attribute_id, attribute_value, custom_label, order_index)
         VALUES (v_product_id, v_attr_id, spec.val, NULL, spec.ord);
         v_inserted := v_inserted + 1;
+        RAISE NOTICE 'TR-A70 spec % -> DB attribute % (%)',
+          spec.label, v_attr_code, v_attr_name;
       END IF;
+      v_attr_id := NULL;
     END LOOP;
     RAISE NOTICE 'TR-A70 DB specifications inserted: %, skipped:%', v_inserted,
       CASE WHEN v_skipped = '' THEN ' none' ELSE v_skipped END;
