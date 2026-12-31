@@ -21,6 +21,56 @@ function pad(value: number) {
 }
 
 /**
+ * Previous flip-clock design (37520f5): gradient digit tiles with the
+ * centre split line and side notches, unit label under each pair.
+ * Live offer = orange→red, upcoming offer = sky→blue, special = green.
+ */
+function flipTileClass(tone: 'offer' | 'special', upcoming: boolean) {
+  if (tone === 'special') return upcoming ? 'bg-gradient-to-b from-emerald-400 to-green-600' : 'bg-gradient-to-b from-emerald-500 to-green-700';
+  return upcoming ? 'bg-gradient-to-b from-sky-500 to-blue-700' : 'bg-gradient-to-b from-orange-500 to-red-600';
+}
+
+function flipLabelClass(tone: 'offer' | 'special', upcoming: boolean) {
+  if (tone === 'special') return 'text-emerald-700 dark:text-emerald-300';
+  return upcoming ? 'text-sky-700 dark:text-sky-300' : 'text-orange-700 dark:text-orange-300';
+}
+
+function FlipUnits({ parts, tone, upcoming, size }: {
+  parts: { value: string; unit: string }[];
+  tone: 'offer' | 'special';
+  upcoming: boolean;
+  size: 'banner' | 'compact' | 'fit';
+}) {
+  const tile = size === 'banner'
+    ? 'h-14 w-10 rounded-lg text-3xl shadow-md sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl [@media(min-width:1024px)_and_(max-height:920px)]:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:w-8 [@media(min-width:1024px)_and_(max-height:920px)]:rounded-md [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl'
+    : size === 'fit'
+      ? 'h-11 w-8 rounded-md text-2xl shadow-md sm:h-12 sm:w-9 sm:text-[28px]'
+      : 'h-8 min-w-0 flex-1 rounded text-sm shadow sm:h-10 sm:rounded-md sm:text-xl';
+  const unitLabel = size === 'banner'
+    ? 'mt-1.5 text-[10px] font-black uppercase tracking-widest [@media(min-width:1024px)_and_(max-height:920px)]:mt-1 [@media(min-width:1024px)_and_(max-height:920px)]:text-[9px]'
+    : 'mt-1 text-[7px] font-black uppercase tracking-wide sm:text-[8px] sm:tracking-widest';
+  return (
+    <div className={`flex items-start ${size === 'banner' ? 'gap-2 sm:gap-3 lg:gap-2 2xl:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2' : size === 'compact' ? 'w-full max-w-[280px] gap-1.5 sm:gap-2' : 'gap-1.5 sm:gap-2'}`} aria-hidden="true">
+      {parts.map((part) => (
+        <div key={part.unit} className={`flex flex-col items-center ${size === 'compact' ? 'min-w-0 flex-1' : ''}`}>
+          <div className={`flex gap-1 ${size === 'compact' ? 'w-full' : ''}`}>
+            {part.value.split('').map((digit, i) => (
+              <span key={i} className={`relative flex items-center justify-center overflow-hidden font-black tabular-nums text-white ${tile} ${flipTileClass(tone, upcoming)}`}>
+                {digit}
+                <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/40" />
+                <span className="pointer-events-none absolute left-0 top-1/2 h-2 w-1 -translate-y-1/2 bg-white/50" />
+                <span className="pointer-events-none absolute right-0 top-1/2 h-2 w-1 -translate-y-1/2 bg-white/50" />
+              </span>
+            ))}
+          </div>
+          <span className={`${unitLabel} text-slate-500 dark:text-slate-400`}>{part.unit}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Campaign timer for an offer section.
  * Before the start time it counts down to the start ("Starts in"),
  * while live it counts down to the end ("Ends in").
@@ -62,24 +112,19 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
     const m = Math.floor((diffMs % 3_600_000) / 60_000);
     const sec = Math.floor((diffMs % 60_000) / 1000);
     const upcomingCompact = label === 'Starts in';
+    const parts = [
+      { value: mounted ? pad(d) : '--', unit: 'Days' },
+      { value: mounted ? pad(h) : '--', unit: 'Hours' },
+      { value: mounted ? pad(m) : '--', unit: 'Minutes' },
+      { value: mounted ? pad(sec) : '--', unit: 'Seconds' },
+    ];
     return (
-      <div
-        className={`mt-1.5 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold tabular-nums ${
-          upcomingCompact
-            ? tone === 'special'
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-              : 'bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-300'
-            : tone === 'special'
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-              : 'bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
-        }`}
-        role="timer"
-        aria-label={mounted ? `${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}
-      >
-        <Timer className="h-3.5 w-3.5 shrink-0" />
-        <span>
-          {campaignName ? `${campaignName} · ` : ''}{label} {d > 0 ? `${d}d ` : ''}{pad(h)}:{pad(m)}:{pad(sec)}
-        </span>
+      <div className="mt-2" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}>
+        <div className={`mb-1.5 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider ${flipLabelClass(tone, upcomingCompact)}`}>
+          <Timer className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{campaignName ? `${campaignName} · ${label}` : label}</span>
+        </div>
+        <FlipUnits parts={parts} tone={tone} upcoming={upcomingCompact} size="compact" />
       </div>
     );
   }
@@ -94,24 +139,17 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
     const upcomingFit = label === 'Starts in';
     const parts = [
       { value: mounted ? pad(d) : '--', unit: 'Days' },
-      { value: mounted ? pad(h) : '--', unit: 'Hrs' },
-      { value: mounted ? pad(m) : '--', unit: 'Min' },
-      { value: mounted ? pad(sec) : '--', unit: 'Sec' },
+      { value: mounted ? pad(h) : '--', unit: 'Hours' },
+      { value: mounted ? pad(m) : '--', unit: 'Minutes' },
+      { value: mounted ? pad(sec) : '--', unit: 'Seconds' },
     ];
     return (
-      <div className={`flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-lg border px-2.5 sm:gap-3 sm:px-3 ${tone === 'special' || upcomingFit ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40' : 'border-orange-200 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/40'}`} role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}>
-        <span className={`flex min-w-0 flex-1 items-center gap-1.5 truncate text-[11px] font-black uppercase sm:text-xs ${tone === 'special' || upcomingFit ? 'text-emerald-700 dark:text-emerald-300' : 'text-orange-700 dark:text-orange-300'}`}>
-          <Timer className="h-4 w-4 shrink-0" />
+      <div role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${d} days ${h} hours ${m} minutes ${sec} seconds` : label}>
+        <div className={`mb-1.5 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider ${flipLabelClass(tone, upcomingFit)}`}>
+          <Timer className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{campaignName ? `${campaignName} · ${label}` : label}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1 sm:gap-1.5" aria-hidden="true">
-          {parts.map((part) => (
-            <span key={part.unit} className="flex flex-col items-center leading-none">
-              <span className={`flex h-5 min-w-7 items-center justify-center rounded px-1 text-sm font-black tabular-nums text-white ${tone === 'special' || upcomingFit ? 'bg-green-700' : 'bg-orange-700'}`}>{part.value}</span>
-              <span className="mt-0.5 text-[8px] font-bold uppercase text-slate-500 dark:text-slate-400">{part.unit}</span>
-            </span>
-          ))}
-        </span>
+        </div>
+        <FlipUnits parts={parts} tone={tone} upcoming={upcomingFit} size="fit" />
       </div>
     );
   }
@@ -132,50 +170,11 @@ export default function OfferCountdown({ startsAt, endsAt, variant = 'banner', c
 
   return (
     <div className="mt-4 [@media(min-width:1024px)_and_(max-height:920px)]:mt-0" role="timer" aria-label={mounted ? `${campaignName ? campaignName + ' ' : ''}${label} ${days} days ${hours} hours ${minutes} minutes ${seconds} seconds` : `${campaignName ? campaignName + ' ' : ''}${label}`}>
-      <div
-        className={`mb-2 lg:mb-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1 flex items-center gap-1.5 text-xs [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] font-black uppercase ${
-          tone === 'special'
-            ? 'text-emerald-700 dark:text-emerald-300'
-            : upcoming
-              ? 'text-green-700 dark:text-green-300'
-              : 'text-orange-700 dark:text-orange-300'
-        }`}
-      >
+      <div className={`mb-2 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider lg:mb-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1 [@media(min-width:1024px)_and_(max-height:920px)]:text-[11px] ${flipLabelClass(tone, upcoming)}`}>
         <Timer className="h-4 w-4 [@media(min-width:1024px)_and_(max-height:920px)]:h-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:w-3.5" />
         {campaignName ? `${campaignName} · ${label}` : label}
       </div>
-      {target !== null && (
-        <div className="flex items-start gap-2 sm:gap-3 lg:gap-2 2xl:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2" aria-hidden="true">
-          {units.map((part) => (
-            <div key={part.unit} className="flex flex-col items-center">
-              <div className="flex gap-1">
-                {part.value.split('').map((digit, i) => (
-                  <span
-                    key={i}
-                    className={`relative flex h-14 w-10 items-center justify-center overflow-hidden rounded-lg text-3xl font-black tabular-nums text-white sm:h-16 sm:w-12 sm:text-4xl lg:h-14 lg:w-10 lg:text-3xl 2xl:h-16 2xl:w-12 2xl:text-4xl [@media(min-width:1024px)_and_(max-height:920px)]:h-10 [@media(min-width:1024px)_and_(max-height:920px)]:w-8 [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl [@media(min-width:1024px)_and_(max-height:920px)]:rounded-md ${
-                      upcoming
-                        ? tone === 'special'
-                          ? 'bg-green-700'
-                          : 'bg-green-700'
-                        : tone === 'special'
-                          ? 'bg-green-700'
-                          : 'bg-orange-700'
-                    }`}
-                  >
-                    {digit}
-                    <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/40" />
-                    <span className="pointer-events-none absolute left-0 top-1/2 h-2 w-1 -translate-y-1/2 bg-white/50" />
-                    <span className="pointer-events-none absolute right-0 top-1/2 h-2 w-1 -translate-y-1/2 bg-white/50" />
-                  </span>
-                ))}
-              </div>
-              <span className="mt-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:mt-1 text-[10px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                {part.unit}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+      {target !== null && <FlipUnits parts={units} tone={tone} upcoming={upcoming} size="banner" />}
     </div>
   );
 }

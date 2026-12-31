@@ -310,7 +310,7 @@ export default async function ProductDetailPage({ params }: Props) {
             </div>
 
             {/* Right — Product Info */}
-            <div className={`p-5 sm:p-6 lg:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-4 flex min-w-0 flex-col gap-4 ${hasSpecialTimer ? 'lg:gap-2 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1.5' : hasTimer ? 'lg:gap-2.5' : 'lg:gap-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-3'}`}>
+            <div className={`p-5 sm:p-6 lg:p-5 [@media(min-width:1024px)_and_(max-height:920px)]:p-4 flex min-w-0 flex-col gap-4 ${hasTimer ? 'lg:gap-2 [@media(min-width:1024px)_and_(max-height:920px)]:gap-1.5' : 'lg:gap-3.5 [@media(min-width:1024px)_and_(max-height:920px)]:gap-3'}`}>
 
               {/* Title + wishlist/compare icons only */}
               <div className="flex items-start gap-3">
@@ -375,15 +375,15 @@ export default async function ProductDetailPage({ params }: Props) {
               />
               <OfferRevealRefresh startsAt={offerCampaign?.starts_at ?? null} />
 
-              {/* Campaign clock wins and stays a fixed 36px fit row inside
-                  the right container. The special-price clock keeps its
-                  earlier style: the big green flip-clock banner. */}
+              {/* Campaign clock wins. Both clocks use the earlier big
+                  flip-clock banner style (campaign orange/sky, special
+                  green), compensated by tighter gaps below. */}
               {hasCampaignTimer ? (
                 <OfferCountdown
                   startsAt={offerCampaign!.starts_at}
                   endsAt={offerCampaign!.ends_at}
                   campaignName={offerCampaign!.title}
-                  variant="fit"
+                  variant="banner"
                 />
               ) : hasSpecialTimer ? (
                 <OfferCountdown
@@ -397,11 +397,11 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Key Features List */}
               {keyFeatures.length > 0 && (
-                <div className={`border-t border-slate-200 dark:border-slate-800 pt-4 ${hasSpecialTimer ? 'lg:pt-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:pt-1' : hasTimer ? 'lg:pt-2 [@media(min-width:1024px)_and_(max-height:920px)]:pt-1.5' : 'lg:pt-3 [@media(min-width:1024px)_and_(max-height:920px)]:pt-2.5'}`}>
+                <div className={`border-t border-slate-200 dark:border-slate-800 pt-4 ${hasTimer ? 'lg:pt-1.5 [@media(min-width:1024px)_and_(max-height:920px)]:pt-1' : 'lg:pt-3 [@media(min-width:1024px)_and_(max-height:920px)]:pt-2.5'}`}>
                   <h2 className="text-sm [@media(min-width:1024px)_and_(max-height:920px)]:text-[13px] font-bold text-slate-900 dark:text-white mb-2.5 lg:mb-2 [@media(min-width:1024px)_and_(max-height:920px)]:mb-1.5">Key Features</h2>
                   <ul className="space-y-1.5 lg:space-y-1 [@media(min-width:1024px)_and_(max-height:920px)]:space-y-0.5 text-sm lg:text-[13px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[12.5px] font-semibold text-slate-800 dark:text-slate-200">
                     {keyFeatures.slice(0, hasTimer ? 4 : 5).map((kf, i) => (
-                      <li key={i} className={`flex items-start gap-2 leading-snug ${hasSpecialTimer && i >= 3 ? 'lg:hidden' : ''} ${i >= 4 ? '[@media(min-width:1024px)_and_(max-height:920px)]:hidden' : ''}`}>
+                      <li key={i} className={`flex items-start gap-2 leading-snug ${hasTimer && i >= 3 ? 'lg:hidden' : ''} ${i >= 4 ? '[@media(min-width:1024px)_and_(max-height:920px)]:hidden' : ''}`}>
                         <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 mt-1.5 flex-shrink-0" />
                         <span>{kf}</span>
                       </li>
