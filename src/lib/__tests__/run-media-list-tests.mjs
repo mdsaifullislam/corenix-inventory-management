@@ -20,4 +20,16 @@ ok('thumb urls request webp variant', () => assert.ok(shared.includes('variant=t
 ok('serving route loads original data only after variant/ETag check', () => {
   assert.ok(serve.indexOf('etagMatches') < serve.indexOf('SELECT data_base64 FROM media_files'));
 });
+ok('folder view includes descendants and category-tree aliases', () => {
+  assert.ok(shared.includes('export function folderViewIds'));
+  assert.ok(shared.includes("variants.add(normalize(`products/${clean}`))"));
+  assert.ok(shared.includes('mf.folder_id IN (${ids.map'));
+  assert.ok(!shared.includes("where.push('mf.folder_id = ?')"));
+});
+ok('external/local product images import into media rows on save', () => {
+  const media = readFileSync(new URL('../media.ts', import.meta.url), 'utf8');
+  assert.ok(media.includes('importProductImageUrl'));
+  assert.ok(media.includes('assertPublicImageUrl'));
+  assert.ok(media.includes("nextValue.split(url).join(`/api/media/${mediaId}`)"));
+});
 console.log(`\nAll ${n} media list tests passed.`);

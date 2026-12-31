@@ -608,6 +608,7 @@ export async function POST(req: NextRequest) {
     let mediaAllocationWarning: string | null = null;
     try {
       mediaAllocation = await allocateProductMedia(productId, [primary_image, images, overview]);
+      if (mediaAllocation?.warnings.length) mediaAllocationWarning = mediaAllocation.warnings.join(' ');
     } catch (allocationError: any) {
       console.error('Allocate product media error:', allocationError);
       mediaAllocationWarning = allocationError?.message || 'Product saved, but its images could not be allocated to a folder.';

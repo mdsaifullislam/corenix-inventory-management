@@ -473,6 +473,68 @@ export function folderPathMap(folders: FolderRow[]): Map<number, string> {
   return cache;
 }
 
+/**
+ * Folder ids whose files belong in a folder view: the folder itself,
+ * every descendant, and the equivalent category subtree in the other
+ * allocation trees.
+ *
+ * Product images are filed at
+ *   Products/<category chain>/<brand>/<product id>
+ * while older libraries also contain a bare category-mirrored tree
+ * (<category chain>) and category images live under
+ * Categories/<category chain>. Opening "Accessories > Bluetooth
+ * Adapter" therefore used to show 0 images even though the product
+ * photo sat two levels deeper under Products. A folder view is a
+ * subtree view, and the three category trees are aliases of each
+ * other below their root segment.
+ *
+ * Folder slugs are globally unique, so the same segment in another
+ * tree is often stored suffixed (accessories-2); alias matching
+ * ignores that numeric suffix per segment.
+ */
+export function folderViewIds(
+  folders: FolderRow[],
+  pathMap: Map<number, string>,
+  selectedPath: string
+): number[] {
+  const clean = String(selectedPath || '').toLowerCase().replace(/^\/+|\/+$/g, '');
+  if (!clean) return [];
+  const normalize = (path: string) =>
+    path.split('/').map((seg) => seg.replace(/-\d+$/, '')).join('/');
+  const segments = clean.split('/');
+  const variants = new Set<string>([normalize(clean)]);
+  if (['products', 'categories'].includes(segments[0]) && segments.length > 1) {
+    const rest = segments.slice(1).join('/');
+    variants.add(normalize(rest));
+    variants.add(normalize(`products/${rest}`));
+    variants.add(normalize(`categories/${rest}`));
+  } else if (
+    !['products', 'categories', 'brands', 'banners', 'sliders', 'logos', 'blog',
+      'general', 'offers', 'options', 'uncategorized', 'uploads'].includes(segments[0])
+  ) {
+    variants.add(normalize(`products/${clean}`));
+    variants.add(normalize(`categories/${clean}`));
+  }
+  const roots = folders
+    .filter((f) => variants.has(normalize(pathMap.get(Number(f.id)) || '')))
+    .map((f) => Number(f.id));
+  const children = new Map<number, number[]>();
+  for (const f of folders) {
+    if (!f.parent_id) continue;
+    const parent = Number(f.parent_id);
+    children.set(parent, [...(children.get(parent) || []), Number(f.id)]);
+  }
+  const ids = new Set<number>();
+  const queue = [...roots];
+  while (queue.length) {
+    const id = queue.pop() as number;
+    if (ids.has(id)) continue;
+    ids.add(id);
+    queue.push(...(children.get(id) || []));
+  }
+  return [...ids];
+}
+
 export const MEDIA_SECTIONS = [
   'all',
   'product',
@@ -1029,21 +1091,47 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
   // (section=all/recent/general without a search), matching the legacy
   // Image Manager; a section/search view spans the whole library.
   const browseMode = !p.search && ['all', 'recent', 'general'].includes(p.section);
-  if (browseMode && p.section !== 'recent') {
-    if (p.folderId !== null) {
-      where.push('mf.folder_id = ?');
-      params.push(p.folderId);
-    } else if (p.folderPath) {
-      const match = folders.find((f) => pathMap.get(Number(f.id)) === p.folderPath.toLowerCase());
-      if (match) {
-        where.push('mf.folder_id = ?');
-        params.push(Number(match.id));
-      } else if (schema.folderPathCol) {
-        where.push(`mf.${schema.folderPathCol} ILIKE ?`);
-        params.push(`${p.folderPath}%`);
-      } else {
-        where.push('FALSE');
+  // A folder view includes descendants and the equivalent category
+  // subtree in the Products/Categories/legacy trees (folderViewIds):
+  // product photos live at Products/<chain>/<brand>/<id>, so the
+  // category folder itself holds no direct files.
+  const folderClause = (): string | null => {
+    const selectedPath =
+      p.folderId !== null ? pathMap.get(p.folderId) || '' : p.folderPath.toLowerCase();
+    if (!selectedPath) return null;
+    const ids = folderViewIds(folders, pathMap, selectedPath);
+    const parts: string[] = [];
+    if (ids.length) parts.push(`mf.folder_id IN (${ids.map((id) => Math.trunc(id)).join(',')})`);
+    if (schema.folderPathCol) {
+      // Rows filed by path only (folder_id null / stale): match the
+      // selected path and its Products/Categories aliases as prefixes.
+      const segments = selectedPath.split('/');
+      const rest = ['products', 'categories'].includes(segments[0])
+        ? segments.slice(1).join('/')
+        : selectedPath;
+      const aliasable =
+        rest &&
+        (['products', 'categories'].includes(segments[0]) ||
+          !['brands', 'banners', 'sliders', 'logos', 'blog', 'general',
+            'offers', 'options', 'uncategorized', 'uploads'].includes(segments[0]));
+      const prefixes = new Set(
+        (aliasable
+          ? [selectedPath, rest, `products/${rest}`, `categories/${rest}`]
+          : [selectedPath]
+        ).filter(Boolean)
+      );
+      for (const prefix of prefixes) {
+        parts.push(`mf.${schema.folderPathCol} ILIKE ?`);
+        params.push(`/${prefix}/%`);
+        parts.push(`mf.${schema.folderPathCol} ILIKE ?`);
+        params.push(`/${prefix}`);
       }
+    }
+    return parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
+  };
+  if (browseMode && p.section !== 'recent') {
+    if (p.folderId !== null || p.folderPath) {
+      where.push(folderClause() || 'FALSE');
     } else if (p.section === 'all' && !p.search) {
       // Root view: files with no folder. The UI always sends section=all
       // explicitly, so gating this on !sectionExplicit dumped the whole
@@ -1055,9 +1143,8 @@ export async function listFiles(schema: MediaSchema, p: ListParams) {
       );
       if (!hasFilters) where.push('mf.folder_id IS NULL');
     }
-  } else if (p.folderId !== null) {
-    where.push('mf.folder_id = ?');
-    params.push(p.folderId);
+  } else if (p.folderId !== null || p.folderPath) {
+    where.push(folderClause() || 'FALSE');
   }
 
   if (p.search) {
@@ -1206,7 +1293,11 @@ export async function folderNav(schema: MediaSchema, folderId: number | null, se
     parent_id: f.parent_id ?? null,
     is_system: f.is_system ?? 0,
     path: pathMap.get(Number(f.id)) || f.slug,
-    file_count: fileCounts.get(Number(f.id)) || 0,
+    // Subtree + alias-tree total, matching listFiles folder view:
+    // a category folder whose photos sit under
+    // Products/<chain>/<brand>/<id> must not read 0.
+    file_count: folderViewIds(folders, pathMap, pathMap.get(Number(f.id)) || '')
+      .reduce((sum, id) => sum + (fileCounts.get(id) || 0), 0),
     child_count: childCounts.get(Number(f.id)) || 0,
   });
 

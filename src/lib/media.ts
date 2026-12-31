@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
+import { readFile, stat } from 'node:fs/promises';
+import { isIP } from 'node:net';
+import path from 'node:path';
 import { query, queryOrThrow } from './db';
 import { ensureMediaSchema } from './media-db';
 import {
@@ -715,6 +719,185 @@ export interface AllocateProductMediaResult {
   path: string;
   mediaIds: number[];
   moved: number;
+  /** External/local URL images imported into media_files on this save. */
+  imported: number;
+  /** Product references rewritten from a raw URL to /api/media/<id>. */
+  rewritten: number;
+  warnings: string[];
+}
+
+interface ProductImageReference {
+  table: 'product_images' | 'product_option_values' | 'product_descriptions' | 'product_seo';
+  id: number;
+  column: string;
+  value: string;
+  altText?: string | null;
+}
+
+const MAX_IMPORTED_IMAGE_BYTES = 8 * 1024 * 1024;
+
+function sniffImportedImage(buffer: Buffer): { mimeType: string; extension: string } | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { mimeType: 'image/jpeg', extension: 'jpg' };
+  }
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { mimeType: 'image/png', extension: 'png' };
+  }
+  if (buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') {
+    return { mimeType: 'image/webp', extension: 'webp' };
+  }
+  if (buffer.length >= 6 && ['GIF87a', 'GIF89a'].includes(buffer.toString('ascii', 0, 6))) {
+    return { mimeType: 'image/gif', extension: 'gif' };
+  }
+  if (buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp' && ['avif', 'avis'].includes(buffer.toString('ascii', 8, 12))) {
+    return { mimeType: 'image/avif', extension: 'avif' };
+  }
+  const text = buffer.subarray(0, 4096).toString('utf8').trimStart().toLowerCase();
+  if (
+    (text.startsWith('<svg') || (text.startsWith('<?xml') && text.includes('<svg'))) &&
+    !/<script|javascript:|\son\w+\s*=/.test(buffer.toString('utf8').toLowerCase())
+  ) {
+    return { mimeType: 'image/svg+xml', extension: 'svg' };
+  }
+  return null;
+}
+
+function isPrivateIp(ip: string): boolean {
+  const value = ip.toLowerCase().replace(/^\[|\]$/g, '');
+  if (value.startsWith('::ffff:')) return isPrivateIp(value.slice(7));
+  if (isIP(value) === 4) {
+    const [a, b] = value.split('.').map(Number);
+    return (
+      a === 0 || a === 10 || a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      a >= 224
+    );
+  }
+  return (
+    value === '::' || value === '::1' ||
+    value.startsWith('fe8') || value.startsWith('fe9') ||
+    value.startsWith('fea') || value.startsWith('feb') ||
+    value.startsWith('fc') || value.startsWith('fd') ||
+    value.startsWith('ff')
+  );
+}
+
+async function assertPublicImageUrl(url: URL): Promise<void> {
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('only http(s) image URLs can be imported');
+  if (url.username || url.password) throw new Error('image URL credentials are not allowed');
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!hostname || hostname === 'localhost' || hostname.endsWith('.local') || hostname.endsWith('.internal')) {
+    throw new Error('local image host is not allowed');
+  }
+  const addresses = isIP(hostname)
+    ? [{ address: hostname }]
+    : await lookup(hostname, { all: true, verbatim: true });
+  if (!addresses.length || addresses.some((entry) => isPrivateIp(entry.address))) {
+    throw new Error('image host resolves to a private address');
+  }
+}
+
+async function fetchExternalImage(rawUrl: string): Promise<Buffer> {
+  let url = new URL(rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl);
+  for (let redirect = 0; redirect <= 3; redirect++) {
+    await assertPublicImageUrl(url);
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+      headers: { accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml' },
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      if (!location || redirect === 3) throw new Error('too many image redirects');
+      url = new URL(location, url);
+      continue;
+    }
+    if (!response.ok) throw new Error(`image download failed (${response.status})`);
+    const declared = Number(response.headers.get('content-length') || 0);
+    if (declared > MAX_IMPORTED_IMAGE_BYTES) throw new Error('image is larger than 8 MB');
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length || buffer.length > MAX_IMPORTED_IMAGE_BYTES) {
+      throw new Error('image is empty or larger than 8 MB');
+    }
+    return buffer;
+  }
+  throw new Error('too many image redirects');
+}
+
+async function readLocalImage(rawUrl: string): Promise<Buffer | null> {
+  let pathname = rawUrl.trim();
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//i.test(pathname)) {
+    pathname = new URL(pathname).pathname;
+  }
+  if (!/^\/?(uploads|images)\//i.test(pathname)) return null;
+  const decoded = decodeURIComponent(pathname.split(/[?#]/)[0]).replace(/^\/+/, '');
+  const publicDir = path.resolve(process.cwd(), 'public');
+  const filePath = path.resolve(publicDir, decoded);
+  if (filePath !== publicDir && !filePath.startsWith(`${publicDir}${path.sep}`)) {
+    throw new Error('local image path escapes public folder');
+  }
+  const info = await stat(filePath);
+  if (!info.isFile() || info.size > MAX_IMPORTED_IMAGE_BYTES) {
+    throw new Error('local image is missing or larger than 8 MB');
+  }
+  return readFile(filePath);
+}
+
+async function importProductImageUrl(
+  rawUrl: string,
+  folder: AutoFolderForProductResult,
+  altText: string | null
+): Promise<number> {
+  const value = rawUrl.trim();
+  let buffer: Buffer;
+  if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(value)) {
+    buffer = Buffer.from(value.slice(value.indexOf(',') + 1), 'base64');
+    if (!buffer.length || buffer.length > MAX_IMPORTED_IMAGE_BYTES) {
+      throw new Error('embedded image is empty or larger than 8 MB');
+    }
+  } else {
+    buffer = (await readLocalImage(value).catch((error) => {
+      if (/^\/?(uploads|images)\//i.test(value) || /localhost|127\.0\.0\.1/i.test(value)) throw error;
+      return null;
+    })) || (await fetchExternalImage(value));
+  }
+  const sniffed = sniffImportedImage(buffer);
+  if (!sniffed) throw new Error('URL did not return a supported image');
+  let filename = 'product-image';
+  try {
+    const pathname = value.startsWith('data:')
+      ? ''
+      : new URL(value.startsWith('//') ? `https:${value}` : value, 'https://local.invalid').pathname;
+    filename = decodeURIComponent(pathname.split('/').filter(Boolean).pop() || filename);
+  } catch { /* keep fallback */ }
+  filename = filename.replace(/\.[a-z0-9]+$/i, '').replace(/[^a-z0-9._-]+/gi, '-').slice(0, 180) || 'product-image';
+  const stored = await storeMediaFile({
+    folderId: folder.folderId,
+    filename: `${filename}.${sniffed.extension}`,
+    mimeType: sniffed.mimeType,
+    buffer,
+    altText: altText || folder.productName,
+    folderPath: folder.path,
+    originalFilename: `${filename}.${sniffed.extension}`,
+    optimizationStatus: 'done',
+  });
+  return Number(stored.id);
+}
+
+function imageUrlsFromReference(reference: ProductImageReference): string[] {
+  if (reference.table !== 'product_descriptions') {
+    const value = reference.value.trim();
+    return value && !/\/api\/media\/\d+/.test(value) ? [value] : [];
+  }
+  const urls = new Set<string>();
+  for (const match of reference.value.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+    if (!/\/api\/media\/\d+/.test(match[1])) urls.add(match[1].trim());
+  }
+  return [...urls];
 }
 
 /**
@@ -740,46 +923,123 @@ export async function allocateProductMedia(
        FROM information_schema.columns
       WHERE table_schema = 'public'
         AND table_name IN ('media_files', 'product_images', 'product_options',
-                           'product_option_values', 'product_descriptions')`
+                           'product_option_values', 'product_descriptions', 'product_seo')`
   );
   const hasColumn = (table: string, column: string) =>
     (columns || []).some((r) => r.table_name === table && r.column_name === column);
+  const references: ProductImageReference[] = [];
 
   if (hasColumn('product_images', 'image_url')) {
     const rows = await query<any[]>(
-      `SELECT image_url FROM product_images WHERE product_id = ?`,
+      `SELECT id, image_url, ${hasColumn('product_images', 'alt_text') ? 'alt_text' : 'NULL AS alt_text'}
+         FROM product_images WHERE product_id = ?`,
       [productId]
     );
-    mediaIdsFromValues(rows || []).forEach((id) => ids.add(id));
+    for (const row of rows || []) {
+      if (row.image_url) {
+        references.push({
+          table: 'product_images', id: Number(row.id), column: 'image_url',
+          value: String(row.image_url), altText: row.alt_text,
+        });
+      }
+    }
   }
   if (
     hasColumn('product_option_values', 'image_url') &&
     hasColumn('product_options', 'product_id')
   ) {
     const rows = await query<any[]>(
-      `SELECT v.image_url
+      `SELECT v.id, v.image_url
          FROM product_option_values v
          JOIN product_options o ON o.id = v.option_id
         WHERE o.product_id = ?`,
       [productId]
     );
-    mediaIdsFromValues(rows || []).forEach((id) => ids.add(id));
+    for (const row of rows || []) {
+      if (row.image_url) {
+        references.push({
+          table: 'product_option_values', id: Number(row.id), column: 'image_url',
+          value: String(row.image_url),
+        });
+      }
+    }
   }
   const descriptionColumns = ['overview', 'rich_content'].filter((column) =>
     hasColumn('product_descriptions', column)
   );
   if (descriptionColumns.length) {
     const rows = await query<any[]>(
-      `SELECT ${descriptionColumns.join(', ')}
+      `SELECT id, ${descriptionColumns.join(', ')}
          FROM product_descriptions WHERE product_id = ?`,
       [productId]
     );
-    mediaIdsFromValues(rows || []).forEach((id) => ids.add(id));
+    for (const row of rows || []) {
+      for (const column of descriptionColumns) {
+        if (row[column]) {
+          references.push({
+            table: 'product_descriptions', id: Number(row.id), column,
+            value: String(row[column]),
+          });
+        }
+      }
+    }
+  }
+  if (hasColumn('product_seo', 'og_image')) {
+    const rows = await query<any[]>(
+      `SELECT id, og_image FROM product_seo WHERE product_id = ?`,
+      [productId]
+    );
+    for (const row of rows || []) {
+      if (row.og_image) {
+        references.push({
+          table: 'product_seo', id: Number(row.id), column: 'og_image',
+          value: String(row.og_image),
+        });
+      }
+    }
+  }
+  mediaIdsFromValues(references.map((reference) => reference.value))
+    .forEach((id) => ids.add(id));
+
+  // A pasted external URL or a legacy /uploads path has no media_files
+  // row, so it can never appear in Image Manager. Import the bytes
+  // into the allocated folder and rewrite the product reference to
+  // /api/media/<id>; after that, allocation/move works like an upload.
+  const warnings: string[] = [];
+  const importedByUrl = new Map<string, number>();
+  let imported = 0;
+  let rewritten = 0;
+  for (const reference of references) {
+    let nextValue = reference.value;
+    for (const url of imageUrlsFromReference(reference)) {
+      try {
+        let mediaId = importedByUrl.get(url);
+        if (!mediaId) {
+          mediaId = await importProductImageUrl(url, folder, reference.altText || null);
+          importedByUrl.set(url, mediaId);
+          imported++;
+        }
+        ids.add(mediaId);
+        nextValue = nextValue.split(url).join(`/api/media/${mediaId}`);
+      } catch (error: any) {
+        warnings.push(`Could not import product image ${url}: ${error?.message || error}`);
+      }
+    }
+    if (nextValue !== reference.value) {
+      const result: any = await queryOrThrow(
+        `UPDATE ${reference.table} SET ${reference.column} = ? WHERE id = ? AND ${reference.column} = ?`,
+        [nextValue, reference.id, reference.value]
+      );
+      rewritten += Number(result?.affectedRows || 0);
+    }
   }
 
   const mediaIds = [...ids];
   if (!mediaIds.length) {
-    return { folderId: folder.folderId, path: folder.path, mediaIds, moved: 0 };
+    return {
+      folderId: folder.folderId, path: folder.path, mediaIds, moved: 0,
+      imported, rewritten, warnings,
+    };
   }
 
   const sets = ['folder_id = ?'];
@@ -809,6 +1069,9 @@ export async function allocateProductMedia(
     path: folder.path,
     mediaIds,
     moved: Number(result?.affectedRows || 0),
+    imported,
+    rewritten,
+    warnings,
   };
 }
 

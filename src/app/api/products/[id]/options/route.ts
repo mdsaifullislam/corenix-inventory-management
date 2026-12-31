@@ -66,6 +66,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
         productId,
         validated.groups.flatMap((group: any) => (group.values || []).map((value: any) => value.image_url))
       );
+      if (mediaAllocation?.warnings.length) mediaAllocationWarning = mediaAllocation.warnings.join(' ');
     } catch (allocationError: any) {
       console.error('Allocate product option media error:', allocationError);
       mediaAllocationWarning = allocationError?.message || 'Options saved, but variation images could not be allocated to a folder.';
