@@ -34,12 +34,17 @@ function adjustmentLabel(adj: number): string | null {
 
 export default function ProductPriceWithOptions({ sellingPrice, discountPrice, stockStatus, model, sku, productName, blurPrice = false, revealAt = null, emiHref = null }: Props) {
   const variant = useProductVariant();
-  const priceBlurred = usePriceBlur(blurPrice, revealAt);
+  const timedBlur = usePriceBlur(blurPrice, revealAt);
 
   const regularPrice = Number(sellingPrice || 0);
   const rawDiscount = discountPrice !== null && discountPrice !== undefined ? Number(discountPrice) : 0;
   const hasDiscount = !isNaN(rawDiscount) && rawDiscount > 0 && regularPrice > 0 && rawDiscount < regularPrice;
   const basePrice = hasDiscount ? rawDiscount : regularPrice;
+  // Upcoming-offer prices arrive stripped server-side (0), so keep the
+  // mask on until the launch refresh delivers real prices instead of
+  // flashing Call for Price at the start second. A fresh render after
+  // the start passes blurPrice=false and the real price shows.
+  const priceBlurred = timedBlur || (blurPrice && basePrice <= 0);
 
   const adjustment = variant?.totalAdjustment ?? 0;
   const currentPrice = Math.max(0, basePrice + adjustment);
@@ -82,11 +87,29 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
           right, vertically centred with the price; wraps cleanly when
           the column is narrow. */}
       <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
-      <div
-        aria-hidden={(priceBlurred && !isOutOfStock) || undefined}
-        className={`flex flex-1 min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap ${priceBlurred && !isOutOfStock ? 'pointer-events-none select-none blur-[6px]' : ''}`}
-      >
-        {isOutOfStock ? (
+      <div className="flex flex-1 min-w-0 items-baseline gap-x-3 gap-y-1 flex-wrap">
+        {priceBlurred ? (
+          <>
+            {/* Masked placeholder, never the real digits: price, old
+                price and discount % are stripped server-side while the
+                offer is upcoming, so there is nothing to read or
+                select behind the blur. Stock stays readable. */}
+            <span aria-hidden="true" className="pointer-events-none select-none blur-[6px] flex items-baseline gap-x-3 gap-y-1 flex-wrap">
+              <span className="text-4xl md:text-[42px] lg:text-[34px] xl:text-[36px] 2xl:text-[37px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[30px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold text-slate-900 dark:text-white tracking-tight font-price tabular-nums">
+                ৳••,•••
+              </span>
+              <span className="text-lg md:text-xl lg:text-lg xl:text-xl [@media(min-width:1024px)_and_(max-height:920px)]:text-base leading-[1.15] py-0.5 whitespace-nowrap font-semibold text-slate-400 dark:text-slate-500 line-through font-price tabular-nums">
+                ৳••,•••
+              </span>
+              <span className="inline-flex items-center self-center rounded-md bg-[#EE5F12] px-2 py-0.5 text-xs font-bold text-white">
+                -••%
+              </span>
+            </span>
+            <span className={`text-sm font-bold ${isOutOfStock ? 'text-rose-600 dark:text-rose-400' : stockStatus === 'In Stock' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              {stockStatus}
+            </span>
+          </>
+        ) : isOutOfStock ? (
           <span className="text-4xl md:text-[42px] lg:text-[34px] xl:text-[36px] 2xl:text-[37px] [@media(min-width:1024px)_and_(max-height:920px)]:text-[30px] leading-[1.15] py-0.5 whitespace-nowrap font-extrabold tracking-tight font-price text-rose-600 dark:text-rose-400">Out of Stock</span>
         ) : isCallForPrice ? (
           <span className="text-3xl [@media(min-width:1024px)_and_(max-height:920px)]:text-2xl leading-[1.15] py-0.5 font-extrabold tracking-tight font-price text-[#047857] dark:text-[#34D399]">Call for Price</span>
@@ -139,7 +162,7 @@ export default function ProductPriceWithOptions({ sellingPrice, discountPrice, s
       </div>
       </div>
 
-      {priceBlurred && !isOutOfStock && (
+      {priceBlurred && (
         <>
           <span className="sr-only">Price revealed when the offer starts</span>
           <span className="-mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] dark:text-[#34D399]">
