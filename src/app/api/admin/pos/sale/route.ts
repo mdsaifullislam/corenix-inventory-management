@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guardFeatureApi, isFeatureEnabled } from '@/lib/feature-guard';
-import { createHash, randomBytes } from 'crypto';
-import bcrypt from 'bcryptjs';
+import { createHash } from 'crypto';
 import { query, queryOne, withTransaction } from '@/lib/db';
 import { getCurrentUser, isSuperAdmin , hasMenuAccess, MENU_ACCESS_GROUPS } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
@@ -9,9 +8,12 @@ import { effectivePrice } from '@/lib/pricing';
 import { formatDate, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { getSiteSettings } from '@/lib/site-settings';
 import { ensureSpecialPriceTable, LIVE_SPECIAL_PRICE_JOIN } from '@/lib/special-prices';
-import { ensureOtherHouseLineInventory, expandSerialField, linkOtherHouseLine, markPartnerSerialsSold, purchaseInventoryCountedQty, registerPurchaseSerials } from '@/lib/partner-invoices';
-import { clip, describePosDbError, posPlaceholderEmail, serialSaleProblem } from '@/lib/pos-sale-shared';
-import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
+import { ensureOtherHouseLineInventory, expandSerialField, linkOtherHouseLine, markPartnerSerialsSold, purchaseInventoryCountedQty } from '@/lib/partner-invoices';
+import { clip, describePosDbError, serialSaleProblem } from '@/lib/pos-sale-shared';
+import { deductInventoryRows, inventoryAvailable, lockInventoryRows } from '@/lib/inventory-rows';
+import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, ensurePosCustomer, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
+import { parseVariantLine, resolveVariant, variantRowsQuery } from '@/lib/variant-line-shared';
+import { ensureProductOptionsTables } from '@/lib/product-options';
 
 /**
  * POS counter sale.
@@ -55,6 +57,8 @@ interface CartLine {
   ohId: number | null;
   quantity: number;
   serialNumber: string | null;
+  /** Selected product_option_values ids ([] = plain line). */
+  variantValueIds: number[];
 }
 
 function parseCart(items: any): CartLine[] {
@@ -104,13 +108,23 @@ function parseCart(items: any): CartLine[] {
         throw new PosError('The same other-house unit is in the cart twice; it can only be sold once.');
       }
       seenOhIds.add(ohId);
-      lines.push({ isOtherHouse: true, productId: null, ohId, quantity, serialNumber });
+      lines.push({ isOtherHouse: true, productId: null, ohId, quantity, serialNumber, variantValueIds: [] });
     } else {
-      const productId = Number(item?.productId ?? item?.id);
-      if (!Number.isInteger(productId) || productId < 1) {
+      // A variant line keys as "<productId>-<valueId>-…" (or carries
+      // productId + variantValueIds): Number() of that key is NaN, so
+      // parse it properly instead of rejecting / dropping the option.
+      const ref = parseVariantLine(item);
+      if (!ref) {
         throw new PosError('Invalid product in cart');
       }
-      lines.push({ isOtherHouse: false, productId, ohId: null, quantity, serialNumber });
+      lines.push({
+        isOtherHouse: false,
+        productId: ref.productId,
+        ohId: null,
+        quantity,
+        serialNumber,
+        variantValueIds: ref.variantValueIds,
+      });
     }
   }
   return lines;
@@ -259,6 +273,7 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureSpecialPriceTable();
+    if (lines.some((l) => l.variantValueIds.length)) await ensureProductOptionsTables();
     // Non-admin sale waits for Sales approval: invoice saved pending,
     // stock/serials/payment move only on approval. Admin sells as before.
     const pendingApproval = needsApproval(user) && (await isFeatureEnabled('approvals')); // approvals toggle off: apply immediately
@@ -327,17 +342,11 @@ export async function POST(req: NextRequest) {
       try {
         result = await withTransaction(async (conn) => {
           // --- Lock inventory rows first (product-id order) ---
-          const inventoryByProduct = new Map<number, any>();
-          if (productIds.length) {
-            const ph = productIds.map(() => '?').join(',');
-            const [invRows] = await conn.query<any[]>(
-              `SELECT product_id, quantity, reserved_qty FROM inventory
-               WHERE branch_id = ? AND product_id IN (${ph})
-               ORDER BY product_id FOR UPDATE`,
-              [branchId, ...productIds]
-            );
-            for (const r of invRows) inventoryByProduct.set(Number(r.product_id), r);
-          }
+          // Duplicate rows per product/branch are one pool: keeping
+          // only one row here reported false out-of-stock against
+          // the POS grid (which SUMs), and the old product/branch
+          // UPDATE deducted from every duplicate row.
+          const inventoryByProduct = await lockInventoryRows(conn, branchId, productIds);
 
           // --- Products with winning live special price ---
           const productById = new Map<number, any>();
@@ -360,8 +369,7 @@ export async function POST(req: NextRequest) {
             if (!product || product.status !== 'published') {
               throw new PosError(`Product ID #${pid} not found or is unpublished.`, 404);
             }
-            const inv = inventoryByProduct.get(pid);
-            const available = inv ? Number(inv.quantity) - Number(inv.reserved_qty || 0) : 0;
+            const available = inventoryAvailable(inventoryByProduct.get(pid));
             const wanted = qtyByProduct.get(pid)!;
             if (available < wanted) {
               throw new PosError(
@@ -439,6 +447,108 @@ export async function POST(req: NextRequest) {
             );
             for (const r of ohRows) ohById.set(Number(r.id), r);
           }
+
+          // --- Pending-approval reservation uniqueness ---
+          // A pending POS sale is a logical reservation: its serials,
+          // other-house units and quantities are claimed until it is
+          // approved or rejected, even though stock/serial rows do not
+          // move yet. Without this, the same serial/unit (or the last
+          // unit of a product) could be saved into many pending sales
+          // and every approval after the first would be stuck. The
+          // claim binds immediate admin sales too — reject the pending
+          // sale first to free the unit. Serial advisory locks (sorted,
+          // taken after the inventory/serial/other-house row locks
+          // every till takes in the same order) serialize tills
+          // claiming the same serial across regular/other-house lines,
+          // where no single row lock covers both.
+          const claimedSerials = new Map<string, string>(); // lower -> as entered
+          for (const l of lines) {
+            if (!l.isOtherHouse && l.serialNumber) {
+              claimedSerials.set(l.serialNumber.toLowerCase(), l.serialNumber);
+            } else if (l.isOtherHouse) {
+              const oh = ohById.get(l.ohId!);
+              if (!oh) continue; // the loop below reports it
+              const ohSerials = expandSerialField(oh.serial_number, Number(oh.quantity || 1));
+              const chosen = l.serialNumber
+                ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
+                : ohSerials[0];
+              if (chosen) claimedSerials.set(chosen.toLowerCase(), chosen);
+            }
+          }
+          for (const key of [...claimedSerials.keys()].sort()) {
+            await conn.query(`SELECT pg_advisory_xact_lock(hashtext(?))`, [`pos-serial-claim:${key}`]);
+          }
+          if (approvalColumnsReady) {
+            // This sale's own idempotent retry is not a rival claim:
+            // excluding its order number lets the unique index turn a
+            // concurrent retry into the original receipt, as before.
+            const [pendingRows] = await conn.query<any[]>(
+              `SELECT o.id, o.order_number, o.branch_id, o.approval_payload,
+                      oi.id AS item_id, oi.product_id, oi.quantity, oi.serial_number
+               FROM orders o
+               JOIN order_items oi ON oi.order_id = o.id
+               WHERE o.order_type = 'pos' AND o.approval_status = 'pending'
+                 AND o.order_number <> ?
+                 AND (o.branch_id = ?${
+                   claimedSerials.size
+                     ? ` OR lower(oi.serial_number) IN (${[...claimedSerials.keys()].map(() => '?').join(',')})`
+                     : ''
+                 })
+               ORDER BY o.id, oi.id`,
+              [orderNumber, branchId, ...claimedSerials.keys()]
+            );
+            const pendingQtyByProduct = new Map<number, number>();
+            const itemsByOrder = new Map<number, any[]>();
+            for (const r of pendingRows || []) {
+              const list = itemsByOrder.get(Number(r.id)) || [];
+              list.push(r);
+              itemsByOrder.set(Number(r.id), list);
+            }
+            for (const rows of itemsByOrder.values()) {
+              let payload: any = {};
+              try {
+                payload = typeof rows[0].approval_payload === 'string'
+                  ? JSON.parse(rows[0].approval_payload)
+                  : rows[0].approval_payload || {};
+              } catch { payload = {}; }
+              const meta: any[] = Array.isArray(payload.items) ? payload.items : [];
+              rows.forEach((r: any, idx: number) => {
+                const m = meta.find((x: any) => Number(x.orderItemId) === Number(r.item_id)) || meta[idx] || {};
+                if (r.serial_number && claimedSerials.has(String(r.serial_number).toLowerCase())) {
+                  throw new PosError(
+                    `Serial "${claimedSerials.get(String(r.serial_number).toLowerCase())}" is already reserved by pending sale ${r.order_number} waiting for approval. Approve or reject that sale first — nothing was sold.`,
+                    409
+                  );
+                }
+                if (m.isOtherHouse && m.ohId && ohIds.includes(Number(m.ohId))) {
+                  throw new PosError(
+                    `This other-house unit is already reserved by pending sale ${r.order_number} waiting for approval. Approve or reject that sale first — nothing was sold.`,
+                    409
+                  );
+                }
+                // Quantity claim at this branch, regular lines only:
+                // an other-house line deducts its own unit on
+                // approval and must not also claim regular stock.
+                if (!m.isOtherHouse && Number(r.branch_id) === branchId && r.product_id) {
+                  const pid = Number(r.product_id);
+                  pendingQtyByProduct.set(pid, (pendingQtyByProduct.get(pid) || 0) + Number(r.quantity || 1));
+                }
+              });
+            }
+            for (const pid of productIds) {
+              const claimedQty = pendingQtyByProduct.get(pid) || 0;
+              if (!claimedQty) continue;
+              const available = inventoryAvailable(inventoryByProduct.get(pid));
+              const wanted = qtyByProduct.get(pid)!;
+              if (available - claimedQty < wanted) {
+                throw new PosError(
+                  `Insufficient stock for "${productById.get(pid)?.name}". Available at ${branch.name}: ${Math.max(0, available - claimedQty)} (${claimedQty} reserved by sale(s) waiting for approval), requested: ${wanted}.`,
+                  409
+                );
+              }
+            }
+          }
+
           for (const l of lines) {
             if (!l.isOtherHouse) continue;
             const oh = ohById.get(l.ohId!);
@@ -453,44 +563,32 @@ export async function POST(req: NextRequest) {
             if (l.serialNumber && !ohSerials.some((x) => x.toUpperCase() === l.serialNumber!.toUpperCase())) {
               throw new PosError(`Serial number does not match other-house item "${oh.product_name}".`);
             }
-            const wasUnlinked = !oh.product_id;
-            if (wasUnlinked) {
-              // Never block the till on a missing catalogue link:
-              // auto-link by exact name, or create the product from the
-              // purchase line. The house payable stays owed until settled.
-              await linkOtherHouseLine(conn, oh, {
-                createdBy: user.id,
-                stockStatus: 'Out of Stock',
-                // Record-only product from the till; admin publishes it
-                // from Edit Products if it should list on the website.
-                status: 'draft',
-              });
-            }
-            const chosen = l.serialNumber
-              ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
-              : ohSerials[0];
-            if (pendingApproval) {
-              // Stock moves only on Sales approval (which registers any
-              // not-yet-counted inventory first, then deducts). Reserve
-              // the chosen serial of a just-linked line so the approval
-              // flip has a registry row to land on.
-              if (wasUnlinked && chosen) {
-                const [reg] = await conn.query<any[]>(
-                  `SELECT id, status FROM product_serials
-                   WHERE lower(serial_number) = lower(?) FOR UPDATE`,
-                  [chosen]
-                );
-                if (!reg?.length) {
-                  await registerPurchaseSerials(Number(oh.product_id), branchId, [chosen], conn, 'reserved');
-                } else if (reg[0].status === 'available' || reg[0].status === 'reserved') {
-                  await conn.query(
-                    `UPDATE product_serials SET product_id = ?, branch_id = ?, updated_at = NOW()
-                     WHERE id = ?`,
-                    [Number(oh.product_id), branchId, reg[0].id]
-                  );
-                }
+            // Pending approval = no side effects: do not link/create
+            // the draft catalogue product, do not register/reassign a
+            // 'reserved' serial row, do not touch the purchase line.
+            // The line stays unlinked (order_items.product_id NULL)
+            // and approval performs the link + inventory registration
+            // (applyPosSaleApproval). A rejected sale then leaves
+            // nothing behind. The pending order row itself is the
+            // reservation (uniqueness checked above).
+            if (!pendingApproval) {
+              if (!oh.product_id) {
+                // Never block the till on a missing catalogue link:
+                // auto-link by exact name, or create the product from
+                // the purchase line. The house payable stays owed
+                // until settled.
+                await linkOtherHouseLine(conn, oh, {
+                  createdBy: user.id,
+                  stockStatus: 'Out of Stock',
+                  // Record-only product from the till; admin publishes
+                  // it from Edit Products if it should list on the
+                  // website.
+                  status: 'draft',
+                });
               }
-            } else {
+              const chosen = l.serialNumber
+                ? ohSerials.find((x) => x.toUpperCase() === l.serialNumber!.toUpperCase()) || ohSerials[0]
+                : ohSerials[0];
               // Sale depends on branch inventory: a legacy unlinked /
               // not-counted line registers its remaining units into
               // this branch's inventory first, then the guarded
@@ -504,6 +602,16 @@ export async function POST(req: NextRequest) {
           }
 
           // --- Price every line from DB rows ---
+          // Variant adjustments resolve from product_option_values,
+          // never from a client-sent price/adjustment.
+          const variantQuery = variantRowsQuery(
+            lines
+              .filter((l) => !l.isOtherHouse && l.productId)
+              .map((l) => ({ productId: l.productId!, variantValueIds: l.variantValueIds }))
+          );
+          const variantRows = variantQuery
+            ? (await conn.query<any[]>(variantQuery.sql, variantQuery.params))[0]
+            : [];
           const validatedItems = lines.map((l) => {
             if (l.isOtherHouse) {
               const oh = ohById.get(l.ohId!);
@@ -520,7 +628,8 @@ export async function POST(req: NextRequest) {
               return {
                 isOtherHouse: true,
                 ohId: oh.id,
-                productId: Number(oh.product_id),
+                // NULL while pending + unlinked; approval links it.
+                productId: oh.product_id ? Number(oh.product_id) : null,
                 productName: oh.product_name,
                 sku: oh.tracking_number,
                 barcode: chosenSerial,
@@ -536,17 +645,44 @@ export async function POST(req: NextRequest) {
             }
             const product = productById.get(l.productId!);
             const serialRec = l.serialNumber ? serialByUpper.get(l.serialNumber.toUpperCase()) : null;
-            const unitPrice = round2(
-              effectivePrice(product.selling_price, product.discount_price, product.special_price)
+            let variant;
+            try {
+              variant = resolveVariant(
+                { productId: l.productId!, variantValueIds: l.variantValueIds },
+                variantRows,
+                product.name
+              );
+            } catch (e: any) {
+              throw new PosError(e.message, 409);
+            }
+            const basePrice = effectivePrice(
+              product.selling_price,
+              product.discount_price,
+              product.special_price
             );
+            // Adjustment rides on the effective base price, as on the
+            // storefront; a Call-for-Price base stays unorderable even
+            // with a positive adjustment.
+            if (variant.variantValueIds.length && !(basePrice > 0)) {
+              throw new PosError(
+                `"${product.name}" is Call for Price — it has no selling price, so it cannot be sold at the counter. Set its price in Edit Products first, then retry. Nothing was sold.`
+              );
+            }
+            const unitPrice = round2(basePrice + variant.adjustment);
             const unitCost = round2(Number(product.purchase_cost) || Number(product.avg_cost) || 0);
             return {
               isOtherHouse: false,
               ohId: null as number | null,
               serialId: serialRec ? Number(serialRec.id) : null,
               productId: product.id,
-              productName: product.name,
-              sku: product.sku,
+              productName: variant.label ? `${product.name} (${variant.label})` : product.name,
+              sku:
+                variant.skuSuffix && product.sku
+                  ? `${product.sku}-${variant.skuSuffix}`
+                  : product.sku,
+              variantValueIds: variant.variantValueIds,
+              variantAdjustment: variant.adjustment,
+              variantLabel: variant.label,
               barcode: serialRec?.barcode || product.barcode || null,
               // Canonical serial as stored, so the receipt/RMA match the DB.
               serialNumber: serialRec ? serialRec.serial_number : null,
@@ -561,6 +697,18 @@ export async function POST(req: NextRequest) {
             };
           });
 
+          // Call-for-Price (selling price 0, no usable discount/
+          // special) must never sell at ৳0: the cashier cannot invent
+          // a price at the till, so set the product's price first.
+          // Same for an other-house unit with no selling price/cost.
+          for (const item of validatedItems) {
+            if (!(item.unitPrice > 0)) {
+              throw new PosError(
+                `"${item.productName}" is Call for Price — it has no selling price, so it cannot be sold at the counter. Set its price in Edit Products first, then retry. Nothing was sold.`
+              );
+            }
+          }
+
           const subtotal = round2(validatedItems.reduce((s, i) => s + i.totalPrice, 0));
           const cogsTotal = round2(validatedItems.reduce((s, i) => s + i.totalCost, 0));
           // Discount can never exceed the goods total; the receipt shows
@@ -571,80 +719,19 @@ export async function POST(req: NextRequest) {
           const grossProfit = round2(subtotal - discount - cogsTotal);
 
           // --- Customer (real phone only; placeholder stays anonymous) ---
-          let customerId: number | null = null;
-          if (cleanPhone && cleanPhone !== PLACEHOLDER_PHONE) {
-            // Serialize concurrent sales for the same phone; customers.phone
-            // and customers.email are both UNIQUE in the Dec-3 schema.
-            await conn.query(`SELECT pg_advisory_xact_lock(hashtext(?))`, [`pos-customer:${cleanPhone}`]);
-            const [existing] = await conn.query<any[]>(
-              `SELECT id FROM customers WHERE phone = ? ORDER BY id LIMIT 1 FOR UPDATE`,
-              [cleanPhone]
-            );
-            // An email already owned by a different customer must not
-            // crash the sale on the unique index — just don't store it.
-            let emailToStore = cleanEmail;
-            if (emailToStore) {
-              const [emailOwner] = await conn.query<any[]>(
-                `SELECT id FROM customers WHERE email = ? LIMIT 1`,
-                [emailToStore]
-              );
-              if (emailOwner.length && (!existing.length || Number(emailOwner[0].id) !== Number(existing[0].id))) {
-                emailToStore = null;
-              }
-            }
-            if (existing.length) {
-              customerId = existing[0].id;
-              // Only overwrite with real values — a blank/walk-in name on
-              // this ticket must not erase the saved customer's name.
-              await conn.query(
-                `UPDATE customers SET
-                   name = CASE WHEN ? <> 'Walk-in Customer' THEN ? ELSE name END,
-                   email = COALESCE(?, email),
-                   address = COALESCE(?, address),
-                   updated_at = NOW()
-                 WHERE id = ?`,
-                [cleanName, cleanName, emailToStore, cleanAddress, customerId]
-              );
-            } else {
-              // customers.email and customers.password_hash are NOT NULL
-              // (and email is UNIQUE) in the Dec-3 schema. A counter
-              // customer usually has no email/password: store a unique
-              // placeholder email (blanked in customer lists) and an
-              // unusable random password hash. This is a counter record,
-              // not a login account — is_verified stays 0.
-              const unusableHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
-              const [ins] = await conn.query<any>(
-                `INSERT INTO customers (name, phone, email, address, password_hash, status, is_verified, reward_points, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, 'active', 0, 0, NOW(), NOW())`,
-                [
-                  clip(cleanName, 100),
-                  clip(cleanPhone, 30),
-                  clip(emailToStore || posPlaceholderEmail(cleanPhone, randomBytes(4).toString('hex')), 100),
-                  cleanAddress ? clip(cleanAddress, 255) : null,
-                  unusableHash,
-                ]
-              );
-              customerId = ins.insertId;
-            }
-            if (cleanAddress && customerId) {
-              const [addr] = await conn.query<any[]>(
-                `SELECT id FROM customer_addresses WHERE customer_id = ? AND is_default = 1 ORDER BY id LIMIT 1`,
-                [customerId]
-              );
-              if (addr.length) {
-                await conn.query(
-                  `UPDATE customer_addresses SET address_line1 = ?, full_name = ?, phone = ? WHERE id = ?`,
-                  [cleanAddress, clip(cleanName, 100), clip(cleanPhone, 30), addr[0].id]
-                );
-              } else {
-                await conn.query(
-                  `INSERT INTO customer_addresses (customer_id, title, full_name, phone, address_line1, city, is_default)
-                   VALUES (?, 'Counter Sale Address', ?, ?, ?, 'Dhaka', 1)`,
-                  [customerId, clip(cleanName, 100), clip(cleanPhone, 30), cleanAddress]
-                );
-              }
-            }
-          }
+          // Immediate sale: create/update the counter record now.
+          // Pending sale: NO customer/address side effect — details
+          // ride in approval_payload and ensurePosCustomer runs at
+          // approval, so a rejected sale leaves no customer behind
+          // and a pending one does not overwrite the saved record.
+          const customerId = pendingApproval
+            ? null
+            : await ensurePosCustomer(conn, {
+                name: cleanName,
+                phone: cleanPhone,
+                email: cleanEmail,
+                address: cleanAddress,
+              });
 
           // --- Order + payment ---
           // Approval columns included when present; an admin sale on a
@@ -686,9 +773,14 @@ export async function POST(req: NextRequest) {
                     pendingApproval ? user.id : null,
                     pendingApproval ? JSON.stringify({
                       paymentNumber, transactionRef: `POS-TX-${suffix}`,
+                      customer: {
+                        name: cleanName, phone: cleanPhone,
+                        email: cleanEmail, address: cleanAddress,
+                      },
                       items: validatedItems.map((i: any) => ({
                         isOtherHouse: i.isOtherHouse, ohId: i.ohId, serialId: i.serialId || null,
                         productId: i.productId, serialNumber: i.serialNumber, quantity: i.quantity,
+                        variantValueIds: i.variantValueIds || [],
                       })),
                     }) : null,
                   ]
@@ -718,7 +810,7 @@ export async function POST(req: NextRequest) {
                 // limits; never let a missing/long catalogue value fail
                 // an otherwise valid sale.
                 orderId, item.productId, clip(item.productName, 255),
-                clip(item.sku || item.barcode || `ID-${item.productId}`, 100),
+                clip(item.sku || item.barcode || (item.productId ? `ID-${item.productId}` : `OH-${item.ohId}`), 100),
                 item.unitPrice,
                 item.unitCost, item.quantity, item.totalPrice, item.totalCost,
                 item.warrantyDetails ? clip(item.warrantyDetails, 100) : null,
@@ -746,12 +838,10 @@ export async function POST(req: NextRequest) {
                   409
                 );
               }
-              const [invUpd] = await conn.query<any>(
-                `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
-                 WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
-                [item.productId, branchId]
-              );
-              if (!invUpd.affectedRows) {
+              // Fresh lock: ensureOtherHouseLineInventory may have
+              // just added this unit to a (possibly duplicate) row.
+              const ohRows = await lockInventoryRows(conn, branchId, [Number(item.productId)]);
+              if (!(await deductInventoryRows(conn, ohRows.get(Number(item.productId)), 1))) {
                 throw new PosError(`Insufficient stock for "${item.productName}" at ${branch.name}.`, 409);
               }
               await conn.query(
@@ -789,15 +879,17 @@ export async function POST(req: NextRequest) {
             }
           }
 
-          // One guarded decrement per product, aggregated quantity.
+          // One guarded decrement per product, aggregated quantity,
+          // waterfalling across any duplicate rows so the quantity
+          // leaves the pool exactly once. Rows are re-locked fresh:
+          // an other-house deduction above may have touched the
+          // same product's pool.
+          const freshInventory = pendingApproval
+            ? new Map()
+            : await lockInventoryRows(conn, branchId, productIds);
           for (const pid of pendingApproval ? [] : productIds) {
             const wanted = qtyByProduct.get(pid)!;
-            const [upd] = await conn.query<any>(
-              `UPDATE inventory SET quantity = quantity - ?, updated_at = NOW()
-               WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= ?`,
-              [wanted, pid, branchId, wanted]
-            );
-            if (!upd.affectedRows) {
+            if (!(await deductInventoryRows(conn, freshInventory.get(pid), wanted))) {
               throw new PosError(
                 `Insufficient stock for "${productById.get(pid)?.name}" at ${branch.name}.`,
                 409

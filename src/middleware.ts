@@ -105,12 +105,40 @@ const RESERVED_SLUGS = new Set([
   'api', 'uploads', 'p', 'compare', 'wishlist', 'forgot-password', 'reset-password',
 ]);
 
+/**
+ * Stamp the real pathname + method for server-side RBAC menu-access
+ * enforcement (requireStaff + the server admin layout gate read
+ * these; see src/lib/menu-api-access.ts). Always overwritten here so
+ * a client cannot spoof a ticked section's path while calling an
+ * unticked section's API. Only admin pages and staff APIs are
+ * stamped; everywhere else the headers are stripped.
+ */
+function nextWithMenuStamp(request: NextRequest, stamp: boolean): NextResponse {
+  const requestHeaders = new Headers(request.headers);
+  if (stamp) {
+    requestHeaders.set('x-corenix-pathname', request.nextUrl.pathname);
+    requestHeaders.set('x-corenix-method', request.method);
+  } else {
+    requestHeaders.delete('x-corenix-pathname');
+    requestHeaders.delete('x-corenix-method');
+  }
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
+
+const STAFF_API_PREFIXES = ['/api/products', '/api/brands', '/api/categories', '/api/pdf'];
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Only protect /admin and /api/admin routes
-  const isAdminPage = pathname.startsWith('/admin');
+  const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/');
   const isAdminApi = pathname.startsWith('/api/admin');
+  // Staff APIs outside /api/admin (product/brand/category mutations,
+  // PDFs): public GETs stay public, so no token gate here — the stamp
+  // lets requireStaff() apply the menu-tick map inside the route.
+  const isStaffApi = STAFF_API_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix + '/')
+  );
 
   // Storefront: published product pages live at /<slug> but are served by
   // the edge-cached static route /p/<slug> through a transparent rewrite
@@ -142,7 +170,7 @@ export async function middleware(request: NextRequest) {
     // layout guards for a proper 404 / disabled message.
     const blocked = await featureApiBlock(request);
     if (blocked) return blocked;
-    return NextResponse.next();
+    return nextWithMenuStamp(request, isStaffApi);
   }
 
   // Check staff token
@@ -185,7 +213,7 @@ export async function middleware(request: NextRequest) {
     if (blocked) return blocked;
   }
 
-  return NextResponse.next();
+  return nextWithMenuStamp(request, true);
 }
 
 export const config = {
@@ -204,6 +232,12 @@ export const config = {
     '/api/emi-config',
     '/api/newsletter',
     '/api/analytics/pageview',
+    // Staff APIs outside /api/admin: menu-tick stamp for requireStaff
+    // (public GETs on these prefixes stay public — no token gate).
+    '/api/products/:path*',
+    '/api/brands',
+    '/api/categories/:path*',
+    '/api/pdf/:path*',
     // Storefront pages (for the product rewrite above); skips API routes,
     // Next internals and any path containing a dot (files, sitemap, robots).
     '/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)',

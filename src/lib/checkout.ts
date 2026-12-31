@@ -1,12 +1,13 @@
 import { effectivePrice } from './pricing';
 import { formatMoney } from './format';
+import { parseVariantLine, variantLineKey } from './variant-line-shared';
 
 /**
  * Online checkout truth: the single server-side source for delivery
  * options, branch mapping, input validation and order pricing.
  * Shipping fees live in site_settings (shipping_inside_dhaka /
  * shipping_outside_dhaka, editable in Admin → Site Settings); the
- * constants below are only the seed/fallback defaults. The browser sends only product ids + quantities and the
+ * constants below are only the seed/fallback defaults. The browser sends only product ids, selected option value ids + quantities and the
  * customer's details; every price, total and stock decision is made
  * here / in the orders API from database rows. Client-sent prices,
  * subtotals, shipping fees and discounts are ignored entirely.
@@ -98,6 +99,12 @@ export const MAX_LINE_ITEMS = 50;
 export interface CheckoutLineInput {
   productId: number;
   quantity: number;
+  /**
+   * Selected product_option_values ids for a variant line (empty for a
+   * plain line). The adjustment is resolved from the DB in the orders
+   * API — a client-sent variantAdjustment/price is never read.
+   */
+  variantValueIds: number[];
 }
 
 export interface ValidCheckoutInput {
@@ -168,32 +175,45 @@ export function validateCheckoutInput(body: any): CheckoutValidation {
     return { ok: false, error: `Too many items in one order (maximum ${MAX_LINE_ITEMS} lines).` };
   }
 
-  const byProduct = new Map<number, number>();
+  // Aggregate duplicate lines, but keep variants of one product as
+  // separate lines: "123-45" and "123-67" are different picks with
+  // (possibly) different price adjustments. A variant cart id is not
+  // a number — Number("123-45") is NaN — so parse it properly.
+  const byLine = new Map<string, CheckoutLineInput>();
+  const qtyByProduct = new Map<number, number>();
   for (const item of items) {
-    const productId = Number(item?.id ?? item?.productId);
-    if (!Number.isInteger(productId) || productId <= 0) {
+    const ref = parseVariantLine(item);
+    if (!ref) {
       return { ok: false, error: 'One of the items in your cart is invalid. Please remove it and try again.' };
     }
     const quantity = Number(item?.quantity ?? item?.qty);
     if (!Number.isInteger(quantity) || quantity <= 0) {
       return { ok: false, error: 'Item quantities must be whole numbers of at least 1.' };
     }
-    byProduct.set(productId, (byProduct.get(productId) || 0) + quantity);
+    const key = variantLineKey(ref);
+    const existing = byLine.get(key);
+    if (existing) existing.quantity += quantity;
+    else byLine.set(key, { productId: ref.productId, quantity, variantValueIds: ref.variantValueIds });
+    qtyByProduct.set(ref.productId, (qtyByProduct.get(ref.productId) || 0) + quantity);
   }
 
-  const lines: CheckoutLineInput[] = [];
-  for (const [productId, quantity] of byProduct) {
+  // The cap is per product across all its variant lines combined.
+  for (const quantity of qtyByProduct.values()) {
     if (quantity > MAX_QTY_PER_ITEM) {
       return {
         ok: false,
         error: `Maximum ${MAX_QTY_PER_ITEM} units of one product per online order. For bulk orders, please call the shop.`,
       };
     }
-    lines.push({ productId, quantity });
   }
+  const lines = [...byLine.values()];
   // Deterministic order: the API locks inventory rows in this order,
   // which keeps concurrent checkouts deadlock-free.
-  lines.sort((a, b) => a.productId - b.productId);
+  lines.sort(
+    (a, b) =>
+      a.productId - b.productId ||
+      a.variantValueIds.join('-').localeCompare(b.variantValueIds.join('-'))
+  );
 
   return {
     ok: true,
@@ -233,6 +253,11 @@ export interface PricedLine {
   quantity: number;
   totalPrice: number;
   totalCost: number;
+  /** Variant picks on this line ([] = plain line). */
+  variantValueIds: number[];
+  /** DB-resolved option adjustment already included in unitPrice. */
+  variantAdjustment: number;
+  variantLabel: string;
 }
 
 export interface PricedOrder {
@@ -256,32 +281,54 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * for a product that cannot be sold online (no price / Call for Price).
  */
 export function priceOrder(
-  rows: { product: PricedProductRow; quantity: number }[],
+  rows: {
+    product: PricedProductRow;
+    quantity: number;
+    /** DB-resolved variant data (see lib/variant-line-shared). */
+    variantValueIds?: number[];
+    variantAdjustment?: number;
+    variantLabel?: string;
+    variantSkuSuffix?: string;
+  }[],
   deliveryType: DeliveryType,
   // Fees resolved by the caller from site_settings (server) — never
   // from the browser. Omitted = seed defaults (unit tests, fallback).
   fees: ShippingFees = DEFAULT_SHIPPING_FEES
 ): PricedOrder {
-  const lines: PricedLine[] = rows.map(({ product, quantity }) => {
-    const unitPrice = round2(
-      effectivePrice(product.selling_price, product.discount_price, product.special_price)
+  const lines: PricedLine[] = rows.map((row) => {
+    const { product, quantity } = row;
+    const basePrice = effectivePrice(
+      product.selling_price,
+      product.discount_price,
+      product.special_price
     );
-    if (!(unitPrice > 0)) {
+    const variantAdjustment = round2(Number(row.variantAdjustment) || 0);
+    // The option adjustment rides on the effective (special/discount)
+    // base price, exactly as the product page and cart display it.
+    // A Call-for-Price base stays unorderable even with a positive
+    // adjustment — the adjustment alone is not a price.
+    const unitPrice = round2(basePrice + variantAdjustment);
+    if (!(basePrice > 0) || !(unitPrice > 0)) {
       throw new Error(
         `"${product.name}" does not have an online price yet (Call for Price). Please call the shop to order it.`
       );
     }
     const unitCost = round2(Number(product.purchase_cost) || Number(product.avg_cost) || 0);
+    const variantLabel = String(row.variantLabel || '').trim();
+    const skuSuffix = String(row.variantSkuSuffix || '').trim();
     return {
       productId: Number(product.id),
-      productName: product.name,
-      sku: product.sku,
+      productName: variantLabel ? `${product.name} (${variantLabel})` : product.name,
+      sku: skuSuffix && product.sku ? `${product.sku}-${skuSuffix}` : product.sku,
       warrantyDetails: product.warranty_period || 'Official Warranty',
       unitPrice,
       unitCost,
       quantity,
       totalPrice: round2(unitPrice * quantity),
       totalCost: round2(unitCost * quantity),
+      variantValueIds: row.variantValueIds ?? [],
+      variantAdjustment,
+      variantLabel,
     };
   });
 

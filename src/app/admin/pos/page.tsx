@@ -94,6 +94,8 @@ interface CartItem {
   warranty: string;
   isCustomPcComponent?: boolean;
   componentType?: string;
+  /** Selected product_option_values ids, when the line is a variant. */
+  variantValueIds?: number[];
 }
 
 interface BranchOption {
@@ -221,7 +223,7 @@ export default function PosPage() {
   const isSuperAdminUser = Boolean(
     currentUser &&
       ((currentUser.role_slug || '').toLowerCase().replace(/_/g, '-') === 'super-admin' ||
-        (currentUser.role_name || '').toLowerCase().includes('super admin') ||
+        (currentUser.role_name || '').trim().toLowerCase() === 'super admin' ||
         currentUser.role_id === 1)
   );
 
@@ -386,8 +388,22 @@ export default function PosPage() {
     setIsCustomerDropdownOpen(false);
   };
 
+  // Call-for-Price items (no selling price) cannot be sold at the
+  // counter — the server rejects a ৳0 sale too. Set the price first.
+  const blockCallForPrice = (product: ProductItem): boolean => {
+    if (effectivePrice(product.selling_price, product.discount_price, product.special_price) > 0) {
+      return false;
+    }
+    showToast(
+      `"${product.name}" is Call for Price — set its selling price in Edit Products before selling it at the counter.`,
+      'warning'
+    );
+    return true;
+  };
+
   // 4. Product Selection Handler
   const handleProductClick = (product: ProductItem) => {
+    if (blockCallForPrice(product)) return;
     if (product.stock_quantity <= 0) {
       showToast(`"${product.name}" is currently out of stock at this branch.`, 'warning');
       return;
@@ -404,6 +420,7 @@ export default function PosPage() {
 
   // Add Non-Serialized Item
   const addNonSerializedItemToCart = (product: ProductItem) => {
+    if (blockCallForPrice(product)) return;
     const cartLineId = `p-${product.id}`;
     const existing = cart.find((item) => item.id === cartLineId);
 
@@ -442,6 +459,7 @@ export default function PosPage() {
     barcode?: string,
     keepPickerOpen = false
   ) => {
+    if (blockCallForPrice(product)) return;
     // Check if this serial is already in the cart
     const serialUpper = serialNumber.trim().toUpperCase();
     const alreadyInCart = cart.some((c) => c.serialNumber && c.serialNumber.trim().toUpperCase() === serialUpper);
@@ -531,6 +549,14 @@ export default function PosPage() {
       showToast('Your sale ticket is empty. Please add items to proceed.', 'warning');
       return;
     }
+    const callForPrice = cart.find((item) => !(item.unitPrice > 0));
+    if (callForPrice) {
+      showToast(
+        `"${callForPrice.name}" is Call for Price — remove it or set its selling price before checkout.`,
+        'warning'
+      );
+      return;
+    }
     setErrorMessage('');
     // One key per confirmed ticket: if the response is lost and the
     // cashier retries, the server returns the original receipt
@@ -568,6 +594,7 @@ export default function PosPage() {
           qty: item.qty,
           unitPrice: item.unitPrice,
           isOtherHouse: item.isOtherHouse,
+          variantValueIds: item.variantValueIds ?? [],
         })),
       };
 
@@ -1499,7 +1526,9 @@ export default function PosPage() {
                           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                             <div>
                               <span className="text-xs font-bold text-slate-900 dark:text-white block font-mono">
-                                {formatMoney(effectivePrice(p.selling_price, p.discount_price, p.special_price))}
+                                {effectivePrice(p.selling_price, p.discount_price, p.special_price) > 0
+                                  ? formatMoney(effectivePrice(p.selling_price, p.discount_price, p.special_price))
+                                  : 'Call for Price'}
                               </span>
                             </div>
                             <button

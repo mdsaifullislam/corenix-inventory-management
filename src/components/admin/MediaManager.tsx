@@ -810,8 +810,15 @@ export default function MediaManager() {
       return;
     }
     const unused = num(preview.data.unused) ?? 0;
+    const protectedRecent = num(preview.data.protectedRecent) ?? 0;
+    const graceDays = num(preview.data.graceDays) ?? 7;
     if (!unused) {
-      adminAlert({ type: 'success', title: 'No unused images', message: 'Every image is referenced somewhere on the site.' });
+      adminAlert({
+        type: 'success', title: 'No unused images',
+        message: protectedRecent
+          ? `${protectedRecent.toLocaleString()} unreferenced image(s) were uploaded or touched within the last ${graceDays} days, so they are kept for now — they become removable after that grace period if still unused.`
+          : 'Every image is referenced somewhere on the site.',
+      });
       return;
     }
     const totalBytes = num(preview.data.totalBytes) ?? 0;
@@ -849,6 +856,9 @@ export default function MediaManager() {
         `every table was checked (${(num(preview.data.tablesScanned) ?? 0).toLocaleString()} tables, ` +
         `${(num(preview.data.columnsScanned) ?? 0).toLocaleString()} columns), so no product, category, ` +
         `brand, banner, page or setting uses them.${sampleText ? ` Largest: ${sampleText}.` : ''} ` +
+        (protectedRecent
+          ? `${protectedRecent.toLocaleString()} recently uploaded/touched image(s) are inside the ${graceDays}-day grace period and will be kept. `
+          : '') +
         `Move to trash keeps them recoverable in the Trash section` +
         (canPermanent ? '; delete permanently cannot be undone.' : '.'),
       confirmLabel: `Move ${unused.toLocaleString()} to trash`,

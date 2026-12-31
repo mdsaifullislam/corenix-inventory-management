@@ -64,8 +64,15 @@ function humanizeFilename(name: string): string {
     .trim();
 }
 
+/** Canonical picked URL: bare /api/media/<id> auto-serves WebP. Strip a
+ *  ?format=original pin if an older/cached API payload still hands one
+ *  out — storing it would keep the un-optimised original on the site. */
+function canonicalUrl(url: string): string {
+  return url.replace(/^(\/api\/media\/\d+)\?format=original$/, '$1');
+}
+
 function fileUrl(file: FileItem): string {
-  return file.url || `/api/media/${file.id}`;
+  return canonicalUrl(file.url || `/api/media/${file.id}`);
 }
 
 /** Thumbnail variant URL: prefer an explicit variant from the API, else ask
@@ -93,7 +100,7 @@ function selectionFromUpload(data: any, fallbackName: string): MediaSelection | 
   const node = data?.file || data?.data || (Array.isArray(data?.files) ? data.files[0] : null) || data;
   if (!node) return null;
   const id = Number(node.id) || null;
-  const url = typeof node.url === 'string' && node.url ? node.url : id ? `/api/media/${id}` : '';
+  const url = canonicalUrl(typeof node.url === 'string' && node.url ? node.url : id ? `/api/media/${id}` : '');
   if (!url) return null;
   const filename = node.filename || fallbackName;
   return {

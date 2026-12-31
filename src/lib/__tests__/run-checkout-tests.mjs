@@ -35,6 +35,7 @@ const {
   SHIPPING_FEES,
   MAX_QTY_PER_ITEM,
 } = require(join(outDir, 'checkout.js'));
+const { parseVariantLine, resolveVariant } = require(join(outDir, 'variant-line-shared.js'));
 
 let passed = 0;
 function check(name, fn) {
@@ -59,7 +60,7 @@ check('valid input passes; branch derived from delivery type', () => {
   const r = validateCheckoutInput(validBody());
   assert.ok(r.ok, JSON.stringify(r));
   assert.strictEqual(r.value.branchId, 2);
-  assert.deepStrictEqual(r.value.lines, [{ productId: 5, quantity: 2 }]);
+  assert.deepStrictEqual(r.value.lines, [{ productId: 5, quantity: 2, variantValueIds: [] }]);
   const shop2 = validateCheckoutInput({ ...validBody(), deliveryType: 'shop2' });
   assert.strictEqual(shop2.value.branchId, 3);
 });
@@ -101,8 +102,8 @@ check('duplicate lines aggregate before the cap is applied', () => {
   });
   assert.ok(ok.ok);
   assert.deepStrictEqual(ok.value.lines, [
-    { productId: 5, quantity: 7 },
-    { productId: 9, quantity: 1 },
+    { productId: 5, quantity: 7, variantValueIds: [] },
+    { productId: 9, quantity: 1, variantValueIds: [] },
   ]);
   const overCap = validateCheckoutInput({
     ...validBody(),
@@ -112,6 +113,49 @@ check('duplicate lines aggregate before the cap is applied', () => {
     ],
   });
   assert.strictEqual(overCap.ok, false);
+});
+
+check('variant cart id parses (not NaN) and variants stay separate lines', () => {
+  const r = validateCheckoutInput({
+    ...validBody(),
+    items: [
+      { id: '5-45-67', quantity: 1 },
+      { id: '5-46', productId: 5, variantValueIds: [46], quantity: 2 },
+      { id: 5, quantity: 1 },
+      { id: '5-45-67', quantity: 1 },
+    ],
+  });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepStrictEqual(r.value.lines, [
+    { productId: 5, quantity: 1, variantValueIds: [] },
+    { productId: 5, quantity: 2, variantValueIds: [45, 67] },
+    { productId: 5, quantity: 2, variantValueIds: [46] },
+  ]);
+  // Contradictory / malformed variant refs are rejected, not guessed.
+  for (const item of [
+    { id: '5-45', productId: 9, quantity: 1 },
+    { id: '5-45', variantValueIds: [46], quantity: 1 },
+    { id: '5-45-45', quantity: 1 },
+    { id: 'abc-45', quantity: 1 },
+    { productId: 5, variantValueIds: ['x'], quantity: 1 },
+  ]) {
+    assert.strictEqual(
+      validateCheckoutInput({ ...validBody(), items: [item] }).ok,
+      false,
+      JSON.stringify(item)
+    );
+  }
+  // The per-product cap counts variant lines combined.
+  assert.strictEqual(
+    validateCheckoutInput({
+      ...validBody(),
+      items: [
+        { id: '5-45', quantity: MAX_QTY_PER_ITEM },
+        { id: '5-46', quantity: 1 },
+      ],
+    }).ok,
+    false
+  );
 });
 
 check('name, phone and address are required; email validated if given', () => {
@@ -187,6 +231,68 @@ check('Call-for-Price product (no online price) cannot be ordered', () => {
       ),
     /Call for Price/
   );
+});
+
+check('variant adjustment rides on the effective price; label/SKU carried', () => {
+  const priced = priceOrder(
+    [
+      {
+        product: gpu,
+        quantity: 2,
+        variantValueIds: [45],
+        variantAdjustment: 2000,
+        variantLabel: 'Color: Red',
+        variantSkuSuffix: 'RED',
+      },
+      { product: gpu, quantity: 1, variantValueIds: [46], variantAdjustment: -1000, variantLabel: 'Color: Blue' },
+    ],
+    'shop1'
+  );
+  // Discount base 480000 + 2000 / - 1000, per variant line.
+  assert.strictEqual(priced.lines[0].unitPrice, 482000);
+  assert.strictEqual(priced.lines[0].productName, 'Big GPU (Color: Red)');
+  assert.strictEqual(priced.lines[0].sku, 'GPU-5-RED');
+  assert.strictEqual(priced.lines[1].unitPrice, 479000);
+  assert.strictEqual(priced.subtotal, 482000 * 2 + 479000);
+  // Adjustment alone never creates a price for a Call-for-Price base.
+  assert.throws(
+    () =>
+      priceOrder(
+        [{ product: { ...gpu, selling_price: '0', discount_price: null }, quantity: 1, variantAdjustment: 5000 }],
+        'shop1'
+      ),
+    /Call for Price/
+  );
+});
+
+check('variant resolution validates ownership, group uniqueness, stock', () => {
+  const rows = [
+    { value_id: 45, option_id: 1, product_id: 5, group_name: 'Color', label: 'Red', price_adjustment: '2000', sku_suffix: 'RED', quantity: null },
+    { value_id: 46, option_id: 1, product_id: 5, group_name: 'Color', label: 'Blue', price_adjustment: -1000, sku_suffix: 'BLU', quantity: 3 },
+    { value_id: 67, option_id: 2, product_id: 5, group_name: 'Type', label: 'Wireless', price_adjustment: 500, sku_suffix: null, quantity: 0 },
+    { value_id: 99, option_id: 3, product_id: 9, group_name: 'Color', label: 'Green', price_adjustment: 1, sku_suffix: null, quantity: null },
+  ];
+  const ok = resolveVariant({ productId: 5, variantValueIds: [45] }, rows, 'Big GPU');
+  assert.strictEqual(ok.adjustment, 2000);
+  assert.strictEqual(ok.label, 'Color: Red');
+  assert.strictEqual(ok.skuSuffix, 'RED');
+  // Two values from one group, another product's value, a missing
+  // value, and an out-of-stock value all fail loudly.
+  assert.throws(() => resolveVariant({ productId: 5, variantValueIds: [45, 46] }, rows, 'Big GPU'), /Only one/);
+  assert.throws(() => resolveVariant({ productId: 5, variantValueIds: [99] }, rows, 'Big GPU'), /no longer available/);
+  assert.throws(() => resolveVariant({ productId: 5, variantValueIds: [1234] }, rows, 'Big GPU'), /no longer available/);
+  assert.throws(() => resolveVariant({ productId: 5, variantValueIds: [67] }, rows, 'Big GPU'), /out of stock/);
+  // POS shapes: numeric productId with a non-product cart key, and a
+  // variant key in productId, both parse; other-house keys do not.
+  assert.deepStrictEqual(parseVariantLine({ id: 'p-5', productId: 5, variantValueIds: [45] }), {
+    productId: 5,
+    variantValueIds: [45],
+  });
+  assert.deepStrictEqual(parseVariantLine({ productId: '5-45' }), {
+    productId: 5,
+    variantValueIds: [45],
+  });
+  assert.strictEqual(parseVariantLine({ id: 'oh-5' }), null);
 });
 
 // --- Reservation lifecycle ----------------------------------------------------

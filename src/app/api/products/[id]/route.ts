@@ -4,7 +4,8 @@ import { revalidateStorefront } from '@/lib/revalidate-storefront';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { createRedirect, isValidRedirectTarget, removeRedirectForSlug, logDeletedProduct } from '@/lib/redirects';
-import { getCurrentUser, requireStaff } from '@/lib/auth';
+import { getCurrentUser, requireStaff, canAccessMenuHrefs } from '@/lib/auth';
+import { STAFF_PRODUCT_DETAIL_HREFS } from '@/lib/menu-api-access';
 import { createProductDeleteRequest } from '@/lib/delete-requests';
 import { stripProductCost } from '@/lib/public-product';
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
@@ -173,7 +174,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     // Product row and staff check are independent: one parallel round
     // (was sequential), then the five detail queries in a second
     // round (was five sequential awaits).
-    const [product, staffUser] = await Promise.all([
+    const [product, staffSession] = await Promise.all([
       queryOne<any>(
         `SELECT p.*,
                 b.name as brand_name, b.slug as brand_slug,
@@ -190,6 +191,13 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     if (!product) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404, ...noStore });
     }
+    // Staff view (draft/archived + cost fields) needs a ticked
+    // Products menu for explicit selections; a no-menu role gets
+    // exactly the public view instead.
+    const staffUser =
+      staffSession && canAccessMenuHrefs(staffSession, STAFF_PRODUCT_DETAIL_HREFS)
+        ? staffSession
+        : null;
 
     // Staff may fetch any product (incl. draft/archived, with cost fields)
     // for the admin editor. The public only ever sees published products

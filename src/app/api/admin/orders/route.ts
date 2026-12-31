@@ -7,6 +7,7 @@ import {
   stockTransition, planPayment, dueAmountFor, type PaymentStatus,
 } from '@/lib/checkout';
 import { expandSerialField, markPartnerSerialsSold, restorePartnerSerials } from '@/lib/partner-invoices';
+import { applyInventoryDelta, inventoryAvailable, lockInventoryRows } from '@/lib/inventory-rows';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -89,7 +90,10 @@ export async function GET(req: NextRequest) {
  *   the ordered qty; non-serialized products simply have none) and
  *   stamps order_items.serial_number. Leaving delivered frees those
  *   serials again (reserved when stepping back to shipped, available
- *   on cancel/return).
+ *   on cancel/return). Cancelling/returning from ANY status also
+ *   releases serials still reserved for the order (e.g. the
+ *   delivered -> shipped -> cancelled path), so they never stay stuck
+ *   'reserved' against a terminal order.
  * - Payment moves rewrite paid_amount/due_amount and write a
  *   `payments` ledger row for the actual delta (completed/refunded).
  *   Cancelling/returning an order that holds money auto-refunds it;
@@ -201,7 +205,11 @@ export async function PATCH(req: NextRequest) {
       // --- Stock + serials --------------------------------------------
       let serialsAssigned = 0;
       let serialsFreed = 0;
-      if (orderChanged) {
+      // Terminal same-status retry also runs: stock deltas are zero,
+      // but it heals serials left reserved/sold against an already
+      // cancelled/returned order by the old delivered->shipped->
+      // cancelled path.
+      if (orderChanged || terminal) {
         const transition = stockTransition(order.order_status, nextOrderStatus);
         const [items] = await conn.query<any[]>(
           `SELECT id, product_id, product_name, quantity FROM order_items
@@ -219,19 +227,17 @@ export async function PATCH(req: NextRequest) {
           for (const [productId, { name, qty }] of [...byProduct.entries()].sort((a, b) => a[0] - b[0])) {
             const reservedChange = transition.reservedDelta * qty;
             const quantityChange = transition.quantityDelta * qty;
-            await conn.query(
-              `INSERT INTO inventory (product_id, branch_id, quantity, reserved_qty, min_stock_level)
-               VALUES (?, ?, 0, 0, 5)
-               ON CONFLICT (product_id, branch_id) DO NOTHING`,
-              [productId, order.branch_id]
+            // No ON CONFLICT upsert: the live schema has no unique
+            // index on inventory(product_id, branch_id) for it to
+            // target (scripts/dedupe-inventory-rows.sql adds one),
+            // and duplicate rows are one pool — availability is the
+            // sum, the delta applies exactly once across the rows,
+            // and a missing row is created under an advisory lock.
+            const invByProduct = await lockInventoryRows(
+              conn, Number(order.branch_id), [productId], { forInsert: true }
             );
-            const [invRows] = await conn.query<any[]>(
-              `SELECT quantity, reserved_qty FROM inventory
-               WHERE product_id = ? AND branch_id = ? FOR UPDATE`,
-              [productId, order.branch_id]
-            );
-            const inv = invRows[0];
-            const available = Number(inv.quantity) - Number(inv.reserved_qty || 0);
+            const invRows = invByProduct.get(productId);
+            const available = inventoryAvailable(invRows);
             if (transition.requiresAvailable && available < qty) {
               throw new OrderUpdateError(
                 `Cannot move order ${order.order_number} to "${nextOrderStatus}": ` +
@@ -239,14 +245,8 @@ export async function PATCH(req: NextRequest) {
                 `order needs ${qty}. Restock or transfer first.`
               );
             }
-            // GREATEST(..., 0): legacy orders may have inconsistent
-            // counters; never drive stock negative.
-            await conn.query(
-              `UPDATE inventory
-               SET quantity = GREATEST(0, quantity + ?),
-                   reserved_qty = GREATEST(0, reserved_qty + ?)
-               WHERE product_id = ? AND branch_id = ?`,
-              [quantityChange, reservedChange, productId, order.branch_id]
+            await applyInventoryDelta(
+              conn, Number(order.branch_id), productId, invRows, quantityChange, reservedChange
             );
             await conn.query(
               `INSERT INTO inventory_transactions (
@@ -301,10 +301,19 @@ export async function PATCH(req: NextRequest) {
               ]
             );
           }
-        } else if (order.order_status === 'delivered') {
-          // Leaving delivered: free this order's sold serials.
+        } else if (order.order_status === 'delivered' || terminal) {
+          // Leaving delivered, or reaching a terminal status from any
+          // step: free this order's serials. The terminal arm must also
+          // catch 'reserved' rows — delivered -> shipped parks the
+          // serials as reserved (still tied to this order), and a
+          // following shipped -> cancelled/returned move would
+          // otherwise leave them reserved forever while reserved_qty
+          // was already released.
           const [orderSerialRows] = await conn.query<any[]>(
-            `SELECT serial_number FROM product_serials WHERE order_id = ? AND status = 'sold'`,
+            terminal
+              ? `SELECT serial_number FROM product_serials
+                 WHERE order_id = ? AND status IN ('sold', 'reserved')`
+              : `SELECT serial_number FROM product_serials WHERE order_id = ? AND status = 'sold'`,
             [orderId]
           );
           const backToReserved = !terminal; // delivered -> shipped
@@ -315,7 +324,7 @@ export async function PATCH(req: NextRequest) {
               : `UPDATE product_serials
                  SET status = 'available', order_id = NULL, order_item_id = NULL,
                      sold_at = NULL, updated_at = NOW()
-                 WHERE order_id = ? AND status = 'sold'`,
+                 WHERE order_id = ? AND status IN ('sold', 'reserved')`,
             [orderId]
           );
           serialsFreed = freed?.affectedRows ?? 0;

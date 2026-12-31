@@ -11,6 +11,10 @@ export interface CartItem {
   productId?: number;
   /** Variant price adjustment already included in `price` (reprice base + this). */
   variantAdjustment?: number;
+  /** Selected product_option_values ids; the server re-resolves the
+   *  adjustment from these (never trusts variantAdjustment). Legacy
+   *  rows may lack it — checkout derives it from the variant cart id. */
+  variantValueIds?: number[];
   name: string;
   slug?: string;
   sku?: string;
@@ -333,6 +337,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               originalPrice: item.originalPrice ? Number(item.originalPrice) : undefined,
               productId: item.productId ?? i.productId,
               variantAdjustment: item.variantAdjustment ?? i.variantAdjustment,
+              variantValueIds: item.variantValueIds ?? i.variantValueIds,
               unavailable: undefined,
               quantity: Math.min(MAX_QTY_PER_ITEM, i.quantity + qty),
             }
@@ -343,6 +348,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         id: item.id,
         productId: item.productId,
         variantAdjustment: item.variantAdjustment,
+        variantValueIds: item.variantValueIds,
         name: item.name,
         slug: item.slug || '',
         sku: item.sku || 'N/A',

@@ -1,10 +1,12 @@
 import jwt from 'jsonwebtoken';
-import { cookies } from 'next/headers';
+import { cache } from 'react';
+import { cookies, headers } from 'next/headers';
 import { queryOne } from './db';
 import { User } from './types';
 import { isSuperAdmin } from './permissions';
 import { cartIdentityFromDecoded, type CartIdentity } from './cart-tracking-shared';
 import { ensureRoleMenuAccessColumn } from './menu-access';
+import { canAccessApiMenu, canAccessMenuHrefs } from './menu-api-access';
 
 /**
  * No fallback secret: this repo is public, so a hardcoded fallback would
@@ -58,7 +60,9 @@ export function verifyToken(token: string): TokenPayload | null {
  * it and menu_access comes back undefined = unrestricted, so nobody
  * is locked out by a missing column.
  */
-async function fetchStaffUser(userId: number): Promise<any | null> {
+// Per-request memoised: the server admin layout gate, the page and
+// its API guard may all resolve the same staff row in one request.
+const fetchStaffUser = cache(async (userId: number): Promise<any | null> => {
   const hasMenuAccess = await ensureRoleMenuAccessColumn().catch(() => false);
   const user = await queryOne<any>(
     `SELECT u.id, u.name, u.email, u.phone, u.role_id, r.name as role_name, r.slug as role_slug,
@@ -71,7 +75,7 @@ async function fetchStaffUser(userId: number): Promise<any | null> {
     [userId]
   );
   return user || null;
-}
+});
 
 export async function getCurrentUser(): Promise<User | null> {
   const cookieStore = await cookies();
@@ -82,7 +86,36 @@ export async function getCurrentUser(): Promise<User | null> {
   if (!decoded) return null;
 
   if (decoded.type === 'staff') {
-    return fetchStaffUser(decoded.userId);
+    const user = await fetchStaffUser(decoded.userId);
+    if (!user) return null;
+    // RBAC menu-tick enforcement for API routes: middleware stamps
+    // the real pathname + method on every admin/staff-API request
+    // (overwriting any client-supplied value), and the map in
+    // menu-api-access.ts says which ticked menu governs it. NULL
+    // selection = unrestricted, [] = none, Super Admin bypasses
+    // (Admin: approvals/edit only). Without this, an empty-selection
+    // role could call products / finance / expenses / transfers /
+    // customer APIs directly even though every menu is hidden —
+    // most routes only checked "is staff". Admin PAGE paths and
+    // public APIs have no rule and return the user unchanged (the
+    // server admin layout gates pages; /api/auth/me uses
+    // getAuthSession, so a no-menu role still gets its session and
+    // the no-access screen). Denied staff resolve as null, so each
+    // route's existing 401/403 guard fires.
+    try {
+      const headerStore = await headers();
+      const pathname = headerStore.get('x-corenix-pathname');
+      if (
+        pathname &&
+        pathname.startsWith('/api/') &&
+        !canAccessApiMenu(user, pathname, headerStore.get('x-corenix-method'))
+      ) {
+        return null;
+      }
+    } catch {
+      // No request headers (internal call): session check above stands.
+    }
+    return user;
   }
 
   return null;
@@ -106,11 +139,17 @@ export async function getCurrentUser(): Promise<User | null> {
  */
 export async function requireStaff(): Promise<User | null> {
   try {
+    // getCurrentUser() already applies the RBAC menu-tick map for
+    // API paths (see above), so a role without the governing menu
+    // tick resolves as null here exactly like an anonymous caller.
     return await getCurrentUser();
   } catch {
     return null;
   }
 }
+
+/** Menu-tick check against an explicit href list (see menu-api-access). */
+export { canAccessMenuHrefs };
 
 /**
  * Like requireStaff(), but additionally requires the Super Admin role

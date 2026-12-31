@@ -855,7 +855,7 @@ export default function Navbar() {
                               </span>
                             )}
                             <Link
-                              href={`/${sub.slug}`}
+                              href={sub.href || `/${sub.slug}`}
                               prefetch={false}
                               onClick={() => setIsMobileMenuOpen(false)}
                               className="min-w-0 flex-1 py-1.5 text-[14px] font-semibold leading-snug text-slate-700 transition-colors hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-400"

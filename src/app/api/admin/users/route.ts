@@ -3,16 +3,60 @@ import { isFeatureEnabled } from '@/lib/feature-guard';
 import bcrypt from 'bcryptjs';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentUser, isSuperAdmin, canManageUsers } from '@/lib/auth';
+import { getCurrentUser, canManageUsers } from '@/lib/auth';
 import { validateNewPassword } from '@/lib/password';
 import { APPROVAL_SCRIPT_COMMAND, ensureApprovalSchema, hasApprovalColumns, logApprovalEvent, needsApproval } from '@/lib/approvals';
 import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
+
+/** Case/punctuation/spacing-insensitive role-name normalisation. */
+function normalizeRoleName(value: unknown): string {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Protective (assignment-blocking) checks. These are deliberately
+ * broader than the exact-match checks that GRANT power: a role whose
+ * name merely contains "Super Admin" / "Admin" must not be handed
+ * out by a lesser manager while any name-based check elsewhere
+ * still matches on containment.
+ */
+function isSuperAdminRoleLike(role: any): boolean {
+  const slug = String(role?.slug || '').toLowerCase().replace(/_/g, '-');
+  const name = normalizeRoleName(role?.name);
+  return (
+    Number(role?.id) === 1 ||
+    slug === 'super-admin' ||
+    slug === 'superadmin' ||
+    name.includes('super admin') ||
+    name.includes('superadmin')
+  );
+}
+
+function isAdminRoleLike(role: any): boolean {
+  const slug = String(role?.slug || '').toLowerCase().replace(/_/g, '-');
+  return slug === 'admin' || normalizeRoleName(role?.name).includes('admin');
+}
+
+/** Exact-match Super Admin actor check for this route's gates. */
+function isExactSuperAdminUser(user: any): boolean {
+  const slug = String(user?.role_slug || '').toLowerCase().replace(/_/g, '-');
+  return (
+    Number(user?.role_id) === 1 ||
+    slug === 'super-admin' ||
+    slug === 'superadmin' ||
+    normalizeRoleName(user?.role_name) === 'super admin'
+  );
+}
 
 export async function GET() {
   try {
     const currentUser = await getCurrentUser();
     if (!currentUser) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    const isSuper = isSuperAdmin(currentUser);
+    const isSuper = isExactSuperAdminUser(currentUser);
 
     const users = await query<any[]>(
       `SELECT u.id, u.name, u.email, u.phone, u.role_id, u.branch_id, u.status, u.avatar, u.created_at,
@@ -67,16 +111,25 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail = email.toLowerCase().trim();
 
-    if (!isSuperAdmin(currentUser)) {
-      const targetRole = await queryOne<any>(`SELECT id, slug, name FROM roles WHERE id = ?`, [roleId]);
-      const targetSlug = String(targetRole?.slug || '').toLowerCase().replace(/_/g, '-');
-      if (!targetRole || targetRole.id === 1 || targetSlug === 'super-admin' || targetSlug === 'superadmin' ||
-          String(targetRole.name || '').toLowerCase().includes('super admin')) {
-        return NextResponse.json(
-          { success: false, error: 'Access Denied: Only a Super Administrator can assign the Super Admin role.' },
-          { status: 403 }
-        );
-      }
+    const targetRole = await queryOne<any>(`SELECT id, slug, name FROM roles WHERE id = ?`, [roleId]);
+    if (!targetRole) {
+      return NextResponse.json({ success: false, error: 'Selected role does not exist.' }, { status: 400 });
+    }
+    // Privilege-escalation guards: a Users-menu manager may create
+    // ordinary staff, but only a Super Administrator can assign the
+    // Super Admin role, and only an Admin (or Super Administrator)
+    // can create an Admin account.
+    if (!isExactSuperAdminUser(currentUser) && isSuperAdminRoleLike(targetRole)) {
+      return NextResponse.json(
+        { success: false, error: 'Access Denied: Only a Super Administrator can assign the Super Admin role.' },
+        { status: 403 }
+      );
+    }
+    if (!isApprovalExemptAdmin(currentUser) && isAdminRoleLike(targetRole)) {
+      return NextResponse.json(
+        { success: false, error: 'Access Denied: Only an Admin or Super Administrator can create an Admin account.' },
+        { status: 403 }
+      );
     }
 
     // Check duplicate email
@@ -168,25 +221,51 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'ID and status required' }, { status: 400 });
     }
 
-    if (!isSuperAdmin(currentUser)) {
-      const target = await queryOne<any>(
-        `SELECT u.role_id, r.slug as role_slug, r.name as role_name FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
-        [id]
+    const target = await queryOne<any>(
+      `SELECT u.role_id, r.id, r.slug, r.name, r.slug as role_slug, r.name as role_name FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+      [id]
+    );
+    if (target && !isExactSuperAdminUser(currentUser) && isSuperAdminRoleLike(target)) {
+      return NextResponse.json(
+        { success: false, error: 'Access Denied: Only a Super Administrator can modify a Super Admin account.' },
+        { status: 403 }
       );
-      if (target && isSuperAdmin(target)) {
-        return NextResponse.json(
-          { success: false, error: 'Access Denied: Only a Super Administrator can modify a Super Admin account.' },
-          { status: 403 }
-        );
-      }
+    }
+    // Same boundary as creation: a non-Admin Users-menu manager
+    // cannot deactivate/reactivate an Admin account either.
+    if (
+      target &&
+      !isApprovalExemptAdmin(currentUser) &&
+      (String(target.slug || '').toLowerCase().replace(/_/g, '-') === 'admin' ||
+        normalizeRoleName(target.name) === 'admin')
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Access Denied: Only an Admin or Super Administrator can modify an Admin account.' },
+        { status: 403 }
+      );
     }
 
-    const targetRow = await queryOne<any>(`SELECT approval_status FROM users WHERE id = ?`, [id]).catch(() => null);
-    if (targetRow?.approval_status === 'pending' && status === 'active') {
-      return NextResponse.json(
-        { success: false, error: 'This user is waiting for Users approval — approve them in Admin → Approvals → Users Approvals.' },
-        { status: 409 }
-      );
+    // Approval-state guard: the status toggle must not bypass the
+    // Users-approval decision — a pending user is activated only by
+    // approving them, and a rejected user cannot be reactivated
+    // here at all.
+    let targetRow = await queryOne<any>(`SELECT status, approval_status FROM users WHERE id = ?`, [id]).catch(() => null);
+    if (!targetRow) {
+      targetRow = await queryOne<any>(`SELECT status FROM users WHERE id = ?`, [id]).catch(() => null);
+    }
+    if (String(status).trim().toLowerCase() === 'active') {
+      if (targetRow?.approval_status === 'pending' || targetRow?.status === 'pending_approval') {
+        return NextResponse.json(
+          { success: false, error: 'This user is waiting for Users approval — approve them in Admin → Approvals → Users Approvals.' },
+          { status: 409 }
+        );
+      }
+      if (targetRow?.approval_status === 'rejected' || targetRow?.status === 'rejected') {
+        return NextResponse.json(
+          { success: false, error: 'This user was rejected in Users approval and cannot be reactivated. Create a new account if they should be added.' },
+          { status: 409 }
+        );
+      }
     }
     await query(`UPDATE users SET status = ? WHERE id = ?`, [status, id]);
     await logAudit({ module: 'users', action: 'update_user_status', recordId: id, newData: { status } });

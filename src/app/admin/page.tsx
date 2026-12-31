@@ -10,7 +10,8 @@ import {
   TopProducts,
   ActivityTimeline,
 } from '@/components/dashboard';
-import { getCurrentUser, isSuperAdmin } from '@/lib/auth';
+import { getCurrentUser, isSuperAdmin, canAccessMenuHrefs } from '@/lib/auth';
+import { MenuAccessDenied } from '@/components/admin/MenuAccessGate';
 import { getAbandonedCartSummary } from '@/lib/cart-tracking';
 import { getTopViewedProducts } from '@/lib/product-views';
 import { getVisitorSummary } from '@/lib/visitor-analytics';
@@ -49,6 +50,11 @@ export default async function AdminDashboardPage() {
   // cached ~30s, but a cold cache used to serialise the whole page).
   const cartSummaryPromise = getAbandonedCartSummary().catch(() => null);
   const [features, currentUser] = await Promise.all([getFeatures(), getCurrentUser()]);
+  // Dashboard carries revenue/profit/customer aggregates: an explicit
+  // menu selection must tick Executive Dashboard ([] = none).
+  if (!currentUser || !canAccessMenuHrefs(currentUser, ['/admin'])) {
+    return <MenuAccessDenied user={currentUser} />;
+  }
   // Visitor widgets only render under the visitor_analytics toggle —
   // when it is off, don't pay their two aggregate queries at all.
   const topViewedPromise = features.visitor_analytics

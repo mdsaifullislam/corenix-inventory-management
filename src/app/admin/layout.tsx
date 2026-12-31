@@ -1,113 +1,46 @@
-'use client';
+import React from 'react';
+import { headers } from 'next/headers';
+import AdminLayoutClient from './AdminLayoutClient';
+import { MenuAccessDenied } from '@/components/admin/MenuAccessGate';
+import { getCurrentUser } from '@/lib/auth';
+import { canAccessAdminPage } from '@/lib/menu-api-access';
+import { ALL_MENU_HREFS } from '@/components/layout/menu';
 
-import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import AdminShell from '@/components/layout/AdminShell';
-import { ADMIN_THEME_SCRIPT } from '@/components/layout/theme-script';
-import '@/styles/themes/tokens.css';
-import '@/styles/themes/skins.css';
-import { ShieldAlert, RefreshCw } from 'lucide-react';
-import { fetchAuthSession } from '@/lib/auth-session-client';
-
-export default function AdminLayout({
+/**
+ * Server-side RBAC menu gate for every admin page (direct URL entry).
+ *
+ * The client shell hides unticked sections, but a role with an empty
+ * menu_access ([]) could still open e.g. /admin/expenses directly and
+ * the server-rendered page (dashboard/inventory/reports data in the
+ * RSC payload) would be delivered before the shell hid it. Here the
+ * page element is not rendered at all unless the role may open this
+ * path: NULL menu_access = all menus, [] = none, Super Admin
+ * bypasses, Admin bypasses Approvals/Edit only (see
+ * src/lib/menu-api-access.ts). Middleware stamps the real pathname;
+ * soft navigation within the admin is additionally gated by
+ * AdminShell (client) and the API guards (data).
+ */
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  // If this browser session already verified staff access once, show the
-  // dashboard immediately and re-verify in the background — the blocking
-  // "Verifying Admin Access" spinner on every load made the whole admin
-  // feel laggy. (Server-side middleware still guards every admin route;
-  // this check is a UX gate only.)
-  const [authChecking, setAuthChecking] = useState(true);
-  const [isStaff, setIsStaff] = useState(false);
+  const [headerStore, user] = await Promise.all([
+    headers().catch(() => null),
+    getCurrentUser().catch(() => null),
+  ]);
+  const pathname = headerStore?.get('x-corenix-pathname') || '/admin';
 
-  useEffect(() => {
-    let isMounted = true;
-    // Fast path: this browser session verified staff access before —
-    // show the dashboard right away; the fetch below still re-verifies
-    // and redirects if the session has actually expired.
-    try {
-      if (sessionStorage.getItem('bytex_admin_ok') === '1') {
-        setIsStaff(true);
-        setAuthChecking(false);
-      }
-    } catch {}
-    async function verifyAdminAccess() {
-      try {
-        const data = await fetchAuthSession();
-
-        if (!isMounted) return;
-
-        if (data.authenticated && data.userType === 'staff' && data.user) {
-          try {
-            sessionStorage.setItem('bytex_admin_ok', '1');
-          } catch {}
-          setIsStaff(true);
-          setAuthChecking(false);
-        } else {
-          try {
-            sessionStorage.removeItem('bytex_admin_ok');
-          } catch {}
-          setIsStaff(false);
-          setAuthChecking(false);
-          router.replace('/account?mode=login&error=admin_access_required');
-        }
-      } catch (err) {
-        if (!isMounted) return;
-        // A network hiccup during a background re-check must not kick a
-        // session-verified staff member back to the spinner.
-        let cachedOk = false;
-        try {
-          cachedOk = sessionStorage.getItem('bytex_admin_ok') === '1';
-        } catch {}
-        if (cachedOk) {
-          setAuthChecking(false);
-          return;
-        }
-        setIsStaff(false);
-        setAuthChecking(false);
-        router.replace('/account?mode=login&error=admin_access_required');
-      }
-    }
-
-    verifyAdminAccess();
-    return () => {
-      isMounted = false;
-    };
-  }, [router]);
-
-  if (authChecking) {
+  if (!user || !canAccessAdminPage(user, pathname, ALL_MENU_HREFS)) {
+    // No staff session: the client layout redirects to login. Denied
+    // menu: show the no-access message. Either way `children` (the
+    // page and its server data) is never rendered.
     return (
-      <div className="min-h-screen bg-[#f5f6f8] dark:bg-navy-950 flex flex-col items-center justify-center p-4 text-slate-700 dark:text-white">
-        <div className="flex flex-col items-center gap-3 p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
-          <RefreshCw className="w-6 h-6 text-brand-600 animate-spin" />
-          <p className="text-[13px] font-medium text-slate-500 dark:text-slate-300">Checking admin access…</p>
-        </div>
-      </div>
+      <AdminLayoutClient>
+        <MenuAccessDenied user={user} />
+      </AdminLayoutClient>
     );
   }
 
-  if (!isStaff) {
-    return (
-      <div className="min-h-screen bg-[#f5f6f8] dark:bg-navy-950 flex flex-col items-center justify-center p-4 text-slate-700 dark:text-white">
-        <div className="flex flex-col items-center gap-3 p-6 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 max-w-sm text-center">
-          <ShieldAlert className="w-8 h-8 text-red-600 dark:text-red-400" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-slate-800 dark:text-white">Access restricted</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            This administration portal is strictly restricted to authorized CORENIX staff members. Redirecting to login...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      {/* Pre-paint admin theme (skin/scheme/layout) — no flash. */}
-      <script dangerouslySetInnerHTML={{ __html: ADMIN_THEME_SCRIPT }} suppressHydrationWarning />
-      <AdminShell>{children}</AdminShell>
-    </>
-  );
+  return <AdminLayoutClient>{children}</AdminLayoutClient>;
 }

@@ -258,7 +258,7 @@ export function roleFlagsFromUser(user: {
     user &&
       (roleSlug === 'super-admin' ||
         roleSlug === 'superadmin' ||
-        roleName.includes('super admin') ||
+        roleName === 'super admin' ||
         user.role_id === 1)
   );
   const canManagePurchases = Boolean(

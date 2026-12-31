@@ -69,7 +69,7 @@ async function requireSuperAdmin(): Promise<NextResponse | null> {
   const isSuperAdmin =
     slug === 'super-admin' ||
     slug === 'superadmin' ||
-    String(user.role_name || '').toLowerCase().includes('super admin') ||
+    String(user.role_name || '').trim().toLowerCase() === 'super admin' ||
     user.role_id === 1;
   if (!isSuperAdmin) {
     return NextResponse.json(

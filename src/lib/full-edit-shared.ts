@@ -57,6 +57,21 @@ export interface PricedLine {
   quantity: number;
   price: number;
   cost?: number;
+  status?: string | null;
+}
+
+/** Partner line statuses whose goods came back / never moved: they
+ *  carry no money — excluded from the header total, due, house
+ *  ledger and FIFO dues (mirrors EXCLUDED_LINE_STATUSES in
+ *  partner-money.ts; kept local so this file stays dependency-free). */
+export const PARTNER_EXCLUDED_LINE_STATUSES = [
+  'cancelled', 'returned', 'returned_to_house', 'returned_by_house',
+] as const;
+
+export function isPartnerLineExcluded(status: any): boolean {
+  return (PARTNER_EXCLUDED_LINE_STATUSES as readonly string[]).includes(
+    String(status || '').trim().toLowerCase()
+  );
 }
 
 /** Line totals + invoice subtotal/cogs for a set of priced lines. */
@@ -81,7 +96,11 @@ export function computeLineTotals(lines: PricedLine[]): {
 }
 
 export interface PartnerTotals {
+  /** Money total: active lines only (returned/cancelled excluded). */
   total: number;
+  /** All lines incl. returned/cancelled (paid may reach this: the
+   *  excess over `total` is an advance/refund the house owes). */
+  grossTotal: number;
   paid: number;
   due: number;
   paymentStatus: string;
@@ -89,24 +108,39 @@ export interface PartnerTotals {
 }
 
 /**
- * Partner invoice money: total is the sum of line price x quantity;
- * paid is the header figure the admin set (validated <= total by the
- * caller); due/status derive. A non-lend invoice is settled in full,
- * so paid is forced to the total exactly like invoice creation.
+ * Partner invoice money: total is the sum of ACTIVE line price x
+ * quantity — returned/cancelled lines sent the goods back, so they
+ * must not sit in the header total, the house ledger or FIFO dues.
+ * Paid is the header figure the admin set (validated <= grossTotal
+ * by the caller; paid above the active total is an advance/refund
+ * owed back, due clamps to 0). A non-lend invoice is settled in
+ * full, so paid is forced to the total exactly like invoice
+ * creation — unless a line came back, when the amount actually
+ * paid stands (forcing it down would erase the refund owed).
  */
 export function partnerTotals(
   lines: PricedLine[],
   paidRaw: number,
   isLend: boolean
 ): PartnerTotals {
-  const { lineTotals, subtotal } = computeLineTotals(lines);
-  const paid = isLend ? roundMoney(Number(paidRaw) || 0) : subtotal;
-  const due = roundMoney(Math.max(0, subtotal - paid));
+  const { lineTotals, subtotal: grossTotal } = computeLineTotals(lines);
+  const total = roundMoney(
+    (lines || []).reduce(
+      (s, l, i) => (isPartnerLineExcluded(l.status) ? s : s + lineTotals[i]),
+      0
+    )
+  );
+  const hasExcluded = (lines || []).some((l) => isPartnerLineExcluded(l.status));
+  const paid = isLend || hasExcluded
+    ? roundMoney(Number(paidRaw) || 0)
+    : total;
+  const due = roundMoney(Math.max(0, total - paid));
   return {
-    total: subtotal,
+    total,
+    grossTotal,
     paid,
     due,
-    paymentStatus: derivePartnerPaymentStatus(paid, subtotal),
+    paymentStatus: derivePartnerPaymentStatus(paid, total),
     lineTotals,
   };
 }
@@ -168,13 +202,20 @@ export interface LinePaidAllocation {
  * Redistribute a header paid amount across lines FIFO (line order),
  * the same allocation invoice creation / settlement uses, so line
  * paid/due/status always foot with the header after an edit.
+ * Returned/cancelled lines (statuses given) are skipped entirely.
  */
 export function allocatePaidAcrossLines(
   lineTotals: number[],
-  paidRaw: number
+  paidRaw: number,
+  statuses?: (string | null | undefined)[]
 ): LinePaidAllocation[] {
   let remaining = roundMoney(Math.max(0, Number(paidRaw) || 0));
-  return (lineTotals || []).map((totalRaw) => {
+  return (lineTotals || []).map((totalRaw, i) => {
+    // Returned/cancelled lines take no money (same rule as
+    // planLineAllocation): paid 0, due 0, never first in the queue.
+    if (statuses && isPartnerLineExcluded(statuses[i])) {
+      return { paid: 0, due: 0, paymentStatus: 'paid' };
+    }
     const total = roundMoney(Number(totalRaw) || 0);
     const paid = roundMoney(Math.min(remaining, total));
     remaining = roundMoney(remaining - paid);
@@ -365,8 +406,7 @@ export function isSuperAdminRole(role: {
     Number(role.id) === 1 ||
     slug === 'super-admin' ||
     slug === 'superadmin' ||
-    name === 'super admin' ||
-    name.includes('super admin')
+    name === 'super admin'
   );
 }
 

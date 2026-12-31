@@ -21,6 +21,7 @@ import {
 import { useCart, getCartSessionKey } from '@/context/CartContext';
 import { postPdfInBrowser } from '@/lib/pdf/open-pdf';
 import { DEFAULT_SHIPPING_FEES, shippingFeesFromSettings, type DeliveryType } from '@/lib/checkout';
+import { parseVariantCartId } from '@/lib/variant-line-shared';
 import { fetchSiteSettings } from '@/lib/site';
 import { formatMoney, formatConfigFromSettings, setActiveFormat } from '@/lib/format';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
@@ -130,7 +131,11 @@ export default function CheckoutPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Only ids + quantities: prices, shipping, branch and totals
-        // are computed server-side from the database.
+        // are computed server-side from the database. A variant row's
+        // cart id ("123-45") is not a product id, so send the real
+        // productId + selected option value ids explicitly (legacy
+        // rows derive the values from the cart id); the server
+        // resolves the price adjustment from the database.
         body: JSON.stringify({
           customerName: name,
           customerPhone: phone,
@@ -138,7 +143,15 @@ export default function CheckoutPage() {
           deliveryType,
           shippingAddress: address,
           paymentMethod,
-          items: cartItems.map((ci) => ({ id: ci.id, quantity: ci.quantity })),
+          items: cartItems.map((ci) => {
+            const fromId = parseVariantCartId(ci.id);
+            return {
+              id: ci.id,
+              productId: ci.productId ?? fromId?.productId,
+              variantValueIds: ci.variantValueIds ?? fromId?.variantValueIds ?? [],
+              quantity: ci.quantity,
+            };
+          }),
           cartSessionKey: getCartSessionKey(),
         })
       });

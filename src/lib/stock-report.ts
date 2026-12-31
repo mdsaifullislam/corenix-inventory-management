@@ -6,9 +6,9 @@ import {
   minStockLevelSql,
   RMA_BRANCH_ID,
 } from '@/lib/branch-stock';
+import { getCategoryBrandSeparation } from '@/lib/category-brand-separation';
 import {
   branchQtyOf,
-  findBrandCategoryIds,
   formatWarrantyDays,
   groupSerialsByBranch,
   sortStockReportRows,
@@ -499,22 +499,19 @@ async function fetchCategoryTree(): Promise<{
   if (categoryMapCache && Date.now() - categoryMapCache.loadedAt < 60_000) {
     return categoryMapCache;
   }
-  const [catRows, brandRows] = await Promise.all([
-    query<any[]>('SELECT id, name, parent_id FROM categories'),
-    query<any[]>('SELECT name FROM brands'),
-  ]);
-  const map = new Map<number, any>(catRows.map((c) => [Number(c.id), c]));
   // Brands are not categories: much of the tree is Root -> Item ->
   // Brand (Accessories > Mouse > AJAZZ). Those brand nodes are hidden
-  // from the category dropdown and rolled up in grouping.
-  const brandCategoryIds = findBrandCategoryIds(
-    catRows.map((c) => ({
-      id: Number(c.id),
-      name: c.name,
-      parentId: c.parent_id != null ? Number(c.parent_id) : null,
-    })),
-    brandRows.map((b) => b.name || '')
-  );
+  // from the category dropdown and rolled up in grouping. Identity
+  // comes from the shared separation (stable is_brand_tombstone), not
+  // from matching names here: a brand rename/delete must not
+  // resurrect tombstones in the report, and a DB failure must fail
+  // closed instead of listing every brand as a category.
+  const sep = await getCategoryBrandSeparation();
+  if (sep.degraded) {
+    throw new Error('Category/brand separation is temporarily unavailable; please retry.');
+  }
+  const map = new Map<number, any>(sep.categories.map((c) => [Number(c.id), c]));
+  const brandCategoryIds = sep.brandCategoryIds;
   categoryMapCache = { map, brandCategoryIds, loadedAt: Date.now() };
   return categoryMapCache;
 }
@@ -573,22 +570,18 @@ export async function fetchStockReportMeta(): Promise<{
   categories: StockCategoryOption[];
   branches: { id: number; name: string; code: string }[];
 }> {
-  const [cats, brandRows, branches] = await Promise.all([
-    query<any[]>('SELECT id, name, parent_id FROM categories ORDER BY name ASC'),
-    query<any[]>('SELECT name FROM brands'),
+  const [sep, branches] = await Promise.all([
+    getCategoryBrandSeparation(),
     query<any[]>('SELECT id, name, code FROM branches ORDER BY id ASC'),
   ]);
+  if (sep.degraded) {
+    throw new Error('Category/brand separation is temporarily unavailable; please retry.');
+  }
   // Brands are not categories — brand nodes in the tree (Accessories >
   // Mouse > AJAZZ, Monitor > Xiaomi) never appear in the dropdown.
-  const brandCategoryIds = findBrandCategoryIds(
-    cats.map((c) => ({
-      id: Number(c.id),
-      name: c.name,
-      parentId: c.parent_id != null ? Number(c.parent_id) : null,
-    })),
-    brandRows.map((b) => b.name || '')
-  );
-  const realCats = cats.filter((c) => !brandCategoryIds.has(Number(c.id)));
+  // Stable tombstone identity via the shared separation (see
+  // fetchCategoryTree), never name matching.
+  const realCats = sep.trueCategories;
 
   const byId = new Map<number, any>(realCats.map((c) => [Number(c.id), c]));
   const depthOf = (c: any, seen = new Set<number>()): number => {

@@ -1,10 +1,62 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
-import { getCurrentUser, isSuperAdmin, requireStaff } from '@/lib/auth';
+import { getCurrentUser, requireStaff } from '@/lib/auth';
 import { ensureRoleMenuAccessColumn } from '@/lib/menu-access';
 import { expandMenuAccess, parseMenuAccess, serializeMenuAccess } from '@/lib/menu-access-shared';
 import { ALL_MENU_HREFS } from '@/components/layout/menu';
+
+/**
+ * Role-name normalisation for the reserved-name guards below:
+ * case, punctuation and repeated spacing must not disguise a name
+ * ("Super-Admin", "super  admin" and "Super Admin" are the same).
+ */
+function normalizeRoleName(value: unknown): string {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * A name/slug that reads as Super Admin — exact or merely containing
+ * it ("Super Admin Assistant", "Super Administrator", "superadmin").
+ * Such a name must never be given to an ordinary role: name-based
+ * Super Admin checks elsewhere have matched on containment, so a
+ * containing name silently carried full Super Admin power.
+ */
+function isReservedSuperAdminName(value: unknown): boolean {
+  const normalized = normalizeRoleName(value);
+  return normalized.includes('super admin') || normalized.includes('superadmin');
+}
+
+/**
+ * The real Super Admin role, exact match only: role id 1, an exact
+ * super-admin/superadmin slug, or a name that is exactly
+ * "Super Admin" after normalisation. A name merely containing
+ * "Super Admin" is an ordinary (restrict-able) role.
+ */
+function isExactSuperAdminRole(role: any): boolean {
+  const slug = String(role?.slug || '').toLowerCase().replace(/_/g, '-');
+  return (
+    Number(role?.id) === 1 ||
+    slug === 'super-admin' ||
+    slug === 'superadmin' ||
+    normalizeRoleName(role?.name) === 'super admin'
+  );
+}
+
+/** Exact-match Super Admin actor check for this route's gates. */
+function isExactSuperAdminUser(user: any): boolean {
+  const slug = String(user?.role_slug || '').toLowerCase().replace(/_/g, '-');
+  return (
+    Number(user?.role_id) === 1 ||
+    slug === 'super-admin' ||
+    slug === 'superadmin' ||
+    normalizeRoleName(user?.role_name) === 'super admin'
+  );
+}
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -48,7 +100,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const currentUser = await getCurrentUser();
-    if (!currentUser || !isSuperAdmin(currentUser)) {
+    if (!currentUser || !isExactSuperAdminUser(currentUser)) {
       return NextResponse.json(
         { success: false, error: 'Access Denied: Only Super Administrators can create new roles.' },
         { status: 403 }
@@ -71,6 +123,16 @@ export async function POST(req: NextRequest) {
       .replace(/(^-|-$)+/g, '');
 
     if (!baseSlug) baseSlug = 'role-' + Date.now().toString(36);
+
+    // Reserved-name guard: a new role may not be named (or slugged)
+    // as, or containing, "Super Admin" — only the seeded Super Admin
+    // role itself carries that name.
+    if (isReservedSuperAdminName(cleanName) || isReservedSuperAdminName(baseSlug)) {
+      return NextResponse.json(
+        { success: false, error: 'Role name is reserved: a role name or slug cannot be or contain "Super Admin". Choose a different name.' },
+        { status: 400 }
+      );
+    }
 
     // Check existing role name or slug
     const existing = await queryOne<any>(
@@ -154,7 +216,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const currentUser = await getCurrentUser();
-    if (!currentUser || !isSuperAdmin(currentUser)) {
+    if (!currentUser || !isExactSuperAdminUser(currentUser)) {
       return NextResponse.json(
         { success: false, error: 'Access Denied: Only Super Administrators can edit roles.' },
         { status: 403 }
@@ -180,10 +242,10 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const isSuperRole =
-      role.id === 1 ||
-      String(role.slug || '').toLowerCase().replace(/_/g, '-') === 'super-admin' ||
-      String(role.name || '').toLowerCase().includes('super admin');
+    // Exact match only: a role merely named e.g. "Super Admin
+    // Assistant" is NOT the Super Admin role, so its menu access
+    // can be restricted like any other role.
+    const isSuperRole = isExactSuperAdminRole(role);
 
     const sets: string[] = [];
     const params: any[] = [];
@@ -191,8 +253,38 @@ export async function PATCH(req: NextRequest) {
       if (!String(name).trim()) {
         return NextResponse.json({ success: false, error: 'Role name is required.' }, { status: 400 });
       }
+      const newName = String(name).trim();
+      const renamed = normalizeRoleName(newName) !== normalizeRoleName(role.name);
+      if (renamed) {
+        // Rename guards: the Super Admin role itself cannot be
+        // renamed away, and no other role can be renamed into a
+        // name that is or contains "Super Admin" (which would hand
+        // its users Super Admin power by name).
+        if (isSuperRole) {
+          return NextResponse.json(
+            { success: false, error: 'Access Denied: The Super Admin role cannot be renamed.' },
+            { status: 403 }
+          );
+        }
+        if (isReservedSuperAdminName(newName)) {
+          return NextResponse.json(
+            { success: false, error: 'Role name is reserved: a role cannot be renamed to a name that is or contains "Super Admin". Choose a different name.' },
+            { status: 400 }
+          );
+        }
+        // No duplicate names either (POST already checks this;
+        // PATCH previously let a role be renamed onto an existing
+        // role's name, e.g. "Admin").
+        const others = await query<any[]>(`SELECT id, name FROM roles WHERE id <> ?`, [id]);
+        if ((others || []).some((other) => normalizeRoleName(other.name) === normalizeRoleName(newName))) {
+          return NextResponse.json(
+            { success: false, error: 'A role with this name already exists.' },
+            { status: 409 }
+          );
+        }
+      }
       sets.push('name = ?');
-      params.push(String(name).trim());
+      params.push(newName);
     }
     if (description !== undefined) {
       sets.push('description = ?');

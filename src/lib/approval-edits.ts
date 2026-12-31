@@ -7,6 +7,7 @@ import { isApprovalExemptAdmin } from '@/lib/approvals-shared';
 import {
   deriveStatus, normName, expandSerialField, lockPartnerStock,
   purchaseInventoryCountedQty, markPartnerSerialsSold, hasPaymentDateColumn,
+  ensureCatalogueProduct,
 } from '@/lib/partner-invoices';
 import { serialStatusAtBranch, transferableSerialStatuses } from '@/lib/branch-stock';
 import {
@@ -14,6 +15,7 @@ import {
   derivePartnerPaymentStatus, partnerTotals, posTotals, allocatePaidAcrossLines,
   planPaymentLogReconcile, serialKey, serialDiff, serialSetsEqual,
   serialQuantityError, partnerEffect, posEffect, transferEffect,
+  isPartnerLineExcluded,
   isSuperAdminRole, userEditGuard, isValidDateOnly, dateOnlyOf,
   type ApprovalStatus,
 } from '@/lib/full-edit-shared';
@@ -555,7 +557,8 @@ export async function loadEditable(kind: EditKind, recordId: number, source?: Ed
             approvalStatus,
             paymentStatus: derivePartnerPaymentStatus(paid, total),
             isLend: Number(inv.is_lend ?? 1) !== 0,
-            addToInventory: isPurchase ? payload.addToInventory !== false : undefined,
+            // No addToInventory toggle: a house purchase always adds
+            // branch stock (sync toggle = website display only).
             paymentNotes: payload.paymentNotes || null,
           },
           lines: fullLines,
@@ -1162,9 +1165,11 @@ async function applyFullPartnerEdit(
   const approvalStatus = approvalField(header.approvalStatus, oldApproval);
   const oldEffect = partnerEffect(oldApproval);
   const newEffect = partnerEffect(approvalStatus);
-  const addToInventory = isPurchase
-    ? boolField(header.addToInventory, payload.addToInventory !== false)
-    : false;
+  // House purchase ALWAYS adds branch stock; a header/payload
+  // addToInventory: false (legacy toggle) is ignored. oldAddToInventory
+  // is kept only so a legacy not-counted line is not "kept" untouched
+  // — editing it counts it into branch inventory like a new purchase.
+  const addToInventory = isPurchase;
   const oldAddToInventory = payload.addToInventory !== false;
 
   if (invoiceNo !== inv.invoice_no) {
@@ -1191,19 +1196,6 @@ async function applyFullPartnerEdit(
       if (!line.model) line.model = product.model || null;
     }
   }
-  const totals = partnerTotals(
-    lines.map((l) => ({ quantity: l.quantity, price: l.price })),
-    moneyField(header.paidAmount, 'Paid amount', Number(inv.paid_amount || 0)),
-    isLend
-  );
-  if (totals.paid > totals.total + 0.005) {
-    throw new ApprovalError(
-      409,
-      `Paid amount ৳${totals.paid.toLocaleString('en-IN')} is above the invoice total ৳${totals.total.toLocaleString('en-IN')}. Lower the paid amount or raise a line price.`
-    );
-  }
-  const allocations = allocatePaidAcrossLines(totals.lineTotals, totals.paid);
-
   // Line status rules. Approval pending/rejected forces the parked
   // status creation/rejection uses; approved lines keep an explicit
   // returned/cancelled status (units left stock / came back), which
@@ -1237,6 +1229,56 @@ async function applyFullPartnerEdit(
     (isPurchase
       ? status === 'in_stock' || status === 'sold'
       : status === 'completed' || status === 'delivered');
+
+  // Money totals after status normalization: on an APPROVED invoice a
+  // returned/cancelled line carries no money (header total, ledger
+  // and FIFO dues exclude it; paid above the active total is an
+  // advance/refund owed back). Pending/rejected lines are parked as
+  // 'cancelled' in the DB but are not returns — they still count, so
+  // the amount awaiting approval is the full invoice.
+  const moneyStatus = (status: string | null) =>
+    approvalStatus === 'approved' ? status : null;
+  const totals = partnerTotals(
+    lines.map((l) => ({ quantity: l.quantity, price: l.price, status: moneyStatus(l.status) })),
+    moneyField(header.paidAmount, 'Paid amount', Number(inv.paid_amount || 0)),
+    isLend
+  );
+  if (totals.paid > totals.grossTotal + 0.005) {
+    throw new ApprovalError(
+      409,
+      `Paid amount ৳${totals.paid.toLocaleString('en-IN')} is above the invoice total ৳${totals.grossTotal.toLocaleString('en-IN')}. Lower the paid amount or raise a line price.`
+    );
+  }
+  const allocations = allocatePaidAcrossLines(
+    totals.lineTotals, totals.paid, lines.map((l) => moneyStatus(l.status))
+  );
+
+  // A purchase line with no catalogue product would bypass branch
+  // stock entirely: auto-link by exact name or create the product
+  // (draft while pending, like purchase creation) so the units count
+  // into inventory on approval/edit. Returned/cancelled lines on an
+  // approved invoice hold no stock and need no product.
+  const autoCreatedProductIds: number[] = [];
+  if (isPurchase) {
+    for (const line of lines) {
+      if (line.productId) continue;
+      if (approvalStatus === 'approved' && isPartnerLineExcluded(line.status)) continue;
+      if (approvalStatus === 'rejected') continue;
+      const linked = await ensureCatalogueProduct(conn, {
+        productName: line.productName,
+        productBrand: line.brand,
+        productCategory: line.category,
+        productModel: line.model,
+        unitCost: line.price,
+        sellingPrice: line.sellingPrice,
+        warrantyPeriod: line.warranty,
+        status: approvalStatus === 'pending' ? 'draft' : 'published',
+        createdBy: actor.id,
+      });
+      line.productId = linked.productId;
+      if (linked.created) autoCreatedProductIds.push(linked.productId);
+    }
+  }
 
   // Which existing lines are stock-identical (same product, quantity,
   // serials, branch, inventory model, effect) and can be left
@@ -1439,7 +1481,15 @@ async function applyFullPartnerEdit(
 
   // ---- Header + payment log --------------------------------------------
   const nextPayload = isPurchase
-    ? { ...payload, addToInventory, paymentNotes }
+    ? {
+        ...payload, addToInventory, paymentNotes,
+        autoCreatedProductIds: [
+          ...new Set([
+            ...((payload.autoCreatedProductIds || []) as any[]).map(Number),
+            ...autoCreatedProductIds,
+          ]),
+        ],
+      }
     : { ...payload, paymentNotes };
   await exec(
     conn,
@@ -1540,9 +1590,9 @@ async function applyFullPurchaseStock(
     if (ctx.branchId !== oldBranchId) {
       throw new ApprovalError(409, 'Units from this purchase are already sold, so the branch cannot be changed. Reverse the sale first, or keep the branch and edit price/house/date/payment only.');
     }
-    if (ctx.addToInventory !== ctx.oldAddToInventory) {
-      throw new ApprovalError(409, 'Units from this purchase are already sold, so the add-to-inventory setting cannot be changed. Reverse the sale first.');
-    }
+    // addToInventory is always true now; a legacy false payload on a
+    // partly-sold line must not block price/house/date/payment edits
+    // (the sold-keep exception below leaves its stock untouched).
     if (ctx.oldEffect === 'applied' && ctx.newEffect === 'none') {
       throw new ApprovalError(409, 'Units from this purchase are already sold, so it cannot be moved back to pending/rejected. Reverse the sale first.');
     }
@@ -1559,7 +1609,6 @@ async function applyFullPurchaseStock(
         serialSetsEqual(
           expandSerialField(old.serial_number, Number(old.quantity || 1)), wanted.serials) &&
         ctx.branchId === oldBranchId &&
-        ctx.addToInventory === ctx.oldAddToInventory &&
         ctx.oldEffect === 'applied' && ctx.newEffect === 'applied') {
       keptLineIds.add(Number(old.id));
     }
@@ -1714,7 +1763,7 @@ async function applyFullPurchaseStock(
       if (clash) {
         throw new ApprovalError(409, `Serial number ${clash} is already in partner stock and cannot be purchased again.`);
       }
-      if (line.productId && ctx.addToInventory) {
+      if (line.productId) {
         for (const s of line.serials) {
           const res = await exec(
             conn,
@@ -1744,23 +1793,6 @@ async function applyFullPurchaseStock(
           actorId: ctx.actor.id,
           createdAt: ctx.headerDateTime,
         });
-      } else if (line.productId) {
-        for (const s of line.serials) {
-          const res = await exec(
-            conn,
-            `INSERT INTO product_serials (product_id, branch_id, serial_number, status)
-             VALUES (?, ?, ?, 'reserved')
-             ON CONFLICT (serial_number) DO UPDATE
-               SET product_id = EXCLUDED.product_id, branch_id = EXCLUDED.branch_id,
-                   status = 'reserved', order_id = NULL, order_item_id = NULL,
-                   sold_at = NULL, updated_at = NOW()
-               WHERE product_serials.status = 'sold'`,
-            [line.productId, ctx.branchId, s]
-          );
-          if (!res?.affectedRows) {
-            throw new ApprovalError(409, `Serial number ${s} is already registered in stock and cannot be purchased again.`);
-          }
-        }
       }
     }
   };
@@ -3246,7 +3278,7 @@ async function applyFullUserEdit(
      WHERE u.id <> ? AND u.status = 'active'
        AND COALESCE(u.approval_status, 'approved') = 'approved'
        AND (u.role_id = 1 OR lower(replace(COALESCE(r.slug, ''), '_', '-')) IN ('super-admin', 'superadmin')
-            OR lower(COALESCE(r.name, '')) LIKE '%super admin%')`,
+            OR lower(trim(COALESCE(r.name, ''))) = 'super admin')`,
     [recordId]
   );
   const guardError = userEditGuard({
@@ -3336,13 +3368,19 @@ export async function applyEdit(
       `SELECT * FROM ${lineTable} WHERE invoice_id = ? ORDER BY id FOR UPDATE`, [recordId]
     );
     let total = Number(inv.total_amount || 0);
-    const priceEdits = Object.entries(changes).filter(([k]) => k.startsWith('linePrice:'));
-    if (priceEdits.length) {
+    if ((lines || []).length) {
+      // Recompute from lines on every legacy edit (not only price
+      // edits) so a returned/cancelled line drops out of the header
+      // total, ledger and FIFO dues. Pending/rejected lines are
+      // parked 'cancelled' but are not returns — they still count.
       total = 0;
       for (const line of lines || []) {
         const edit = changes[`linePrice:${line.id}`];
         const price = edit ? Number(edit.to) : Number(line[priceCol] || 0);
-        total += price * Number(line.quantity || 1);
+        const excluded =
+          normalizeApprovalStatus(inv.approval_status) === 'approved' &&
+          isPartnerLineExcluded(line.status);
+        if (!excluded) total += price * Number(line.quantity || 1);
         if (edit) {
           const lineTotal = money(price * Number(line.quantity || 1));
           if (inv.type === 'purchase') {
@@ -3362,9 +3400,8 @@ export async function applyEdit(
         }
       }
       total = money(total);
-      if (Number(inv.paid_amount || 0) > total + 0.005) {
-        throw new ApprovalError(409, `New total ৳${total.toLocaleString('en-IN')} is below the amount already paid/collected (৳${Number(inv.paid_amount).toLocaleString('en-IN')}). Edit cannot apply.`);
-      }
+      // Paid above the (active) total is an advance/refund owed back
+      // — e.g. a line returned after payment — not an error.
     }
     const houseName = get('houseName') !== undefined ? normName(get('houseName')) : inv.house_name;
     if (houseName !== inv.house_name) {
@@ -3381,7 +3418,7 @@ export async function applyEdit(
       }
       await conn.query(`UPDATE ${lineTable} SET branch_id = ? WHERE invoice_id = ?`, [branchId, recordId]);
     }
-    const due = money(total - Number(inv.paid_amount || 0));
+    const due = money(Math.max(0, total - Number(inv.paid_amount || 0)));
     await conn.query(
       `UPDATE partner_invoices SET house_name = ?, branch_id = ?, notes = ?,
          total_amount = ?, due_amount = ?, payment_status = ?, updated_at = NOW() WHERE id = ?`,

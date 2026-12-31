@@ -170,6 +170,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   }, [activeTab]);
   const [draftOptions, setDraftOptions] = useState<ProductOptionsPayloadGroup[]>([]);
   const [optionsReady, setOptionsReady] = useState(false);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [slugError, setSlugError] = useState('');
   const [skuError, setSkuError] = useState('');
@@ -662,6 +663,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
   const calculatedMargin = pSell > 0 ? ((calculatedProfit / pSell) * 100).toFixed(1) : '0.0';
 
   const handleSubmit = async () => {
+    if (optionsVisited && optionsError) { adminAlert({ type: 'error', title: optionsError }); return; }
     // Final duplicate check before saving (covers values the debounce has not verified yet)
     const slugErr = slugError || (await checkUniqueValue('slug', formData.slug));
     if (slugErr) {
@@ -1975,9 +1977,9 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
           </h3>
           {optionsVisited &&
             (isEdit ? (
-              <ProductOptionsManager productId={productId} onPayloadChange={(p) => { setDraftOptions(p); setOptionsReady(true); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+              <ProductOptionsManager productId={productId} onPayloadChange={(p, err) => { if (p) setDraftOptions(p); setOptionsError(err || null); setOptionsReady(!err); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
             ) : (
-              <ProductOptionsManager onPayloadChange={(p) => { setDraftOptions(p); setOptionsReady(true); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+              <ProductOptionsManager onPayloadChange={(p, err) => { if (p) setDraftOptions(p); setOptionsError(err || null); setOptionsReady(!err); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
             ))}
         </div>
 

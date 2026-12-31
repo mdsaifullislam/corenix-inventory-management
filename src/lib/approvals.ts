@@ -1,4 +1,7 @@
+import { randomBytes } from 'crypto';
+import bcrypt from 'bcryptjs';
 import { ensureSchema, query, type DbConnection } from '@/lib/db';
+import { clip, posPlaceholderEmail } from '@/lib/pos-sale-shared';
 import {
   ensurePartnerInvoiceTables,
   expandSerialField,
@@ -15,6 +18,8 @@ import type { ApprovalKind } from '@/lib/approvals-shared';
 import {
   assertPaidWithinTotal, initialPaymentLogDiff, MONEY_EPS, PartnerPaymentError, roundMoney,
 } from '@/lib/partner-money';
+
+import { deductInventoryRows, lockInventoryRows } from '@/lib/inventory-rows';
 
 export * from '@/lib/approvals-shared';
 
@@ -215,9 +220,13 @@ async function reconcileInitialPaymentLog(
     );
   }
   if (diff > MONEY_EPS) {
+    // Ledger order is strict INPUT time: the initial paid/collected
+    // amount was entered with the invoice, so its log row carries the
+    // invoice's created_at — stamping approval NOW() would move it
+    // after every entry input between purchase and approval.
     await conn.query(
       `INSERT INTO partner_house_payments (house_name, branch_id, type, purchase_id, sale_id, invoice_id, reference_no, product_name, serial_number, amount, payment_method, payment_reference, notes, received_by_name, recorded_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT created_at FROM partner_invoices WHERE id = ?))`,
       [
         invoice.house_name,
         invoice.branch_id,
@@ -236,6 +245,7 @@ async function reconcileInitialPaymentLog(
         opts.paymentNotes || null,
         opts.receivedByName,
         opts.reviewer.id,
+        invoice.id,
       ]
     );
   }
@@ -270,7 +280,9 @@ export async function applyPartnerPurchaseApproval(
   if (!lines?.length) throw new ApprovalError(409, 'This purchase has no product lines.');
 
   const payload = parseApprovalPayload(invoice.approval_payload);
-  const addToInventory = payload.addToInventory !== false;
+  // House purchase ALWAYS adds branch stock on approval (sync toggle =
+  // website display only); a legacy payload addToInventory: false is
+  // ignored, so a pending not-counted purchase counts when approved.
 
   // Money guard + initial payment log first (rolls back with the
   // transaction if stock validation below fails): paid within total,
@@ -336,7 +348,7 @@ export async function applyPartnerPurchaseApproval(
         [line.product_id]
       );
     }
-    if (line.product_id && addToInventory) {
+    if (line.product_id) {
       await registerPurchaseSerials(line.product_id, invoice.branch_id, serials, conn, 'available');
       await addPurchaseInventory(conn, {
         lineId: line.id,
@@ -349,8 +361,6 @@ export async function applyPartnerPurchaseApproval(
         houseName: invoice.house_name,
       });
       inventoryAddedUnits += Number(line.quantity || 1);
-    } else if (line.product_id) {
-      await registerPurchaseSerials(line.product_id, invoice.branch_id, serials, conn, 'reserved');
     }
     await conn.query(
       `UPDATE other_house_purchases SET status = 'in_stock', updated_at = NOW() WHERE id = ?`,
@@ -468,12 +478,8 @@ export async function applyPartnerSaleApproval(
         if (!flip?.affectedRows) throw new ApprovalError(409, `Serial number ${serial} is no longer available. Sale stays pending.`);
       }
       if (deductProductId) {
-        const [upd] = await conn.query<any>(
-          `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
-           WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
-          [deductProductId, invoice.branch_id]
-        );
-        if (!upd?.affectedRows) {
+        const invRows = await lockInventoryRows(conn, Number(invoice.branch_id), [deductProductId]);
+        if (!(await deductInventoryRows(conn, invRows.get(deductProductId), 1))) {
           throw new ApprovalError(409, `Insufficient stock for serial ${serial} at this branch. Sale stays pending.`);
         }
         await conn.query(
@@ -508,10 +514,116 @@ export async function applyPartnerSaleApproval(
   return { invoice };
 }
 
+export interface PosCustomerDetails {
+  name: string;
+  phone: string;
+  email: string | null;
+  address: string | null;
+}
+
+const POS_PLACEHOLDER_PHONE = '01700000000';
+
+/**
+ * Create/update the counter customer record for a POS sale. Called at
+ * sale time only for an immediately-approved (admin) sale, and at
+ * approval time for a pending one — a sale still waiting for approval
+ * (or later rejected) must leave no customer/address side effects, so
+ * its details ride in approval_payload until this runs. Real phone
+ * only; the walk-in placeholder stays anonymous (returns null).
+ * Caller holds the transaction.
+ */
+export async function ensurePosCustomer(
+  conn: DbConnection,
+  customer: PosCustomerDetails
+): Promise<number | null> {
+  const cleanName = String(customer.name || '').trim() || 'Walk-in Customer';
+  const cleanPhone = String(customer.phone || '').trim();
+  const cleanEmail = String(customer.email || '').trim() || null;
+  const cleanAddress = String(customer.address || '').trim() || null;
+  if (!cleanPhone || cleanPhone === POS_PLACEHOLDER_PHONE) return null;
+
+  // Serialize concurrent sales for the same phone; customers.phone
+  // and customers.email are both UNIQUE in the Dec-3 schema.
+  await conn.query(`SELECT pg_advisory_xact_lock(hashtext(?))`, [`pos-customer:${cleanPhone}`]);
+  const [existing] = await conn.query<any[]>(
+    `SELECT id FROM customers WHERE phone = ? ORDER BY id LIMIT 1 FOR UPDATE`,
+    [cleanPhone]
+  );
+  // An email already owned by a different customer must not crash the
+  // sale on the unique index — just don't store it.
+  let emailToStore = cleanEmail;
+  if (emailToStore) {
+    const [emailOwner] = await conn.query<any[]>(
+      `SELECT id FROM customers WHERE email = ? LIMIT 1`,
+      [emailToStore]
+    );
+    if (emailOwner.length && (!existing.length || Number(emailOwner[0].id) !== Number(existing[0].id))) {
+      emailToStore = null;
+    }
+  }
+  let customerId: number;
+  if (existing.length) {
+    customerId = existing[0].id;
+    // Only overwrite with real values — a blank/walk-in name on this
+    // ticket must not erase the saved customer's name.
+    await conn.query(
+      `UPDATE customers SET
+         name = CASE WHEN ? <> 'Walk-in Customer' THEN ? ELSE name END,
+         email = COALESCE(?, email),
+         address = COALESCE(?, address),
+         updated_at = NOW()
+       WHERE id = ?`,
+      [cleanName, cleanName, emailToStore, cleanAddress, customerId]
+    );
+  } else {
+    // customers.email and customers.password_hash are NOT NULL (and
+    // email is UNIQUE) in the Dec-3 schema. A counter customer usually
+    // has no email/password: store a unique placeholder email (blanked
+    // in customer lists) and an unusable random password hash. This is
+    // a counter record, not a login account — is_verified stays 0.
+    const unusableHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
+    const [ins] = await conn.query<any>(
+      `INSERT INTO customers (name, phone, email, address, password_hash, status, is_verified, reward_points, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'active', 0, 0, NOW(), NOW())`,
+      [
+        clip(cleanName, 100),
+        clip(cleanPhone, 30),
+        clip(emailToStore || posPlaceholderEmail(cleanPhone, randomBytes(4).toString('hex')), 100),
+        cleanAddress ? clip(cleanAddress, 255) : null,
+        unusableHash,
+      ]
+    );
+    customerId = ins.insertId;
+  }
+  if (cleanAddress) {
+    const [addr] = await conn.query<any[]>(
+      `SELECT id FROM customer_addresses WHERE customer_id = ? AND is_default = 1 ORDER BY id LIMIT 1`,
+      [customerId]
+    );
+    if (addr.length) {
+      await conn.query(
+        `UPDATE customer_addresses SET address_line1 = ?, full_name = ?, phone = ? WHERE id = ?`,
+        [cleanAddress, clip(cleanName, 100), clip(cleanPhone, 30), addr[0].id]
+      );
+    } else {
+      await conn.query(
+        `INSERT INTO customer_addresses (customer_id, title, full_name, phone, address_line1, city, is_default)
+         VALUES (?, 'Counter Sale Address', ?, ?, ?, 'Dhaka', 1)`,
+        [customerId, clip(cleanName, 100), clip(cleanPhone, 30), cleanAddress]
+      );
+    }
+  }
+  return customerId;
+}
+
 /**
  * Approve a pending POS sale: re-validate stock/serials/other-house
  * units, deduct once, flip serials, write payment, order becomes
- * delivered+paid (only then it counts in sales reports).
+ * delivered+paid (only then it counts in sales reports). Side effects
+ * deferred from the pending save land here and only here: the counter
+ * customer record, and the catalogue link/draft product for a legacy
+ * unlinked other-house line (its order_items.product_id is NULL until
+ * now).
  */
 export async function applyPosSaleApproval(
   conn: DbConnection,
@@ -529,6 +641,15 @@ export async function applyPosSaleApproval(
     `SELECT * FROM order_items WHERE order_id = ? ORDER BY id FOR UPDATE`, [orderId]
   );
   if (!items?.length) throw new ApprovalError(409, 'This sale has no items.');
+  // A pending sale recorded before the till blocked Call-for-Price
+  // items must not approve at ৳0 either.
+  const zeroPriced = items.find((i: any) => !(Number(i.unit_price) > 0));
+  if (zeroPriced) {
+    throw new ApprovalError(
+      409,
+      `"${zeroPriced.product_name}" is Call for Price (unit price 0) — this sale cannot be approved. Reject it, set the product price, and ring it up again.`
+    );
+  }
   const payload = parseApprovalPayload(order.approval_payload);
   const meta: any[] = Array.isArray(payload.items) ? payload.items : [];
   const metaFor = (item: any, idx: number) =>
@@ -541,12 +662,8 @@ export async function applyPosSaleApproval(
     }
   });
   for (const [pid, wanted] of qtyByProduct) {
-    const [upd] = await conn.query<any>(
-      `UPDATE inventory SET quantity = quantity - ?, updated_at = NOW()
-       WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= ?`,
-      [wanted, pid, order.branch_id, wanted]
-    );
-    if (!upd?.affectedRows) {
+    const invRows = await lockInventoryRows(conn, Number(order.branch_id), [pid]);
+    if (!(await deductInventoryRows(conn, invRows.get(pid), wanted))) {
       const name = items.find((i: any) => Number(i.product_id) === pid)?.product_name || `Product #${pid}`;
       throw new ApprovalError(409, `Insufficient stock for "${name}" now. Sale stays pending.`);
     }
@@ -561,6 +678,10 @@ export async function applyPosSaleApproval(
   for (let idx = 0; idx < items.length; idx++) {
     const item = items[idx];
     const m = metaFor(item, idx);
+    // An unlinked other-house line saved pending carries product_id
+    // NULL; the link (and any draft catalogue product) is created
+    // below, at approval, and becomes the effective product.
+    let effectiveProductId: number | null = item.product_id ? Number(item.product_id) : null;
     if (m.isOtherHouse && m.ohId) {
       const [ohRows] = await conn.query<any[]>(
         `SELECT * FROM other_house_purchases WHERE id = ? FOR UPDATE`, [m.ohId]
@@ -572,16 +693,38 @@ export async function applyPosSaleApproval(
       if (Number(oh.branch_id) !== Number(order.branch_id)) {
         throw new ApprovalError(409, `Other-house item "${item.product_name}" is in stock at a different branch. Sale stays pending.`);
       }
-      // Sale depends on branch inventory: register a legacy unlinked /
-      // not-counted line into the purchase branch first, then deduct
-      // under the availability guard — no branch stock, no approval.
+      // Deferred from the pending save: link a legacy unlinked line
+      // now (auto-link by exact name, or create the draft catalogue
+      // product — same as an immediate counter sale). A pending or
+      // rejected sale therefore creates no product and does not touch
+      // the purchase line. Legacy pending rows already carry the
+      // linked product_id on the item; reuse it instead of relinking.
       if (!oh.product_id) {
-        await conn.query(
-          `UPDATE other_house_purchases SET product_id = ?, updated_at = NOW() WHERE id = ?`,
-          [item.product_id, oh.id]
-        );
-        oh.product_id = item.product_id;
+        if (effectiveProductId) {
+          await conn.query(
+            `UPDATE other_house_purchases SET product_id = ?, updated_at = NOW() WHERE id = ?`,
+            [effectiveProductId, oh.id]
+          );
+          oh.product_id = effectiveProductId;
+        } else {
+          await linkOtherHouseLine(conn, oh, {
+            createdBy: reviewer.id,
+            stockStatus: 'Out of Stock',
+            status: 'draft',
+          });
+        }
       }
+      effectiveProductId = Number(oh.product_id);
+      if (Number(item.product_id || 0) !== effectiveProductId) {
+        await conn.query(
+          `UPDATE order_items SET product_id = ? WHERE id = ?`,
+          [effectiveProductId, item.id]
+        );
+        item.product_id = effectiveProductId;
+      }
+      // Sale depends on branch inventory: register a not-counted line
+      // into the purchase branch first, then deduct under the
+      // availability guard — no branch stock, no approval.
       await ensureOtherHouseLineInventory(conn, oh, {
         userId: reviewer.id,
         chosenSerial: item.serial_number || null,
@@ -590,17 +733,30 @@ export async function applyPosSaleApproval(
       if (countedQty < 1) {
         throw new ApprovalError(409, `Insufficient stock for "${item.product_name}" — the unit is not in branch inventory. Sale stays pending.`);
       }
-      const [upd] = await conn.query<any>(
-        `UPDATE inventory SET quantity = quantity - 1, updated_at = NOW()
-         WHERE product_id = ? AND branch_id = ? AND quantity - reserved_qty >= 1`,
-        [item.product_id, order.branch_id]
-      );
-      if (!upd?.affectedRows) throw new ApprovalError(409, `Insufficient stock for "${item.product_name}". Sale stays pending.`);
+      const ohInvRows = await lockInventoryRows(conn, Number(order.branch_id), [Number(item.product_id)]);
+      if (!(await deductInventoryRows(conn, ohInvRows.get(Number(item.product_id)), 1))) {
+        throw new ApprovalError(409, `Insufficient stock for "${item.product_name}". Sale stays pending.`);
+      }
       await conn.query(
         `INSERT INTO inventory_transactions (product_id, branch_id, transaction_type, quantity, reference_type, reference_id, unit_cost, notes, created_by, created_at)
          VALUES (?, ?, 'sale', -1, 'pos_order', ?, ?, ?, ?, NOW())`,
         [item.product_id, order.branch_id, orderId, Number(item.unit_cost || 0), `POS Sale #${order.order_number} (partner unit SN: ${item.serial_number})`, reviewer.id]
       );
+      if (item.serial_number) {
+        // The pending save no longer pre-registers a 'reserved'
+        // registry row for this unit. ensureOtherHouseLineInventory
+        // registers it when it counts the line in; if the line was
+        // already counted but the registry row is missing (drift),
+        // create it now so the flip below has a row to land on. An
+        // existing row (sold/rma/other branch) is left untouched and
+        // the flip fails cleanly instead.
+        await conn.query(
+          `INSERT INTO product_serials (product_id, branch_id, serial_number, status)
+           VALUES (?, ?, ?, 'available')
+           ON CONFLICT (serial_number) DO NOTHING`,
+          [effectiveProductId, order.branch_id, item.serial_number]
+        );
+      }
     }
     if (item.serial_number) {
       const [flip] = await conn.query<any>(
@@ -626,12 +782,48 @@ export async function applyPosSaleApproval(
        Number(order.total_amount || 0), payload.transactionRef || `POS-TX-${order.order_number}`]
     );
   }
+  // Deferred customer record: details saved in the payload at till
+  // time become a customers row only now. Legacy pending sales (saved
+  // before the deferral) already have customer_id set and no payload
+  // customer — keep theirs.
+  let customerId: number | null = order.customer_id ? Number(order.customer_id) : null;
+  if (payload.customer && typeof payload.customer === 'object') {
+    // A full edit of the pending sale rewrites shipping_address_json
+    // but preserves the payload, so prefer the shipping details when
+    // they no longer match the till-time payload customer.
+    let shipping: any = {};
+    try {
+      shipping = typeof order.shipping_address_json === 'string'
+        ? JSON.parse(order.shipping_address_json)
+        : order.shipping_address_json || {};
+    } catch { shipping = {}; }
+    const edited =
+      (shipping.phone && shipping.phone !== (payload.customer.phone || '')) ||
+      (shipping.email && shipping.email !== (payload.customer.email || ''));
+    customerId = await ensurePosCustomer(conn, edited
+      ? {
+          name: shipping.full_name || shipping.name || 'Walk-in Customer',
+          phone: shipping.phone || '',
+          email: shipping.email || null,
+          address:
+            shipping.address && shipping.address !== 'Counter Walk-in / Direct POS Sale'
+              ? shipping.address
+              : null,
+        }
+      : {
+          name: payload.customer.name || 'Walk-in Customer',
+          phone: payload.customer.phone || '',
+          email: payload.customer.email || null,
+          address: payload.customer.address || null,
+        });
+  }
   await conn.query(
     `UPDATE orders SET order_status = 'delivered', payment_status = 'paid',
        paid_amount = total_amount, due_amount = 0, approval_status = 'approved',
+       customer_id = ?,
        approval_reviewed_by = ?, approval_reviewed_at = NOW(), approval_note = ?, updated_at = NOW()
      WHERE id = ?`,
-    [reviewer.id, note || null, orderId]
+    [customerId, reviewer.id, note || null, orderId]
   );
   return { order };
 }

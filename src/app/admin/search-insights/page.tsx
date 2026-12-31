@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import { query } from '@/lib/db';
 import { ensureSearchIndexes } from '@/lib/search';
@@ -18,6 +19,8 @@ export default async function AdminSearchInsightsPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
+  const menuDenied = await menuAccessDenied(['/admin/search-insights']);
+  if (menuDenied) return menuDenied;
   const debugQuery = (await searchParams).q || '';
   await ensureSearchIndexes().catch(() => false);
 

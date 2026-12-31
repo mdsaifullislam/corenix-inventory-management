@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import PageHeader from '@/components/layout/PageHeader';
 import { getProductHistory, searchHistoryProducts } from '@/lib/product-history';
@@ -153,6 +154,8 @@ export default async function ProductHistoryPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  const menuDenied = await menuAccessDenied(['/admin/product-history']);
+  if (menuDenied) return menuDenied;
   const sp = await searchParams;
   const q = (sp.q || '').trim();
   const productId = Number(sp.productId) || 0;

@@ -29,9 +29,11 @@ export async function GET() {
     // Short browser/shared cache: catalogue structure changes rarely.
     // Admin also reads this — 30s max-age bounds staleness after edits made
     // elsewhere (same-URL writes invalidate the cached GET in browsers).
+    // Fail closed: without a trustworthy separation the raw table
+    // would resurrect every brand tombstone as a category.
     const sep = await getCategoryBrandSeparation().catch(() => null);
     return NextResponse.json(
-      { categories: sep ? filterTrueCategories(sep, categories || []) : categories },
+      { categories: filterTrueCategories(sep, categories || []) },
       { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=120' } }
     );
   } catch (error: any) {
@@ -67,6 +69,7 @@ export async function POST(req: NextRequest) {
     const cleanName = name.trim();
     {
       const sep = await getCategoryBrandSeparation();
+      if (sep.degraded) return NextResponse.json({ error: 'Category/brand separation is temporarily unavailable; please retry.' }, { status: 503 });
       const brand = categoryNameIsBrand(sep, cleanName);
       if (brand) return NextResponse.json({ error: `'${brand.name}' is a brand, not a category. Manage it in Admin > Brands and assign it with Brand on products.` }, { status: 400 });
       if (parent_id && sep.brandCategoryIds.has(Number(parent_id))) return NextResponse.json({ error: 'Parent is a brand, not a category. Choose a true category.' }, { status: 400 });
@@ -168,7 +171,8 @@ export async function PUT(req: NextRequest) {
     const cleanName = (name !== undefined ? name : existing.name).trim();
     {
       const sep = await getCategoryBrandSeparation();
-      if (sep.brandCategoryIds.has(Number(id))) return NextResponse.json({ error: 'This is a brand, not a category. Manage it in Admin > Brands.' }, { status: 400 });
+      if (sep.degraded) return NextResponse.json({ error: 'Category/brand separation is temporarily unavailable; please retry.' }, { status: 503 });
+      if (sep.brandCategoryIds.has(Number(id)) || Number(existing.is_brand_tombstone ?? 0) === 1) return NextResponse.json({ error: 'This is a brand, not a category. Manage it in Admin > Brands.' }, { status: 400 });
       const brand = categoryNameIsBrand(sep, cleanName);
       if (brand) return NextResponse.json({ error: `'${brand.name}' is a brand, not a category. Manage it in Admin > Brands.` }, { status: 400 });
       const nextParent = parent_id !== undefined ? parent_id : existing.parent_id;
@@ -261,7 +265,15 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Category not found.' }, { status: 404 });
     }
     const sep = await getCategoryBrandSeparation().catch(() => null);
-    if (sep?.brandCategoryIds.has(id)) {
+    if (!sep || sep.degraded) {
+      // Fail closed: deleting without knowing whether this row is a
+      // brand tombstone could destroy a permanent redirect.
+      return NextResponse.json(
+        { error: 'Category/brand separation is temporarily unavailable; please retry.' },
+        { status: 503 }
+      );
+    }
+    if (sep.brandCategoryIds.has(id) || Number(existing.is_brand_tombstone ?? 0) === 1) {
       return NextResponse.json(
         { error: `'${existing.name}' is a brand, not a category. Its row is kept only so the old URL redirects to the true category filtered by brand; manage it under Brands.` },
         { status: 400 }

@@ -3,7 +3,14 @@ import { requireStaff } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { invalidateMenuCache } from '@/lib/menu';
-import { invalidateCategoryBrandSeparation } from '@/lib/category-brand-separation';
+import {
+  getCategoryBrandSeparation,
+  invalidateCategoryBrandSeparation,
+  normalizeTaxonomyKey,
+  trueCategoryNamed,
+  trueCategoryOf,
+  type CategoryBrandSeparation,
+} from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -14,6 +21,93 @@ async function staffAuthError(): Promise<NextResponse | null> {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
   return null;
+}
+
+/**
+ * A brand name must never collide with a true category name (or with
+ * another brand's normalized name). Brand tombstones in `categories`
+ * have stable identity (is_brand_tombstone/tombstone_brand_id), so a
+ * rename/delete cannot resurrect them; this guard stops the opposite
+ * failure — a brand renamed onto a category name hiding that category
+ * in name-based fallbacks, pickers and search. Fails closed (503)
+ * when the separation cannot be loaded: guessing here is how
+ * tombstones resurrect.
+ */
+async function brandNameGuard(
+  cleanName: string,
+  selfId: number | null
+): Promise<{ error: NextResponse } | { sep: CategoryBrandSeparation }> {
+  const sep = await getCategoryBrandSeparation();
+  if (sep.degraded) {
+    return {
+      error: NextResponse.json(
+        { error: 'Category/brand separation is temporarily unavailable; please retry.' },
+        { status: 503 }
+      ),
+    };
+  }
+  const category = trueCategoryNamed(sep, cleanName);
+  if (category) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `'${category.name}' is a category, not a brand. A brand cannot take a category's name; choose a distinct brand name.`,
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  const key = normalizeTaxonomyKey(cleanName);
+  const duplicate = sep.brands.find(
+    (b: any) => Number(b.id) !== selfId && normalizeTaxonomyKey(b.name) === key
+  );
+  if (duplicate) {
+    return {
+      error: NextResponse.json(
+        { error: `A brand named '${duplicate.name}' already exists. Please use a distinct name.` },
+        { status: 409 }
+      ),
+    };
+  }
+  return { sep };
+}
+
+/**
+ * Keep stored tombstone redirect URLs in step with a brand slug
+ * change (or clear the brand filter after brand deletion). Dynamic
+ * redirects already resolve through tombstone_brand_id, but link_url
+ * is also read directly (quick-explore/banner repoints, pre-script
+ * fingerprint identity), so a stale ?brand=<old-slug> must not linger.
+ * Best-effort: identity never depends on this succeeding.
+ */
+async function refreshTombstoneLinks(
+  sep: CategoryBrandSeparation,
+  brandId: number,
+  oldSlug: string,
+  newSlug: string | null
+) {
+  try {
+    for (const c of sep.categories) {
+      const isTombstone = sep.brandCategoryIds.has(Number(c.id));
+      if (!isTombstone) continue;
+      const pointsAtBrand =
+        Number(c.tombstone_brand_id) === brandId ||
+        new RegExp(`[?&]brand=${oldSlug.replace(/[^a-z0-9-]/gi, '')}(&|$)`).test(
+          String(c.link_url || '')
+        );
+      if (!pointsAtBrand) continue;
+      const parent = trueCategoryOf(sep, Number(c.id));
+      if (!parent) continue;
+      const linkUrl = newSlug ? `/${parent.slug}?brand=${newSlug}` : `/${parent.slug}`;
+      if (linkUrl === c.link_url) continue;
+      await query(`UPDATE categories SET link_url = ?, updated_at = NOW() WHERE id = ?`, [
+        linkUrl,
+        c.id,
+      ]);
+    }
+  } catch (error: any) {
+    console.error('Refreshing brand tombstone links failed:', error?.message || error);
+  }
 }
 
 export async function GET() {
@@ -68,6 +162,9 @@ export async function POST(req: NextRequest) {
     if (!finalSlug) {
       return NextResponse.json({ error: 'Invalid brand slug generated.' }, { status: 400 });
     }
+
+    const guard = await brandNameGuard(cleanName, null);
+    if ('error' in guard) return guard.error;
 
     // Check slug collision
     const existing = await queryOne<any>(`SELECT id, name FROM brands WHERE slug = ?`, [finalSlug]);
@@ -156,6 +253,13 @@ export async function PUT(req: NextRequest) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '');
 
+    let guardSep: CategoryBrandSeparation | null = null;
+    if (normalizeTaxonomyKey(cleanName) !== normalizeTaxonomyKey(existing.name)) {
+      const guard = await brandNameGuard(cleanName, Number(id));
+      if ('error' in guard) return guard.error;
+      guardSep = guard.sep;
+    }
+
     // Check if new slug collides with another brand
     if (finalSlug !== existing.slug) {
       const slugCollision = await queryOne<any>(`SELECT id FROM brands WHERE slug = ? AND id != ?`, [finalSlug, id]);
@@ -197,6 +301,13 @@ export async function PUT(req: NextRequest) {
     );
 
     invalidateMenuCache(); invalidateCategoryBrandSeparation();
+    if (finalSlug !== existing.slug) {
+      const sep = guardSep || (await getCategoryBrandSeparation());
+      if (!sep.degraded) {
+        await refreshTombstoneLinks(sep, Number(id), existing.slug, finalSlug);
+        invalidateCategoryBrandSeparation();
+      }
+    }
     await logAudit({
       module: 'Brands',
       action: 'Update Brand',
@@ -251,9 +362,23 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
+    // Tombstones keep is_brand_tombstone=1 and their brand pointer
+    // nulls via ON DELETE SET NULL, so deletion cannot resurrect them
+    // as categories. Load the separation first (fail closed) so the
+    // stored redirect URLs can drop the dead ?brand=<slug> filter.
+    const sep = await getCategoryBrandSeparation();
+    if (sep.degraded) {
+      return NextResponse.json(
+        { error: 'Category/brand separation is temporarily unavailable; please retry.' },
+        { status: 503 }
+      );
+    }
+
     await query(`DELETE FROM brands WHERE id = ?`, [id]);
 
     invalidateMenuCache(); invalidateCategoryBrandSeparation();
+    await refreshTombstoneLinks(sep, Number(id), existing.slug, null);
+    invalidateCategoryBrandSeparation();
     await logAudit({
       module: 'Brands',
       action: 'Delete Brand',

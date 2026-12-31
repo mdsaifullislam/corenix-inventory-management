@@ -147,7 +147,7 @@ export default function AdminSidebar() {
     currentUser &&
       (roleSlug === 'super-admin' ||
         roleSlug === 'superadmin' ||
-        roleName.includes('super admin') ||
+        roleName === 'super admin' ||
         currentUser.role_id === 1)
   );
 

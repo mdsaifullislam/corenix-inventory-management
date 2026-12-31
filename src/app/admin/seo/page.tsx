@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import { query } from '@/lib/db';
 import { Search, Plus, ExternalLink, Globe, TrendingUp, AlertCircle, FileText } from 'lucide-react';
@@ -6,6 +7,8 @@ import { Search, Plus, ExternalLink, Globe, TrendingUp, AlertCircle, FileText } 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminSeoPage() {
+  const menuDenied = await menuAccessDenied(['/admin/seo']);
+  if (menuDenied) return menuDenied;
   const seoLandingPages = await query<any[]>(
     `SELECT * FROM seo_landing_pages ORDER BY id DESC`
   );

@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import { query } from '@/lib/db';
 import { ensureNewsletterTable } from '@/lib/newsletter';
 import { Mail, Download } from 'lucide-react';
@@ -6,6 +7,8 @@ import { Mail, Download } from 'lucide-react';
 export const dynamic = 'force-dynamic';
 
 export default async function AdminNewsletterPage() {
+  const menuDenied = await menuAccessDenied(['/admin/newsletter']);
+  if (menuDenied) return menuDenied;
   let subscribers: any[] = [];
   try {
     await ensureNewsletterTable();

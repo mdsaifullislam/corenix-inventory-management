@@ -10,7 +10,8 @@ import { ensureSpecialPriceTable, LIVE_SPECIAL_JOIN, LIVE_SPECIAL_PRICE_JOIN, LI
 import { ensureInventorySyncColumn } from '@/lib/inventory-sync';
 import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-shared';
 import { fetchAdminProductList } from '@/lib/admin-products-list';
-import { getCurrentUser, requireStaff } from '@/lib/auth';
+import { getCurrentUser, requireStaff, canAccessMenuHrefs } from '@/lib/auth';
+import { STAFF_PRODUCT_LIST_HREFS } from '@/lib/menu-api-access';
 import { stripProductCosts } from '@/lib/public-product';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
@@ -179,6 +180,15 @@ export async function GET(req: NextRequest) {
         return NextResponse.json(
           { error: 'You must be signed in as staff to view the full product list.' },
           { status: 401 }
+        );
+      }
+      // This mode carries purchase_cost + drafts: an explicit menu
+      // selection must include Products/Purchases (NULL = all, [] =
+      // none). Public product search below stays public.
+      if (!canAccessMenuHrefs(staffUser, STAFF_PRODUCT_LIST_HREFS)) {
+        return NextResponse.json(
+          { error: 'Forbidden: your role does not include Products or Purchases menu access.' },
+          { status: 403 }
         );
       }
       const pageParam = searchParams.get('page');

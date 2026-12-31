@@ -15,11 +15,14 @@ import {
 import { createHash } from 'crypto';
 import { markCartConverted } from '@/lib/cart-tracking';
 import { isValidCartSessionKey } from '@/lib/cart-tracking-shared';
+import { resolveVariant, variantRowsQuery } from '@/lib/variant-line-shared';
+import { ensureProductOptionsTables } from '@/lib/product-options';
 
 /**
  * Online checkout.
  *
- * The browser sends only product ids, quantities and customer details.
+ * The browser sends only product ids, selected option value ids,
+ * quantities and customer details.
  * Prices, subtotal, shipping, discount, branch and profit are all
  * computed here from database rows (see src/lib/checkout.ts); any
  * numbers the client sends are ignored. Stock is validated and
@@ -107,6 +110,10 @@ export async function POST(req: NextRequest) {
       ensureInventorySyncColumn(),
       loadShippingFees(),
     ]);
+    // Variant lines resolve their adjustment from product_option_values.
+    if (input.lines.some((l) => l.variantValueIds.length)) {
+      await ensureProductOptionsTables();
+    }
 
     const explicitKey =
       req.headers.get('idempotency-key') ||
@@ -168,7 +175,13 @@ export async function POST(req: NextRequest) {
 
           // Lock this branch's inventory rows for the ordered products,
           // in product-id order (lines are pre-sorted) to avoid deadlocks.
-          const productIds = input.lines.map((l) => l.productId);
+          // Variant lines share their product's inventory row, so the
+          // product list is de-duplicated and quantities aggregated.
+          const productIds = [...new Set(input.lines.map((l) => l.productId))];
+          const qtyByProduct = new Map<number, number>();
+          for (const l of input.lines) {
+            qtyByProduct.set(l.productId, (qtyByProduct.get(l.productId) || 0) + l.quantity);
+          }
           const placeholders = productIds.map(() => '?').join(', ');
           const [inventoryRows] = await conn.query<any[]>(
             `SELECT product_id, quantity, reserved_qty
@@ -197,20 +210,22 @@ export async function POST(req: NextRequest) {
           const productById = new Map<number, any>(products.map((p) => [Number(p.id), p]));
 
           const reserveQtyByProduct = new Map<number, number>();
-          for (const line of input.lines) {
-            const product = productById.get(line.productId);
+          for (const productId of productIds) {
+            const product = productById.get(productId);
             if (!product || product.status !== 'published') {
               throw new CheckoutError(
                 'One of the items in your cart is no longer available. Please remove it and try again.'
               );
             }
-            const inv = inventoryByProduct.get(line.productId);
+            const wanted = qtyByProduct.get(productId) || 0;
+            const inv = inventoryByProduct.get(productId);
             const available = inv
               ? Number(inv.quantity) - Number(inv.reserved_qty || 0)
               : 0;
             if (isInventorySynced(product.sync_with_inventory)) {
-              // Synced: inventory governs — branch stock must cover it.
-              if (available < line.quantity) {
+              // Synced: inventory governs — branch stock must cover
+              // every variant line of the product combined.
+              if (available < wanted) {
                 throw new CheckoutError(
                   available > 0
                     ? `Only ${available} unit${available === 1 ? '' : 's'} of "${product.name}" left at ${branchName}. Please reduce the quantity.`
@@ -218,7 +233,7 @@ export async function POST(req: NextRequest) {
                   409
                 );
               }
-              reserveQtyByProduct.set(line.productId, line.quantity);
+              reserveQtyByProduct.set(productId, wanted);
             } else {
               // Not synced (default): manual status governs, even at
               // 0 inventory. Reserve only what physically exists.
@@ -230,17 +245,38 @@ export async function POST(req: NextRequest) {
                 );
               }
               reserveQtyByProduct.set(
-                line.productId,
-                Math.max(0, Math.min(available, line.quantity))
+                productId,
+                Math.max(0, Math.min(available, wanted))
               );
             }
           }
 
+          // Variant adjustments come from product_option_values, never
+          // from the browser: resolve + validate each line's picks
+          // (belongs to this product, one per option group, not
+          // marked out of stock) before pricing.
+          const variantQuery = variantRowsQuery(input.lines);
+          const variantRows = variantQuery
+            ? (await conn.query<any[]>(variantQuery.sql, variantQuery.params))[0]
+            : [];
           const priced = priceOrder(
-            input.lines.map((line) => ({
-              product: productById.get(line.productId),
-              quantity: line.quantity,
-            })),
+            input.lines.map((line) => {
+              const product = productById.get(line.productId);
+              let variant;
+              try {
+                variant = resolveVariant(line, variantRows, product.name);
+              } catch (e: any) {
+                throw new CheckoutError(e.message, 409);
+              }
+              return {
+                product,
+                quantity: line.quantity,
+                variantValueIds: variant.variantValueIds,
+                variantAdjustment: variant.adjustment,
+                variantLabel: variant.label,
+                variantSkuSuffix: variant.skuSuffix,
+              };
+            }),
             input.deliveryType,
             shippingFees
           );
@@ -284,8 +320,11 @@ export async function POST(req: NextRequest) {
               [
                 orderId,
                 line.productId,
-                line.productName,
-                line.sku,
+                // Variant label rides in the stored name; clip to the
+                // column limits so a long name + options cannot fail
+                // the whole order.
+                line.productName.slice(0, 255),
+                line.sku ? String(line.sku).slice(0, 100) : line.sku,
                 line.unitPrice,
                 line.unitCost,
                 line.quantity,
@@ -294,33 +333,35 @@ export async function POST(req: NextRequest) {
                 line.warrantyDetails,
               ]
             );
+          }
 
-            // Reserve, with an atomic availability guard as a second
-            // line of defence behind the row lock + check above.
-            // Not-synced products reserve only physical units that
-            // exist (possibly 0); the rest is a manual-status sale.
-            const reserveQty = reserveQtyByProduct.get(line.productId) ?? line.quantity;
-            if (reserveQty > 0) {
-              const [reserveRes] = await conn.query<any>(
-                `UPDATE inventory
-                 SET reserved_qty = reserved_qty + ?
-                 WHERE product_id = ? AND branch_id = ?
-                   AND quantity - reserved_qty >= ?`,
-                [reserveQty, line.productId, input.branchId, reserveQty]
-              );
-              if (!reserveRes.affectedRows) {
-                throw new CheckoutError(
-                  `"${line.productName}" just sold out at ${branchName}. Please review your cart.`,
-                  409
-                );
-              }
-              await conn.query(
-                `INSERT INTO inventory_transactions (
-                  product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes
-                ) VALUES (?, ?, 'sale', ?, 'order', ?, 'Online Order Reservation')`,
-                [line.productId, input.branchId, reserveQty, orderId]
+          // Reserve once per product (variant lines combined), with an
+          // atomic availability guard as a second line of defence
+          // behind the row lock + check above. Not-synced products
+          // reserve only physical units that exist (possibly 0); the
+          // rest is a manual-status sale.
+          for (const productId of productIds) {
+            const reserveQty = reserveQtyByProduct.get(productId) ?? 0;
+            if (reserveQty <= 0) continue;
+            const [reserveRes] = await conn.query<any>(
+              `UPDATE inventory
+               SET reserved_qty = reserved_qty + ?
+               WHERE product_id = ? AND branch_id = ?
+                 AND quantity - reserved_qty >= ?`,
+              [reserveQty, productId, input.branchId, reserveQty]
+            );
+            if (!reserveRes.affectedRows) {
+              throw new CheckoutError(
+                `"${productById.get(productId)?.name}" just sold out at ${branchName}. Please review your cart.`,
+                409
               );
             }
+            await conn.query(
+              `INSERT INTO inventory_transactions (
+                product_id, branch_id, transaction_type, quantity, reference_type, reference_id, notes
+              ) VALUES (?, ?, 'sale', ?, 'order', ?, 'Online Order Reservation')`,
+              [productId, input.branchId, reserveQty, orderId]
+            );
           }
 
           return { orderId, orderNumber, totalAmount: priced.totalAmount };

@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import PageHeader from '@/components/layout/PageHeader';
 import {
@@ -29,6 +30,8 @@ export default async function VisitorsPage({
 }: {
   searchParams: Promise<{ period?: string }>;
 }) {
+  const menuDenied = await menuAccessDenied(['/admin/visitors']);
+  if (menuDenied) return menuDenied;
   const params = await searchParams;
   const period = parseVisitorPeriod(params.period);
 

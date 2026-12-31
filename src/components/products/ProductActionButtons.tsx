@@ -97,6 +97,9 @@ export default function ProductActionButtons({
       id: hasVariant ? `${product.id}-${variant.variantKey}` : product.id,
       productId: Number(product.id) || undefined,
       variantAdjustment: hasVariant ? variantAdjustment : undefined,
+      variantValueIds: hasVariant
+        ? variant.selectedVariants.map((s) => s.value.id)
+        : undefined,
       name: hasVariant ? `${product.name} (${variant.optionsText})` : product.name,
       slug: product.slug,
       sku: hasVariant && variant.skuSuffix ? `${product.sku}-${variant.skuSuffix}` : product.sku,

@@ -6,7 +6,7 @@
 // marked by an inventory_transactions row (reference_type=
 // 'other_house_purchase', reference_id = purchase line id, quantity =
 // units counted); every sale path deducts that inventory once and flips
-// the serial to 'sold'. A legacy unlinked / addToInventory: false line
+// the serial to 'sold'. A legacy unlinked / not-counted line
 // keeps serials 'reserved' until its first POS sale, which registers
 // the remaining units into the purchase branch's inventory first and
 // then deducts the sold unit — a sale always depends on branch

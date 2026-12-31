@@ -82,6 +82,7 @@ export default function AdminSettingsPage() {
   const [name, setName] = useState('');
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [error, setError] = useState('');
@@ -91,20 +92,22 @@ export default function AdminSettingsPage() {
 
   useEffect(() => {
     fetch('/api/admin/site-settings')
-      .then((r) => r.json())
+      .then(async (r) => { const d = await r.json().catch(() => null); if (!r.ok || !d?.success || !d.settings || typeof d.settings !== 'object') throw new Error('load'); return d; })
       .then((d) => {
+        setLoaded(true);
         if (d.success) {
           setCurrent(d.name);
           setName(d.name);
           if (d.settings) { setSettings(d.settings); setAds(parseProductAds(d.settings.product_ads_json,{enabled:d.settings.product_ad_enabled||'1',imageUrl:d.settings.product_ad_image_url||'',linkUrl:d.settings.product_ad_link_url||'',alt:d.settings.product_ad_alt||''})); }
         }
       })
-      .catch(() => undefined)
+      .catch(() => setSettingsError('Settings could not be loaded — reload before saving. Nothing was changed.'))
       .finally(() => setLoading(false));
   }, []);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!loaded) { setError('Settings did not load — reload before saving.'); return; }
     setError('');
     setSaving(true);
     try {
@@ -135,6 +138,7 @@ export default function AdminSettingsPage() {
 
   const saveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!loaded) { setSettingsError('Settings did not load — reload before saving. Nothing was changed.'); return; }
     setSettingsError('');
     setSavingSettings(true);
     try {

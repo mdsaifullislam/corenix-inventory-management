@@ -20,12 +20,19 @@
 --      pc_builder_category_selections, seo_landing_pages, media_files,
 --      quick_explore_cards/banners link_url) to the true category /
 --      true-category?brand=<brand> URL.
---   5. Deactivates brand-leaf category rows (is_active=0, is_featured=0)
---      and stores the redirect target in link_url. Rows are kept as
+--   5. Deactivates brand-leaf category rows (is_active=0, is_featured=0),
+--      stores the redirect target in link_url, and marks each row with
+--      the stable tombstone identity (is_brand_tombstone=1,
+--      tombstone_brand_id -> brands ON DELETE SET NULL; see
+--      scripts/brand-tombstone-identity.sql). Rows are kept as
 --      tombstones so old URLs (/samsung-phone style slugs) permanently
 --      redirect to /<true-category>?brand=<brand> in the app instead of
 --      404ing. They no longer appear in menus, filters, admin category
---      pickers, reports, sitemap or product assignment.
+--      pickers, reports, sitemap or product assignment. Identity is
+--      never name-derived after this: renaming or deleting a brand
+--      cannot resurrect its tombstones, and already-marked tombstones
+--      are unioned into detection below so a re-run cannot unmark or
+--      lose one whose brand was renamed/deleted since.
 --
 -- Safe to re-run: detection includes inactive tombstones, products and
 -- references are already moved on the second run, and no rows change.
@@ -33,6 +40,42 @@
 
 BEGIN;
 SELECT pg_advisory_xact_lock(hashtext('separate-brand-categories'));
+
+-- ---------- stable tombstone identity columns ----------
+-- Same DDL as scripts/brand-tombstone-identity.sql (idempotent), so
+-- this script alone is enough on a fresh database.
+ALTER TABLE categories
+  ADD COLUMN IF NOT EXISTS is_brand_tombstone SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE categories
+  ADD COLUMN IF NOT EXISTS tombstone_brand_id INTEGER;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'categories_is_brand_tombstone_check'
+      AND conrelid = 'categories'::regclass
+  ) THEN
+    ALTER TABLE categories
+      ADD CONSTRAINT categories_is_brand_tombstone_check
+      CHECK (is_brand_tombstone IN (0, 1));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'categories_tombstone_brand_fk'
+      AND conrelid = 'categories'::regclass
+  ) THEN
+    ALTER TABLE categories
+      ADD CONSTRAINT categories_tombstone_brand_fk
+      FOREIGN KEY (tombstone_brand_id) REFERENCES brands(id)
+      ON DELETE SET NULL;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_categories_tombstone_brand
+  ON categories (tombstone_brand_id)
+  WHERE is_brand_tombstone = 1;
 
 -- ---------- helpers (session-local) ----------
 CREATE OR REPLACE FUNCTION pg_temp.brand_key(t TEXT) RETURNS TEXT AS $$
@@ -129,6 +172,7 @@ WHERE c.parent_id IS NOT NULL
   );
 
 
+
 -- Fixed point (same as app detector): heuristic leaves teach their brand
 -- name, revealing the same brand elsewhere (Security > DVR > Jovision).
 -- Expand until stable so a re-run changes nothing.
@@ -201,6 +245,48 @@ BEGIN
     EXIT WHEN v_added = 0;
   END LOOP;
 END $$;
+
+-- Already-marked tombstones are brand leaves by stable identity even
+-- if their brand was renamed or deleted since they were marked (the
+-- name detector above would miss them and a re-run would resurrect
+-- them). Union them in AFTER the fixed-point expansion: their names
+-- must not teach the detector new brand keys or inflate sibling
+-- ratios, or a re-run after a rename could swallow true sibling
+-- categories that the original run correctly left alone.
+INSERT INTO brand_categories (id, parent_id, name, slug)
+SELECT c.id, c.parent_id, c.name, c.slug
+FROM categories c
+WHERE c.is_brand_tombstone = 1
+  AND c.parent_id IS NOT NULL
+  AND c.id NOT IN (SELECT id FROM brand_categories);
+
+-- Fingerprint tombstones from an earlier separation run whose brand
+-- has since been renamed/deleted (so the name detector misses them):
+-- inactive, non-root, link_url redirecting to an ancestor category
+-- slug instead of its own. Union them too, or this script would mark
+-- the detected leaves and the app's stable-identity mode would then
+-- resurrect these unmarked rows in admin category lists. Same
+-- fingerprint as scripts/brand-tombstone-identity.sql.
+INSERT INTO brand_categories (id, parent_id, name, slug)
+WITH RECURSIVE ancestors AS (
+  SELECT c.id AS category_id, par.id AS ancestor_id, par.slug AS ancestor_slug
+  FROM categories c
+  JOIN categories par ON par.id = c.parent_id
+  UNION
+  SELECT a.category_id, par.id, par.slug
+  FROM ancestors a
+  JOIN categories cur ON cur.id = a.ancestor_id
+  JOIN categories par ON par.id = cur.parent_id
+)
+SELECT DISTINCT c.id, c.parent_id, c.name, c.slug
+FROM categories c
+JOIN ancestors a ON a.category_id = c.id
+WHERE c.parent_id IS NOT NULL
+  AND COALESCE(c.is_active, 1) = 0
+  AND c.link_url ~ '^/[^/?#]+(\?brand=[^&]+)?$'
+  AND substring(c.link_url FROM '^/([^/?#]+)') = a.ancestor_slug
+  AND substring(c.link_url FROM '^/([^/?#]+)') <> c.slug
+  AND c.id NOT IN (SELECT id FROM brand_categories);
 
 -- True parent: nearest ancestor that is not itself a brand leaf.
 CREATE TEMP TABLE brand_category_map ON COMMIT DROP AS
@@ -307,10 +393,22 @@ SELECT bc.id AS brand_category_id,
        b.slug AS brand_slug,
        lb.id AS leaf_brand_id,
        CASE
+         -- Known brand: always recompute so a renamed brand's current
+         -- slug replaces the stale one stored in link_url.
+         WHEN b.slug IS NOT NULL THEN '/' || tc.slug || '?brand=' || b.slug
+         -- Preserve the stored redirect (Redmi leaf -> ?brand=xiaomi)
+         -- only while its brand still exists; a deleted brand's slug
+         -- must not linger as a dead filter.
          WHEN COALESCE(cat.is_active, 1) = 0 AND cat.link_url LIKE '/%'
+              AND (
+                substring(cat.link_url FROM '[?&]brand=([^&]+)') IS NULL
+                OR EXISTS (
+                  SELECT 1 FROM brands bx
+                  WHERE bx.slug = substring(cat.link_url FROM '[?&]brand=([^&]+)')
+                )
+              )
            THEN cat.link_url
-         WHEN b.slug IS NULL THEN '/' || tc.slug
-         ELSE '/' || tc.slug || '?brand=' || b.slug
+         ELSE '/' || tc.slug
        END AS redirect_url
 FROM brand_categories bc
 JOIN categories cat ON cat.id = bc.id
@@ -332,7 +430,19 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) dom ON TRUE
 LEFT JOIN LATERAL (
-  SELECT COALESCE(dom.id, lb.id) AS id, COALESCE(dom.slug, lb.slug) AS slug
+  -- Stable identity pointer: survives brand rename (current slug) and
+  -- is the only source left once products have moved out of the leaf.
+  SELECT br.id, br.slug FROM brands br WHERE br.id = cat.tombstone_brand_id
+) tb ON TRUE
+LEFT JOIN LATERAL (
+  -- Stored redirect brand slug (Redmi leaf -> ?brand=xiaomi): the
+  -- dominant product brand captured by an earlier separation run.
+  SELECT br.id, br.slug FROM brands br
+  WHERE br.slug = substring(cat.link_url FROM '[?&]brand=([^&]+)')
+) lk ON TRUE
+LEFT JOIN LATERAL (
+  SELECT COALESCE(dom.id, tb.id, lk.id, lb.id) AS id,
+         COALESCE(dom.slug, tb.slug, lk.slug, lb.slug) AS slug
 ) b ON TRUE;
 
 -- Brand mismatch report (existing brand_id is preserved, never overwritten).
@@ -426,6 +536,8 @@ END $$;
 UPDATE categories c
 SET is_active = 0,
     is_featured = 0,
+    is_brand_tombstone = 1,
+    tombstone_brand_id = COALESCE(f.brand_id, c.tombstone_brand_id),
     link_url = f.redirect_url,
     updated_at = NOW()
 FROM brand_category_final f
@@ -442,7 +554,9 @@ SELECT 'AFTER' AS stage,
          AS products_in_brand_leaves,
        (SELECT COUNT(*) FROM categories c
          WHERE c.id IN (SELECT id FROM brand_categories) AND c.is_active = 1)
-         AS active_brand_leaves;
+         AS active_brand_leaves,
+       (SELECT COUNT(*) FROM categories WHERE is_brand_tombstone = 1)
+         AS marked_brand_tombstones;
 
 DO $$
 DECLARE

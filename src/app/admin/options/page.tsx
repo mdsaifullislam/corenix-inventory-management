@@ -28,6 +28,7 @@ const nextKey = () => `k${++keyCounter}`;
 export default function AdminOptionsPage() {
   const [groups, setGroups] = useState<GroupState[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
@@ -66,7 +67,9 @@ export default function AdminOptionsPage() {
     setLoading(true);
     try {
       const res = await fetch('/api/admin/options');
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !Array.isArray(data.library)) throw new Error('load');
+      setLoaded(true);
       if (data.success) {
         setGroups(
           (data.library || []).map((g: any) => ({
@@ -126,6 +129,7 @@ export default function AdminOptionsPage() {
   };
 
   const handleSave = async () => {
+    if (!loaded) { setMessage({ type: 'error', text: 'Option library did not load — reload before saving. Nothing was changed.' }); return; }
     setMessage(null);
     for (const g of groups) {
       if (!g.name.trim()) { setMessage({ type: 'error', text: 'Every option group needs a name.' }); return; }
@@ -309,7 +313,7 @@ export default function AdminOptionsPage() {
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving}
+              disabled={saving || !loaded}
               className="flex items-center gap-1.5 h-10 px-5 rounded-lg bg-[#047857] hover:bg-[#1B32A8] disabled:opacity-60 text-white text-sm font-bold"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}

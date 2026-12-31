@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import PageHeader from '@/components/layout/PageHeader';
 import { getAbandonedCartSummary, listCartSessions } from '@/lib/cart-tracking';
@@ -47,6 +48,8 @@ export default async function AbandonedCartsPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
+  const menuDenied = await menuAccessDenied(['/admin/abandoned-carts']);
+  if (menuDenied) return menuDenied;
   const params = await searchParams;
   const status = (FILTERS.some((f) => f.key === params.status)
     ? params.status

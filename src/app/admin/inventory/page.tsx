@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import { query } from '@/lib/db';
 import { ArrowRightLeft, Building2, Package, Layers, QrCode } from 'lucide-react';
@@ -9,6 +10,8 @@ import { getCategoryBrandSeparation, withTrueCategory } from '@/lib/category-bra
 export const dynamic = 'force-dynamic';
 
 export default async function AdminInventoryPage() {
+  const menuDenied = await menuAccessDenied(['/admin/inventory']);
+  if (menuDenied) return menuDenied;
   // Branch-wise AVAILABLE stock (quantity - reserved_qty, summed over
   // rows — no UNIQUE(product_id, branch_id) exists). RMA-hub units are
   // reported separately and never counted as sellable stock/serials.

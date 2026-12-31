@@ -713,12 +713,18 @@ export function isTrashedRow(schema: MediaSchema, row: any): boolean {
 
 export function variantUrls(id: number) {
   return {
+    // Canonical stored URL (what the picker hands to product_images etc.):
+    // the bare URL auto-serves the full WebP variant (original bytes only
+    // for clients that rule WebP out; SVG/GIF served as stored). It must
+    // NEVER be the ?format=original URL — storing that pinned every picked
+    // image to its un-optimised original forever, bypassing auto-WebP.
+    canonical: `/api/media/${id}`,
     thumb: `/api/media/${id}?variant=thumb&format=webp`,
     listing: `/api/media/${id}?variant=listing&format=webp`,
     detail: `/api/media/${id}?variant=detail&format=webp`,
     full: `/api/media/${id}?variant=full&format=webp`,
     webp: `/api/media/${id}?variant=full&format=webp`,
-    // Bare URL auto-serves WebP; original bytes need the explicit flag.
+    // Original bytes need the explicit flag; for download/inspect only.
     original: `/api/media/${id}?format=original`,
   };
 }
@@ -756,7 +762,7 @@ export function serializeFile(
   }
   return {
     id,
-    url: urls.original,
+    url: urls.canonical,
     thumb_url: urls.thumb,
     listing_url: urls.listing,
     detail_url: urls.detail,
@@ -2882,9 +2888,24 @@ export async function exhaustiveReferencedMediaIds(): Promise<{
   return { ids, tablesScanned: tables.length, columnsScanned };
 }
 
+/**
+ * Grace period for remove-unused: an image uploaded (or last touched —
+ * restored, re-associated, re-optimised) within this window is never
+ * removed, however unreferenced it looks. A just-uploaded image has no
+ * references until the form it was picked into is saved, and bulk uploads
+ * are often filed days before they are placed; without the grace window
+ * one admin's cleanup trashed another's in-flight work. Truly orphaned
+ * uploads simply become eligible a week later.
+ */
+export const UNUSED_MEDIA_GRACE_DAYS = 7;
+
 export interface UnusedCleanupResult {
   unused: number;
   totalBytes: number;
+  /** Unreferenced images kept solely by the grace period. */
+  protectedRecent: number;
+  protectedRecentBytes: number;
+  graceDays: number;
   samples: Array<{ id: number; filename: string; sizeBytes: number; folderPath: string | null }>;
   tablesScanned: number;
   columnsScanned: number;
@@ -2898,7 +2919,9 @@ export interface UnusedCleanupResult {
 /**
  * Preview (dryRun) or remove every live image with zero references.
  * The run re-scans fresh immediately before removing, so an image that
- * became referenced after the preview is kept. mode 'trash' is
+ * became referenced after the preview is kept, and images inside the
+ * UNUSED_MEDIA_GRACE_DAYS window (just uploaded / recently touched) are
+ * always kept — reported as protectedRecent. mode 'trash' is
  * recoverable from the Trash section; mode 'delete' purges the rows
  * (and variants) permanently — the route restricts it to Super Admin.
  */
@@ -2910,17 +2933,30 @@ export async function removeUnusedMedia(
   // Belt and braces: union the known-reference counts too.
   for (const id of (await referencedMediaCounts(schema)).keys()) scan.ids.add(id);
   const folderPathCol = schema.folderPathCol;
+  // Grace window on the last touch (upload, or updated_at when the schema
+  // tracks it — restore/re-associate/re-optimise all bump it). GREATEST
+  // ignores NULLs in Postgres, so a legacy row with no timestamps at all
+  // yields NULL here and stays eligible instead of being kept forever.
+  const lastTouched = schema.updatedAtCol
+    ? `GREATEST(mf.created_at, mf.${schema.updatedAtCol})`
+    : 'mf.created_at';
   const rows = await queryOrThrow<any[]>(
-    `SELECT mf.id, mf.filename, mf.size_bytes${folderPathCol ? `, mf.${folderPathCol} AS folder_path` : ', NULL AS folder_path'}
+    `SELECT mf.id, mf.filename, mf.size_bytes${folderPathCol ? `, mf.${folderPathCol} AS folder_path` : ', NULL AS folder_path'},
+            (${lastTouched} >= NOW() - INTERVAL '${UNUSED_MEDIA_GRACE_DAYS} days') AS in_grace
        FROM media_files mf
       WHERE ${livePredicate(schema)} AND mf.id NOT IN (${idListSql(scan.ids)})
       ORDER BY mf.size_bytes DESC, mf.id DESC`
   );
-  const unusedRows = rows || [];
+  const unreferencedRows = rows || [];
+  const unusedRows = unreferencedRows.filter((r) => r.in_grace !== true);
+  const protectedRows = unreferencedRows.filter((r) => r.in_grace === true);
   const totalBytes = unusedRows.reduce((sum, r) => sum + Number(r.size_bytes || 0), 0);
   const result: UnusedCleanupResult = {
     unused: unusedRows.length,
     totalBytes,
+    protectedRecent: protectedRows.length,
+    protectedRecentBytes: protectedRows.reduce((sum, r) => sum + Number(r.size_bytes || 0), 0),
+    graceDays: UNUSED_MEDIA_GRACE_DAYS,
     samples: unusedRows.slice(0, 8).map((r) => ({
       id: Number(r.id),
       filename: String(r.filename || ''),

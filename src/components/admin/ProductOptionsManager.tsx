@@ -96,13 +96,14 @@ export default function ProductOptionsManager({
 }: {
   productId?: number;
   folderSlug?: string;
-  onPayloadChange?: (payload: ProductOptionsPayloadGroup[]) => void;
+  onPayloadChange?: (payload: ProductOptionsPayloadGroup[] | null, error?: string) => void;
 }) {
   const draftMode = productId === undefined;
   const [groups, setGroups] = useState<GroupState[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<{ groupKey: string; label: string } | null>(null);
@@ -139,14 +140,18 @@ export default function ProductOptionsManager({
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const strict = async (url: string, key: string) => {
+        const r = await fetch(url); const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.success || !Array.isArray(d[key])) throw new Error('Options could not be loaded — nothing was changed. Reload before saving.');
+        return d;
+      };
       const [libRes, prodRes] = await Promise.all([
-        fetch('/api/admin/options').then((r) => r.json()).catch(() => ({ library: [] })),
-        draftMode
-          ? Promise.resolve({ options: [] })
-          : fetch(`/api/products/${productId}/options`).then((r) => r.json()).catch(() => ({ options: [] })),
+        strict('/api/admin/options', 'library'),
+        draftMode ? Promise.resolve({ options: [] }) : strict(`/api/products/${productId}/options`, 'options'),
       ]);
-      const library: any[] = libRes.library || [];
-      const saved: any[] = prodRes.options || [];
+      setLoadError(null);
+      const library: any[] = libRes.library;
+      const saved: any[] = prodRes.options;
       const savedByName = new Map<string, any>(saved.map((g: any) => [String(g.name).toLowerCase(), g]));
 
       const merged: GroupState[] = [];
@@ -204,8 +209,9 @@ export default function ProductOptionsManager({
       }
 
       setGroups(merged);
-    } catch (e) {
-      setMessage({ type: 'error', text: 'Could not load options for this product.' });
+    } catch (e: any) {
+      const msg = e?.message || 'Could not load options for this product.';
+      setLoadError(msg); setMessage({ type: 'error', text: msg });
     } finally {
       setLoading(false);
     }
@@ -297,11 +303,13 @@ export default function ProductOptionsManager({
   useEffect(() => {
     if (loading || !onPayloadChange) return;
     const built = buildPayload();
-    onPayloadChange('payload' in built ? built.payload : []);
-  }, [loading, groups, buildPayload, onPayloadChange]);
+    if (loadError) { onPayloadChange(null, loadError); return; }
+    onPayloadChange('payload' in built ? built.payload : null, 'error' in built ? built.error : undefined);
+  }, [loading, groups, buildPayload, onPayloadChange, loadError]);
 
   const handleSave = async () => {
     if (draftMode) return;
+    if (loadError) { setMessage({ type: 'error', text: loadError }); return; }
     setMessage(null);
     const built = buildPayload();
     if ('error' in built) { setMessage({ type: 'error', text: built.error }); return; }

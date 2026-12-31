@@ -88,6 +88,38 @@ check('partner totals: lend keeps paid, non-lend settles in full', () => {
   assert.equal(settled.paymentStatus, 'paid');
 });
 
+check('partner totals: returned/cancelled lines carry no money', () => {
+  const lines = [
+    { quantity: 1, price: 1000, status: 'returned_to_house' },
+    { quantity: 1, price: 500, status: 'in_stock' },
+    { quantity: 1, price: 300, status: 'cancelled' },
+  ];
+  // Unpaid return: only the active line is owed.
+  const unpaid = partnerTotals(lines, 0, true);
+  assert.equal(unpaid.total, 500);
+  assert.equal(unpaid.grossTotal, 1800);
+  assert.equal(unpaid.due, 500);
+  // Paid in full before the return: excess is an advance owed back,
+  // due clamps to 0, and non-lend must not force paid down to total.
+  const paidBack = partnerTotals(lines, 1800, false);
+  assert.equal(paidBack.total, 500);
+  assert.equal(paidBack.paid, 1800);
+  assert.equal(paidBack.due, 0);
+  assert.equal(paidBack.paymentStatus, 'paid');
+  // Sale side: returned_by_house excluded the same way.
+  const sale = partnerTotals(
+    [{ quantity: 1, price: 700, status: 'returned_by_house' },
+     { quantity: 1, price: 200, status: 'completed' }], 0, true);
+  assert.equal(sale.total, 200);
+});
+
+check('paid allocation skips returned/cancelled lines', () => {
+  const alloc = allocatePaidAcrossLines(
+    [1000, 500, 300], 400, ['returned_to_house', 'in_stock', 'cancelled']);
+  assert.deepEqual(alloc.map((a) => a.paid), [0, 400, 0]);
+  assert.deepEqual(alloc.map((a) => a.due), [0, 100, 0]);
+});
+
 check('POS totals: discount/shipping/tax/profit', () => {
   const t = posTotals(
     [{ quantity: 2, price: 1000, cost: 600 }, { quantity: 1, price: 500, cost: 200 }],

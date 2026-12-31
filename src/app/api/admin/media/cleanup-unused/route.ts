@@ -12,8 +12,10 @@ export const dynamic = 'force-dynamic';
 
 // GET  /api/admin/media/cleanup-unused — preview: live images with zero
 //      references anywhere (every text/json column of every table is
-//      scanned for /api/media/<id>, plus numeric media-id columns).
-//      Count, total size and largest samples. Writes nothing.
+//      scanned for /api/media/<id>, plus numeric media-id columns),
+//      excluding just-uploaded/recently-touched images inside the grace
+//      period (reported separately as protectedRecent). Count, total
+//      size and largest samples. Writes nothing.
 // POST /api/admin/media/cleanup-unused {mode:'trash'|'delete'} — remove
 //      them after a fresh re-scan. 'trash' (default) is recoverable from
 //      the Trash section and needs delete permission; 'delete' purges

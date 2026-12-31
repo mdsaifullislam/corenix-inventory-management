@@ -9,8 +9,9 @@ import AdminEventAlerts from '@/components/admin/AdminEventAlerts';
 import { applyThemeToDocument, useAdminTheme } from '@/lib/theme-store';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { ALL_MENU_HREFS, roleFlagsFromUser } from './menu';
-import { firstAllowedHref, isAdminPathAllowed } from '@/lib/menu-access-shared';
+import { ALL_MENU_HREFS } from './menu';
+import { firstAllowedHref } from '@/lib/menu-access-shared';
+import { canAccessAdminPage } from '@/lib/menu-api-access';
 import { useFeatures } from '@/components/FeatureProvider';
 import { featureForPath, FEATURE_LABELS } from '@/lib/feature-routes';
 import { fetchAuthSession } from '@/lib/auth-session-client';
@@ -122,16 +123,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   Open Site Settings
                 </Link>
               </div>
-            ) : user &&
-            ((pathname.startsWith('/admin/edit') && !roleFlagsFromUser(user).isAdmin) ||
-              !isAdminPathAllowed(
-              user.menu_access,
-              pathname,
-              ALL_MENU_HREFS,
-              roleFlagsFromUser(user).isSuperAdmin ||
-                (roleFlagsFromUser(user).isAdmin &&
-                  (pathname.startsWith('/admin/approvals') || pathname.startsWith('/admin/edit')))
-              )) ? (
+            ) : user && !canAccessAdminPage(user, pathname, ALL_MENU_HREFS) ? (
               <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-navy-900">
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">No access to this section</h2>
                 <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">

@@ -14,7 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const libDir = join(here, '..');
 const outDir = mkdtempSync(join(tmpdir(), 'bytex-menu-access-tests-'));
 execSync(
-  `npx tsc ${join(libDir, 'menu-access-shared.ts')} ${join(libDir, 'permissions.ts')} ${join(libDir, 'media-permissions.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
+  `npx tsc ${join(libDir, 'menu-access-shared.ts')} ${join(libDir, 'menu-api-access.ts')} ${join(libDir, 'permissions.ts')} ${join(libDir, 'media-permissions.ts')} --outDir ${outDir} --module commonjs --target es2022 --moduleResolution node10 --esModuleInterop --skipLibCheck`,
   { stdio: 'inherit', cwd: join(libDir, '..', '..') }
 );
 const require = createRequire(import.meta.url);
@@ -40,6 +40,13 @@ const {
   MENU_ACCESS_GROUPS,
 } = require(join(outDir, 'permissions.js'));
 const { canUploadMedia, canPermanentDelete } = require(join(outDir, 'media-permissions.js'));
+const {
+  canAccessApiMenu,
+  canAccessMenuHrefs,
+  canAccessAdminPage,
+  menuHrefsForApi,
+  STAFF_PRODUCT_LIST_HREFS,
+} = require(join(outDir, 'menu-api-access.js'));
 
 const HREFS = [
   '/admin',
@@ -227,5 +234,107 @@ check('Edit section paths are governed by their own menu hrefs', () => {
   // (Admin-only enforcement itself lives in filterMenuByRole/AdminShell/API;
   // a stored Edit tick is stripped by the roles API and never grants access.)
 });
+
+// --- Server API menu-tick enforcement (direct-API bypass fix) ---
+
+const noMenu = { role_id: 42, role_slug: 'empty-role', role_name: 'Empty Role', menu_access: '[]' };
+const nullMenu = { role_id: 43, role_slug: 'legacy-staff', role_name: 'Legacy Staff', menu_access: null };
+const adminEmpty = { role_id: 2, role_slug: 'admin', role_name: 'Admin', menu_access: '[]' };
+
+check('empty selection [] gets no direct API access (products/finance/expenses/transfers/customer)', () => {
+  for (const [path, method] of [
+    ['/api/products', 'POST'],
+    ['/api/products/123', 'PUT'],
+    ['/api/products/bulk', 'POST'],
+    ['/api/admin/product-special-prices', 'GET'],
+    ['/api/admin/reports', 'GET'],
+    ['/api/pdf/report', 'POST'],
+    ['/api/admin/expenses', 'GET'],
+    ['/api/admin/expenses', 'POST'],
+    ['/api/admin/transfers', 'GET'],
+    ['/api/admin/transfers/5', 'PATCH'],
+    ['/api/admin/transfers/products', 'GET'],
+    ['/api/pdf/transfer', 'POST'],
+    ['/api/admin/pos/customers', 'GET'],
+    ['/api/admin/orders', 'GET'],
+    ['/api/admin/notifications', 'GET'],
+    ['/api/admin/users', 'GET'],
+    ['/api/admin/roles', 'GET'],
+    ['/api/admin/media', 'GET'],
+    ['/api/admin/upload', 'POST'],
+    ['/api/brands', 'POST'],
+    ['/api/categories', 'DELETE'],
+    ['/api/admin/branches', 'POST'],
+  ]) {
+    assert.equal(canAccessApiMenu(noMenu, path, method), false, `${method} ${path}`);
+  }
+  // Staff product list (purchase_cost) hrefs likewise deny [].
+  assert.equal(canAccessMenuHrefs(noMenu, STAFF_PRODUCT_LIST_HREFS), false);
+});
+
+check('NULL selection keeps full legacy API access', () => {
+  for (const [path, method] of [
+    ['/api/products', 'POST'],
+    ['/api/admin/reports', 'GET'],
+    ['/api/admin/expenses', 'GET'],
+    ['/api/admin/transfers', 'GET'],
+    ['/api/admin/pos/customers', 'GET'],
+  ]) {
+    assert.equal(canAccessApiMenu(nullMenu, path, method), true, `${method} ${path}`);
+  }
+});
+
+check('super admin bypasses even with [] stored', () => {
+  const u = { role_id: 1, role_slug: 'super-admin', role_name: 'Super Admin', menu_access: '[]' };
+  assert.equal(canAccessApiMenu(u, '/api/admin/expenses', 'GET'), true);
+  assert.equal(canAccessAdminPage(u, '/admin/expenses', HREFS), true);
+});
+
+check('admin bypass is approvals/edit only; explicit [] still restricts the rest', () => {
+  assert.equal(canAccessApiMenu(adminEmpty, '/api/admin/approvals', 'GET'), true);
+  assert.equal(canAccessApiMenu(adminEmpty, '/api/admin/approvals/edit', 'POST'), true);
+  assert.equal(canAccessApiMenu(adminEmpty, '/api/admin/expenses', 'GET'), false);
+  assert.equal(canAccessApiMenu(adminEmpty, '/api/admin/reports', 'GET'), false);
+  assert.equal(canAccessAdminPage(adminEmpty, '/admin/edit/sales', [...HREFS, '/admin/edit/sales']), true);
+  assert.equal(canAccessAdminPage(noMenu, '/admin/edit/sales', [...HREFS, '/admin/edit/sales']), false);
+  assert.equal(canAccessAdminPage(nullMenu, '/admin/edit/sales', [...HREFS, '/admin/edit/sales']), false);
+});
+
+check('ticked section grants its API, unticked sections stay closed', () => {
+  const expensesOnly = customRole(['/admin/expenses']);
+  assert.equal(canAccessApiMenu(expensesOnly, '/api/admin/expenses', 'POST'), true);
+  assert.equal(canAccessApiMenu(expensesOnly, '/api/admin/reports', 'GET'), false);
+  assert.equal(canAccessApiMenu(expensesOnly, '/api/admin/transfers', 'GET'), false);
+  const posOnly = customRole(['/admin/pos']);
+  assert.equal(canAccessApiMenu(posOnly, '/api/admin/pos/customers', 'GET'), true);
+  assert.equal(canAccessApiMenu(posOnly, '/api/admin/orders', 'GET'), false);
+  assert.equal(canAccessApiMenu(posOnly, '/api/admin/branches', 'GET'), true); // dropdown lookup
+  assert.equal(canAccessApiMenu(posOnly, '/api/admin/branches', 'POST'), false); // create stays Branches-only
+  const transferOnly = customRole(['/admin/inventory/transfer']);
+  assert.equal(canAccessApiMenu(transferOnly, '/api/admin/transfers', 'POST'), true);
+  assert.equal(canAccessApiMenu(transferOnly, '/api/pdf/transfer', 'POST'), true);
+  const productsOnly = customRole(['/admin/products']);
+  assert.equal(canAccessApiMenu(productsOnly, '/api/products/123', 'PUT'), true);
+  assert.equal(canAccessMenuHrefs(productsOnly, STAFF_PRODUCT_LIST_HREFS), true);
+  assert.equal(canAccessApiMenu(productsOnly, '/api/admin/expenses', 'GET'), false);
+});
+
+check('public catalogue GETs are not menu-gated; mutations are', () => {
+  assert.equal(menuHrefsForApi('/api/products', 'GET'), null);
+  assert.equal(menuHrefsForApi('/api/products/123', 'GET'), null);
+  assert.equal(menuHrefsForApi('/api/brands', 'GET'), null);
+  assert.equal(menuHrefsForApi('/api/categories', 'GET'), null);
+  assert.equal(canAccessApiMenu(noMenu, '/api/products', 'GET'), true);
+  assert.notEqual(menuHrefsForApi('/api/products', 'POST'), null);
+  assert.notEqual(menuHrefsForApi('/api/products/123/options', 'PUT'), null);
+});
+
+check('server admin page gate: NULL all, [] none, ticked only', () => {
+  assert.equal(canAccessAdminPage(nullMenu, '/admin/expenses', [...HREFS, '/admin/expenses']), true);
+  assert.equal(canAccessAdminPage(noMenu, '/admin/expenses', [...HREFS, '/admin/expenses']), false);
+  assert.equal(canAccessAdminPage(customRole(['/admin/expenses']), '/admin/expenses', [...HREFS, '/admin/expenses']), true);
+  assert.equal(canAccessAdminPage(customRole(['/admin/expenses']), '/admin', HREFS), false);
+});
+
 
 console.log(`\n${passed} menu-access tests passed`);

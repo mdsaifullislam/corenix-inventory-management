@@ -1,4 +1,5 @@
 import React from 'react';
+import { menuAccessDenied } from '@/components/admin/MenuAccessGate';
 import Link from 'next/link';
 import PageHeader from '@/components/layout/PageHeader';
 import { getProductViewsSummary, listProductViews } from '@/lib/product-views';
@@ -24,6 +25,8 @@ export default async function ProductViewsPage({
 }: {
   searchParams: Promise<{ period?: string; q?: string; page?: string }>;
 }) {
+  const menuDenied = await menuAccessDenied(['/admin/product-views']);
+  if (menuDenied) return menuDenied;
   const params = await searchParams;
   const period = parseProductViewPeriod(params.period);
   const q = (params.q || '').trim();

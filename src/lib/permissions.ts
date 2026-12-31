@@ -8,7 +8,7 @@ export function isSuperAdmin(user: User | null | undefined): boolean {
   return (
     slug === 'super-admin' ||
     slug === 'superadmin' ||
-    name.includes('super admin') ||
+    name === 'super admin' ||
     user.role_id === 1
   );
 }

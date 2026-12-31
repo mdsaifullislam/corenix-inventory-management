@@ -265,6 +265,12 @@ export async function applyHousePayment(opts: {
   const kind = opts.direction === 'pay' ? 'purchase_payment' : 'sale_collection';
 
   return withTransaction(async (conn) => {
+    // Serialise against purchase/sale create, approval and full edit
+    // (all hold lockPartnerStock): without it a concurrent older
+    // invoice — created in a long transaction (created_at = its start)
+    // or pending approval — could commit/approve mid-allocation and
+    // FIFO would pay a newer invoice ahead of the oldest due.
+    await lockPartnerStock(conn);
     // Canonical house spelling from the directory when registered; an
     // unregistered house that only exists on invoices can still be paid.
     const [houseRows] = await conn.query<any[]>(
@@ -367,8 +373,11 @@ export function expandSerialField(serialField: string | null | undefined, quanti
 // Deleting the purchase reverses the marker quantity; deleting a sale
 // restores what it deducted.
 //
-// Legacy lines with no catalogue product (or addToInventory: false)
-// may not be counted yet: serials stay 'reserved' on the invoice line.
+// Legacy lines created before house purchases always counted (no
+// catalogue product, or a legacy addToInventory: false) may not be
+// counted yet: serials stay 'reserved' on the invoice line. New
+// purchases/approvals/edits always count; addToInventory: false is
+// ignored everywhere now.
 // A POS sale never sells around inventory — on auto-link it first
 // registers the line's remaining units into the purchase branch's
 // inventory (ensureOtherHouseLineInventory), then deducts the sold
@@ -766,7 +775,7 @@ export async function purchaseInventoryCountedQty(conn: DbConnection, lineId: nu
  * Make a partner purchase line's remaining units real branch inventory
  * before a POS sale deducts from it. New purchases are counted at
  * purchase/approval time, so this is a no-op for them; a legacy
- * unlinked (or addToInventory: false) line is counted here instead —
+ * unlinked / legacy not-counted line is counted here instead —
  * remaining serials registered 'available' at the purchase branch and
  * the unsold quantity added with the marker transaction — so the sale
  * that follows deducts under the normal availability guard and the net

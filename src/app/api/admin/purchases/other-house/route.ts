@@ -26,9 +26,11 @@ export const dynamic = 'force-dynamic';
 // immediately and the unit sells once as regular stock — regardless of
 // the product's sync toggle, which only controls website display.
 // A line with no catalogue pick auto-links by exact name or creates the
-// product, so it counts the same way. Only `addToInventory: false` keeps
-// the unit on the invoice line only (serials 'reserved'). Payable/ledger
-// tracking is identical either way.
+// product, so it counts the same way. There is no opt-out: a legacy
+// `addToInventory: false` in the request/payload is ignored — house
+// purchases ALWAYS add branch stock; the sync toggle controls only
+// whether the website shows that stock. Payable/ledger tracking is
+// identical either way.
 
 export async function GET() {
   const featureBlocked = await guardFeatureApi('partner_purchasing');
@@ -127,7 +129,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Paid amount cannot be negative.' }, { status: 400 });
     }
 
-    const addToInventory = body.addToInventory !== false;
+    // House purchase ALWAYS adds branch stock (sync toggle = website
+    // display only); a legacy addToInventory: false is ignored.
+    const addToInventory = true;
     const isLend = body.isLend !== false;
     // Header total = sum of rounded line totals, so header, lines and the
     // initial payment log foot to the paisa. Paid above the total is
@@ -290,9 +294,8 @@ export async function POST(req: NextRequest) {
         // (sync toggle only controls website display): serials
         // 'available' + branch quantity with the marker transaction.
         // The POS other-house listing skips counted lines, so the unit
-        // is listed once, as the regular product. Only an explicit
-        // addToInventory: false keeps serials 'reserved' on the line.
-        if (!pendingApproval && it.productId && addToInventory) {
+        // is listed once, as the regular product.
+        if (!pendingApproval && it.productId) {
           await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'available');
           await addPurchaseInventory(conn, {
             lineId: insertResult.insertId, productId: it.productId, branchId,
@@ -300,8 +303,6 @@ export async function POST(req: NextRequest) {
             invoiceNo, houseName: canonicalHouse,
           });
           inventoryAddedUnits += it.quantity;
-        } else if (!pendingApproval && it.productId) {
-          await registerPurchaseSerials(it.productId, branchId, it.serials, conn, 'reserved');
         }
       }
 

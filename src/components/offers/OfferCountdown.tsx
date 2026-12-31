@@ -193,13 +193,29 @@ export function OfferRevealRefresh({ startsAt }: { startsAt: string | null }) {
   useEffect(() => {
     if (!features.offers || !startsAt) return;
     const start = parseOfferTime(startsAt);
-    if (start === null || start <= Date.now()) return;
-    const timer = setInterval(() => {
-      if (!done.current && Date.now() >= start) {
+    if (start === null) return;
+    // Soft navigation can serve a router-cached pre-launch page after the
+    // start time; refresh once on mount in that case, and retry a few
+    // times at launch so a single failed refresh cannot leave prices
+    // blurred until a manual reload.
+    let attempts = 0;
+    const refresh = () => {
+      attempts += 1;
+      router.refresh();
+      if (attempts >= 3) {
         done.current = true;
         clearInterval(timer);
+      }
+    };
+    if (start <= Date.now()) {
+      if (!done.current) {
+        done.current = true;
         router.refresh();
       }
+      return;
+    }
+    const timer = setInterval(() => {
+      if (Date.now() >= start) refresh();
     }, 1000);
     return () => clearInterval(timer);
   }, [startsAt, router, features.offers]);
