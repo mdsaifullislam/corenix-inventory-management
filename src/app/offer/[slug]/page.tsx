@@ -140,6 +140,7 @@ export default async function OfferCampaignPage({
                 offerStartsAt={section.starts_at}
                 offerEndsAt={section.ends_at}
                 blurPrice={upcoming}
+                inOfferSection
               />
             ))}
           </div>

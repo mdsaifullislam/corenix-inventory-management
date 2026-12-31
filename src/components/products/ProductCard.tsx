@@ -24,9 +24,12 @@ interface ProductCardProps {
    *  Outside the offer section this stays false, so the same product
    *  shows its normal price everywhere else. */
   blurPrice?: boolean;
+  /** True only inside the offer section (/offer/[slug]): the campaign
+   *  countdown strip shows there, never on cards outside it. */
+  inOfferSection?: boolean;
 }
 
-function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false }: ProductCardProps) {
+function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false, inOfferSection = false }: ProductCardProps) {
   const revealAt = offerStartsAt ?? product.offer_starts_at ?? null;
   // Blur is opt-in from the offer section page only. Cards elsewhere
   // (home, category, search, related, wishlist) never auto-blur just
@@ -274,7 +277,10 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
               </span>
             </>
           )}
-          {(offerStartsAt || offerEndsAt || product.offer_starts_at || product.offer_ends_at) ? (
+          {/* Campaign clock only inside the offer section. Outside it
+              (home, category, search, related…) the card is a normal
+              product card: normal price, no campaign strip. */}
+          {inOfferSection && (offerStartsAt || offerEndsAt || product.offer_starts_at || product.offer_ends_at) ? (
             <OfferCountdown
               startsAt={offerStartsAt ?? product.offer_starts_at ?? null}
               endsAt={offerEndsAt ?? product.offer_ends_at ?? null}
