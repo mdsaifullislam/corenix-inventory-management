@@ -21,7 +21,6 @@ import { visibleProductAds } from '@/lib/product-ads';
 import { getEmiConfig } from '@/lib/emi-config';
 import { query, queryOne } from '@/lib/db';
 import { getProductPageData, getProductMeta } from '@/lib/storefront-data';
-import { isOfferUpcoming } from '@/lib/offer-sections';
 import { effectivePrice, formatTaka } from '@/lib/pricing';
 import { effectiveStockStatus, isInventorySynced, websiteStockQty } from '@/lib/inventory-sync-shared';
 import { sanitizeHtml } from '@/lib/sanitize-html';
@@ -97,8 +96,9 @@ export default async function ProductDetailPage({ params }: Props) {
     : null;
   const liveSpecialPrice =
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
-  // Upcoming campaign teaser: blur this product's price until launch.
-  const priceBlurred = isOfferUpcoming(offerCampaign?.starts_at);
+  // The product page is outside the offer section: the price shows
+  // as-is even while an offer campaign for it is still upcoming.
+  // Blurring happens only inside that campaign's offer section.
   // Timer state decides the right-column fit: no timer = content spreads
   // to the panel height with nothing empty at the bottom; a campaign timer
   // is a fixed 36px fit row inside the same container. The special-price
@@ -217,8 +217,7 @@ export default async function ProductDetailPage({ params }: Props) {
           '@type': 'Offer',
           url: productUrl,
           priceCurrency: formatConfigFromSettings(siteSettings).currencyCode,
-          // Upcoming-campaign teaser: keep the price out of structured data too.
-          ...(priceBlurred ? {} : { price: currentPrice }),
+          price: currentPrice,
           availability: effectiveStatus === 'In Stock' ? 'https://schema.org/InStock' : effectiveStatus === 'Pre-Order' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: siteName },
@@ -373,9 +372,7 @@ export default async function ProductDetailPage({ params }: Props) {
                 model={product.model}
                 sku={product.sku}
                 productName={product.name}
-                blurPrice={priceBlurred}
-                revealAt={offerCampaign?.starts_at ?? null}
-                emiHref={!priceBlurred && showEmiOptions && displayStatus !== 'Out of Stock'
+                emiHref={showEmiOptions && displayStatus !== 'Out of Stock'
                   ? `/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`
                   : null}
               />
@@ -418,17 +415,12 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Option selectors (Color / Type etc.) — under Key Features,
                   above the action buttons; same variant context as price. */}
-              <ProductOptionSelectors
-                blurPrice={priceBlurred}
-                revealAt={offerCampaign?.starts_at ?? null}
-              />
+              <ProductOptionSelectors />
 
               {/* Action buttons (Cart / Buy / contact) — under the options */}
               <ProductActionButtons
                 product={{ ...product, total_stock: totalAvailableStock }}
                 liveSpecialPrice={liveSpecialPrice}
-                blurPrice={priceBlurred}
-                revealAt={offerCampaign?.starts_at ?? null}
               />
 
             </div>{/* /right */}

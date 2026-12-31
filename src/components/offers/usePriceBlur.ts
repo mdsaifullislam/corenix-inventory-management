@@ -4,9 +4,9 @@ import { useNow } from './useNow';
 import { useFeatures } from '@/components/FeatureProvider';
 
 /**
- * Price teaser blur for upcoming offer campaigns: prices stay blurred
- * until the campaign start time, then reveal on their own (1s tick, no
- * refresh needed). Before mount we trust the server's `blurPrice` flag so
+ * Price teaser blur inside an upcoming offer section only: prices stay
+ * blurred until the campaign start time, then reveal on their own
+ * (1s tick, no refresh needed). Before mount we trust the server's `blurPrice` flag so
  * SSR HTML and first client render match; after mount the clock decides,
  * which also un-blurs a cached page served just after launch.
  */

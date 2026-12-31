@@ -143,8 +143,18 @@ function attachProducts(sections: any[], products: any[]): OfferSection[] {
     ...section,
     id: Number(section.id),
     product_count: Number(section.product_count || 0),
-    // Public offer pages: never ship cost fields to the client.
-    products: stripProductCosts(products.filter((p) => Number(p.section_id) === Number(section.id))),
+    // Public offer pages: never ship cost fields to the client. While
+    // the campaign is still upcoming, strip the prices too — the offer
+    // section shows them blurred, and a blurred-but-present amount
+    // would still be readable in the page payload. Outside the offer
+    // section the same product keeps its normal price.
+    products: stripProductCosts(
+      products.filter((p) => Number(p.section_id) === Number(section.id))
+    ).map((p) =>
+      isOfferUpcoming(section.starts_at)
+        ? { ...p, selling_price: 0, discount_price: null, special_price: null }
+        : p
+    ),
   }));
 }
 

@@ -20,17 +20,19 @@ interface ProductCardProps {
   product: Product;
   offerStartsAt?: string | null;
   offerEndsAt?: string | null;
-  /** Upcoming campaign teaser: blur the price until the campaign starts. */
+  /** Offer section only: blur the price until that campaign starts.
+   *  Outside the offer section this stays false, so the same product
+   *  shows its normal price everywhere else. */
   blurPrice?: boolean;
 }
 
 function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false }: ProductCardProps) {
   const revealAt = offerStartsAt ?? product.offer_starts_at ?? null;
-  // A product in an upcoming campaign blurs on every card (home, category,
-  // related products), not only on the offer page, so the teaser
-  // price cannot be read from another listing. Live/no campaign: no blur.
-  const autoBlur = revealAt ? new Date(revealAt).getTime() > Date.now() : false;
-  const priceBlurred = usePriceBlur(blurPrice || autoBlur, revealAt);
+  // Blur is opt-in from the offer section page only. Cards elsewhere
+  // (home, category, search, related, wishlist) never auto-blur just
+  // because the product sits in an upcoming campaign — outside the
+  // offer section the price shows as-is.
+  const timedBlur = usePriceBlur(blurPrice, revealAt);
   const router = useRouter();
   const features = useFeatures();
   const { addToCart } = useCart();
@@ -57,6 +59,10 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
     product.discount_price,
     product.special_price
   );
+  // Upcoming offer cards arrive with prices stripped server-side, so
+  // keep the mask on until the launch refresh delivers real prices
+  // instead of flashing "Call for price" at the start second.
+  const priceBlurred = timedBlur || (blurPrice && currentPrice <= 0);
   const hasDiscount = currentPrice > 0 && currentPrice < regularPrice;
   const savingsAmount = hasDiscount ? regularPrice - currentPrice : 0;
 
@@ -206,9 +212,26 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
         <div className="mt-auto flex flex-col justify-end w-full">
           <div
             aria-hidden={priceBlurred || undefined}
-            className={priceBlurred ? 'pointer-events-none select-none blur-[6px]' : undefined}
+            className={priceBlurred ? 'pointer-events-none select-none blur-[8px]' : undefined}
           >
-          {isCallForPrice ? (
+          {priceBlurred ? (
+            // Masked placeholder, never the real digits: the amount is
+            // stripped from the offer page payload before it reaches
+            // the browser, so there is nothing to select or read.
+            <div className="flex flex-col items-start gap-1 w-full" aria-hidden="true">
+              <div className="text-xl sm:text-[22px] font-extrabold tracking-tight font-price tabular-nums text-[#047857] dark:text-[#34D399]">
+                ৳••,•••
+              </div>
+              <div className="min-h-[24px] flex items-center gap-2">
+                <span className="text-sm font-normal text-slate-400 line-through dark:text-slate-500 tabular-nums">
+                  ৳••,•••
+                </span>
+                <span className="inline-flex items-center rounded-md bg-[#EE5F12] px-2 py-0.5 text-xs font-bold text-white">
+                  -••%
+                </span>
+              </div>
+            </div>
+          ) : isCallForPrice ? (
             <div className="h-[52px] flex items-center">
               <span className="text-xl font-bold text-slate-900 dark:text-white">
                 Call for price
