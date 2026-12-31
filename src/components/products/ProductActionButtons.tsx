@@ -8,7 +8,6 @@ import {
   PhoneCall,
   Clock,
   Bell,
-  Lock,
 } from 'lucide-react';
 import { Product } from '@/lib/types';
 import { useCart } from '@/context/CartContext';
@@ -16,7 +15,6 @@ import { useProductVariant } from './ProductVariantContext';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { showToast } from '@/components/Toast';
-import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { effectivePrice } from '@/lib/pricing';
 import { effectiveStockStatus } from '@/lib/inventory-sync-shared';
 import { useFeatures } from '@/components/FeatureProvider';
@@ -26,19 +24,13 @@ import { useFeatures } from '@/components/FeatureProvider';
 export default function ProductActionButtons({
   product,
   liveSpecialPrice,
-  blurPrice = false,
-  revealAt = null,
 }: {
   product: Product;
   // Fresh (uncached) winning scheduled special price from the product page.
   // undefined = not supplied, fall back to product.special_price; null = none live.
   liveSpecialPrice?: number | null;
-  // Upcoming campaign teaser: purchase stays disabled until prices reveal.
-  blurPrice?: boolean;
-  revealAt?: string | null;
 }) {
   const features = useFeatures();
-  const timedBlur = usePriceBlur(blurPrice, revealAt);
   const { addToCart } = useCart();
   const variant = useProductVariant();
   const [added, setAdded] = useState(false);
@@ -89,12 +81,6 @@ export default function ProductActionButtons({
   const currentPrice = Math.max(0, basePrice + variantAdjustment);
   const effectiveRegularPrice = hasDiscount ? regularPrice + variantAdjustment : regularPrice;
 
-  // Upcoming-offer prices arrive stripped server-side (0): keep
-  // purchase locked until the launch refresh delivers real prices,
-  // instead of unlocking or flashing Call for Price at the start
-  // second. A fresh render after the start passes blurPrice=false.
-  const priceBlurred = timedBlur || (blurPrice && basePrice <= 0);
-
   const stockStatusStr = effectiveStockStatus(product).toLowerCase();
   const isPreOrder = stockStatusStr.includes('pre') || stockStatusStr.includes('book');
   const isUpcoming = stockStatusStr.includes('upcoming') || stockStatusStr.includes('coming');
@@ -102,7 +88,7 @@ export default function ProductActionButtons({
   // never offer Add/Buy at ৳0.
   const isCallForPrice = stockStatusStr.includes('call') || currentPrice <= 0;
   const isOutOfStock = !isPreOrder && !isUpcoming && stockStatusStr.includes('out');
-  const purchasable = !priceBlurred && !isCallForPrice && !isOutOfStock && !isUpcoming;
+  const purchasable = !isCallForPrice && !isOutOfStock && !isUpcoming;
 
 
   const buildCartItem = () => {
@@ -140,18 +126,7 @@ export default function ProductActionButtons({
     <div className="mt-auto flex flex-col gap-2.5 pt-1 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
       {/* Add to Cart + Buy Now (wishlist/compare icons sit beside the title) */}
       <div className="flex gap-2">
-        {priceBlurred ? (
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            title="Price revealed when the offer starts"
-            className="flex-1 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed"
-          >
-            <Lock className="w-4 h-4" aria-hidden="true" />
-            <span>Price reveals at launch</span>
-          </button>
-        ) : isCallForPrice ? (
+        {isCallForPrice ? (
           <a
             href="tel:09600267364"
             className="flex-1 h-11 rounded-lg bg-[#047857] hover:bg-[#1B32A8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
@@ -208,7 +183,7 @@ export default function ProductActionButtons({
 
 
       {/* PC Builder link */}
-      {features.pc_builder && !!product.is_pc_builder && !priceBlurred && !isOutOfStock && !isCallForPrice && !isUpcoming && (
+      {features.pc_builder && !!product.is_pc_builder && !isOutOfStock && !isCallForPrice && !isUpcoming && (
         <Link
           href={`/pc-builder?select=${product.pc_builder_component}&pid=${product.id}`}
           className="flex h-10 w-full items-center justify-center px-4 rounded-lg border border-[#047857]/30 dark:border-[#34D399]/30 bg-[#047857]/5 dark:bg-[#34D399]/5 text-[#047857] dark:text-[#34D399] font-bold text-xs gap-2 hover:bg-[#047857]/10 transition-colors"

@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { Check } from 'lucide-react';
-import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useProductVariant } from './ProductVariantContext';
 import OptimizedImage from '@/components/OptimizedImage';
 import { isColorGroup, swatchColor } from '@/lib/color-swatches';
@@ -19,9 +18,8 @@ function adjustmentLabel(adj: number): string | null {
 /** Color / Type etc. selectors, rendered under Key Features. Price and
     cart buttons read the same variant context, so adjustments still
     update the price above and the charged price. */
-export default function ProductOptionSelectors({ blurPrice = false, revealAt = null }: { blurPrice?: boolean; revealAt?: string | null }) {
+export default function ProductOptionSelectors() {
   const variant = useProductVariant();
-  const priceBlurred = usePriceBlur(blurPrice, revealAt);
   if (!variant || variant.options.length === 0) return null;
   return (
         <div className="flex flex-col gap-4 lg:gap-3 [@media(min-width:1024px)_and_(max-height:920px)]:gap-2">
@@ -105,8 +103,7 @@ export default function ProductOptionSelectors({ blurPrice = false, revealAt = n
                         <span>{v.label}</span>
                         {adj && (
                           <span
-                            aria-hidden={priceBlurred || undefined}
-                            className={`text-xs font-bold ${priceBlurred ? 'select-none blur-[4px]' : ''} ${isActive && !colorGroup ? 'text-white/85' : Number(v.price_adjustment) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
+                            className={`text-xs font-bold ${isActive && !colorGroup ? 'text-white/85' : Number(v.price_adjustment) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
                           >
                             {adj}
                           </span>

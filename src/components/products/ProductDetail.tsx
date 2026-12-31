@@ -97,10 +97,9 @@ export default async function ProductDetailPage({ params }: Props) {
     : null;
   const liveSpecialPrice =
     liveSpecial && Number(liveSpecial.special_price) > 0 ? Number(liveSpecial.special_price) : null;
-  // A product selected for an upcoming offer keeps its price blurred
-  // on its own product page too (cards outside the offer section stay
-  // as-is): the price block is masked, Buy/Add stay disabled and the
-  // "Starts in" clock runs until the campaign starts.
+  // The product page is outside the offer section: the price shows
+  // as-is even while an offer campaign for it is still upcoming.
+  // Blurring happens only inside that campaign's offer section.
   // Timer state decides the right-column fit: no timer = content spreads
   // to the panel height with nothing empty at the bottom; a campaign timer
   // is a fixed 36px fit row inside the same container. The special-price
@@ -113,7 +112,6 @@ export default async function ProductDetailPage({ params }: Props) {
   const campaignEnd = timerTarget(offerCampaign?.ends_at);
   const specialEnd = timerTarget(liveSpecial?.special_ends_at);
   const nowMs = Date.now();
-  const upcomingOffer = offersEnabled && !!offerCampaign && campaignStart !== null && nowMs < campaignStart;
   const hasCampaignTimer = offersEnabled && !!offerCampaign && ((campaignStart !== null && nowMs < campaignStart) || (campaignEnd !== null && nowMs < campaignEnd));
   const hasSpecialTimer = !hasCampaignTimer && specialEnd !== null && nowMs < specialEnd;
   const hasTimer = hasCampaignTimer || hasSpecialTimer;
@@ -179,28 +177,6 @@ export default async function ProductDetailPage({ params }: Props) {
   // place of the price instead, so the row does not repeat it.
   const displayStatus = effectiveStatus === 'Out Of Stock' ? 'Out of Stock' : effectiveStatus;
 
-  // Upcoming offer: strip every price figure before it reaches the
-  // browser, so the blurred block has nothing real behind it to read
-  // or select. OfferRevealRefresh re-renders the page at the start
-  // time and the real prices come back with that render; the client
-  // mask stays on until then instead of flashing Call for Price.
-  const clientProduct = upcomingOffer
-    ? {
-        ...product,
-        selling_price: 0,
-        discount_price: undefined,
-        special_price: null,
-        discount_amount: 0,
-        discount_percent: 0,
-      }
-    : product;
-  const clientOptions = upcomingOffer
-    ? productOptions.map((group) => ({
-        ...group,
-        values: group.values.map((value) => ({ ...value, price_adjustment: 0 })),
-      }))
-    : productOptions;
-
   // FAQs stored for this product (used for both the visible FAQ section and
   // FAQPage schema, so the two always match).
   const productFaqs: Array<{ question: string; answer: string }> = (() => {
@@ -238,9 +214,7 @@ export default async function ProductDetailPage({ params }: Props) {
           '@type': 'Offer',
           url: productUrl,
           priceCurrency: formatConfigFromSettings(siteSettings).currencyCode,
-          // No price in structured data while the offer is upcoming —
-          // the blurred price must not leak through the JSON-LD.
-          ...(upcomingOffer ? {} : { price: currentPrice }),
+          price: currentPrice,
           availability: effectiveStatus === 'In Stock' ? 'https://schema.org/InStock' : effectiveStatus === 'Pre-Order' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
           seller: { '@type': 'Organization', name: siteName },
@@ -292,7 +266,7 @@ export default async function ProductDetailPage({ params }: Props) {
           name: product.name,
           slug: product.slug,
           image: product.primary_image || null,
-          price: !upcomingOffer && currentPrice > 0 ? currentPrice : null,
+          price: currentPrice > 0 ? currentPrice : null,
           stockStatus: displayStatus,
         }}
       />
@@ -313,7 +287,7 @@ export default async function ProductDetailPage({ params }: Props) {
 
         {/* ─── MAIN PRODUCT PANEL ─── */}
         <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden lg:overflow-clip mb-6 lg:mb-4">
-          <ProductVariantProvider options={clientOptions}>
+          <ProductVariantProvider options={productOptions}>
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] gap-0">
 
             {/* Left — Interactive Gallery (client) */}
@@ -325,7 +299,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   since the main header row scrolls away. */}
               <div className="lg:sticky lg:top-[58px]">
               <ProductDetailActions
-                product={clientProduct}
+                product={product}
                 allImages={allImages}
                 optionImages={Array.from(new Set(
                   productOptions.flatMap((g) => g.values.map((v) => v.image_url).filter((u): u is string => !!u))
@@ -389,15 +363,13 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Price (client, option-aware; selectors sit under Key Features) */}
               <ProductPriceWithOptions
-                sellingPrice={upcomingOffer ? 0 : regularPrice}
-                discountPrice={!upcomingOffer && hasDiscount ? currentPrice : null}
+                sellingPrice={regularPrice}
+                discountPrice={hasDiscount ? currentPrice : null}
                 stockStatus={derivedStatus}
                 model={product.model}
                 sku={product.sku}
                 productName={product.name}
-                blurPrice={upcomingOffer}
-                revealAt={offerCampaign?.starts_at ?? null}
-                emiHref={!upcomingOffer && showEmiOptions && displayStatus !== 'Out of Stock'
+                emiHref={showEmiOptions && displayStatus !== 'Out of Stock'
                   ? `/emi-calculator?amount=${Math.round(currentPrice)}&title=${encodeURIComponent(product.name)}`
                   : null}
               />
@@ -440,14 +412,12 @@ export default async function ProductDetailPage({ params }: Props) {
 
               {/* Option selectors (Color / Type etc.) — under Key Features,
                   above the action buttons; same variant context as price. */}
-              <ProductOptionSelectors blurPrice={upcomingOffer} revealAt={offerCampaign?.starts_at ?? null} />
+              <ProductOptionSelectors />
 
               {/* Action buttons (Cart / Buy / contact) — under the options */}
               <ProductActionButtons
-                product={{ ...clientProduct, total_stock: totalAvailableStock }}
-                liveSpecialPrice={upcomingOffer ? null : liveSpecialPrice}
-                blurPrice={upcomingOffer}
-                revealAt={offerCampaign?.starts_at ?? null}
+                product={{ ...product, total_stock: totalAvailableStock }}
+                liveSpecialPrice={liveSpecialPrice}
               />
 
             </div>{/* /right */}
