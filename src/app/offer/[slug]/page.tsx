@@ -138,9 +138,7 @@ export default async function OfferCampaignPage({
                 key={`offer-${section.id}-${prod.id}-${idx}`}
                 product={prod}
                 offerStartsAt={section.starts_at}
-                offerEndsAt={section.ends_at}
                 blurPrice={upcoming}
-                inOfferSection
               />
             ))}
           </div>

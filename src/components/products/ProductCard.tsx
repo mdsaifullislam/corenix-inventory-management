@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import OptimizedImage from '@/components/OptimizedImage';
 import { Check, Heart, Lock, ShoppingCart } from 'lucide-react';
 import { Product } from '@/lib/types';
-import OfferCountdown from '@/components/offers/OfferCountdown';
 import { usePriceBlur } from '@/components/offers/usePriceBlur';
 import { useEmiConfig } from '@/components/EmiConfigProvider';
 import { emiAvailable, hasZeroChargeEmi } from '@/lib/emi-config-shared';
@@ -19,17 +18,13 @@ import { useFeatures } from '@/components/FeatureProvider';
 interface ProductCardProps {
   product: Product;
   offerStartsAt?: string | null;
-  offerEndsAt?: string | null;
   /** Offer section only: blur the price until that campaign starts.
    *  Outside the offer section this stays false, so the same product
    *  shows its normal price everywhere else. */
   blurPrice?: boolean;
-  /** True only inside the offer section (/offer/[slug]): the campaign
-   *  countdown strip shows there, never on cards outside it. */
-  inOfferSection?: boolean;
 }
 
-function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPrice = false, inOfferSection = false }: ProductCardProps) {
+function ProductCard({ product, offerStartsAt = null, blurPrice = false }: ProductCardProps) {
   const revealAt = offerStartsAt ?? product.offer_starts_at ?? null;
   // Blur is opt-in from the offer section page only. Cards elsewhere
   // (home, category, search, related, wishlist) never auto-blur just
@@ -277,25 +272,9 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
               </span>
             </>
           )}
-          {/* Campaign clock only inside the offer section. Outside it
-              (home, category, search, related…) the card is a normal
-              product card: normal price, no campaign strip. */}
-          {inOfferSection && (offerStartsAt || offerEndsAt || product.offer_starts_at || product.offer_ends_at) ? (
-            <OfferCountdown
-              startsAt={offerStartsAt ?? product.offer_starts_at ?? null}
-              endsAt={offerEndsAt ?? product.offer_ends_at ?? null}
-              campaignName={product.offer_title || undefined}
-              variant="compact"
-            />
-          ) : product.special_ends_at ? (
-            <OfferCountdown
-              startsAt={null}
-              endsAt={product.special_ends_at}
-              campaignName="Special Price"
-              tone="special"
-              variant="compact"
-            />
-          ) : null}
+          {/* No countdown clock on product cards anywhere (home,
+              category, search, related, offer section): the clock
+              lives on the offer page header and product page only. */}
 
           {/* Buy / Add to Cart on every card. Compare stays on the
               product page, navbar and compare tray. Out of stock:
@@ -345,6 +324,6 @@ function ProductCard({ product, offerStartsAt = null, offerEndsAt = null, blurPr
   );
 }
 
-// Memoized: listing re-renders (filters, countdown ticks in siblings)
-// should not re-render every card.
+// Memoized: listing re-renders (filters, ticks in siblings) should
+// not re-render every card.
 export default React.memo(ProductCard);
