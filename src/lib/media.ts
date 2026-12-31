@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { query, queryOrThrow } from './db';
 import { ensureMediaSchema } from './media-db';
-import { getCategoryBrandSeparation } from './category-brand-separation';
+import {
+  getCategoryBrandSeparation,
+  normalizeProductCategoryBrand,
+} from './category-brand-separation';
 import {
   buildFolderPath,
   parseFolderPath,
@@ -543,34 +546,75 @@ export async function ensureFolderPath(
 export interface AutoFolderForProductResult {
   folderId: number;
   path: string;
-  productId: number;
-  productName: string;
+  productId: number | null;
+  productName: string | null;
+  categoryId: number | null;
+  brandId: number | null;
   brand: string | null;
   /** Category names root-first. */
   categoryPath: string[];
   created: boolean;
 }
 
+export interface ProductMediaContext {
+  productId?: number | null;
+  categoryId?: number | null;
+  brandId?: number | null;
+  /**
+   * The caller explicitly supplied category/brand (including 0/null for
+   * "cleared in the form"). Explicit values win over the saved product
+   * row, so an upload made after changing category/brand but before
+   * pressing Save still lands in the folder the form currently shows.
+   */
+  categoryExplicit?: boolean;
+  brandExplicit?: boolean;
+}
+
+function positiveId(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : null;
+}
+
 /**
- * The product's media folder: /products/<category chain>/<brand>/<id>,
- * created on demand. Returns null when the product does not exist.
+ * The product media folder:
+ *   saved product  /products/<category chain>/<brand>/<product id>
+ *   draft product  /products/<category chain>/<brand>
+ * created on demand. Explicit current-form category/brand values win
+ * over the saved product row. Returns null only when a supplied
+ * product id does not exist.
  */
-export async function autoFolderForProduct(
-  productId: number
+export async function autoFolderForProductContext(
+  context: ProductMediaContext = {}
 ): Promise<AutoFolderForProductResult | null> {
-  const productRows = await queryOrThrow<any[]>(
-    `SELECT p.id, p.name, p.category_id, b.name AS brand_name, b.slug AS brand_slug
-       FROM products p
-       LEFT JOIN brands b ON b.id = p.brand_id
-      WHERE p.id = ?`,
-    [productId]
-  );
-  const product = productRows?.[0];
-  if (!product) return null;
+  const productId = positiveId(context.productId);
+  let product: any = null;
+  if (productId) {
+    const productRows = await queryOrThrow<any[]>(
+      `SELECT p.id, p.name, p.category_id, p.brand_id
+         FROM products p
+        WHERE p.id = ?`,
+      [productId]
+    );
+    product = productRows?.[0];
+    if (!product) return null;
+  }
+
+  const rawCategoryId = context.categoryExplicit
+    ? positiveId(context.categoryId)
+    : positiveId(context.categoryId) ?? positiveId(product?.category_id);
+  const rawBrandId = context.brandExplicit
+    ? positiveId(context.brandId)
+    : positiveId(context.brandId) ?? positiveId(product?.brand_id);
+  const normalized = await normalizeProductCategoryBrand(rawCategoryId, rawBrandId).catch(() => ({
+    categoryId: rawCategoryId,
+    brandId: rawBrandId,
+  }));
+  const categoryId = positiveId(normalized.categoryId);
+  const brandId = positiveId(normalized.brandId);
 
   const categoryNames: string[] = [];
   const categorySlugs: string[] = [];
-  if (product.category_id) {
+  if (categoryId) {
     const chain = await queryOrThrow<any[]>(
       `WITH RECURSIVE chain AS (
          SELECT id, name, slug, parent_id, 0 AS depth FROM categories WHERE id = ?
@@ -578,7 +622,7 @@ export async function autoFolderForProduct(
          SELECT c.id, c.name, c.slug, c.parent_id, chain.depth + 1
            FROM categories c JOIN chain ON c.id = chain.parent_id
        ) SELECT id, name, slug FROM chain ORDER BY depth DESC`,
-      [product.category_id]
+      [categoryId]
     );
     const sep = await getCategoryBrandSeparation().catch(() => null);
     for (const c of chain || []) {
@@ -588,25 +632,183 @@ export async function autoFolderForProduct(
     }
   }
 
-  const path = buildFolderPath({
-    categoryPath: categorySlugs,
-    brand: product.brand_slug || product.brand_name,
-    productId: product.id,
-  });
+  let brandName: string | null = null;
+  let brandSlug: string | null = null;
+  if (brandId) {
+    const brandRows = await queryOrThrow<any[]>(
+      `SELECT name, slug FROM brands WHERE id = ?`,
+      [brandId]
+    );
+    brandName = brandRows?.[0]?.name || null;
+    brandSlug = brandRows?.[0]?.slug || null;
+  }
+
   const ensured = await ensureFolderPath([
-    'products',
+    'Products',
     ...categoryNames,
-    product.brand_name || '',
-    String(product.id),
+    brandName || '',
+    productId ? String(productId) : '',
   ]);
+  // Folder slugs are globally unique and may be suffixed on collision;
+  // report the actual stored path, not the unsuffixed ideal path.
+  const path =
+    (await folderPathForId(ensured.folderId).catch(() => null)) ||
+    buildFolderPath({
+      categoryPath: categorySlugs,
+      brand: brandSlug || brandName,
+      productId,
+    });
   return {
     folderId: ensured.folderId,
     path,
-    productId: Number(product.id),
-    productName: product.name,
-    brand: product.brand_name || null,
+    productId,
+    productName: product?.name || null,
+    categoryId,
+    brandId: brandName ? brandId : null,
+    brand: brandName,
     categoryPath: categoryNames,
     created: ensured.created,
+  };
+}
+
+/**
+ * The saved product's media folder. Optional overrides carry the
+ * form's current (possibly unsaved) category/brand.
+ */
+export async function autoFolderForProduct(
+  productId: number,
+  overrides: Omit<ProductMediaContext, 'productId'> = {}
+): Promise<AutoFolderForProductResult | null> {
+  return autoFolderForProductContext({ ...overrides, productId });
+}
+
+function mediaIdsFromValues(values: unknown[]): number[] {
+  const ids = new Set<number>();
+  const visit = (value: unknown) => {
+    if (typeof value === 'number') {
+      const id = positiveId(value);
+      if (id) ids.add(id);
+      return;
+    }
+    if (typeof value === 'string') {
+      for (const match of value.matchAll(/\/api\/media\/(\d+)(?=[?#/)"'\s]|$)/g)) {
+        const id = positiveId(match[1]);
+        if (id) ids.add(id);
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      visit(record.image_url ?? record.url ?? record.primary_image ?? record.overview);
+    }
+  };
+  values.forEach(visit);
+  return [...ids];
+}
+
+export interface AllocateProductMediaResult {
+  folderId: number;
+  path: string;
+  mediaIds: number[];
+  moved: number;
+}
+
+/**
+ * Re-file every media image belonging to a product into
+ * Products/<category chain>/<brand>/<product id>.
+ *
+ * This is the save-time safety net for images uploaded before the
+ * product existed, before category/brand were chosen, through the
+ * picker, or while the form held unsaved category/brand changes.
+ * References are read back from product_images, variation images and
+ * description HTML, plus any values the caller passes explicitly.
+ */
+export async function allocateProductMedia(
+  productId: number,
+  values: unknown[] = []
+): Promise<AllocateProductMediaResult | null> {
+  const folder = await autoFolderForProduct(productId);
+  if (!folder) return null;
+
+  const ids = new Set(mediaIdsFromValues(values));
+  const columns = await queryOrThrow<any[]>(
+    `SELECT table_name, column_name
+       FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name IN ('media_files', 'product_images', 'product_options',
+                           'product_option_values', 'product_descriptions')`
+  );
+  const hasColumn = (table: string, column: string) =>
+    (columns || []).some((r) => r.table_name === table && r.column_name === column);
+
+  if (hasColumn('product_images', 'image_url')) {
+    const rows = await query<any[]>(
+      `SELECT image_url FROM product_images WHERE product_id = ?`,
+      [productId]
+    );
+    mediaIdsFromValues(rows || []).forEach((id) => ids.add(id));
+  }
+  if (
+    hasColumn('product_option_values', 'image_url') &&
+    hasColumn('product_options', 'product_id')
+  ) {
+    const rows = await query<any[]>(
+      `SELECT v.image_url
+         FROM product_option_values v
+         JOIN product_options o ON o.id = v.option_id
+        WHERE o.product_id = ?`,
+      [productId]
+    );
+    mediaIdsFromValues(rows || []).forEach((id) => ids.add(id));
+  }
+  const descriptionColumns = ['overview', 'rich_content'].filter((column) =>
+    hasColumn('product_descriptions', column)
+  );
+  if (descriptionColumns.length) {
+    const rows = await query<any[]>(
+      `SELECT ${descriptionColumns.join(', ')}
+         FROM product_descriptions WHERE product_id = ?`,
+      [productId]
+    );
+    mediaIdsFromValues(rows || []).forEach((id) => ids.add(id));
+  }
+
+  const mediaIds = [...ids];
+  if (!mediaIds.length) {
+    return { folderId: folder.folderId, path: folder.path, mediaIds, moved: 0 };
+  }
+
+  const sets = ['folder_id = ?'];
+  const params: any[] = [folder.folderId];
+  const optionalFields: Array<[string, unknown]> = [
+    ['folder_path', folder.path],
+    ['product_id', productId],
+    ['category_id', folder.categoryId],
+    ['brand_id', folder.brandId],
+    ['section', 'product'],
+  ];
+  for (const [column, value] of optionalFields) {
+    if (!hasColumn('media_files', column)) continue;
+    sets.push(`${column} = ?`);
+    params.push(value);
+  }
+  if (hasColumn('media_files', 'updated_at')) sets.push('updated_at = CURRENT_TIMESTAMP');
+  const liveClause = hasColumn('media_files', 'deleted_at') ? ' AND deleted_at IS NULL' : '';
+  const placeholders = mediaIds.map(() => '?').join(', ');
+  const result: any = await queryOrThrow(
+    `UPDATE media_files SET ${sets.join(', ')}
+      WHERE id IN (${placeholders})${liveClause}`,
+    [...params, ...mediaIds]
+  );
+  return {
+    folderId: folder.folderId,
+    path: folder.path,
+    mediaIds,
+    moved: Number(result?.affectedRows || 0),
   };
 }
 

@@ -51,6 +51,7 @@ export default function AdminOptionsPage() {
       const fd = new FormData();
       fd.append('file', file);
       fd.append('folder', 'products');
+      fd.append('section', 'options');
       const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Image upload failed.');

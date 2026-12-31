@@ -273,25 +273,33 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
    * file and a retry would duplicate it in the library.
    */
   const uploadFile = async (file: File): Promise<string | null> => {
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('folder', categorySlug || 'products');
-    if (productId) {
-      fd.append('productId', String(productId));
-      fd.append('product_id', String(productId));
+    // Always send the form's CURRENT product/category/brand values,
+    // including 0 for a cleared category/brand. The API allocates
+    // Products/<category chain>/<brand>/<product id> from these, so
+    // an upload before Save (or before the product exists) does not
+    // fall back to the saved row, Categories, or General.
+    const buildFormData = () => {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', categorySlug || 'products');
       fd.append('section', 'product');
-    }
-    if (categorySlug) {
-      fd.append('category', categorySlug);
-      fd.append('category_slug', categorySlug);
-    }
-    if (formData.category_id) fd.append('category_id', String(formData.category_id));
-    if (brandSlug) {
-      fd.append('brand', brandSlug);
-      fd.append('brand_slug', brandSlug);
-    }
-    if (formData.brand_id) fd.append('brand_id', String(formData.brand_id));
-    fd.append('alt_text', humanizeFilename(file.name));
+      if (productId) {
+        fd.append('productId', String(productId));
+        fd.append('product_id', String(productId));
+      }
+      fd.append('category_id', String(Number(formData.category_id) || 0));
+      fd.append('brand_id', String(Number(formData.brand_id) || 0));
+      if (categorySlug) {
+        fd.append('category', categorySlug);
+        fd.append('category_slug', categorySlug);
+      }
+      if (brandSlug) {
+        fd.append('brand', brandSlug);
+        fd.append('brand_slug', brandSlug);
+      }
+      fd.append('alt_text', humanizeFilename(file.name));
+      return fd;
+    };
     const urlFrom = (data: any): string | null => {
       const node = data?.file || data?.data || (Array.isArray(data?.files) ? data.files[0] : null) || data;
       if (typeof node?.url === 'string' && node.url) return node.url;
@@ -299,7 +307,7 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
       return id ? `/api/media/${id}` : null;
     };
     try {
-      const res = await fetch('/api/admin/media', { method: 'POST', body: fd });
+      const res = await fetch('/api/admin/media', { method: 'POST', body: buildFormData() });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success !== false) {
         const url = urlFrom(data);
@@ -311,10 +319,9 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
       return null;
     }
     try {
-      const legacy = new FormData();
-      legacy.append('file', file);
-      legacy.append('folder', categorySlug || 'products');
-      const res = await fetch('/api/admin/upload', { method: 'POST', body: legacy });
+      // Legacy fallback carries the exact same allocation context;
+      // dropping it here filed the image under category/General only.
+      const res = await fetch('/api/admin/upload', { method: 'POST', body: buildFormData() });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) return urlFrom(data);
       adminAlert({ type: 'error', title: 'Upload', message: data.error || `Could not upload "${file.name}".` });
@@ -1977,9 +1984,9 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
           </h3>
           {optionsVisited &&
             (isEdit ? (
-              <ProductOptionsManager productId={productId} onPayloadChange={(p, err) => { if (p) setDraftOptions(p); setOptionsError(err || null); setOptionsReady(!err); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+              <ProductOptionsManager productId={productId} categoryId={Number(formData.category_id) || 0} brandId={Number(formData.brand_id) || 0} categorySlug={categorySlug} brandSlug={brandSlug} onPayloadChange={(p, err) => { if (p) setDraftOptions(p); setOptionsError(err || null); setOptionsReady(!err); }} folderSlug={categorySlug} />
             ) : (
-              <ProductOptionsManager onPayloadChange={(p, err) => { if (p) setDraftOptions(p); setOptionsError(err || null); setOptionsReady(!err); }} folderSlug={(categories || []).find((c: any) => String(c.id) === String(formData.category_id))?.slug} />
+              <ProductOptionsManager categoryId={Number(formData.category_id) || 0} brandId={Number(formData.brand_id) || 0} categorySlug={categorySlug} brandSlug={brandSlug} onPayloadChange={(p, err) => { if (p) setDraftOptions(p); setOptionsError(err || null); setOptionsReady(!err); }} folderSlug={categorySlug} />
             ))}
         </div>
 
@@ -2372,6 +2379,11 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
                 <button type="button" onClick={generateDescription} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 font-bold text-white ml-auto">Generate from Product Info</button>
               </div>
               <RichTextEditor
+                productId={productId ?? null}
+                categoryId={Number(formData.category_id) || 0}
+                brandId={Number(formData.brand_id) || 0}
+                categorySlug={categorySlug}
+                brandSlug={brandSlug}
                 value={descText}
                 externalVersion={descVersion}
                 onChange={(html) => handleChange('overview', html)}
@@ -2532,6 +2544,8 @@ export default function ProductForm({ mode, productId, initial, onDeleteClick }:
       onClose={() => setPickerPurpose(null)}
       multiSelect={pickerPurpose === 'gallery'}
       productId={productId ?? null}
+      categoryId={Number(formData.category_id) || 0}
+      brandId={Number(formData.brand_id) || 0}
       categorySlug={categorySlug}
       brandSlug={brandSlug}
       section="product"

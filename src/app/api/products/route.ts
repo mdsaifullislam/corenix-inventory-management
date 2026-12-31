@@ -16,6 +16,7 @@ import { stripProductCosts } from '@/lib/public-product';
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
 import { saveProductSpecs } from '@/lib/product-specs';
+import { allocateProductMedia } from '@/lib/media';
 import { getCategoryBrandSeparation, normalizeProductCategoryBrand, trueCategoryOf, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -599,7 +600,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 7. Audit Log
+    // 7. Allocate uploaded/picked media now that the product exists.
+    // Images uploaded while this was still a draft (or before
+    // category/brand were chosen) move into
+    // Products/<category chain>/<brand>/<product id>.
+    let mediaAllocation: Awaited<ReturnType<typeof allocateProductMedia>> = null;
+    let mediaAllocationWarning: string | null = null;
+    try {
+      mediaAllocation = await allocateProductMedia(productId, [primary_image, images, overview]);
+    } catch (allocationError: any) {
+      console.error('Allocate product media error:', allocationError);
+      mediaAllocationWarning = allocationError?.message || 'Product saved, but its images could not be allocated to a folder.';
+    }
+
+    // 8. Audit Log
     await logAudit({
       module: 'Catalogue',
       action: 'Create Product',
@@ -613,7 +627,7 @@ export async function POST(req: NextRequest) {
 
     revalidatePath('/', 'page');
     revalidateStorefront([finalSlug]);
-    return NextResponse.json({ success: true, productId, slug: finalSlug });
+    return NextResponse.json({ success: true, productId, slug: finalSlug, mediaAllocation, mediaAllocationWarning });
   } catch (error: any) {
     console.error('Create product error:', error);
     const msg = String(error?.message || '');

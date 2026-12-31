@@ -107,6 +107,8 @@ export async function runBulk(req: NextRequest, bodyIn?: any): Promise<NextRespo
         productId: body.product_id ?? body.productId ?? null,
         categoryId: body.category_id ?? body.categoryId ?? null,
         brandId: body.brand_id ?? body.brandId ?? null,
+        categoryExplicit: body.category_id !== undefined || body.categoryId !== undefined,
+        brandExplicit: body.brand_id !== undefined || body.brandId !== undefined,
         section: body.section ?? null,
       });
       if ((body.product_id ?? body.productId) && !assocCtx.product) {

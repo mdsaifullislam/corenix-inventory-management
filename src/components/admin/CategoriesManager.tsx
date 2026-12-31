@@ -123,6 +123,7 @@ export default function CategoriesManager({ initialCategories }: Props) {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('folder', 'categories');
+      formData.append('section', 'category');
       if (editingCat?.id) formData.append('category_id', String(editingCat.id));
       const res = await fetch('/api/admin/upload', { method: 'POST', body: formData });
       const data = await res.json();

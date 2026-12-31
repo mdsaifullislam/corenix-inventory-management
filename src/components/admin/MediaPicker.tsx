@@ -50,6 +50,9 @@ export interface MediaPickerProps {
   /** Product context for uploads: sent to the media API and, when set,
    *  uploads auto-file under the product section/folder. */
   productId?: number | null;
+  /** Current form ids; 0 means explicitly cleared. */
+  categoryId?: number | null;
+  brandId?: number | null;
   categorySlug?: string | null;
   brandSlug?: string | null;
   section?: string;
@@ -122,6 +125,8 @@ export default function MediaPicker({
   multiSelect = false,
   onSelectMany,
   productId,
+  categoryId,
+  brandId,
   categorySlug,
   brandSlug,
   section,
@@ -237,6 +242,8 @@ export default function MediaPicker({
     }
     if (effectiveSection) fd.append('section', effectiveSection);
     if (productId && !folderId) fd.append('folder', 'product');
+    if (categoryId !== undefined && categoryId !== null) fd.append('category_id', String(categoryId));
+    if (brandId !== undefined && brandId !== null) fd.append('brand_id', String(brandId));
     if (categorySlug) {
       fd.append('category', categorySlug);
       fd.append('category_slug', categorySlug);
@@ -277,6 +284,8 @@ export default function MediaPicker({
           dataUrl,
           // Context for a newer API; the current one ignores extra fields.
           ...(productId ? { productId, product_id: productId } : {}),
+          ...(categoryId !== undefined && categoryId !== null ? { category_id: categoryId } : {}),
+          ...(brandId !== undefined && brandId !== null ? { brand_id: brandId } : {}),
           ...(effectiveSection ? { section: effectiveSection } : {}),
           ...(categorySlug ? { category_slug: categorySlug } : {}),
           ...(brandSlug ? { brand_slug: brandSlug } : {}),

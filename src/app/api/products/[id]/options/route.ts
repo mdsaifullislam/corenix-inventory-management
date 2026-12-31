@@ -4,6 +4,7 @@ import { queryOne } from '@/lib/db';
 import { getProductOptions, replaceProductOptions, validateProductOptions } from '@/lib/product-options';
 import { logAudit } from '@/lib/audit';
 import { revalidateStorefront } from '@/lib/revalidate-storefront';
+import { allocateProductMedia } from '@/lib/media';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
 // DB-verified staff token (anonymous and customer sessions get null), so
@@ -56,6 +57,19 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
     await replaceProductOptions(productId, validated.groups);
+    // Variation images uploaded in draft mode (or before category/
+    // brand were chosen) move into the product folder on save.
+    let mediaAllocation: Awaited<ReturnType<typeof allocateProductMedia>> = null;
+    let mediaAllocationWarning: string | null = null;
+    try {
+      mediaAllocation = await allocateProductMedia(
+        productId,
+        validated.groups.flatMap((group: any) => (group.values || []).map((value: any) => value.image_url))
+      );
+    } catch (allocationError: any) {
+      console.error('Allocate product option media error:', allocationError);
+      mediaAllocationWarning = allocationError?.message || 'Options saved, but variation images could not be allocated to a folder.';
+    }
     try {
       await logAudit({
         module: 'Catalogue',
@@ -66,7 +80,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
     } catch (e) {}
     revalidateStorefront([product.slug]);
     const options = await getProductOptions(productId);
-    return NextResponse.json({ success: true, options });
+    return NextResponse.json({ success: true, options, mediaAllocation, mediaAllocationWarning });
   } catch (error: any) {
     console.error('Save product options error:', error);
     return NextResponse.json({ error: error.message || 'Failed to save options' }, { status: 500 });

@@ -234,6 +234,7 @@ const REF_CANDIDATES: RefColumn[] = [
   { table: 'cms_pages', column: 'content', label: 'CMS page content' },
   { table: 'site_pages', column: 'content', label: 'Site page content' },
   { table: 'product_descriptions', column: 'rich_content', label: 'Product description' },
+  { table: 'product_descriptions', column: 'overview', label: 'Product description' },
   { table: 'business_settings', column: 'setting_value', label: 'Business setting' },
 ];
 
@@ -268,6 +269,7 @@ export function probeSchema(force = false): Promise<MediaSchema> {
 async function probeSchemaUncached(): Promise<MediaSchema> {
   const probeTables = [
     'media_files', 'media_folders', 'media_variants', 'products', 'brands', 'categories',
+    'product_options',
     ...REF_CANDIDATES.map((c) => c.table),
   ];
   const rows = await queryOrThrow<any[]>(
@@ -1351,6 +1353,8 @@ export interface AssociationContext {
   productId: number | null;
   categoryId: number | null;
   brandId: number | null;
+  categoryExplicit?: boolean;
+  brandExplicit?: boolean;
   section: string | null;
   product: { id: number; name: string; sku: string; slug?: string } | null;
   category: { id: number; name: string; slug?: string } | null;
@@ -1359,12 +1363,21 @@ export interface AssociationContext {
 
 export async function associationContext(
   schema: MediaSchema,
-  input: { productId?: number | null; categoryId?: number | null; brandId?: number | null; section?: string | null }
+  input: {
+    productId?: number | null;
+    categoryId?: number | null;
+    brandId?: number | null;
+    categoryExplicit?: boolean;
+    brandExplicit?: boolean;
+    section?: string | null;
+  }
 ): Promise<AssociationContext> {
   const ctx: AssociationContext = {
     productId: input.productId ?? null,
     categoryId: input.categoryId ?? null,
     brandId: input.brandId ?? null,
+    categoryExplicit: Boolean(input.categoryExplicit),
+    brandExplicit: Boolean(input.brandExplicit),
     section: input.section ?? null,
     product: null,
     category: null,
@@ -1377,8 +1390,10 @@ export async function associationContext(
     );
     if (rows?.[0]) {
       ctx.product = rows[0];
-      if (!ctx.brandId && rows[0].brand_id) ctx.brandId = Number(rows[0].brand_id);
-      if (!ctx.categoryId && rows[0].category_id) ctx.categoryId = Number(rows[0].category_id);
+      // Current-form values win. An explicitly cleared category/brand
+      // (sent as 0) must not silently fall back to the saved row.
+      if (!ctx.brandExplicit && !ctx.brandId && rows[0].brand_id) ctx.brandId = Number(rows[0].brand_id);
+      if (!ctx.categoryExplicit && !ctx.categoryId && rows[0].category_id) ctx.categoryId = Number(rows[0].category_id);
     }
   }
   {
@@ -1397,58 +1412,47 @@ export async function associationContext(
 }
 
 export async function resolveFolderPath(ctx: AssociationContext): Promise<string> {
-  if (ctx.productId && typeof media.autoFolderForProduct === 'function') {
-    try {
-      const raw = await media.autoFolderForProduct(ctx.productId);
-      const path = typeof raw === 'string' ? raw : raw?.path || raw?.folder_path || raw?.folderPath;
-      if (path) return String(path).replace(/^\/+|\/+$/g, '');
-    } catch {
-      /* fall through */
-    }
-  }
-  const seo = await loadOptionalLib('media-seo');
-  if (typeof seo?.buildFolderPath === 'function') {
-    try {
-      // FolderPathInput: {categoryPath, brand, productId, section}
-      const sectionRaw = (ctx.section || '').toLowerCase();
-      const input: any = ctx.product
-        ? {
-            categoryPath: ctx.category ? [ctx.category.slug || ctx.category.name] : [],
-            brand: ctx.brand?.slug || ctx.brand?.name || null,
-            productId: ctx.productId,
-          }
-        : sectionRaw === 'category' && ctx.category
-          ? { section: 'categories', categoryPath: [ctx.category.slug || ctx.category.name] }
-          : sectionRaw === 'brand' && ctx.brand
-            ? { section: 'brands', brand: ctx.brand.slug || ctx.brand.name }
-            : sectionRaw && !['all', 'recent', 'unused', 'trash'].includes(sectionRaw)
-              ? { section: sectionRaw === 'product' ? 'products' : sectionRaw }
-              : ctx.category
-                ? { section: 'categories', categoryPath: [ctx.category.slug || ctx.category.name] }
-                : ctx.brand
-                  ? { section: 'brands', brand: ctx.brand.slug || ctx.brand.name }
-                  : { section: 'general' };
-      const raw = seo.buildFolderPath(input);
-      const path = typeof raw === 'string' ? raw : raw?.path || raw?.folder_path;
-      if (path) return String(path).replace(/^\/+|\/+$/g, '');
-    } catch {
-      /* fall through to local heuristics */
-    }
-  }
   const section = (ctx.section || '').toLowerCase();
-  if (ctx.product) {
-    const parts = ['products'];
-    if (ctx.brand) parts.push(slugify(ctx.brand.slug || ctx.brand.name));
-    if (ctx.category) parts.push(slugify(ctx.category.slug || ctx.category.name));
-    parts.push(slugify(ctx.product.slug || ctx.product.name));
-    return parts.join('/');
+  const productContext =
+    Boolean(ctx.productId) ||
+    section === 'product' ||
+    section === 'products' ||
+    // Legacy product uploads may carry category+brand without a section.
+    // Category/brand managers declare their own section, so this pair is
+    // product context rather than a category or brand image.
+    (!section && Boolean(ctx.categoryId && ctx.brandId));
+
+  if (productContext && typeof media.autoFolderForProductContext === 'function') {
+    const allocated = await media.autoFolderForProductContext({
+      productId: ctx.productId,
+      categoryId: ctx.categoryId,
+      brandId: ctx.brandId,
+      categoryExplicit: ctx.categoryExplicit,
+      brandExplicit: ctx.brandExplicit,
+    });
+    if (allocated?.path) return String(allocated.path).replace(/^\/+|\/+$/g, '');
+    if (ctx.productId) throw new Error(`Product ${ctx.productId} not found`);
   }
-  if (section && section !== 'all' && section !== 'recent' && section !== 'unused' && section !== 'trash') {
-    if (section === 'category' && ctx.category) return `categories/${slugify(ctx.category.slug || ctx.category.name)}`;
-    if (section === 'brand' && ctx.brand) return `brands/${slugify(ctx.brand.slug || ctx.brand.name)}`;
+
+  if (section === 'options' || section === 'option') return 'products/options';
+  if ((section === 'category' || section === 'categories') && ctx.categoryId) {
+    const chain = await categoryChainNames(ctx.categoryId);
+    return ['categories', ...(chain.length ? chain : [ctx.category?.name || String(ctx.categoryId)])]
+      .map((segment) => slugify(segment))
+      .join('/');
+  }
+  if ((section === 'brand' || section === 'brands') && ctx.brand) {
+    return `brands/${slugify(ctx.brand.slug || ctx.brand.name)}`;
+  }
+  if (section && !['all', 'recent', 'unused', 'trash'].includes(section)) {
     return section === 'product' ? 'products' : section;
   }
-  if (ctx.category) return `categories/${slugify(ctx.category.slug || ctx.category.name)}`;
+  if (ctx.categoryId) {
+    const chain = await categoryChainNames(ctx.categoryId);
+    return ['categories', ...(chain.length ? chain : [ctx.category?.name || String(ctx.categoryId)])]
+      .map((segment) => slugify(segment))
+      .join('/');
+  }
   if (ctx.brand) return `brands/${slugify(ctx.brand.slug || ctx.brand.name)}`;
   return 'general';
 }
@@ -1675,6 +1679,8 @@ export interface UploadInput {
   productId?: number | null;
   categoryId?: number | null;
   brandId?: number | null;
+  categoryExplicit?: boolean;
+  brandExplicit?: boolean;
   section?: string | null;
   allowDuplicate?: boolean;
   uploadedBy?: number | null;
@@ -1792,53 +1798,83 @@ export async function uploadOne(schema: MediaSchema, input: UploadInput): Promis
   const mime = validated.mimeType;
   const hash = createHash('sha256').update(input.buffer).digest('hex');
 
+  const ctx = await associationContext(schema, {
+    productId: input.productId ?? null,
+    categoryId: input.categoryId ?? null,
+    brandId: input.brandId ?? null,
+    categoryExplicit: input.categoryExplicit,
+    brandExplicit: input.brandExplicit,
+    section: input.section ?? null,
+  });
+  if (input.productId && !ctx.product) throw new Error(`Product ${input.productId} not found`);
+
+  // Auto-allocation: a product/category/brand context files the image
+  // under its own folder (Products/<category chain>/<brand>/<id>,
+  // Categories/<chain>, Brands/…) even when the picker was browsing
+  // another folder. An explicit folderPath still wins; a bare section
+  // does not override a folder the user deliberately opened.
+  const hasContext = Boolean(
+    ctx.productId || ctx.categoryId || ctx.brandId ||
+    ctx.categoryExplicit || ctx.brandExplicit ||
+    (['product', 'products'].includes((ctx.section || '').toLowerCase()) && !input.folderId)
+  );
+  const intendedFolderPath = input.folderPath
+    ? String(input.folderPath).replace(/^\/+|\/+$/g, '')
+    : input.folderId && !hasContext
+      ? null
+      : await resolveFolderPath(ctx);
+  const folderId = intendedFolderPath
+    ? await ensureFolderChain(intendedFolderPath)
+    : input.folderId ?? null;
+  // Folder slugs can be suffixed on collision; store the actual path.
+  const folderPath = folderId
+    ? String((await media.folderPathForId(folderId).catch(() => null)) || intendedFolderPath || '')
+        .replace(/^\/+|\/+$/g, '') || null
+    : intendedFolderPath;
+
   if (schema.hashCol && !input.allowDuplicate) {
     const dupRows = await queryOrThrow<any[]>(
       `SELECT ${fileSelect(schema)} FROM media_files mf
-       WHERE mf.${schema.hashCol} = ? AND ${livePredicate(schema)} ORDER BY mf.id ASC LIMIT 1`,
+       WHERE mf.${schema.hashCol} = ? AND ${livePredicate(schema)} ORDER BY mf.id ASC`,
       [hash]
     );
-    if (dupRows?.[0]) {
-      const existing = serializeFile(schema, (await enrichFileRows(schema, dupRows))[0]);
+    // Identical bytes only count as a duplicate when they already live
+    // in the allocated folder. Returning a copy filed under General /
+    // another product made a fresh product upload look unallocated.
+    // With an intended folder and no copy there, fall through and store
+    // a copy in the right folder; with no intended folder, reuse any.
+    const duplicateRow = (dupRows || []).find(
+      (row) => !folderId || Number(row.folder_id || 0) === Number(folderId)
+    );
+    if (duplicateRow) {
+      const associationFields: Record<string, any> = {};
+      if (schema.folderPathCol && folderPath) associationFields[schema.folderPathCol] = `/${folderPath}`;
+      if (schema.productCol && ctx.productId) associationFields[schema.productCol] = ctx.productId;
+      if (schema.categoryCol && ctx.categoryId) associationFields[schema.categoryCol] = ctx.categoryId;
+      if (schema.brandCol && ctx.brandId) associationFields[schema.brandCol] = ctx.brandId;
+      if (schema.sectionCol && ctx.section) associationFields[schema.sectionCol] = ctx.section;
+      if (Object.keys(associationFields).length) {
+        await updateFileFields(schema, Number(duplicateRow.id), associationFields);
+      }
+      const existing = serializeFile(schema, (await enrichFileRows(schema, [duplicateRow]))[0]);
       return {
         success: true,
         duplicate: true,
         id: existing.id,
         url: existing.url,
         filename: existing.filename,
+        folder_id: existing.folder_id ?? folderId,
+        folder_path: existing.folder_path ?? (folderPath ? `/${folderPath}` : null),
         content_hash: hash,
         processing_status: existing.processing_status,
         webp_url: existing.webp_url ?? `/api/media/${existing.id}?variant=full&format=webp`,
         original_url: `/api/media/${existing.id}?format=original`,
         webp_ready: existing.webp_ready ?? null,
         existing,
-        message: 'Identical image already in the library; existing file returned.',
+        message: 'Identical image already in the allocated folder; existing file returned.',
       };
     }
   }
-
-  const ctx = await associationContext(schema, {
-    productId: input.productId ?? null,
-    categoryId: input.categoryId ?? null,
-    brandId: input.brandId ?? null,
-    section: input.section ?? null,
-  });
-  if (input.productId && !ctx.product) throw new Error(`Product ${input.productId} not found`);
-
-  // Auto-allocation: a product/category/brand context files the image
-  // under its own folder (Products/<category>/<brand>/<id>, Categories/…,
-  // Brands/…) even when the picker was browsing another folder. An
-  // explicit folderPath still wins; a bare section does not override a
-  // folder the user deliberately opened.
-  const hasContext = Boolean(ctx.productId || ctx.categoryId || ctx.brandId);
-  const folderPath = input.folderPath
-    ? String(input.folderPath).replace(/^\/+|\/+$/g, '')
-    : input.folderId && !hasContext
-      ? null
-      : await resolveFolderPath(ctx);
-  const folderId = folderPath
-    ? await ensureFolderChain(folderPath)
-    : input.folderId ?? null;
 
   const optimize = await loadOptionalLib('media-optimize');
   const hasProcessor = typeof (optimize?.processMediaFile || media.processMediaFile) === 'function';
@@ -2198,6 +2234,25 @@ async function referenceAllocations(schema: MediaSchema): Promise<Map<number, Al
     return { segments: ['Categories', ...(chain.length ? chain : [String(cid)])], categoryId: cid, section: 'category', priority: 80 };
   };
 
+  // Variation images belong to their product, not Products/Options.
+  // The generic reference scan cannot see product_id through the
+  // option join, so allocate those references explicitly first.
+  if (
+    schema.tableCols.get('product_option_values')?.has('image_url') &&
+    schema.tableCols.get('product_options')?.has('product_id')
+  ) {
+    const variationRows = await query<any[]>(
+      `SELECT (regexp_matches(CAST(v.image_url AS TEXT), '/api/media/([0-9]+)', 'g'))[1]::int AS media_id,
+              o.product_id AS owner_id
+         FROM product_option_values v
+         JOIN product_options o ON o.id = v.option_id
+        WHERE CAST(v.image_url AS TEXT) LIKE '%/api/media/%'`
+    );
+    for (const row of variationRows || []) {
+      if (row.owner_id) offer(Number(row.media_id), await forProduct(Number(row.owner_id)));
+    }
+  }
+
   for (let i = 0; i < schema.refCols.length; i += 4) {
     await Promise.all(schema.refCols.slice(i, i + 4).map(async (c) => {
       const cols = schema.tableCols.get(c.table) || new Set<string>();
@@ -2307,6 +2362,25 @@ export async function organizeMediaFolders(
       const pid = Number(f.product_id);
       if (!productCache.has(pid)) productCache.set(pid, productAllocation(pid));
       alloc = await productCache.get(pid)!;
+    }
+    if (!alloc && ['product', 'products'].includes(String(f.section || '').toLowerCase()) && (f.category_id || f.brand_id)) {
+      // Draft product upload: category/brand context, no product id yet.
+      const cid = f.category_id ? Number(f.category_id) : null;
+      let chain: string[] = [];
+      if (cid) {
+        if (!chainCache.has(cid)) chainCache.set(cid, categoryChainNames(cid));
+        chain = await chainCache.get(cid)!;
+      }
+      const brandRows = f.brand_id
+        ? await query<any[]>(`SELECT name FROM brands WHERE id = ?`, [Number(f.brand_id)])
+        : [];
+      alloc = {
+        segments: ['Products', ...chain, ...(brandRows?.[0]?.name ? [String(brandRows[0].name)] : [])],
+        categoryId: cid,
+        brandId: f.brand_id ? Number(f.brand_id) : null,
+        section: 'product',
+        priority: 80,
+      };
     }
     if (!alloc && f.category_id) {
       const cid = Number(f.category_id);
@@ -2621,6 +2695,8 @@ export async function patchFileMetadata(
       productId: productId === undefined || productId === null ? null : Number(productId),
       categoryId: categoryId === undefined || categoryId === null ? null : Number(categoryId),
       brandId: brandId === undefined || brandId === null ? null : Number(brandId),
+      categoryExplicit: categoryId !== undefined,
+      brandExplicit: brandId !== undefined,
       section: body.section ?? null,
     });
     if (productId && !ctx.product) return badRequest(`Product ${productId} not found`);

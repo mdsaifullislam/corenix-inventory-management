@@ -151,16 +151,20 @@ async function handleUpload(req: NextRequest): Promise<NextResponse> {
     const rows = await dbQuery<any[]>(`SELECT id FROM ${table} WHERE slug = ? LIMIT 1`, [slug]);
     return rows?.[0] ? Number(rows[0].id) : null;
   };
+  // An id key sent as 0 means "cleared in the current form" and wins
+  // over both slug context and the saved product row.
+  const categoryExplicit = 'category_id' in shared || 'categoryId' in shared;
+  const brandExplicit = 'brand_id' in shared || 'brandId' in shared;
   let categoryId = toId(shared.category_id ?? shared.categoryId);
   let brandId = toId(shared.brand_id ?? shared.brandId);
-  if (!categoryId) categoryId = await slugId('categories', shared.category_slug || shared.category);
-  if (!brandId) brandId = await slugId('brands', shared.brand_slug || shared.brand);
+  if (!categoryId && !categoryExplicit) categoryId = await slugId('categories', shared.category_slug || shared.category);
+  if (!brandId && !brandExplicit) brandId = await slugId('brands', shared.brand_slug || shared.brand);
   let folderPath: string | null = shared.folder_path || shared.folderPath || null;
   const productId = toId(shared.product_id ?? shared.productId);
   if (!folderPath && shared.folder && !productId) {
     const folderCategoryId = await slugId('categories', shared.folder);
     if (folderCategoryId) {
-      if (!categoryId) categoryId = folderCategoryId;
+      if (!categoryId && !categoryExplicit) categoryId = folderCategoryId;
     } else if (!['product', 'products', 'general'].includes(String(shared.folder))) {
       folderPath = String(shared.folder);
     }
@@ -171,6 +175,8 @@ async function handleUpload(req: NextRequest): Promise<NextResponse> {
     productId,
     categoryId,
     brandId,
+    categoryExplicit,
+    brandExplicit,
     section: shared.section || null,
     allowDuplicate: shared.allow_duplicate === true || shared.allow_duplicate === '1' || shared.allowDuplicate === true,
     uploadedBy: user?.id ? Number(user.id) : null,
@@ -209,6 +215,8 @@ async function handleUpload(req: NextRequest): Promise<NextResponse> {
       id: first.id,
       url: first.url,
       filename: first.filename,
+      folder_id: first.folder_id ?? first.file?.folder_id ?? null,
+      folder_path: first.folder_path ?? first.file?.folder_path ?? null,
       duplicate: Boolean(first.duplicate),
       processing_status: first.processing_status,
       uploaded: succeeded.filter((r) => !r.duplicate).length,

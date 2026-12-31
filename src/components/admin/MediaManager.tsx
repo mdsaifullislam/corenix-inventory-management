@@ -949,6 +949,7 @@ export default function MediaManager() {
     });
     const r = await apiJson('/api/admin/media', jsonInit('POST', {
       action: 'upload', folder_id: folderId, filename: file.name, dataUrl,
+      ...(!['all', 'recent', 'unused', 'trash'].includes(section) ? { section } : {}),
     }));
     return { ok: r.ok, error: r.data.error };
   };

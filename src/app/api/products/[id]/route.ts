@@ -13,6 +13,7 @@ import { isInventorySynced, parseCustomStockQty } from '@/lib/inventory-sync-sha
 import { sanitizeHtmlIfMarkup } from '@/lib/sanitize-html';
 import { absoluteUrl } from '@/lib/site';
 import { saveProductSpecs } from '@/lib/product-specs';
+import { allocateProductMedia } from '@/lib/media';
 import { getCategoryBrandSeparation, normalizeProductCategoryBrand, withTrueCategory } from '@/lib/category-brand-separation';
 
 // Staff-session guard. requireStaff() only returns a user for a valid,
@@ -599,7 +600,18 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       await saveProductSpecs(productId, specs);
     }
 
-    // 7. Audit Log
+    // 7. Re-allocate media after category/brand/image changes. This
+    // also repairs images uploaded before allocation context existed.
+    let mediaAllocation: Awaited<ReturnType<typeof allocateProductMedia>> = null;
+    let mediaAllocationWarning: string | null = null;
+    try {
+      mediaAllocation = await allocateProductMedia(productId, [primary_image, images, overview]);
+    } catch (allocationError: any) {
+      console.error('Allocate product media error:', allocationError);
+      mediaAllocationWarning = allocationError?.message || 'Product saved, but its images could not be allocated to a folder.';
+    }
+
+    // 8. Audit Log
     await logAudit({
       module: 'Catalogue',
       action: 'Edit Product',
@@ -615,7 +627,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 
     revalidatePath('/', 'page');
     revalidateStorefront([existingProduct?.slug, slug]);
-    return NextResponse.json({ success: true, message: 'Product updated successfully' });
+    return NextResponse.json({ success: true, message: 'Product updated successfully', mediaAllocation, mediaAllocationWarning });
   } catch (error: any) {
     console.error('Update product error:', error);
     const msg = String(error?.message || '');

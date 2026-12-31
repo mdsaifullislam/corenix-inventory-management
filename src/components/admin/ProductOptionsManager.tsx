@@ -92,9 +92,18 @@ export interface ProductOptionsPayloadGroup {
 export default function ProductOptionsManager({
   folderSlug,
   productId,
+  categoryId,
+  brandId,
+  categorySlug,
+  brandSlug,
   onPayloadChange,
 }: {
   productId?: number;
+  /** Current form ids; 0 means explicitly cleared. */
+  categoryId?: number | null;
+  brandId?: number | null;
+  categorySlug?: string;
+  brandSlug?: string;
   folderSlug?: string;
   onPayloadChange?: (payload: ProductOptionsPayloadGroup[] | null, error?: string) => void;
 }) {
@@ -124,7 +133,22 @@ export default function ProductOptionsManager({
       // Store the image in the Image Manager (product's category folder)
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('folder', folderSlug || 'products');
+      fd.append('folder', folderSlug || categorySlug || 'products');
+      fd.append('section', 'product');
+      if (productId) {
+        fd.append('productId', String(productId));
+        fd.append('product_id', String(productId));
+      }
+      if (categoryId !== undefined && categoryId !== null) fd.append('category_id', String(categoryId));
+      if (brandId !== undefined && brandId !== null) fd.append('brand_id', String(brandId));
+      if (categorySlug) {
+        fd.append('category', categorySlug);
+        fd.append('category_slug', categorySlug);
+      }
+      if (brandSlug) {
+        fd.append('brand', brandSlug);
+        fd.append('brand_slug', brandSlug);
+      }
       const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Image upload failed.');

@@ -152,6 +152,8 @@ export default function AdminBannersPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
+      fd.append('folder', 'banners');
+      fd.append('section', 'banners');
 
       // Simulate progress
       const progressInterval = setInterval(() => {
