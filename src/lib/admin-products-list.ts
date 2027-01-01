@@ -233,12 +233,12 @@ function buildWhere(params: AdminProductListParams): { where: string; values: an
         values.push(like, like, like, like, like, like);
         break;
       default:
-        // Legacy fields=list q (Purchases picker): name/sku/model/brand,
-        // plus slug so redirect pickers can search by URL too.
+        // Legacy fields=list q (Purchases picker): name/sku/model/brand/
+        // barcode (purchase barcode scanning), plus slug for redirects.
         conditions.push(
-          "(p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR b.name ILIKE ? OR p.slug ILIKE ?)"
+          "(p.name ILIKE ? OR p.sku ILIKE ? OR coalesce(p.model, '') ILIKE ? OR coalesce(p.barcode, '') ILIKE ? OR b.name ILIKE ? OR p.slug ILIKE ?)"
         );
-        values.push(like, like, like, like, like);
+        values.push(like, like, like, like, like, like);
         break;
     }
   }

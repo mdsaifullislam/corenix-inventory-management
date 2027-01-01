@@ -11,6 +11,7 @@ export interface PickerProduct {
   brand_name?: string;
   category_name?: string;
   model?: string;
+  barcode?: string;
   selling_price?: number;
   discount_price?: number | null;
   /** Staff list mode only — never present in public search rows. */
