@@ -353,7 +353,7 @@ export default function Navbar() {
         </Link>
 
         {/* Global Search Bar with Live Suggestions */}
-        <div className="flex-1 max-w-2xl relative" ref={searchRef}>
+        <div className="flex-1 min-w-0 max-w-2xl relative" ref={searchRef}>
           <form onSubmit={handleSearchSubmit} className="relative">
             <input
               type="text"
@@ -367,8 +367,8 @@ export default function Navbar() {
               onKeyDown={handleSearchKeyDown}
               onFocus={() => { setSearchFocused(true); loadPopularSearches(); if (searchQuery.length >= 2) setShowSuggestions(true); }}
               onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-              placeholder="Search RTX 5060, Core i7, DDR5 RAM, Gaming Laptops, SKU..."
-              className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-brand-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/20 rounded-md px-4 py-2.5 lg:py-2 pl-11 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
+              placeholder="Search products, brands or SKU…"
+              className="w-full bg-slate-100/90 dark:bg-navy-900/90 border border-slate-200 dark:border-slate-700/80 focus:border-brand-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-navy-900 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/20 rounded-md py-2.5 lg:py-2 pl-11 pr-24 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 transition-all outline-none"
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
             <button
