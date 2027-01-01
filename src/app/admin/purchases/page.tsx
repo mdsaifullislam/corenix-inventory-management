@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plus, Search, X, Printer, Eye, Trash2, RefreshCw, Pencil,
-  Scale, Truck, CheckCircle2, Barcode,
+  Scale, Truck, CheckCircle2,
 } from 'lucide-react';
 import { showToast, confirmDialog } from '@/components/Toast';
 import { useSiteName } from '@/components/SiteNameProvider';
@@ -56,7 +56,7 @@ type StockItem = {
   serial_number: string; quantity: number; unit_cost: number | string; branch_id: number; house_name: string;
 };
 type FormLine = {
-  productId: number | null; productName: string; brand: string; category: string; model: string; barcode?: string; sku?: string;
+  productId: number | null; productName: string; brand: string; category: string; model: string;
   serials: string[]; quantity: number; unitCost: number; unitPrice: number; costPrice: number; warranty: string;
 };
 
@@ -114,7 +114,7 @@ const summaryTh = 'border border-slate-300 dark:border-slate-700 bg-slate-50 dar
 const summaryTd = 'border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 align-top';
 
 const blankLine = (): FormLine => ({
-  productId: null, productName: '', brand: '', category: '', model: '', barcode: '', sku: '', serials: [''],
+  productId: null, productName: '', brand: '', category: '', model: '', serials: [''],
   quantity: 1, unitCost: 0, unitPrice: 0, costPrice: 0, warranty: '1 Year Official Warranty',
 });
 
@@ -1189,9 +1189,6 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
-  const [scanCode, setScanCode] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const scanInputRef = useRef<HTMLInputElement | null>(null);
   const [ownSerials, setOwnSerials] = useState<Record<number, string[]>>({});
   // Product suggestions search the server as you type (staff list mode:
   // purchase_cost prefills unit cost, drafts included — same rows the old
@@ -1224,7 +1221,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
   const pickProduct = (i: number, p: any) => {
     setLine(i, {
       productId: p.id, productName: p.name, brand: p.brand_name || '', category: p.category_name || '',
-      model: p.model || '', barcode: p.barcode || '', sku: p.sku || '', unitCost: Number(p.purchase_cost || p.selling_price || 0),
+      model: p.model || '', unitCost: Number(p.purchase_cost || p.selling_price || 0),
       costPrice: Number(p.purchase_cost || 0),
       unitPrice: Number(p.selling_price || p.purchase_cost || 0),
     });
@@ -1242,70 +1239,6 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
     setBranchId(s.branch_id);
   };
 
-  const focusSerial = (lineIndex: number, serialIndex: number) => {
-    window.setTimeout(() => {
-      document.getElementById(`purchase-serial-${lineIndex}-${serialIndex}`)?.focus();
-    }, 50);
-  };
-
-  // Barcode purchase flow: every scan is one more unit. A new product gets
-  // its own product line + serial section; scanning the same product again
-  // raises that line's quantity and appends another serial input in its
-  // section, so serials never mix between products. After a scan, focus
-  // jumps to the new serial box — scan/type that unit's serial, press
-  // Enter, and focus returns here for the next product scan.
-  const handleBarcodeScan = async () => {
-    const code = scanCode.trim();
-    if (!code || scanning) return;
-    setScanning(true);
-    try {
-      const r = await fetch(`/api/products?fields=list&limit=20&q=${encodeURIComponent(code)}`, { cache: 'no-store' });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Barcode lookup failed');
-      const rows: any[] = Array.isArray(d.products) ? d.products : [];
-      const key = code.toLowerCase();
-      const product = rows.find((x) =>
-        [x.barcode, x.sku, x.model].some((v) => String(v || '').trim().toLowerCase() === key)
-      ) || (rows.length === 1 ? rows[0] : null);
-      if (!product) {
-        showToast(`No product found for barcode ${code}. Set the product barcode in Admin > Products, or add it manually.`, 'error');
-        scanInputRef.current?.select();
-        return;
-      }
-      const existingIndex = lines.findIndex((l) => l.productId === Number(product.id));
-      if (existingIndex >= 0) {
-        const line = lines[existingIndex];
-        const quantity = line.quantity + 1;
-        const serials = Array.from({ length: quantity }, (_, k) => line.serials[k] || '');
-        setLine(existingIndex, { quantity, serials });
-        setScanCode('');
-        showToast(`${product.name} — quantity ${quantity}, new serial section added`, 'success');
-        focusSerial(existingIndex, quantity - 1);
-        return;
-      }
-      const blankIndex = lines.findIndex((l) => !l.productId && !l.productName.trim() && !l.serials.some((x) => x.trim()));
-      const targetIndex = blankIndex >= 0 ? blankIndex : lines.length;
-      const newLine: FormLine = {
-        ...blankLine(),
-        productId: Number(product.id), productName: product.name,
-        brand: product.brand_name || '', category: product.category_name || '',
-        model: product.model || '', barcode: product.barcode || code, sku: product.sku || '',
-        serials: [''], quantity: 1,
-        unitCost: Number(product.purchase_cost || product.selling_price || 0),
-        costPrice: Number(product.purchase_cost || 0),
-        unitPrice: Number(product.selling_price || product.purchase_cost || 0),
-      };
-      setLines(blankIndex >= 0 ? lines.map((l, j) => (j === blankIndex ? newLine : l)) : [...lines, newLine]);
-      setScanCode('');
-      showToast(`${product.name} added — scan its serial next`, 'success');
-      focusSerial(targetIndex, 0);
-    } catch (e: any) {
-      showToast(e?.message || 'Barcode lookup failed', 'error');
-    } finally {
-      setScanning(false);
-    }
-  };
-
   const usedSerials = new Set(lines.flatMap((l) => l.serials).filter(Boolean));
 
   const submit = async () => {
@@ -1317,28 +1250,8 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
       finalHouse = newHouse.name.trim(); hc = newHouse.contactPerson; hp = newHouse.phone; ha = newHouse.address;
     }
     if (!finalHouse) { showToast('Select a partner house', 'error'); return; }
-    if (lines.some((l) => !l.productName.trim())) {
-      showToast('Every product needs a name', 'error'); return;
-    }
-    for (const [index, l] of lines.entries()) {
-      const serials = l.serials.map((s) => s.trim());
-      if (serials.length !== l.quantity || serials.some((s) => !s)) {
-        showToast(`Product ${index + 1} (${l.productName}): quantity is ${l.quantity}, so its serial section needs ${l.quantity} serial number(s) — one per unit`, 'error');
-        return;
-      }
-    }
-    {
-      const seen = new Set<string>();
-      for (const l of lines) {
-        for (const serial of l.serials.map((s) => s.trim())) {
-          const key = serial.toLowerCase();
-          if (seen.has(key)) {
-            showToast(`Serial number ${serial} appears more than once on this invoice`, 'error');
-            return;
-          }
-          seen.add(key);
-        }
-      }
+    if (lines.some((l) => !l.productName.trim() || l.serials.some((s) => !s.trim()))) {
+      showToast('Every product needs a name and a serial number for every unit', 'error'); return;
     }
     if (lines.some((l) => (isPurchase ? l.unitCost : l.unitPrice) <= 0)) {
       showToast(`Every product needs a ${isPurchase ? 'unit cost' : 'sale price'} above 0`, 'error'); return;
@@ -1439,29 +1352,6 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
               </select></div>
           </div>
 
-          {isPurchase && (
-            <div className="border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/20 rounded-xl p-3">
-              <label className={labelCls}>Scan product barcode — each scan adds one unit + its own serial section</label>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Barcode size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700 dark:text-emerald-400" />
-                  <input ref={scanInputRef} value={scanCode} autoFocus
-                    onChange={(e) => setScanCode(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleBarcodeScan(); } }}
-                    placeholder="Scan barcode / SKU / model, then scan that unit's serial…"
-                    className={`${inputCls} pl-10 font-mono`} />
-                </div>
-                <button type="button" onClick={handleBarcodeScan} disabled={scanning || !scanCode.trim()}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">
-                  {scanning ? 'Scanning…' : 'Add scan'}
-                </button>
-              </div>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                Same product scanned again = quantity +1 and another serial box in that product's section. Different product = new product section.
-              </p>
-            </div>
-          )}
-
           {/* Lines */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -1503,7 +1393,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                   <div className="grid md:grid-cols-12 gap-2">
                     <div className="md:col-span-5 relative">
                       <input value={l.productName} placeholder="Product name *"
-                        onChange={(e) => { setLine(i, { productName: e.target.value, productId: null, barcode: '', sku: '' }); setPickerFor(i); picker.setSearch(e.target.value); }}
+                        onChange={(e) => { setLine(i, { productName: e.target.value, productId: null }); setPickerFor(i); picker.setSearch(e.target.value); }}
                         onFocus={() => { setPickerFor(i); picker.setSearch(l.productName); }} className={inputCls} />
                       {pickerFor === i && l.productName.trim() && (
                         <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-lg max-h-56 overflow-auto">
@@ -1528,8 +1418,9 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                       )}
                     </div>
                     {isPurchase ? (
-                      <input value={l.barcode || l.sku || ''} placeholder="Barcode / SKU" readOnly title="Product barcode / SKU"
-                        className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm font-mono bg-slate-100/70 dark:bg-slate-800/60" />
+                      <input value={l.serials[0] || ''} placeholder={l.quantity > 1 ? 'Serial 1 *' : 'Serial number *'} onChange={(e) => {
+                        const serials = [...l.serials]; serials[0] = e.target.value; setLine(i, { serials });
+                      }} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     ) : (
                       <input value={l.serials[0] || ''} placeholder="Serial number *" onChange={(e) => setLine(i, { serials: [e.target.value] })} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     )}
@@ -1545,12 +1436,10 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                     )}
                     <div className="md:col-span-1 self-center text-right font-semibold text-sm">{tk(lineTotal(l))}</div>
                   </div>
-                  {(isPurchase || l.quantity > 1) && (
+                  {l.quantity > 1 && (
                     <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          Serial section{l.productName ? ` — ${l.productName}` : ''}: {l.serials.filter((s) => s.trim()).length}/{l.quantity} serial(s), one per unit
-                        </span>
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Serial numbers — one per unit ({l.quantity})</span>
 {isPurchase && (<button type="button" onClick={() => {
                           const code = (l.productName || 'ITEM').replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).join('-').toUpperCase() || 'ITEM';
                           const serials = Array.from({ length: l.quantity }, (_, k) => `GEN-${code}-${String(k + 1).padStart(3, '0')}`);
@@ -1559,28 +1448,9 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                         {l.serials.map((s, k) => (
-                          <input key={k} id={isPurchase ? `purchase-serial-${i}-${k}` : undefined} value={s} placeholder={`Serial ${k + 1} *`}
-                            onChange={(e) => {
-                              const serials = [...l.serials]; serials[k] = e.target.value; setLine(i, { serials });
-                            }}
-                            onKeyDown={(e) => {
-                              if (isPurchase && e.key === 'Enter') {
-                                e.preventDefault();
-                                const serial = s.trim();
-                                if (!serial) return;
-                                const duplicate = lines.some((other, oi) =>
-                                  other.serials.some((x, ok) => !(oi === i && ok === k) && x.trim().toLowerCase() === serial.toLowerCase())
-                                );
-                                if (duplicate) {
-                                  showToast(`Serial number ${serial} is already used on this invoice`, 'error');
-                                  e.currentTarget.select();
-                                  return;
-                                }
-                                scanInputRef.current?.focus();
-                                scanInputRef.current?.select();
-                              }
-                            }}
-                            className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                          <input key={k} value={s} placeholder={`Serial ${k + 1} *`} onChange={(e) => {
+                            const serials = [...l.serials]; serials[k] = e.target.value; setLine(i, { serials });
+                          }} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs font-mono" />
                         ))}
                       </div>
                     </div>
