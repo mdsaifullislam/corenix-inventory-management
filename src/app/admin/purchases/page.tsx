@@ -1190,6 +1190,27 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
   const [saving, setSaving] = useState(false);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [ownSerials, setOwnSerials] = useState<Record<number, string[]>>({});
+  // Purchase serial scanning: Enter (the barcode scanner's suffix) in a
+  // serial cell allocates the next cell — the next empty one, or a newly
+  // created ready cell when every cell is filled — and focuses it for the
+  // next scan. Quantity counts units actually scanned (or the manually
+  // preset quantity, whichever is higher); the empty ready cell sits
+  // beyond quantity so totals never run one unit ahead. `autoReadyCells`
+  // remembers that trailing ready cell ("line:cell") so submit can drop
+  // it if still empty; a preset quantity's empty cell still blocks submit.
+  const formRef = useRef<HTMLDivElement>(null);
+  const autoReadyCells = useRef<Set<string>>(new Set());
+  const [pendingSerialFocus, setPendingSerialFocus] = useState<{ line: number; cell: number } | null>(null);
+  useEffect(() => {
+    if (!pendingSerialFocus) return;
+    const cells = formRef.current?.querySelectorAll<HTMLInputElement>(
+      `[data-serial-line="${pendingSerialFocus.line}"][data-serial-cell="${pendingSerialFocus.cell}"]`
+    );
+    // Serial 1 renders twice at quantity > 1 (top row + grid); the grid
+    // cell is last in the DOM and is the one scanning should land in.
+    const el = cells?.[cells.length - 1];
+    if (el) { el.focus(); el.select(); setPendingSerialFocus(null); }
+  }, [pendingSerialFocus, lines]);
   // Product suggestions search the server as you type (staff list mode:
   // purchase_cost prefills unit cost, drafts included — same rows the old
   // whole-catalogue download filtered client-side). One picker is open at
@@ -1241,6 +1262,44 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
 
   const usedSerials = new Set(lines.flatMap((l) => l.serials).filter(Boolean));
 
+  // Enter in a purchase serial cell = one unit scanned. Fill this cell,
+  // then allocate + focus the next serial cell for the same product: the
+  // next empty cell if quantity was preset, otherwise a new ready cell
+  // (quantity grows to the scanned count as each unit lands). A serial
+  // already on this invoice (any line, any case) is rejected in place —
+  // value selected so the next scan overwrites it.
+  const onSerialEnter = (i: number, k: number, raw: string, input: HTMLInputElement) => {
+    const value = raw.trim();
+    if (!value) return;
+    const dup = lines.some((l, j) => l.serials.some((s, m) =>
+      !(j === i && m === k) && s.trim().toLowerCase() === value.toLowerCase()));
+    if (dup) {
+      showToast(`Serial ${value} is already entered on this invoice — scan the next unit`, 'error');
+      input.select();
+      return;
+    }
+    const serials = [...lines[i].serials];
+    serials[k] = value;
+    autoReadyCells.current.delete(`${i}:${k}`);
+    const quantity = Math.max(lines[i].quantity, serials.filter((s) => s.trim()).length);
+    let next = serials.findIndex((s, m) => m > k && !s.trim());
+    if (next === -1) next = serials.findIndex((s) => !s.trim());
+    if (next !== -1) {
+      setLine(i, { serials, quantity });
+      setPendingSerialFocus({ line: i, cell: next });
+    } else {
+      serials.push('');
+      autoReadyCells.current.add(`${i}:${serials.length - 1}`);
+      setLine(i, { serials, quantity });
+      setPendingSerialFocus({ line: i, cell: serials.length - 1 });
+    }
+  };
+  const serialKeyDown = (i: number, k: number) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    onSerialEnter(i, k, e.currentTarget.value, e.currentTarget);
+  };
+
   const submit = async () => {
     if (saving) return;
     let finalHouse = houseName;
@@ -1250,13 +1309,38 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
       finalHouse = newHouse.name.trim(); hc = newHouse.contactPerson; hp = newHouse.phone; ha = newHouse.address;
     }
     if (!finalHouse) { showToast('Select a partner house', 'error'); return; }
-    if (lines.some((l) => !l.productName.trim() || l.serials.some((s) => !s.trim()))) {
+    // A still-empty auto-allocated ready cell (waiting for the next scan
+    // that never came) is not a unit: drop it before validating/sending
+    // (quantity already counts only scanned units). Empty cells from a
+    // manually preset quantity are untouched and still fail the
+    // serial-required check below.
+    const effectiveLines = lines.map((l, i) => {
+      if (!isPurchase || l.serials.length <= 1) return l;
+      const last = l.serials.length - 1;
+      if (!l.serials[last].trim() && autoReadyCells.current.has(`${i}:${last}`)) {
+        const serials = l.serials.slice(0, last);
+        return { ...l, serials, quantity: serials.length };
+      }
+      return l;
+    });
+    const effectiveTotal = effectiveLines.reduce((s, l) => s + lineTotal(l), 0);
+    if (effectiveLines.some((l) => !l.productName.trim() || l.serials.some((s) => !s.trim()))) {
       showToast('Every product needs a name and a serial number for every unit', 'error'); return;
     }
-    if (lines.some((l) => (isPurchase ? l.unitCost : l.unitPrice) <= 0)) {
+    if (isPurchase) {
+      const seen = new Set<string>();
+      for (const l of effectiveLines) {
+        for (const s of l.serials) {
+          const key = s.trim().toLowerCase();
+          if (seen.has(key)) { showToast(`Serial ${s.trim()} is entered more than once on this invoice`, 'error'); return; }
+          seen.add(key);
+        }
+      }
+    }
+    if (effectiveLines.some((l) => (isPurchase ? l.unitCost : l.unitPrice) <= 0)) {
       showToast(`Every product needs a ${isPurchase ? 'unit cost' : 'sale price'} above 0`, 'error'); return;
     }
-    if (isLend && (Number(paidAmount) || 0) > invoiceTotal + 0.001) {
+    if (isLend && (Number(paidAmount) || 0) > effectiveTotal + 0.001) {
       showToast('Paid amount exceeds the invoice total', 'error'); return;
     }
     setSaving(true);
@@ -1281,9 +1365,9 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
       }
       const body = {
         houseName: finalHouse, houseContact: hc, housePhone: hp, houseAddress: ha,
-        branchId, isLend, paidAmount: isLend ? Number(paidAmount) || 0 : invoiceTotal,
+        branchId, isLend, paidAmount: isLend ? Number(paidAmount) || 0 : effectiveTotal,
         paymentMethod: method, paymentReference: reference, paymentNotes: '', notes,
-        items: lines.map((l) => ({
+        items: effectiveLines.map((l) => ({
           productId: l.productId, productName: l.productName, productBrand: l.brand,
           productCategory: l.category, productModel: l.model, serialNumber: l.serials[0] || '', serialNumbers: l.serials.map((s) => s.trim()),
           quantity: l.quantity, unitCost: l.unitCost, unitPrice: l.unitPrice, costPrice: l.costPrice,
@@ -1305,7 +1389,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-start justify-center overflow-y-auto p-4 print:hidden">
-      <div className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-4xl my-6 shadow-xl">
+      <div ref={formRef} className="bg-white dark:bg-navy-900 rounded-xl w-full max-w-4xl my-6 shadow-xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="font-bold text-lg">{isPurchase ? 'New Purchase Invoice' : 'Sell to House'}</div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"><X size={18} /></button>
@@ -1375,7 +1459,7 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                       </select>
                     )}
                     {lines.length > 1 && (
-                      <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="p-1.5 rounded-md hover:bg-red-50 dark:bg-red-950/40 text-red-500 ml-auto"><Trash2 size={15} /></button>
+                      <button onClick={() => { autoReadyCells.current.clear(); setLines(lines.filter((_, j) => j !== i)); }} className="p-1.5 rounded-md hover:bg-red-50 dark:bg-red-950/40 text-red-500 ml-auto"><Trash2 size={15} /></button>
                     )}
                   </div>
                   {!isPurchase && l.productId && (ownSerials[i] || []).length > 0 && (
@@ -1418,15 +1502,21 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                       )}
                     </div>
                     {isPurchase ? (
-                      <input value={l.serials[0] || ''} placeholder={l.quantity > 1 ? 'Serial 1 *' : 'Serial number *'} onChange={(e) => {
-                        const serials = [...l.serials]; serials[0] = e.target.value; setLine(i, { serials });
-                      }} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
+                      <input value={l.serials[0] || ''} placeholder={l.quantity > 1 ? 'Serial 1 *' : 'Serial number *'}
+                        data-serial-line={i} data-serial-cell={0} onKeyDown={serialKeyDown(i, 0)}
+                        title="Scan serial + Enter — next serial cell allocates automatically"
+                        onChange={(e) => {
+                          const serials = [...l.serials]; serials[0] = e.target.value; setLine(i, { serials });
+                        }} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     ) : (
                       <input value={l.serials[0] || ''} placeholder="Serial number *" onChange={(e) => setLine(i, { serials: [e.target.value] })} className="md:col-span-3 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" />
                     )}
                     <input type="number" min={1} value={l.quantity} onChange={(e) => {
                       const q = Math.max(1, Number(e.target.value) || 1);
                       const serials = Array.from({ length: q }, (_, k) => l.serials[k] || '');
+                      // Manual quantity = preset cells again; no cell on
+                      // this line counts as an auto-allocated ready cell.
+                      autoReadyCells.current.forEach((key) => { if (key.startsWith(`${i}:`)) autoReadyCells.current.delete(key); });
                       setLine(i, { quantity: q, serials });
                     }} className="md:col-span-1 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm" title="Quantity" />
                     {isPurchase ? (
@@ -1436,21 +1526,25 @@ function InvoiceFormModal({ mode, houses, branches, stock, initialHouse, onClose
                     )}
                     <div className="md:col-span-1 self-center text-right font-semibold text-sm">{tk(lineTotal(l))}</div>
                   </div>
-                  {l.quantity > 1 && (
+                  {l.serials.length > 1 && (
                     <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Serial numbers — one per unit ({l.quantity})</span>
+                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Serial numbers — one per unit ({l.quantity}){isPurchase && <span className="font-normal"> · scan serial + Enter, next cell allocates automatically</span>}</span>
 {isPurchase && (<button type="button" onClick={() => {
                           const code = (l.productName || 'ITEM').replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).join('-').toUpperCase() || 'ITEM';
                           const serials = Array.from({ length: l.quantity }, (_, k) => `GEN-${code}-${String(k + 1).padStart(3, '0')}`);
+                          autoReadyCells.current.forEach((key) => { if (key.startsWith(`${i}:`)) autoReadyCells.current.delete(key); });
                           setLine(i, { serials });
                         }} className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">Generate serials</button>)}
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                         {l.serials.map((s, k) => (
-                          <input key={k} value={s} placeholder={`Serial ${k + 1} *`} onChange={(e) => {
-                            const serials = [...l.serials]; serials[k] = e.target.value; setLine(i, { serials });
-                          }} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                          <input key={k} value={s} placeholder={`Serial ${k + 1} *`}
+                            data-serial-line={i} data-serial-cell={k}
+                            onKeyDown={isPurchase ? serialKeyDown(i, k) : undefined}
+                            onChange={(e) => {
+                              const serials = [...l.serials]; serials[k] = e.target.value; setLine(i, { serials });
+                            }} className="border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs font-mono" />
                         ))}
                       </div>
                     </div>
